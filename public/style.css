@@ -27,7 +27,7 @@ article strong{display:block;margin:10px 0;white-space:pre-wrap}
 article em{color:#126954;font-style:normal;font-weight:600}
 #error{color:#aa402b}
 [hidden]{display:none!important}
-#leave{float:right}
+
 #access{padding:15px;background:#e7ede8;border-radius:12px}
 #access summary{font-weight:600;color:#126954}
 #access h3{margin-bottom:0}
@@ -178,7 +178,7 @@ dialog::backdrop{background:#102d3399}
 .rating button[aria-pressed=false]{background:#edf2ef;color:#244e44}
 .Grok{background:#292d32;color:white}
 @media(max-width:750px){#connections,#preferred{grid-template-columns:repeat(2,minmax(0,1fr))}#connections section{padding:10px}#connections label{flex-wrap:wrap}#saving{display:none}}
-#changeKey{float:right;margin-right:6px}
+
 #access .keyline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
 #access .keyline code{margin:0;flex:1 1 210px;min-width:0}
 .keyline button{font-size:13px}

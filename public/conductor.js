@@ -1,6 +1,9 @@
 import {models, efforts} from './planner.js'
 import {forecast} from './routing.js'
 
+const REMOTE_DEFAULT_KEY = 'anthias:default-llm:v1'
+let memoryRemoteDefault = null
+
 const EFFORT_LABELS = {
   auto: '자동 선택',
   low: 'low',
@@ -18,10 +21,24 @@ const ui = {
   modelSelect: null,
   effortSelect: null,
   selectedVersion: null,
+  quotaAlert: null,
+  quotaAlertText: null,
+  quotaSwitchBtn: null,
   saveBtn: null,
   clearBtn: null,
   statusEl: null,
   policyLive: null,
+  remotePanel: null,
+  remoteBadge: null,
+  remoteProvider: null,
+  remoteModel: null,
+  remoteEffort: null,
+  remoteAlert: null,
+  remoteAlertText: null,
+  remoteSwitchBtn: null,
+  remoteClearBtn: null,
+  remoteStatus: null,
+  remoteNote: null,
   forecastBox: null,
   chatIntent: null,
   chatBtn: null,
@@ -57,13 +74,86 @@ function formatForecast(result) {
   return '측정 불가'
 }
 
-function normalizeMainChat(mainChat) {
+export function normalizeMainChat(mainChat) {
   if (!mainChat || typeof mainChat !== 'object' || !mainChat.name) return null
+  const name = String(mainChat.name).trim()
+  if (!name) return null
+  const model = mainChat.model ? String(mainChat.model).trim() : ''
+  const effort = efforts.includes(mainChat.effort) ? String(mainChat.effort) : 'auto'
   return {
-    name: String(mainChat.name),
-    model: mainChat.model ? String(mainChat.model) : '',
-    effort: mainChat.effort ? String(mainChat.effort) : 'auto',
+    name,
+    model: model && (!models[name] || models[name].includes(model)) ? model : '',
+    effort,
   }
+}
+
+export function quotaInfo(quota, name) {
+  const q = quota && name ? quota[name] : null
+  const five = Number.isFinite(q?.five) ? Math.max(0, Math.min(100, Math.round(q.five))) : null
+  const week = Number.isFinite(q?.week) ? Math.max(0, Math.min(100, Math.round(q.week))) : null
+  const known = [five, week].filter(v => v != null)
+  const min = known.length ? Math.min(...known) : null
+  const exhausted = five === 0 || week === 0
+  const low = min != null && min <= 15
+  const parts = []
+  if (five != null) parts.push(`5시간 ${five}%`)
+  if (week != null) parts.push(`주간 ${week}%`)
+  return {
+    five,
+    week,
+    min,
+    low,
+    exhausted,
+    short: five != null ? `${five}%` : week != null ? `주간 ${week}%` : '',
+    label: parts.join(' · '),
+  }
+}
+
+export function bestAlternativeProvider(state, currentName) {
+  const available = Array.isArray(state?.available) ? state.available : []
+  const order = Array.isArray(state?.order) ? state.order : []
+  const candidates = [...new Set([...order, ...available])].filter(n => n && n !== currentName && available.includes(n))
+  if (!candidates.length) return null
+  const scored = candidates.map((name, idx) => {
+    const info = quotaInfo(state?.quota, name)
+    return {name, idx, min: info.min ?? 60, exhausted: info.exhausted}
+  }).filter(c => !c.exhausted)
+  if (!scored.length) return null
+  scored.sort((a, b) => (b.min - a.min) || (a.idx - b.idx))
+  return scored[0].name
+}
+
+export function readRemoteDefaultLlm() {
+  try {
+    const raw = typeof window !== 'undefined' ? window.localStorage?.getItem(REMOTE_DEFAULT_KEY) : null
+    if (raw) {
+      const parsed = normalizeMainChat(JSON.parse(raw))
+      memoryRemoteDefault = parsed
+      return parsed
+    }
+  } catch {}
+  return memoryRemoteDefault
+}
+
+export function writeRemoteDefaultLlm(next) {
+  const normalized = normalizeMainChat(next)
+  memoryRemoteDefault = normalized
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      if (normalized) window.localStorage.setItem(REMOTE_DEFAULT_KEY, JSON.stringify(normalized))
+      else window.localStorage.removeItem(REMOTE_DEFAULT_KEY)
+    }
+  } catch {}
+  notifyDefaultLlmChange(normalized)
+  return normalized
+}
+
+export function notifyDefaultLlmChange(next) {
+  if (typeof window === 'undefined') return
+  try {
+    const EventCtor = window.CustomEvent || window.Event
+    window.dispatchEvent(new EventCtor('anthias:default-llm-change', {detail: next || null}))
+  } catch {}
 }
 
 function formatMainChatSummary(mainChat) {
@@ -143,8 +233,7 @@ function getProviderEntries(state) {
   return Array.from(map.values())
 }
 
-function populateModels(providerName, preferredModel = '') {
-  const select = ui.modelSelect
+function populateModelSelect(select, providerName, preferredModel = '', disabled = false) {
   if (!select) return
   const list = providerName ? Array.from(new Set(models[providerName] || [])) : []
   select.replaceChildren(new Option('자동 선택', ''))
@@ -155,21 +244,55 @@ function populateModels(providerName, preferredModel = '') {
     select.add(new Option(preferredModel, preferredModel))
   }
   select.value = preferredModel && providerName ? preferredModel : ''
-  select.disabled = ui.saving || !providerName
+  select.disabled = disabled || !providerName
+}
+
+function populateModels(providerName, preferredModel = '') {
+  populateModelSelect(ui.modelSelect, providerName, preferredModel, ui.saving)
+}
+
+function renderQuotaAlert(alertBox, textEl, switchBtn, state, current, onSwitch) {
+  if (!alertBox || !textEl || !switchBtn) return
+  if (!current?.name) {
+    alertBox.hidden = true
+    return
+  }
+  const available = Array.isArray(state?.available) ? state.available : []
+  const info = quotaInfo(state?.quota, current.name)
+  const unavailable = !available.includes(current.name)
+  const providerStatus = state?.providers?.find(p => p.name === current.name)?.status || ''
+  if (!unavailable && !info.low) {
+    alertBox.hidden = true
+    return
+  }
+  const alt = bestAlternativeProvider(state, current.name)
+  const reason = unavailable
+    ? `${current.name} ${providerStatus || '사용 불가'}`
+    : `${current.name} 잔여 한도 부족 (${info.label})`
+  textEl.textContent = alt
+    ? `${reason} · ${alt}로 전환할 수 있어요.`
+    : `${reason} · 다른 사용 가능한 CLI를 확인하세요.`
+  switchBtn.hidden = !alt
+  if (alt) {
+    switchBtn.textContent = `${alt}로 바로 전환`
+    switchBtn.onclick = () => onSwitch(alt)
+  }
+  alertBox.hidden = false
 }
 
 function updateSelectedVersionNote() {
   if (!ui.selectedVersion || !ui.providerSelect) return
   const name = ui.providerSelect.value
   if (!name) {
-    ui.selectedVersion.textContent = '메인 대화 에이전트를 지정하지 않으면 자동 선택 정책을 따릅니다.'
+    ui.selectedVersion.textContent = '기본 LLM을 지정하지 않으면 대화·작업 모두 자동 선택 정책을 따릅니다.'
     return
   }
   const versions = ui.lastState?.versions && typeof ui.lastState.versions === 'object' ? ui.lastState.versions : {}
   const version = versions[name]
-  ui.selectedVersion.textContent = version
-    ? `${name} 현재 CLI 버전: ${version}`
-    : `${name} CLI 버전: 미확인`
+  const q = quotaInfo(ui.lastState?.quota, name)
+  const parts = [version ? `${name} 현재 CLI 버전: ${version}` : `${name} CLI 버전: 미확인`]
+  if (q.label) parts.push(`잔여 한도 ${q.label}`)
+  ui.selectedVersion.textContent = parts.join(' · ')
 }
 
 function renderVersions(state) {
@@ -317,12 +440,16 @@ async function submitMainChat(body, isClear) {
     if (ui.summaryBadge) ui.summaryBadge.textContent = formatMainChatSummary(nextMainChat)
     updateSelectedVersionNote()
     renderVersions(ui.lastState)
+    renderQuotaAlert(ui.quotaAlert, ui.quotaAlertText, ui.quotaSwitchBtn, ui.lastState, nextMainChat, alt => {
+      void submitMainChat({name: alt, model: '', effort: nextMainChat?.effort || 'auto'}, false)
+    })
     updateChatButton(ui.lastState)
     renderForecast()
+    notifyDefaultLlmChange(nextMainChat)
     if (ui.statusEl) {
       ui.statusEl.textContent = nextMainChat
-        ? '메인 대화 설정이 저장되었습니다.'
-        : '메인 대화 설정이 해제되었습니다.'
+        ? '기본 LLM 설정이 저장되었습니다.'
+        : '기본 LLM 설정이 해제되었습니다.'
       ui.statusEl.dataset.tone = 'ok'
     }
     return true
@@ -349,7 +476,8 @@ function updateChatButton(state) {
   const mainChat = normalizeMainChat(state.mainChat)
   const running = Array.isArray(state.jobs) && state.jobs.some(j => j.chat && j.status === '실행 중')
   const available = Array.isArray(state.available) ? state.available : []
-  const hasAnyProvider = Boolean(mainChat?.name && available.includes(mainChat.name))
+  const mainExhausted = Array.isArray(state.providers) && state.providers.some(p => p?.name === mainChat?.name && p.status === '한도 소진')
+  const hasAnyProvider = Boolean(mainChat?.name && (available.includes(mainChat.name) || (mainExhausted && available.length > 0)))
   ui.chatBtn.disabled = running || !hasAnyProvider
   ui.chatBtn.textContent = mainChat
     ? `대화 보내기 · ${mainChat.name}`
@@ -376,10 +504,11 @@ function ensureDom() {
 
   const panel = el('details', 'panel cd-panel')
   panel.id = 'conductor'
+  panel.open = true
   panel.hidden = true
 
   const summary = el('summary', 'cd-summary')
-  const titleSpan = el('span', 'cd-summary-title', '메인 대화 설정 · 자동 워커 정책')
+  const titleSpan = el('span', 'cd-summary-title', '기본 LLM · 메인 대화 설정')
   const summaryBadge = el('span', 'cd-badge', '자동 선택 사용 중')
   summaryBadge.id = 'cd-summary-badge'
   summary.append(titleSpan, summaryBadge)
@@ -394,22 +523,22 @@ function ensureDom() {
   const formBox = el('div', 'cd-form')
   const grid = el('div', 'cd-grid')
 
-  const providerLabel = el('label', 'cd-field', '메인 대화 에이전트')
+  const providerLabel = el('label', 'cd-field', '기본 LLM (메인 대화)')
   const providerSelect = el('select')
   providerSelect.id = 'cd-provider'
-  providerSelect.setAttribute('aria-label', '메인 대화 에이전트')
+  providerSelect.setAttribute('aria-label', '기본 LLM 에이전트')
   providerLabel.append(providerSelect)
 
   const modelLabel = el('label', 'cd-field', '모델')
   const modelSelect = el('select')
   modelSelect.id = 'cd-model'
-  modelSelect.setAttribute('aria-label', '메인 대화 모델')
+  modelSelect.setAttribute('aria-label', '기본 LLM 모델')
   modelLabel.append(modelSelect)
 
   const effortLabel = el('label', 'cd-field', '추론 강도')
   const effortSelect = el('select')
   effortSelect.id = 'cd-effort'
-  effortSelect.setAttribute('aria-label', '메인 대화 추론 강도')
+  effortSelect.setAttribute('aria-label', '기본 LLM 추론 강도')
   for (const level of efforts) {
     effortSelect.add(new Option(EFFORT_LABELS[level] || level, level))
   }
@@ -420,8 +549,17 @@ function ensureDom() {
   const selectedVersion = el('p', 'cd-version-note')
   selectedVersion.id = 'cd-selected-version'
 
+  const quotaAlert = el('div', 'cd-alert')
+  quotaAlert.id = 'cd-quota-alert'
+  quotaAlert.hidden = true
+  const quotaAlertText = el('span', 'cd-alert-text', '')
+  const quotaSwitchBtn = el('button', 'light cd-switch-btn', '')
+  quotaSwitchBtn.type = 'button'
+  quotaSwitchBtn.id = 'cd-quota-switch'
+  quotaAlert.append(quotaAlertText, quotaSwitchBtn)
+
   const actions = el('div', 'cd-actions')
-  const saveBtn = el('button', 'cd-save-btn', '메인 대화 저장')
+  const saveBtn = el('button', 'cd-save-btn', '기본 LLM 저장')
   saveBtn.type = 'button'
   saveBtn.id = 'cd-save'
 
@@ -435,15 +573,15 @@ function ensureDom() {
   statusEl.setAttribute('aria-live', 'polite')
 
   actions.append(saveBtn, clearBtn, statusEl)
-  formBox.append(grid, selectedVersion, actions)
+  formBox.append(grid, selectedVersion, quotaAlert, actions)
 
   const policy = el('section', 'cd-policy')
   policy.setAttribute('aria-label', '자동 워커 및 할당량 보호 정책')
-  policy.append(el('h3', 'cd-policy-title', '자동 워커 및 할당량 보호 정책'))
+  policy.append(el('h3', 'cd-policy-title', '기본 LLM 가중치 · 자동 워커 정책'))
   const list = el('ul', 'cd-policy-list')
   list.append(
-    el('li', '', '대화는 지정한 모델이 맡습니다. 자동 작업은 품질이 비슷하면 다른 CLI를 우선해 대화 한도를 아낍니다.'),
-    el('li', '', '자동 워커는 작업 유형별 성공률·평가·예상 비용과 잔여 한도를 종합해 적합한 CLI를 선택합니다.'),
+    el('li', '', '대화는 지정한 기본 LLM이 담당하며, 한도에 도달하면 사용 가능한 다른 CLI로 대체 응답할 수 있습니다.'),
+    el('li', '', '자동 워커는 품질·평가가 비슷하고 잔여 한도가 충분하면 기본 LLM에 가중치를 주며, 평가가 낮거나 한도가 부족하면 다른 CLI를 우선합니다.'),
     el('li', '', '5시간·주간 잔여 한도가 자동 모드 보존 한도 이하이거나 한도 도달·인증 오류가 발생한 CLI는 자동 워커에서 제외·일시 중지하여 쿼터를 보호합니다.'),
   )
   const policyLive = el('p', 'cd-policy-live')
@@ -453,14 +591,71 @@ function ensureDom() {
   body.append(versionList, formBox, policy)
   panel.append(summary, body)
 
+  const remotePanel = el('section', 'panel cd-remote-panel')
+  remotePanel.id = 'remoteDefaultLlm'
+  remotePanel.hidden = true
+  const remoteHead = el('div', 'cd-summary')
+  const remoteTitle = el('span', 'cd-summary-title', '기본 LLM 설정')
+  const remoteBadge = el('span', 'cd-badge', '자동 선택 사용 중')
+  remoteBadge.id = 'cd-remote-badge'
+  remoteHead.append(remoteTitle, remoteBadge)
+
+  const remoteGrid = el('div', 'cd-grid')
+  const remoteProviderLabel = el('label', 'cd-field', '기본 LLM')
+  const remoteProvider = el('select')
+  remoteProvider.id = 'cd-remote-provider'
+  remoteProvider.setAttribute('aria-label', '원격 기본 LLM')
+  remoteProviderLabel.append(remoteProvider)
+
+  const remoteModelLabel = el('label', 'cd-field', '모델')
+  const remoteModel = el('select')
+  remoteModel.id = 'cd-remote-model'
+  remoteModel.setAttribute('aria-label', '원격 기본 LLM 모델')
+  remoteModelLabel.append(remoteModel)
+
+  const remoteEffortLabel = el('label', 'cd-field', '추론 강도')
+  const remoteEffort = el('select')
+  remoteEffort.id = 'cd-remote-effort'
+  remoteEffort.setAttribute('aria-label', '원격 기본 LLM 추론 강도')
+  for (const level of efforts) {
+    remoteEffort.add(new Option(EFFORT_LABELS[level] || level, level))
+  }
+  remoteEffortLabel.append(remoteEffort)
+  remoteGrid.append(remoteProviderLabel, remoteModelLabel, remoteEffortLabel)
+
+  const remoteAlert = el('div', 'cd-alert')
+  remoteAlert.id = 'cd-remote-alert'
+  remoteAlert.hidden = true
+  const remoteAlertText = el('span', 'cd-alert-text', '')
+  const remoteSwitchBtn = el('button', 'light cd-switch-btn', '')
+  remoteSwitchBtn.type = 'button'
+  remoteSwitchBtn.id = 'cd-remote-switch'
+  remoteAlert.append(remoteAlertText, remoteSwitchBtn)
+
+  const remoteActions = el('div', 'cd-actions')
+  const remoteClearBtn = el('button', 'light cd-clear-btn', '자동 선택으로 초기화')
+  remoteClearBtn.type = 'button'
+  remoteClearBtn.id = 'cd-remote-clear'
+  const remoteStatus = el('span', 'cd-status')
+  remoteStatus.id = 'cd-remote-status'
+  remoteStatus.setAttribute('role', 'status')
+  remoteStatus.setAttribute('aria-live', 'polite')
+  remoteActions.append(remoteClearBtn, remoteStatus)
+
+  const remoteNote = el('p', 'cd-version-note')
+  remoteNote.id = 'cd-remote-note'
+
+  remotePanel.append(remoteHead, remoteGrid, remoteAlert, remoteActions, remoteNote)
+
   const providersPanel = document.getElementById('providers')
   const room = document.getElementById('room')
   if (providersPanel?.parentNode) {
     providersPanel.parentNode.insertBefore(panel, providersPanel)
+    providersPanel.parentNode.insertBefore(remotePanel, providersPanel)
   } else if (room) {
-    room.append(panel)
+    room.append(panel, remotePanel)
   } else {
-    document.body.append(panel)
+    document.body.append(panel, remotePanel)
   }
 
   const compose = document.getElementById('compose')
@@ -538,6 +733,39 @@ function ensureDom() {
     void submitMainChat({name: ''}, true)
   })
 
+  const applyRemoteSelection = (next, message) => {
+    const saved = writeRemoteDefaultLlm(next)
+    if (ui.remoteStatus) {
+      ui.remoteStatus.textContent = message || (saved ? `기본 LLM을 ${saved.name}(으)로 저장했습니다.` : '자동 선택으로 설정했습니다.')
+      ui.remoteStatus.dataset.tone = 'ok'
+    }
+    if (ui.lastState) renderRemotePanel(ui.lastState)
+  }
+
+  remoteProvider.addEventListener('change', () => {
+    const name = remoteProvider.value
+    populateModelSelect(remoteModel, name, '', false)
+    if (!name) remoteEffort.value = 'auto'
+    applyRemoteSelection(name ? {name, model: remoteModel.value || '', effort: remoteEffort.value || 'auto'} : null)
+  })
+  remoteModel.addEventListener('change', () => {
+    if (!remoteProvider.value) return
+    applyRemoteSelection({name: remoteProvider.value, model: remoteModel.value || '', effort: remoteEffort.value || 'auto'})
+  })
+  remoteEffort.addEventListener('change', () => {
+    if (!remoteProvider.value) return
+    applyRemoteSelection({name: remoteProvider.value, model: remoteModel.value || '', effort: remoteEffort.value || 'auto'})
+  })
+  remoteClearBtn.addEventListener('click', () => {
+    applyRemoteSelection(null, '기본 LLM을 자동 선택으로 초기화했습니다.')
+  })
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('anthias:default-llm-change', () => {
+      if (ui.lastState?.remote) renderRemotePanel(ui.lastState)
+    })
+  }
+
   chatBtn?.addEventListener('click', handleChatClick)
 
   ui.mounted = true
@@ -548,13 +776,62 @@ function ensureDom() {
   ui.modelSelect = modelSelect
   ui.effortSelect = effortSelect
   ui.selectedVersion = selectedVersion
+  ui.quotaAlert = quotaAlert
+  ui.quotaAlertText = quotaAlertText
+  ui.quotaSwitchBtn = quotaSwitchBtn
   ui.saveBtn = saveBtn
   ui.clearBtn = clearBtn
   ui.statusEl = statusEl
   ui.policyLive = policyLive
+  ui.remotePanel = remotePanel
+  ui.remoteBadge = remoteBadge
+  ui.remoteProvider = remoteProvider
+  ui.remoteModel = remoteModel
+  ui.remoteEffort = remoteEffort
+  ui.remoteAlert = remoteAlert
+  ui.remoteAlertText = remoteAlertText
+  ui.remoteSwitchBtn = remoteSwitchBtn
+  ui.remoteClearBtn = remoteClearBtn
+  ui.remoteStatus = remoteStatus
+  ui.remoteNote = remoteNote
   ui.forecastBox = forecastBox
   ui.chatIntent = chatIntent
   ui.chatBtn = chatBtn
+}
+
+function renderRemotePanel(state) {
+  if (!ui.remotePanel) return
+  const isRemote = Boolean(state?.remote)
+  ui.remotePanel.hidden = !isRemote
+  if (!isRemote) return
+  const current = readRemoteDefaultLlm()
+  const available = Array.isArray(state.available) ? state.available : []
+  const currentName = current?.name || ''
+  ui.remoteProvider.replaceChildren(new Option('자동 선택', ''))
+  for (const name of available) {
+    const q = quotaInfo(state.quota, name)
+    const label = q.label ? `${name} · ${q.label}` : name
+    ui.remoteProvider.add(new Option(label, name))
+  }
+  if (currentName && !available.includes(currentName)) {
+    ui.remoteProvider.add(new Option(`${currentName} · 현재 사용 불가`, currentName))
+  }
+  ui.remoteProvider.value = currentName
+  populateModelSelect(ui.remoteModel, currentName, current?.model || '', false)
+  ui.remoteEffort.value = efforts.includes(current?.effort) ? current.effort : 'auto'
+  ui.remoteEffort.disabled = !currentName
+  ui.remoteBadge.textContent = formatMainChatSummary(current)
+  renderQuotaAlert(ui.remoteAlert, ui.remoteAlertText, ui.remoteSwitchBtn, state, current, alt => {
+    const saved = writeRemoteDefaultLlm({name: alt, model: '', effort: current?.effort || 'auto'})
+    if (ui.remoteStatus) {
+      ui.remoteStatus.textContent = saved ? `기본 LLM을 ${saved.name}(으)로 전환했습니다.` : ''
+      ui.remoteStatus.dataset.tone = 'ok'
+    }
+    renderRemotePanel(state)
+  })
+  ui.remoteNote.textContent = state.grant
+    ? '이 기기에서 보내는 자동 작업에 기본 LLM 가중치를 적용합니다. 평가가 낮거나 잔여 한도가 부족하면 다른 CLI를 우선합니다.'
+    : '조회 전용 연결입니다. 요청 키로 연결하면 설정한 기본 LLM 가중치가 요청에 반영됩니다.'
 }
 
 export function mountConductor(state) {
@@ -564,6 +841,7 @@ export function mountConductor(state) {
 
   const isLocal = Boolean(state && !state.remote)
   if (ui.panel) ui.panel.hidden = !isLocal
+  renderRemotePanel(state)
   if (!isLocal) {
     if (ui.forecastBox) ui.forecastBox.hidden = true
     updateChatButton(state)
@@ -589,6 +867,8 @@ export function mountConductor(state) {
   for (const entry of entries) {
     const labelParts = [entry.name]
     if (entry.version) labelParts.push(`v${entry.version}`)
+    const q = quotaInfo(state.quota, entry.name)
+    if (q.label) labelParts.push(q.label)
     if (!entry.ready && entry.status) labelParts.push(entry.status)
     const option = new Option(labelParts.join(' · '), entry.name)
     if (!entry.ready && entry.name !== currentProviderValue && entry.name !== mainChat?.name) {
@@ -617,6 +897,9 @@ export function mountConductor(state) {
   syncControlStates()
   renderVersions(state)
   updateSelectedVersionNote()
+  renderQuotaAlert(ui.quotaAlert, ui.quotaAlertText, ui.quotaSwitchBtn, state, mainChat, alt => {
+    void submitMainChat({name: alt, model: '', effort: mainChat?.effort || 'auto'}, false)
+  })
   renderPolicyLive(state)
   updateChatButton(state)
   renderForecast()

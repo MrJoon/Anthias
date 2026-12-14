@@ -61,3 +61,30 @@ test('Gemini 스트림은 단계만 중계하고 마지막 사용량만 집계�
   incomplete.push('{"event":"init"}\n')
   assert(incomplete.finish().failed)
 })
+test('Claude 단계는 본문과 인자를 숨기고 최종 사용량만 반영한다',()=>{
+  const logs=[],r=outputReader('Claude','opus',line=>logs.push(line))
+  assert(argumentsFor('Claude',{effort:'low'}).includes('--verbose'))
+  const lines=[
+    {type:'assistant',message:{content:[{type:'tool_use',name:'Read',input:{path:'private'}}]}},
+    {type:'user',message:{content:[{type:'tool_result',content:'secret'}]}},
+    {type:'result',result:'ok',usage:{input_tokens:2,output_tokens:3}}
+  ].map(e=>JSON.stringify(e)).join('\n')
+  r.push(lines.slice(0,15));r.push(lines.slice(15)+'\n')
+  assert.deepEqual(logs,['파일 읽기 요청','도구 실행 완료'])
+  assert.equal(r.finish().usage.output,3)
+  const missing=outputReader('Claude')
+  missing.push('{"type":"assistant"}\n')
+  assert(missing.finish().failed)
+})
+test('Grok plain 출력은 본문을 노출하지 않고 수신 진행 이벤트만 기록한다',()=>{
+  const logs=[],r=outputReader('Grok','',line=>logs.push(line))
+  r.push('   ')
+  assert.deepEqual(logs,[])
+  r.push('비밀 본문 1\n')
+  r.push('비밀 본문 2')
+  assert.deepEqual(logs,['응답 수신 중'])
+  const result=r.finish()
+  assert.equal(result.failed,false)
+  assert.equal(result.text,'비밀 본문 1\n비밀 본문 2')
+  assert.deepEqual(logs,['응답 수신 중','응답 수신 완료'])
+})

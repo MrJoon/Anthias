@@ -100,7 +100,9 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
   const review = needsReview(job)
   job.review=review
   const paused = health.snapshot()
-  const queue = auto || review ? pool.filter(name=>!paused[name]) : pool.filter(name=>name===job.mode)
+  const queue = auto || review ? pool.filter(name=>!paused[name])
+    : options.fallbackOnLimit ? [job.mode, ...pool.filter(name=>name!==job.mode&&!paused[name])].filter((n,i,a)=>pool.includes(n)&&a.indexOf(n)===i)
+    : pool.filter(name=>name===job.mode)
   if (!queue.length) {
     job.steps.push({name:'Auto',role:'선택',status:'보류',
       text:'사용 가능한 CLI가 없습니다. 인증 또는 사용량을 확인한 뒤 다시 요청하세요.'})
@@ -146,7 +148,13 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
           queue.push(alternate)
         }
       }
-      if ((result.limited || result.auth || (options.retry && !retry)) && queue.length){
+      const canContinue = options.fallbackOnLimit && !auto && !review
+        ? result.limited
+        : (result.limited || result.auth || (options.retry && !retry))
+      if (canContinue && queue.length){
+        if(options.fallbackOnLimit&&!auto&&!review&&result.limited){
+          log(name+' 한도 도달 · '+queue[0]+'로 대체 대화')
+        }
         retry=true
         continue
       }

@@ -21,6 +21,7 @@ import {createQueue} from './queue.js'
 import {browse,repoInfo} from './explorer.js'
 import {contextFor} from './memory.js'
 import {verifyChanges,evaluateQuality} from './verify.js'
+import {createTunnel} from './tunnel.js'
 
 const health = new AgentHealth()
 const base = homedir()+'/.anthias/'+Buffer.from(process.cwd()).toString('base64url')
@@ -97,7 +98,8 @@ function reserved(name){
 }
 function route(job){
   const paused=health.snapshot()
-  return balance(recommend(available.filter(n=>!paused[n]&&!reserved(n)),learn(jobs),quota,job,settings.preferred),job,quota,settings.mainChat?.name,jobs)
+  const preferredDefault=job?.defaultLlm&&available.includes(job.defaultLlm)?job.defaultLlm:settings.mainChat?.name
+  return balance(recommend(available.filter(n=>!paused[n]&&!reserved(n)),learn(jobs),quota,job,settings.preferred),job,quota,preferredDefault,jobs)
 }
 const supports=mode=>['Auto','Review','Parallel'].includes(mode)?route({prompt:''}).length>0:available.includes(mode)
 
@@ -142,6 +144,7 @@ function history(remote){
   }))
 }
 const port=Number(process.env.PORT||4317)
+const tunnel=createTunnel({remotePort:port+1})
 
 async function runVerify(job){
   const runTests=!job.remote&&job.repair===true
@@ -179,7 +182,8 @@ async function start(job,controller,ticket){
     job.category=classify(job.prompt)
     job.selection=manual?'직접 지정':ranked[0]?.name
     if(job.chat){
-      job.status=await run(job,save,pool,invoke,health,{signal:controller.signal,context})
+      const fallbackPool=[...new Set([...pool,...ranked.map(r=>r.name)])]
+      job.status=await run(job,save,fallbackPool,invoke,health,{signal:controller.signal,context,fallbackOnLimit:true})
       return
     }
     const call=(name,prompt,dir,selection,options)=>{
@@ -257,6 +261,7 @@ let shuttingDown=false
 process.on('SIGTERM',()=>{
   shuttingDown=true
   queue.close()
+  tunnel.stop()
   void stopAllPreviews(350).catch(()=>{})
   controller?.abort()
   chatController?.abort()
@@ -342,7 +347,7 @@ function handler(remote){
         order:route({prompt:''}).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote)}
       if(remote)data.slackEnabled=slack.mode!=='off'
       if(slackSession)data.sessionExpires=slackSession.expires
-      if(!remote) Object.assign(data,{versions:catalog.versions,mainChat:settings.mainChat||null,notifications:!!slack.notifications,slack:slack.status(),key,grant:access,projects:config.items,providers,preferred:settings.preferred,reserve:settings.reserve,recoveryFloor:settings.recoveryFloor,stats:learn(jobs)})
+      if(!remote) Object.assign(data,{versions:catalog.versions,mainChat:settings.mainChat||null,tunnel:tunnel.status(),notifications:!!slack.notifications,slack:slack.status(),key,grant:access,projects:config.items,providers,preferred:settings.preferred,reserve:settings.reserve,recoveryFloor:settings.recoveryFloor,stats:learn(jobs)})
       if(requester) data.grant={expires:Math.min(access.expires,slackSession?.expires??Infinity),remaining:access.remaining,...(access.direct?{direct:true}:{})}
       return reply(200,data)
     }
@@ -374,6 +379,16 @@ function handler(remote){
     if(!remote&&req.url==='/slack'){
       try{return reply(await slack.configure(body))}
       catch{return reply(500)}
+    }
+    if(!remote&&req.url==='/tunnel'){
+      const {action}=body
+      if(action==='start'){
+        const next=await tunnel.start()
+        return reply(next.state==='running'?200:422,{tunnel:next})
+      }
+      if(action==='stop')return reply(200,{tunnel:tunnel.stop()})
+      if(action==='refresh')return reply(200,{tunnel:tunnel.refresh()})
+      return reply(400)
     }
     if(!remote && req.url==='/providers'){
       if(active())return reply(409)
@@ -502,13 +517,24 @@ function handler(remote){
     if(slackSession?.away&&access!==slackSession&&currentGrant()!==access)return reply(409)
     if(body.projectId && body.projectId!==config.selected)return reply(409)
     const chat=!remote&&body.chat===true
+    let chatFallbackFrom=''
     if(chat){
-      if(!settings.mainChat||!available.includes(settings.mainChat.name))return reply(409)
-      Object.assign(body,settings.mainChat,{mode:settings.mainChat.name,repair:false,recover:false,queue:false})
+      if(!settings.mainChat)return reply(409)
+      const primaryAvailable=available.includes(settings.mainChat.name)
+      const primaryExhausted=providers.find(p=>p.name===settings.mainChat.name)?.status==='한도 소진'
+      const fallbackName=!primaryAvailable&&primaryExhausted?route({prompt:typeof body.prompt==='string'?body.prompt:''})[0]?.name:null
+      if(!primaryAvailable&&!fallbackName)return reply(409)
+      if(primaryAvailable){
+        Object.assign(body,settings.mainChat,{mode:settings.mainChat.name,repair:false,recover:false,queue:false})
+      }else{
+        chatFallbackFrom=settings.mainChat.name
+        Object.assign(body,{model:'',effort:settings.mainChat.effort||'auto',mode:fallbackName,repair:false,recover:false,queue:false})
+      }
     }
-    const {prompt,mode,effort='auto',model='',tokens=0,usd=0,session='기본'}=body
+    const {prompt,mode,effort='auto',model='',defaultLlm='',tokens=0,usd=0,session='기본'}=body
     if(!Number.isSafeInteger(tokens)||tokens<0||!Number.isFinite(usd)||usd<0||
        typeof session!=='string'||!session.trim()||session.length>60)return reply(400)
+    if(typeof defaultLlm!=='string'||(defaultLlm&&!available.includes(defaultLlm)))return reply(400)
     if(!efforts.includes(effort)||typeof model!=='string'||(model && !models[mode]?.includes?.(model))) return reply(400)
     if(typeof prompt!=='string'|| !prompt.trim()||prompt.length>4000||!available.length||
        !['Auto','Review','Parallel',...available].includes(mode)) return reply(400)
@@ -516,7 +542,8 @@ function handler(remote){
     const wait=remote && !access.direct && access.remaining===0
     if(wait && scoped().filter(j=>j.status===pending).length>=5) return reply(429)
     if(!queued && !wait && ((chat?jobs.some(j=>j.chat&&j.status==='실행 중'):active()) || !supports(mode))) return reply(409)
-    const job={chat,recover:!remote&&body.recover===true,repair:!remote&&body.repair===true,id:randomUUID(),projectId:config.selected,tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,remote,date:Date.now(),steps:[],status:pending}
+    const job={chat,recover:!remote&&body.recover===true,repair:!remote&&body.repair===true,id:randomUUID(),projectId:config.selected,tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),remote,date:Date.now(),steps:[],status:pending}
+    if(chatFallbackFrom)job.note=chatFallbackFrom+' 한도 소진으로 '+mode+'로 대체 대화했습니다.'
     if(body.image){
       if(remote||chat||queued||!['Gemini','Codex'].includes(mode))return reply(400)
       try{attachments.set(job.id,saveImage(base,body.image))}catch{return reply(400)}

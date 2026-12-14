@@ -107,8 +107,8 @@ function qualityInfo(quality) {
   if (!hasScore && !summary) return null;
   const rawScore = hasScore ? quality.score : null;
   const pct = rawScore == null ? 0 : rawScore <= 5 && rawScore >= 0 ? Math.round((rawScore / 5) * 100) : Math.max(0, Math.min(100, Math.round(rawScore)));
-  const tier = rawScore == null ? '' : pct >= 80 ? '우수' : pct >= 60 ? '양호' : '보완 필요';
-  const cls = rawScore == null ? '' : pct >= 80 ? 'is-high' : pct >= 60 ? 'is-mid' : 'is-low';
+  const tier = rawScore == null ? '' : pct >= 90 ? '우수' : pct >= 75 ? '양호' : pct >= 60 ? '보통' : pct >= 40 ? '미흡' : '실패';
+  const cls = rawScore == null ? '' : pct >= 75 ? 'is-high' : pct >= 60 ? 'is-mid' : 'is-low';
   const scoreLabel = rawScore == null ? '품질 평가' : rawScore <= 5 && !Number.isInteger(rawScore) ? `품질 ${rawScore}/5` : `품질 ${rawScore}점`;
   return { rawScore, pct, tier, cls, scoreLabel, summary };
 }
@@ -136,7 +136,7 @@ function renderQualityCard(quality) {
     box.append(bar);
   }
   if (info.summary) {
-    box.append(el('p', 'st-quality-summary', info.summary));
+    box.append(el('p', 'st-quality-summary', info.summary.replace(/^품질 점수 \d+\/100 \([^)]+\) · /,'')));
   }
   return box;
 }
@@ -348,12 +348,12 @@ function renderDagSvg(model) {
     rect.setAttribute('rx', '9');
     const fill =
       node.status === '완료'
-        ? '#def7ec'
+        ? 'var(--st-ok-soft)'
         : node.status === '실행 중'
-          ? '#e0f7ee'
+          ? 'var(--st-accent-soft)'
           : node.status === '실패' || node.status === '중단'
-            ? '#fee2e2'
-            : '#edf5f2';
+            ? 'var(--st-danger-soft)'
+            : 'var(--st-surface-2)';
     const stroke =
       node.status === '완료'
         ? '#0c7a59'
@@ -373,7 +373,7 @@ function renderDagSvg(model) {
     text.setAttribute('text-anchor', 'middle');
     text.setAttribute('font-size', '11');
     text.setAttribute('font-weight', '700');
-    text.setAttribute('fill', '#132825');
+    text.setAttribute('fill', 'var(--st-text)');
     const shortTitle = node.title.length > 13 ? `${node.title.slice(0, 12)}…` : node.title;
     text.textContent = shortTitle;
     g.append(text);
@@ -741,7 +741,8 @@ function renderCollabPanel(ctx, state, allJobs) {
 
   const dagWrap = el('div', 'st-dag-wrap');
   dagWrap.id = 'studio-dag';
-  dagWrap.append(renderDagSvg(model));
+  if (model.isDag) dagWrap.append(renderDagSvg(model));
+  else dagWrap.classList.add('st-sequence');
 
   const wavesEl = el('div', 'st-dag-waves');
   for (const wave of model.waves) {
@@ -765,8 +766,12 @@ function renderCollabPanel(ctx, state, allJobs) {
         el('span', `st-pill ${statusClass(node.status)}`, node.status)
       );
       nodeBtn.append(top);
-      nodeBtn.append(el('span', 'st-dag-node-meta', [node.agent, node.meta].filter(Boolean).join(' · ')));
+      nodeBtn.append(el('span', 'st-dag-node-meta', [model.isDag && node.agent, node.meta].filter(Boolean).join(' · ')));
 
+      const failure = node.steps.findLast(s => s.status === '실패' && s.text);
+      if (failure && node.status === '실패') {
+        nodeBtn.append(el('span', 'st-failure', failure.text.split('\n')[0].slice(0, 120)));
+      }
       if (model.isDag && node.index >= 0) {
         const deps = el('div', 'st-dag-deps');
         if (node.dependsOn.length) {
@@ -802,7 +807,7 @@ function renderCollabPanel(ctx, state, allJobs) {
   );
 
   const tabSpecs = [
-    { id: 'all', label: `전체 단계 (${allEventsCount})`, live: isRunning },
+    { id: 'all', label: `전체 로그 (${allEventsCount})`, live: isRunning },
     ...model.nodes.map((n) => {
       const count = n.steps.reduce((acc, s) => acc + (Array.isArray(s?.events) ? s.events.length : 0), 0);
       return {
@@ -813,7 +818,7 @@ function renderCollabPanel(ctx, state, allJobs) {
     }),
   ];
 
-  for (const spec of tabSpecs) {
+  for (const spec of model.isDag ? tabSpecs : tabSpecs.slice(0, 1)) {
     const tabBtn = btn('', 'st-log-tab', {
       role: 'tab',
       'aria-selected': String(ctx.selectedStageId === spec.id),
@@ -826,6 +831,15 @@ function renderCollabPanel(ctx, state, allJobs) {
       renderCollabPanel(ctx, state, allJobs);
     });
     tabs.append(tabBtn);
+  }
+  if (!model.isDag) {
+    tabs.removeAttribute('role');
+    const reset = tabs.firstChild;
+    reset.removeAttribute('role');
+    reset.removeAttribute('aria-selected');
+    reset.disabled = ctx.selectedStageId === 'all';
+    const active = model.nodes.find(n => n.id === ctx.selectedStageId);
+    tabs.append(el('span', 'st-filter-note', active ? active.title + '만 표시 중' : '단계를 선택하면 해당 로그만 표시됩니다'));
   }
   logsBox.append(tabs);
 
@@ -1144,6 +1158,9 @@ export function mountGraph(state, selected){
   ensurePwaUi(ctx)
   ctx.dom.collab=document.getElementById('studio-collab')
   const rows=selected?[selected]:state.jobs
-  if(selected)ctx.selectedJobKey=jobKey(selected,0)
+  if(selected && ctx.selectedJobKey!==jobKey(selected,0)){
+    ctx.selectedJobKey=jobKey(selected,0)
+    ctx.selectedStageId='all'
+  }
   renderCollabPanel(ctx,state,rows)
 }

@@ -68,17 +68,46 @@ test('실패 및 검증 실패 후 상위 모델과 추론 강도로 자동 에�
   assert.deepEqual(plan(simple,'Codex',false,{stats:badStats}),{model:'gpt-6.2-sol',effort:'medium'})
 })
 
-test('balance는 품질이 유사한 워커를 우선해 메인 채팅 제공자를 보호',()=>{
-  const quota={Codex:{five:80,week:80},Gemini:{five:80,week:80}}
+test('balance는 품질과 잔여량이 비슷할 때 기본 LLM에 가중치를 주고 평판·잔여량이 낮으면 다른 CLI를 우선한다',()=>{
+  const equalQuota={Codex:{five:80,week:80},Gemini:{five:80,week:80}}
   const job={prompt:'일반 개발'}
-  const rows=recommend(['Codex','Gemini'],{},quota,job)
+  const rows=recommend(['Codex','Gemini'],{},equalQuota,job)
   assert.equal(rows[0].name,'Codex')
   const snapshot=rows.map(r=>({...r}))
 
-  const balanced=balance(rows,job,quota,'Codex',[])
-  assert.equal(balanced[0].name,'Gemini')
-  assert.equal(balanced.find(r=>r.name==='Codex').protected,true)
+  // 품질·잔여량이 비슷하면 기본 LLM(Gemini)이 가중치를 받아 우선 선택된다
+  const boosted=balance(rows,job,equalQuota,'Gemini',[])
+  assert.equal(boosted[0].name,'Gemini')
+  assert.equal(boosted[0].preferredDefault,true)
+  assert(boosted[0].defaultBoost>0)
   assert.deepEqual(rows,snapshot)
+
+  // 기본 LLM의 평가가 낮으면 가중치를 주지 않고 다른 모델이 선택된다
+  const badMainStats=learn([
+    {prompt:'일반 개발',steps:[{name:'Gemini',role:'개발',status:'완료',rating:-1}]},
+    {prompt:'기능 구현',steps:[{name:'Gemini',role:'개발',status:'실패',rating:-1}]},
+    {prompt:'일반 개발',steps:[{name:'Codex',role:'개발',status:'완료',rating:1}]}
+  ])
+  const ratedRows=recommend(['Codex','Gemini'],badMainStats,equalQuota,job)
+  const ratedBalanced=balance(ratedRows,job,equalQuota,'Gemini',[])
+  assert.equal(ratedBalanced[0].name,'Codex')
+  assert.equal(ratedBalanced.find(r=>r.name==='Gemini').preferredDefault,false)
+  assert.equal(ratedBalanced.find(r=>r.name==='Gemini').defaultBoost,0)
+
+  // 기본 LLM의 잔여 한도가 부족하면 가중치 없이 보호하고 여유 있는 CLI를 우선한다
+  const lowMainQuota={Codex:{five:6,week:62},Gemini:{five:98,week:83}}
+  const lowRows=recommend(['Codex','Gemini'],{},lowMainQuota,job)
+  const lowBalanced=balance(lowRows,job,lowMainQuota,'Codex',[])
+  assert.equal(lowBalanced[0].name,'Gemini')
+  assert.equal(lowBalanced.find(r=>r.name==='Codex').preferredDefault,false)
+  assert.equal(lowBalanced.find(r=>r.name==='Codex').protected,true)
+
+  // 기본 LLM 잔여 한도가 중간 구간(25%)이면 가중치가 줄어 여유 많은 CLI가 우선한다
+  const midMainQuota={Codex:{five:25,week:80},Gemini:{five:90,week:90}}
+  const midRows=recommend(['Codex','Gemini'],{},midMainQuota,job)
+  const midBalanced=balance(midRows,job,midMainQuota,'Codex',[])
+  assert.equal(midBalanced[0].name,'Gemini')
+  assert(midBalanced.find(r=>r.name==='Codex').defaultBoost>0&&midBalanced.find(r=>r.name==='Codex').defaultBoost<0.09)
 })
 
 test('balance는 사용자 선호와 명확한 품질 우위를 보존',()=>{
@@ -212,4 +241,29 @@ test('보존선 아래의 예비 도구는 명시한 하한을 초과하고 일�
     assert.equal(calls,expected-1)
     assert.equal(job.steps.length,expected)
   }
+})
+
+test('대화 모드에서 기본 LLM이 한도 도달일 때만 사용 가능한 다른 CLI로 대체한다',async()=>{
+  const {run,AgentHealth}=await import('./runner.js')
+  const limitedJob={chat:true,mode:'Codex',prompt:'안녕',steps:[]}
+  const calls=[]
+  const status=await run(limitedJob,()=>{},['Codex','Gemini'],async(name,text,dir,selection,opts)=>{
+    calls.push({name,chat:opts.chat})
+    return name==='Codex'?{ok:false,limited:true,text:'usage limit'}:{ok:true,text:'안녕하세요'}
+  },new AgentHealth(),{fallbackOnLimit:true})
+  assert.equal(status,'완료')
+  assert.deepEqual(calls,[{name:'Codex',chat:true},{name:'Gemini',chat:true}])
+  assert.equal(limitedJob.steps[0].status,'한도 도달')
+  assert.equal(limitedJob.steps[1].role,'대화')
+  assert.equal(limitedJob.steps[1].status,'완료')
+
+  // 일반 실패에서는 임의로 다른 CLI로 전환하지 않는다
+  const failJob={chat:true,mode:'Codex',prompt:'안녕',steps:[]}
+  const failCalls=[]
+  const failStatus=await run(failJob,()=>{},['Codex','Gemini'],async name=>{
+    failCalls.push(name)
+    return {ok:false,limited:false,text:'network error'}
+  },new AgentHealth(),{fallbackOnLimit:true})
+  assert.equal(failStatus,'중단')
+  assert.deepEqual(failCalls,['Codex'])
 })

@@ -328,3 +328,22 @@ test('iOS Safari shows install guide and blocked storage does not break mountStu
   el('.st-view-tab[data-view="list"]').click();
   assert.equal(el('#room').dataset.studioView, 'list');
 });
+
+test('순차 실행은 단계 카드에서 실패 사유와 로그 필터를 제공한다',async t=>{
+  const {el,all}=setupDom(t)
+  el('#room').hidden=false
+  const {mountStudio}=await import(`./public/studio.js?case=${++seq}`)
+  const state=sampleState()
+  state.jobs.shift()
+  const job=state.jobs[0]
+  job.steps.unshift({role:'개발',name:'Gemini',status:'실패',text:'읽기 거부',events:[{at:1,message:'실패'}]})
+  job.quality={score:65,summary:'품질 점수 65/100 (보통) · 실행 완료'}
+  mountStudio(state)
+  assert(!el('#studio-dag svg'))
+  assert.equal(el('.st-failure').textContent,'읽기 거부')
+  assert.match(el('#studio-collab .st-quality').textContent,/보통/)
+  el('#studio-dag .st-dag-node').click()
+  assert.equal(all('#studio-logs .st-log-row').length,1)
+  el('#studio-logs .st-log-tab').click()
+  assert.equal(all('#studio-logs .st-log-row').length,2)
+})

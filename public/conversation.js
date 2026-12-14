@@ -1,6 +1,8 @@
 import {renderMeters} from './dashboard.js'
 import {renderReply} from './prose.js'
 import {mountGraph} from './studio.js'
+import {models,efforts} from './planner.js'
+import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange} from './conductor.js'
 const $=q=>document.querySelector(q)
 function add(parent,tag,cls,text){
   const n=document.createElement(tag)
@@ -30,7 +32,8 @@ export function usageLine(job){
   }).join('  /  ')
 }
 const labels={chat:'대화',dash:'대시보드',tools:'프로젝트',prefs:'설정',detail:'실행 상세'}
-let data,screen='chat',thread,detail,asChat,scroll=0,renderKey
+const effortNames={auto:'자동 선택',low:'low',medium:'medium',high:'high',xhigh:'xhigh'}
+let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false
 const session=j=>j.session||'기본'
 function titleFor(name){
   if(!/^새 대화 · \d+$/.test(name))return name
@@ -103,10 +106,130 @@ function show(page,id){
   if(page==='chat'&&renderKey)$('#messages').scrollTop=scroll
   $('#surface').scrollTop=0
 }
+function activeDefaultLlm(){
+  return data?.remote?readRemoteDefaultLlm():normalizeMainChat(data?.mainChat)
+}
+function populateQuickModels(providerName,preferredModel=''){
+  const modelSelect=$('#quickDefaultModel')
+  const wrap=$('#quickDefaultModelWrap')
+  if(!modelSelect||!wrap)return
+  const list=providerName?[...new Set(models[providerName]||[])]:[]
+  modelSelect.replaceChildren(new Option('자동 모델',''))
+  for(const m of list)modelSelect.add(new Option(m,m))
+  if(preferredModel&&!list.includes(preferredModel))modelSelect.add(new Option(preferredModel,preferredModel))
+  modelSelect.value=preferredModel&&providerName?preferredModel:''
+  modelSelect.disabled=savingDefault||!providerName||!list.length
+  wrap.hidden=!providerName||!list.length
+}
+function syncQuickDefault(statusMessage){
+  const box=$('#quickDefaultLlm')
+  const providerSelect=$('#quickDefaultProvider')
+  const effortSelect=$('#quickDefaultEffort')
+  const effortWrap=$('#quickDefaultEffortWrap')
+  if(!box||!providerSelect||!effortSelect||!data)return
+  const current=activeDefaultLlm()
+  const available=Array.isArray(data.available)?data.available:[]
+  const currentName=current?.name||''
+  providerSelect.replaceChildren(new Option('자동 선택',''))
+  for(const name of available){
+    const q=quotaInfo(data.quota,name)
+    providerSelect.add(new Option(q.label?name+' · '+q.label:name,name))
+  }
+  if(currentName&&!available.includes(currentName)){
+    const status=data.providers?.find(p=>p.name===currentName)?.status||'사용 불가'
+    providerSelect.add(new Option(currentName+' · '+status,currentName))
+  }
+  providerSelect.value=currentName
+  providerSelect.disabled=savingDefault
+  populateQuickModels(currentName,current?.model||'')
+  effortSelect.value=efforts.includes(current?.effort)?current.effort:'auto'
+  effortSelect.disabled=savingDefault||!currentName
+  if(effortWrap)effortWrap.hidden=!currentName
+  const quotaEl=$('#quickDefaultQuota')
+  const q=currentName?quotaInfo(data.quota,currentName):null
+  const unavailable=Boolean(currentName&&!available.includes(currentName))
+  if(quotaEl){
+    if(!currentName){
+      quotaEl.textContent='자동 배정'
+      quotaEl.classList.remove('is-low')
+    }else if(unavailable){
+      const status=data.providers?.find(p=>p.name===currentName)?.status||'사용 불가'
+      quotaEl.textContent=status
+      quotaEl.classList.add('is-low')
+    }else if(q?.label){
+      quotaEl.textContent=q.low?q.label+' · 부족':q.label
+      quotaEl.classList.toggle('is-low',q.low)
+    }else{
+      quotaEl.textContent=''
+      quotaEl.classList.remove('is-low')
+    }
+  }
+  const alertBox=$('#quickDefaultAlert')
+  const alertText=$('#quickDefaultAlertText')
+  const switchBtn=$('#quickDefaultSwitch')
+  if(alertBox&&alertText&&switchBtn){
+    const alt=currentName?bestAlternativeProvider(data,currentName):null
+    if(currentName&&(unavailable||q?.low)){
+      const status=data.providers?.find(p=>p.name===currentName)?.status||'사용 불가'
+      alertText.textContent=unavailable
+        ?currentName+' '+status
+        :currentName+' 잔여 한도 부족 ('+q.label+')'
+      switchBtn.hidden=!alt
+      if(alt){
+        switchBtn.textContent=alt+'로 바로 전환'
+        switchBtn.disabled=savingDefault
+        switchBtn.onclick=()=>void saveQuickDefault({name:alt,model:'',effort:current?.effort||'auto'})
+      }
+      alertBox.hidden=false
+    }else{
+      alertBox.hidden=true
+    }
+  }
+  const note=$('#quickDefaultNote')
+  if(note){
+    note.textContent=statusMessage||(data.remote
+      ?'이 기기의 기본 LLM으로 저장되며, 자동 작업은 품질과 잔여 한도를 함께 반영합니다.'
+      :'대화는 기본 LLM이 맡고, 자동 작업은 품질과 잔여 한도가 충분할 때 가중치를 줍니다.')
+  }
+}
+async function saveQuickDefault(next){
+  if(!data||savingDefault)return
+  const normalized=normalizeMainChat(next)
+  if(data.remote){
+    const saved=writeRemoteDefaultLlm(normalized)
+    updateMode()
+    syncQuickDefault(saved?'기본 LLM을 '+saved.name+'(으)로 변경했어요.':'기본 LLM을 자동 선택으로 바꿨어요.')
+    return
+  }
+  savingDefault=true
+  let feedback=''
+  syncQuickDefault('저장 중…')
+  try{
+    const response=await fetch('/main-chat',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(normalized||{name:''})
+    })
+    if(!response.ok){
+      feedback='기본 LLM을 변경하지 못했습니다. 사용 가능한 CLI를 확인해 주세요.'
+      return
+    }
+    data.mainChat=normalized
+    notifyDefaultLlmChange(normalized)
+    feedback=normalized?'기본 LLM을 '+normalized.name+'(으)로 변경했어요.':'기본 LLM을 자동 선택으로 바꿨어요.'
+  }catch{
+    feedback='서버 연결을 확인해 주세요.'
+  }finally{
+    savingDefault=false
+    updateMode()
+    if(feedback)syncQuickDefault(feedback)
+  }
+}
 function updateMode(){
   const chat=$('#cd-chat-submit')
   $('#dock').dataset.policy=!data.remote?'':!data.grant?'조회 전용':!(data.grant.direct||data.grant.remaining)?'승인 후 실행':'바로 실행'
-  const allowed=!data.remote&&!!data.mainChat?.name&&data.available.includes(data.mainChat.name)
+  const mainExhausted=data.providers?.some(p=>p.name===data.mainChat?.name&&p.status==='한도 소진')
+  const allowed=!data.remote&&!!data.mainChat?.name&&(data.available.includes(data.mainChat.name)||(mainExhausted&&data.available.length>0))
   if(!allowed)asChat=false
   else if(asChat==null)asChat=true
   $('#intentSwitch').hidden=!allowed
@@ -115,15 +238,30 @@ function updateMode(){
   const btn=asChat?chat:$('#startWork')
   if(chat)chat.hidden=!asChat
   $('#startWork').hidden=asChat
-  const name=asChat?data.mainChat.name:$('#mode').selectedOptions[0]?.textContent
+  const def=activeDefaultLlm()
+  const q=def?.name?quotaInfo(data.quota,def.name):null
+  const defUnavail=Boolean(def?.name&&!data.available.includes(def.name))
+  const modeVal=$('#mode').value
+  const modeText=$('#mode').selectedOptions[0]?.textContent||'자동 선택'
+  const name=asChat?data.mainChat.name:modeText
   $('#dock').classList.toggle('talking',asChat)
   btn.title=btn.getAttribute('aria-label')||btn.textContent
   $('#compose textarea').placeholder=asChat?'메시지':data.remote&&!(data.grant?.direct||data.grant?.remaining)?'작업 요청 · 승인 필요':$('#queue')?.checked?'예약할 작업':'작업 요청'
   $('#compose textarea').setAttribute('aria-label',asChat?'메시지':'작업 요청')
   btn.setAttribute('aria-label',asChat?'메시지 보내기':data.remote&&!(data.grant?.direct||data.grant?.remaining)?'승인 요청 보내기':$('#queue')?.checked?'작업 예약':'작업 시작')
-  const label=asChat?name:data.remote&&!(data.grant?.direct||data.grant?.remaining)?'승인 요청':$('#queue')?.checked?'예약':name
+  const qTag=defUnavail?'소진':q?.short
+  const label=asChat?(qTag?name+' ('+qTag+')':name)
+    :data.remote&&!(data.grant?.direct||data.grant?.remaining)?(modeVal==='Auto'&&def?.name?'승인 · '+def.name:'승인 요청')
+    :$('#queue')?.checked?'예약'
+    :modeVal==='Auto'&&def?.name?(qTag?'자동 · '+def.name+'('+qTag+')':'자동 · '+def.name)
+    :name
   $('#activeModel').textContent=label
-  $('#modelInfo').textContent=(asChat?'대화 · ':'작업 · ')+name+(data.remote?((data.grant?.direct||data.grant?.remaining)?' · 즉시 실행':' · 승인 후 실행'):'')
+  $('#activeModel').classList.toggle('is-low',Boolean(def?.name&&(defUnavail||q?.low)&&(asChat||modeVal==='Auto')))
+  $('#modelInfo').textContent=(asChat?'대화 · ':'작업 · ')+name
+    +(!asChat&&modeVal==='Auto'&&def?.name?' · 기본 '+def.name:'')
+    +(asChat&&q?.label?' · '+q.label:'')
+    +(data.remote?((data.grant?.direct||data.grant?.remaining)?' · 즉시 실행':' · 승인 후 실행'):'')
+  if(!savingDefault)syncQuickDefault()
 }
 const expanded=new Set()
 function when(time){
@@ -221,9 +359,16 @@ function paint(){
   $('#pageName').textContent=screen==='chat'?(thread==='기본'?'대화':titleFor(thread)):labels[screen]
   const rows=data.jobs.filter(j=>session(j)===thread).sort((a,b)=>b.date-a.date)
   const list=$('#threadList')
+  const offset=list.scrollTop
+  const latest=new Map()
+  for(const job of data.jobs){
+    const name=session(job)
+    if(!latest.has(name)||job.date>latest.get(name).date)latest.set(name,job)
+  }
+  const ordered=[...latest].sort((a,b)=>b[1].date-a[1].date)
+  if(!latest.has(thread))ordered.unshift([thread,null])
   list.replaceChildren()
-  for(const name of new Set([thread,...data.jobs.map(session)])){
-    const recent=data.jobs.find(j=>session(j)===name)
+  for(const [name,recent] of ordered){
     const b=add(list,'button','light thread')
     add(b,'strong','threadName',titleFor(name))
     if(recent)add(b,'time','threadTime',when(recent.date))
@@ -238,8 +383,11 @@ function paint(){
     b.onclick=()=>changeThread(name)
   }
   filterThreads()
+  list.scrollTop=offset
   $('#permissions').hidden=$('#permissionTitle').hidden=!data.remote
-  $('#modelSection').hidden=$('#externalSection').hidden=!!data.remote
+  $('#modelSection').hidden=false
+  $('#externalSection').hidden=!!data.remote
+  $('#pcList')?.renderPCs?.()
   if(screen==='chat')timeline(rows)
   if(screen==='dash')renderMeters($('#meters'),data)
   if(screen==='detail'||screen==='dash'){
@@ -251,7 +399,6 @@ function paint(){
       const i=data.jobs.indexOf(selected)
       Array.from($('#jobs').children).forEach((card,k)=>card.hidden=i!==k)
       const card=$('#jobs').children[i]
-      if(card&&selected.quality&&!card.querySelector('.verdict'))add(card,'p','verdict',selected.quality.summary)
       if(card&&selected.quotaUsed&&Object.keys(selected.quotaUsed).length&&!card.querySelector('.quota-note'))
         add(card,'p','quota-note','%는 실행 전후 5시간 잔여율 차이입니다. 같은 계정의 다른 활동도 포함될 수 있습니다.')
     }
@@ -402,7 +549,87 @@ function setupIntro(){
   try{seen=window.localStorage.getItem(key)==='done'}catch{}
   if(!seen&&dialog.showModal)open()
 }
+function setupPCs(){
+  const form=$('#pcForm'), notice=$('#pcNotice'), list=$('#pcList')
+  const key='anthias.pcs.v1'
+  const currentOrigin=()=>{
+    try{return window.location?.protocol==='https:'?window.location.origin:''}
+    catch{return ''}
+  }
+  const valid=pc=>{
+    try{
+      const url=new URL(pc.origin)
+      return url.protocol==='https:' && url.origin===pc.origin && typeof pc.name==='string' && pc.name.trim() && pc.name.length<=40
+    }catch{return false}
+  }
+  let pcs=[]
+  try{
+    const stored=JSON.parse(window.localStorage.getItem(key)||'[]')
+    if(Array.isArray(stored))pcs=stored.filter(valid)
+  }catch{notice.textContent='저장한 목록을 읽지 못했습니다.'}
+  let fillBtn=$('#pcFillCurrent')
+  if(!fillBtn&&form){
+    fillBtn=add(form,'button','light','현재 주소 채우기')
+    fillBtn.type='button'
+    fillBtn.id='pcFillCurrent'
+    fillBtn.onclick=()=>{
+      const origin=currentOrigin()
+      if(!origin)return
+      form.elements.pcUrl.value=origin
+      if(!form.elements.pcName.value.trim())form.elements.pcName.value=window.location.hostname.split('.')[0].slice(0,40)
+      form.elements.pcName.focus()
+    }
+  }
+  function save(next){
+    try{window.localStorage.setItem(key,JSON.stringify(next))}
+    catch{notice.textContent='브라우저 저장 공간을 확인하세요.';return false}
+    pcs=next
+    notice.textContent=''
+    render()
+    return true
+  }
+  function render(){
+    const origin=currentOrigin()
+    if(fillBtn)fillBtn.hidden=!origin||pcs.some(pc=>pc.origin===origin)
+    list.replaceChildren()
+    for(const pc of pcs){
+      const row=add(list,'div','pc-row')
+      const isCurrent=Boolean(origin&&pc.origin===origin)
+      const link=add(row,'a','',pc.name)
+      link.href=pc.origin
+      link.target='_blank'
+      link.rel='noopener noreferrer'
+      add(link,'small','',isCurrent?pc.origin+' · 현재 접속 중':pc.origin)
+      if(isCurrent&&$('#leave')&&!$('#leave').hidden){
+        const disconnect=add(row,'button','light','연결 끊기')
+        disconnect.type='button'
+        disconnect.setAttribute('aria-label',pc.name+' 연결 끊기')
+        disconnect.onclick=()=>$('#leave').click()
+      }
+      const remove=add(row,'button','light','삭제')
+      remove.type='button'
+      remove.setAttribute('aria-label',pc.name+' 목록에서 삭제')
+      remove.onclick=()=>save(pcs.filter(item=>item!==pc))
+    }
+  }
+  form.onsubmit=e=>{
+    e.preventDefault()
+    const name=form.elements.pcName.value.trim()
+    const raw=form.elements.pcUrl.value.trim()
+    let origin
+    try{origin=new URL(raw).origin}catch{}
+    if(!valid({name,origin})||!/^https:\/\/[^/?#@\\\s]+\/?$/i.test(raw)){
+      notice.textContent='PC 이름과 경로·키가 없는 HTTPS 주소를 입력하세요.'
+      return
+    }
+    if(pcs.some(pc=>pc.origin===origin)){notice.textContent='이미 등록한 주소입니다.';return}
+    if(save([...pcs,{name,origin}]))form.reset()
+  }
+  list.renderPCs=render
+  render()
+}
 function setup(){
+  setupPCs()
   const viewport=window.visualViewport
   if(viewport){
     const sync=()=>{
@@ -512,7 +739,60 @@ function setup(){
   done.onclick=()=>{options(false);ta.focus()}
   const info=add(panel,'p','model-info')
   info.id='modelInfo'
-  panel.prepend(heading,info,$('#intentSwitch'))
+  const defaultBox=add(panel,'section','default-llm-box')
+  defaultBox.id='quickDefaultLlm'
+  defaultBox.setAttribute('aria-label','기본 LLM 설정')
+  const defaultHead=add(defaultBox,'div','default-llm-head')
+  add(defaultHead,'strong','','기본 LLM')
+  const defaultQuota=add(defaultHead,'span','default-llm-quota')
+  defaultQuota.id='quickDefaultQuota'
+  const defaultGrid=add(defaultBox,'div','default-llm-grid')
+  const pLabel=add(defaultGrid,'label','','에이전트')
+  const pSelect=add(pLabel,'select','')
+  pSelect.id='quickDefaultProvider'
+  pSelect.setAttribute('aria-label','기본 LLM 선택')
+  const mLabel=add(defaultGrid,'label','','모델')
+  mLabel.id='quickDefaultModelWrap'
+  const mSelect=add(mLabel,'select','')
+  mSelect.id='quickDefaultModel'
+  mSelect.setAttribute('aria-label','기본 LLM 모델')
+  const eLabel=add(defaultGrid,'label','','추론 강도')
+  eLabel.id='quickDefaultEffortWrap'
+  const eSelect=add(eLabel,'select','')
+  eSelect.id='quickDefaultEffort'
+  eSelect.setAttribute('aria-label','기본 LLM 추론 강도')
+  for(const level of efforts)eSelect.add(new Option(effortNames[level]||level,level))
+  const alertBox=add(defaultBox,'div','default-llm-alert')
+  alertBox.id='quickDefaultAlert'
+  alertBox.hidden=true
+  add(alertBox,'span','').id='quickDefaultAlertText'
+  const switchBtn=add(alertBox,'button','light','')
+  switchBtn.type='button'
+  switchBtn.id='quickDefaultSwitch'
+  const defaultNote=add(defaultBox,'p','default-llm-note')
+  defaultNote.id='quickDefaultNote'
+  defaultNote.setAttribute('role','status')
+  defaultNote.setAttribute('aria-live','polite')
+  pSelect.addEventListener('change',()=>{
+    const name=pSelect.value
+    populateQuickModels(name,'')
+    if(!name)eSelect.value='auto'
+    void saveQuickDefault(name?{name,model:mSelect.value||'',effort:eSelect.value||'auto'}:null)
+  })
+  mSelect.addEventListener('change',()=>{
+    if(!pSelect.value)return
+    void saveQuickDefault({name:pSelect.value,model:mSelect.value||'',effort:eSelect.value||'auto'})
+  })
+  eSelect.addEventListener('change',()=>{
+    if(!pSelect.value)return
+    void saveQuickDefault({name:pSelect.value,model:mSelect.value||'',effort:eSelect.value||'auto'})
+  })
+  window.addEventListener('anthias:default-llm-change',event=>{
+    if(!data)return
+    if(!data.remote&&event?.detail!==undefined)data.mainChat=event.detail
+    updateMode()
+  })
+  panel.prepend(heading,info,defaultBox,$('#intentSwitch'))
   $('#newThread').onclick=()=>$('#fresh').click()
   mountGraph(data)
 }

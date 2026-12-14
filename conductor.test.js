@@ -303,3 +303,50 @@ test('chat submit button sets hidden chatIntent="yes" only during chat click sub
   assert.deepEqual(seen, ['', 'yes', ''])
   assert.equal(chatIntent.value, '')
 })
+
+test('shows low-quota 1-click switch on local conductor and mounts remote default LLM panel', async (t) => {
+  const requests = []
+  const fetchImpl = async (url, init) => {
+    requests.push({url, method: init?.method, body: JSON.parse(init?.body || 'null')})
+    return new Response(null, {status: 200})
+  }
+  const {window, el} = setupDom(t, {fetchImpl})
+  const {mountConductor, readRemoteDefaultLlm} = await import(`./public/conductor.js?case=${++seq}`)
+
+  // Local: Codex at 6% triggers 1-click switch alert to Gemini (98%)
+  mountConductor(makeState({
+    available: ['Codex', 'Gemini'],
+    order: ['Gemini'],
+    quota: {Codex: {five: 6, week: 62}, Gemini: {five: 98, week: 83}},
+    mainChat: {name: 'Codex', model: '', effort: 'auto'},
+  }))
+  assert.equal(el('#conductor').open, true)
+  assert.equal(el('#remoteDefaultLlm').hidden, true)
+  assert.equal(el('#cd-quota-alert').hidden, false)
+  assert.match(el('#cd-quota-switch').textContent, /Gemini/)
+  el('#cd-quota-switch').click()
+  await turn()
+  assert.deepEqual(requests.at(-1), {
+    url: '/main-chat',
+    method: 'POST',
+    body: {name: 'Gemini', model: '', effort: 'auto'},
+  })
+  assert.equal(el('#cd-quota-alert').hidden, true)
+
+  // Remote: hides #conductor, shows #remoteDefaultLlm, persists selection in localStorage
+  mountConductor(makeState({
+    remote: true,
+    grant: {direct: true, expires: Date.now() + 60000},
+    available: ['Codex', 'Gemini'],
+    order: ['Gemini'],
+    quota: {Codex: {five: 6, week: 62}, Gemini: {five: 98, week: 83}},
+  }))
+  assert.equal(el('#conductor').hidden, true)
+  assert.equal(el('#remoteDefaultLlm').hidden, false)
+  el('#cd-remote-provider').value = 'Gemini'
+  el('#cd-remote-provider').dispatchEvent(new window.Event('change', {bubbles: true}))
+  assert.deepEqual(readRemoteDefaultLlm(), {name: 'Gemini', model: '', effort: 'auto'})
+  assert.match(el('#cd-remote-badge').textContent, /Gemini/)
+  el('#cd-remote-clear').click()
+  assert.equal(readRemoteDefaultLlm(), null)
+})

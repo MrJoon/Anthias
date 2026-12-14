@@ -34,6 +34,19 @@ test('채팅 첫 화면, 단일 요청 상세, 대시보드 및 대화 전환',a
  assert.equal(document.querySelectorAll('#intro li').length,4)
  el('#intro button').click()
  assert(el('#providers').open)
+ const form=el('#pcForm')
+ form.elements.pcName.value='테스트 PC'
+ for(const url of ['http://example.org','https://example.org/?key=secret','https://user@example.org','https://example.org/#token']){
+   form.elements.pcUrl.value=url
+   form.requestSubmit()
+   assert(!el('#pcList a'))
+ }
+ form.elements.pcUrl.value='https://example.org/'
+ form.requestSubmit()
+ assert.equal(el('#pcList a').href,'https://example.org/')
+ assert.equal(el('#pcList a').rel,'noopener noreferrer')
+ el('#pcList button').click()
+ assert.equal(window.localStorage.getItem('anthias.pcs.v1'),'[]')
  assert(!el('#prefsPage').hidden)
  assert.equal(window.localStorage.getItem('anthias.intro.v1'),'done')
  el('#prefsPage h1 + button').click()
@@ -65,6 +78,7 @@ test('채팅 첫 화면, 단일 요청 상세, 대시보드 및 대화 전환',a
  el('[data-screen=dash]').click()
  assert.equal(el('#dashPage').hidden,false)
  el('#threadList button:last-child').click()
+ assert.deepEqual([...document.querySelectorAll('#threadList button')].map(b=>b.dataset.name),['대화 0','대화 1'])
  assert.equal(el('.question').textContent,'다른 질문')
  assert.equal(el('#session').value,'대화 1')
  assert.equal(el('#startWork').hidden,true)
@@ -98,4 +112,140 @@ test('새 대화는 이름 입력 없이 열리고 첫 요청을 제목으로 �
  el('#searchThread').value='파일'
  el('#searchThread').dispatchEvent(new window.Event('input'))
  assert.equal(document.querySelectorAll('#threadList button:not([hidden])').length,1)
+})
+
+test('채팅 옵션에서 기본 LLM을 로컬·원격 모두 전환할 수 있고 잔여 부족 시 원클릭 전환을 제공한다',async t=>{
+ const requests=[]
+ const state={
+   jobs:[],remote:false,available:['Codex','Gemini'],order:['Gemini'],
+   quota:{Codex:{five:6,week:62},Gemini:{five:98,week:83}},
+   projectId:'p',project:'test',projects:[],
+   providers:[
+     {name:'Codex',installed:true,enabled:true,ready:true,status:'사용 가능'},
+     {name:'Gemini',installed:true,enabled:true,ready:true,status:'사용 가능'}
+   ],
+   preferred:{},stats:{},slack:{},
+   mainChat:{name:'Codex',model:'',effort:'auto'}
+ }
+ const {window}=new JSDOM(readFileSync('public/index.html','utf8'),{url:'http://localhost:4317'})
+ window.localStorage.setItem('anthias.intro.v1','done')
+ const saved={}
+ const fetch=async(url,init)=>{
+   if(init?.method==='POST'){
+     const body=JSON.parse(init.body)
+     requests.push({url,body})
+     if(url==='/main-chat')state.mainChat=body.name?{name:body.name,model:body.model||'',effort:body.effort||'auto'}:null
+     return Response.json({})
+   }
+   return Response.json(state)
+ }
+ for(const [key,value] of Object.entries({window,document:window.document,Option:window.Option,setInterval:()=>0,fetch})){
+   saved[key]=globalThis[key];globalThis[key]=value
+ }
+ t.after(()=>{Object.assign(globalThis,saved);window.close()})
+ await import('./public/app.js?quickdefault')
+ await new Promise(r=>setImmediate(r))
+ const el=s=>document.querySelector(s)
+ assert.match(el('#activeModel').textContent,/Codex \(6%\)/)
+ assert(el('#activeModel').classList.contains('is-low'))
+ el('#activeModel').click()
+ assert.equal(el('#quickOptions').hidden,false)
+ assert.equal(el('#quickDefaultLlm').hidden,false)
+ assert.equal(el('#quickDefaultAlert').hidden,false)
+ assert.match(el('#quickDefaultSwitch').textContent,/Gemini/)
+ el('#quickDefaultSwitch').click()
+ await new Promise(r=>setImmediate(r))
+ assert.deepEqual(requests.at(-1),{url:'/main-chat',body:{name:'Gemini',model:'',effort:'auto'}})
+ assert.match(el('#activeModel').textContent,/Gemini \(98%\)/)
+ assert.equal(el('#quickDefaultAlert').hidden,true)
+})
+
+test('원격 웹에서도 설정과 채팅 옵션에서 기본 LLM을 바꾸고 요청에 반영한다',async t=>{
+ const requests=[]
+ const key='r'.repeat(32)
+ const state={
+   jobs:[],remote:true,grant:{direct:true,expires:Date.now()+600000},
+   available:['Codex','Gemini'],order:['Gemini'],
+   quota:{Codex:{five:6,week:62},Gemini:{five:98,week:83}},
+   projectId:'p',project:'test'
+ }
+ const {window}=new JSDOM(readFileSync('public/index.html','utf8'),{url:'https://anthias.example'})
+ window.localStorage.setItem('anthias.intro.v1','done')
+ window.sessionStorage.setItem('anthias.access',key)
+ const saved={}
+ const fetch=async(url,init)=>{
+   if(init?.method==='POST'){
+     requests.push({url,body:JSON.parse(init.body)})
+     return Response.json({id:'j1',status:'실행 중'},{status:202})
+   }
+   return Response.json(state)
+ }
+ for(const [keyName,value] of Object.entries({window,document:window.document,Option:window.Option,setInterval:()=>0,fetch})){
+   saved[keyName]=globalThis[keyName];globalThis[keyName]=value
+ }
+ t.after(()=>{Object.assign(globalThis,saved);window.close()})
+ await import('./public/app.js?remotedefault')
+ await new Promise(r=>setImmediate(r))
+ const el=s=>document.querySelector(s)
+ el('[data-screen=prefs]').click()
+ assert.equal(el('#modelSection').hidden,false)
+ assert.equal(el('#remoteDefaultLlm').hidden,false)
+ assert.equal(el('#conductor').hidden,true)
+ el('[data-screen=chat]').click()
+ el('#optionsBtn').click()
+ el('#quickDefaultProvider').value='Gemini'
+ el('#quickDefaultProvider').dispatchEvent(new window.Event('change',{bubbles:true}))
+ assert.match(el('#activeModel').textContent,/자동 · Gemini\(98%\)/)
+ el('#compose textarea').value='프로젝트 구조 설명해 줘'
+ await el('#compose').onsubmit({preventDefault(){}})
+ assert.equal(requests.at(-1).url,'/jobs')
+ assert.equal(requests.at(-1).body.defaultLlm,'Gemini')
+ el('[data-screen=prefs]').click()
+ assert.equal(el('#tunnelPanel').hidden,true)
+ assert.equal(el('#pcFillCurrent').hidden,false)
+ el('#pcFillCurrent').click()
+ assert.equal(el('#pcForm').elements.pcUrl.value,'https://anthias.example')
+ el('#pcForm').onsubmit({preventDefault(){}})
+ assert.match(el('#pcList').textContent,/현재 접속 중/)
+ assert(el('#pcList button[aria-label*="연결 끊기"]'))
+})
+
+test('로컬 설정에서 선택형 Cloudflare 임시 터널 상태를 표시하고 제어한다',async t=>{
+ const requests=[]
+ const state={
+   jobs:[],remote:false,available:['Gemini'],order:['Gemini'],quota:{},
+   projectId:'p',project:'test',projects:[],providers:[],preferred:{},stats:{},slack:{},
+   tunnel:{installed:true,state:'stopped',url:'',target:'http://127.0.0.1:4318',error:''}
+ }
+ const {window}=new JSDOM(readFileSync('public/index.html','utf8'),{url:'http://localhost:4317'})
+ window.localStorage.setItem('anthias.intro.v1','done')
+ const saved={}
+ const fetch=async(url,init)=>{
+   if(init?.method==='POST'){
+     const body=JSON.parse(init.body)
+     requests.push({url,body})
+     if(url==='/tunnel'&&body.action==='start'){
+       state.tunnel={installed:true,state:'running',url:'https://demo-pc.trycloudflare.com',target:'http://127.0.0.1:4318',error:''}
+     }
+     return Response.json({tunnel:state.tunnel})
+   }
+   return Response.json(state)
+ }
+ for(const [keyName,value] of Object.entries({window,document:window.document,Option:window.Option,setInterval:()=>0,fetch})){
+   saved[keyName]=globalThis[keyName];globalThis[keyName]=value
+ }
+ t.after(()=>{Object.assign(globalThis,saved);window.close()})
+ await import('./public/app.js?tunnelui')
+ await new Promise(r=>setImmediate(r))
+ const el=s=>document.querySelector(s)
+ assert.equal(el('#tunnelPanel').hidden,false)
+ assert.equal(el('#tunnelActive').hidden,true)
+ assert.equal(el('#startTunnel').hidden,false)
+ el('#startTunnel').click()
+ await new Promise(r=>setImmediate(r))
+ await new Promise(r=>setImmediate(r))
+ assert.deepEqual(requests.at(-1),{url:'/tunnel',body:{action:'start'}})
+ assert.equal(el('#tunnelActive').hidden,false)
+ assert.equal(el('#tunnelUrl').textContent,'https://demo-pc.trycloudflare.com')
+ assert.equal(el('#stopTunnel').hidden,false)
 })

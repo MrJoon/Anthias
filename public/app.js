@@ -1,5 +1,5 @@
 import {mountConversation} from './conversation.js'
-import {mountConductor} from './conductor.js'
+import {mountConductor,readRemoteDefaultLlm} from './conductor.js'
 import {mountImages,imagePayload} from './images.js'
 import {mountNotifications} from './notifications.js'
 import {mountDevUI} from './devui.js'
@@ -131,7 +131,9 @@ function preview(){
   const job={...selection(),prompt:$('#compose textarea').value}
   const auto=['Auto','Review','Parallel'].includes(job.mode)
   const parallel=job.mode==='Parallel'||job.mode==='Auto'&&/병렬|동시에|in parallel/i.test(job.prompt)
-  const ranked=category=>balance(recommend(context.order,context.stats||{},context.quota,{...job,category},context.preferred),job,context.quota,context.mainChat?.name,context.jobs)
+  const defaultLlm=context.remote?readRemoteDefaultLlm():context.mainChat
+  const defaultName=defaultLlm?.name&&context.available.includes(defaultLlm.name)?defaultLlm.name:null
+  const ranked=category=>balance(recommend(context.order,context.stats||{},context.quota,{...job,category},context.preferred),job,context.quota,defaultName,context.jobs)
   const kind=classify(job.prompt)
   const rows=ranked(kind)
   const first=rows[0]
@@ -144,9 +146,12 @@ function preview(){
   box.replaceChildren()
   if(first&&auto){
     const factors=[categories[kind]]
-    if(context.remote)factors.push('예상 배정 · 실제 배정은 로컬 설정 적용')
-    else {
+    if(context.remote){
+      if(defaultName)factors.push('기본 LLM · '+defaultName)
+      factors.push('예상 배정 · 실제 배정은 로컬 설정 적용')
+    }else {
       if(first.preferred)factors.push('선호 설정')
+      if(first.preferredDefault)factors.push('기본 LLM 가중치')
       if(first.feedback>0)factors.push('긍정 평가')
       if(first.usd!=null&&rows.some(r=>r.usd!=null&&r.usd>first.usd))factors.push('낮은 예상 비용')
       if(first.n)factors.push('가중 재작업률 '+Math.round(first.reworkRate*100)+'%')
@@ -329,7 +334,7 @@ function controls(card,job,data,running){
     const checked=typeof v.checked==='number'?v.checked+'개 파일'
       :Array.isArray(v.checked)?v.checked.join(', ')
       :v.checked?String(v.checked):''
-    const info=element(card,'p',[v.ok?'✓ 검증 통과':'✕ 검증 실패',v.summary,checked].filter(Boolean).join(' · '))
+    const info=element(card,'p',[v.ok?'✓ 검증 통과':'✕ 검증 실패',v.summary?.replace(/^검증 (?:통과|실패)[:：]\s*/,''),v.summary?null:checked].filter(Boolean).join(' · '))
     info.className=v.ok?'validation ok':'validation fail'
   }
   if(job.parts)for(const [i,p] of job.parts.entries()){
@@ -424,6 +429,7 @@ function initSchedule(){
 function draw(data){
   preferences(data)
   slackSettings(data)
+  tunnelSettings(data)
   showBrowser(data)
   $('#room').hidden=false
   $('#login').hidden=true
@@ -549,6 +555,39 @@ function slackSettings(data){
     $('#slackMode').value=s.mode
   }
   $('#removeSlack').hidden=$('#revokeSlack').hidden=!s.registered
+}
+function tunnelSettings(data){
+  const panel=$('#tunnelPanel')
+  if(!panel)return
+  panel.hidden=data.remote||!data.tunnel
+  if(data.remote||!data.tunnel)return
+  const t=data.tunnel
+  const running=t.state==='running'
+  const starting=t.state==='starting'
+  $('#tunnelStatus').textContent=!t.installed
+    ?'cloudflared 미설치 · brew install cloudflared 후 다시 확인하세요.'
+    :running?'임시 터널 실행 중 · '+t.target
+    :starting?'임시 주소 발급 중…'
+    :t.error?'오류 · '+t.error
+    :'중지됨 · 필요할 때만 시작하세요.'
+  $('#tunnelActive').hidden=!t.url
+  $('#tunnelUrl').textContent=t.url||''
+  $('#openTunnel').href=t.url||'#'
+  $('#startTunnel').hidden=running
+  $('#startTunnel').disabled=!t.installed||starting
+  $('#stopTunnel').hidden=!running&&!starting
+  $('#checkTunnel').hidden=running||starting
+}
+async function controlTunnel(action){
+  const result=$('#tunnelResult')
+  if(result)result.textContent=action==='start'?'임시 터널을 시작하는 중…':action==='stop'?'터널을 중지하는 중…':'설치 상태를 확인하는 중…'
+  const ok=await post('/tunnel',{action})
+  if(result){
+    result.textContent=ok
+      ?(action==='start'?'임시 터널이 시작되었습니다.':action==='stop'?'임시 터널을 중지했습니다.':'설치 상태를 확인했습니다.')
+      :'임시 터널 요청을 처리하지 못했습니다. cloudflared 설치와 네트워크 상태를 확인하세요.'
+  }
+  if(ok){last='';refresh()}
 }
 async function setupSlack(action){
   const body={action}
@@ -711,6 +750,29 @@ function init(){
   $('#saveSlack').onclick=()=>setupSlack('save')
   $('#removeSlack').onclick=()=>setupSlack('remove')
   $('#revokeSlack').onclick=()=>setupSlack('revoke')
+  $('#startTunnel')?.addEventListener('click',()=>void controlTunnel('start'))
+  $('#stopTunnel')?.addEventListener('click',()=>void controlTunnel('stop'))
+  $('#checkTunnel')?.addEventListener('click',()=>void controlTunnel('refresh'))
+  const copyTunnel=$('#copyTunnel')
+  if(copyTunnel){
+    const original=copyTunnel.textContent
+    copyTunnel.onclick=async()=>{
+      const url=$('#tunnelUrl')?.textContent||''
+      if(!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(url))return
+      try{
+        await navigator.clipboard.writeText(url)
+        copyTunnel.textContent='복사 완료'
+      }catch{
+        const range=document.createRange()
+        range.selectNodeContents($('#tunnelUrl'))
+        const sel=window.getSelection()
+        sel.removeAllRanges()
+        sel.addRange(range)
+        copyTunnel.textContent='선택됨 · 직접 복사'
+      }
+      setTimeout(()=>{copyTunnel.textContent=original},2500)
+    }
+  }
   $('#sendCode').onclick=()=>slackLogin('code')
   $('#codeForm').onsubmit=e=>{e.preventDefault();return slackLogin('verify')}
   $('#retry').onclick=()=>refresh()
@@ -743,7 +805,12 @@ function init(){
     const chat=intent?.value==='yes'
     if(intent)intent.value=''
     const image=context.remote?null:imagePayload()
-    if(prompt && await post('/jobs',{chat,image,prompt,...selection(),projectId:context.projectId,session:$('#session').value,recover:$('#recover').checked,tokens:Number($('#tokens').value),usd:Number($('#usd').value),queue,when,repair})){
+    const picked=selection()
+    const remoteDef=context.remote?readRemoteDefaultLlm():null
+    const defaultLlm=context.remote&&remoteDef?.name&&context.available.includes(remoteDef.name)?remoteDef.name:''
+    if(defaultLlm&&picked.mode===defaultLlm&&!picked.model&&remoteDef.model&&models[defaultLlm]?.includes(remoteDef.model))picked.model=remoteDef.model
+    if(defaultLlm&&picked.effort==='auto'&&remoteDef.effort&&remoteDef.effort!=='auto')picked.effort=remoteDef.effort
+    if(prompt && await post('/jobs',{chat,image,prompt,...picked,...(defaultLlm?{defaultLlm}:{}),projectId:context.projectId,session:$('#session').value,recover:$('#recover').checked,tokens:Number($('#tokens').value),usd:Number($('#usd').value),queue,when,repair})){
       $('#compose textarea').value=''
       $('#compose').dispatchEvent(new window.Event('anthias:submitted'))
       if($('#when'))$('#when').value=''
@@ -789,6 +856,12 @@ function init(){
   }
   initSchedule()
   mountExtras()
+  window.addEventListener('anthias:default-llm-change',event=>{
+    if(context&&!context.remote&&event?.detail!==undefined)context.mainChat=event.detail
+    last=''
+    preview()
+    if(context&&!context.remote)refresh()
+  })
   refresh()
   window.addEventListener('online',refresh)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})

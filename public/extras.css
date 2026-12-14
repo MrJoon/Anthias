@@ -423,7 +423,7 @@ header > div {
   outline-offset: 2px;
 }
 
-:root[data-theme="dark"] button:not(.light):not(.x-theme-toggle):not(.x-tool-btn):not(.x-chip-remove) {
+:root[data-theme="dark"] button:not(.light,.st-dag-node,.st-log-tab):not(.x-theme-toggle):not(.x-tool-btn):not(.x-chip-remove) {
   background-color: var(--x-accent);
   color: var(--x-accent-fg);
   border-color: transparent;

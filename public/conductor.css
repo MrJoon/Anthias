@@ -106,6 +106,35 @@
   color: var(--x-muted, #526b65);
 }
 
+.cd-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(180, 83, 9, 0.35);
+  background: rgba(245, 158, 11, 0.12);
+  color: var(--x-text, #182c29);
+  font-size: 13px;
+}
+
+.cd-alert-text {
+  font-weight: 500;
+}
+
+.cd-switch-btn {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.cd-remote-panel {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
 .cd-actions {
   display: flex;
   flex-wrap: wrap;

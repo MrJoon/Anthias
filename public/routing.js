@@ -244,24 +244,35 @@ export function balance(rows,job={},quota={},main=null,jobs=[]){
       headroom:Math.round(headroom*10000)/10000,
       load:Math.round((ld.active+ld.recent)*1000)/1000,
       score:baseScore+windowDelta+headroom-loadPenalty-capPenalty,
+      preferredDefault:false,
+      defaultBoost:0,
       protected:false
     })
   }
 
   if(mainName&&candidates.length>1){
     const mainRow=candidates.find(r=>r.name===mainName)
-    if(mainRow&&!mainRow.preferred&&job?.mode!==mainName){
-      const similarWorker=candidates.some(other=>
-        other.name!==mainName&&
-        capable(other.name)&&
-        (other.remaining==null||other.remaining>=15)&&
-        ((mainRow.quality??0)-(other.quality??0))<=0.10
-      )
-      if(similarWorker){
-        const mainRem=mainRow.remaining??50
-        const tightness=mainRem<60?((60-mainRem)/60)*.08:0
-        mainRow.score-=0.09+tightness
-        mainRow.protected=true
+    if(mainRow&&capable(mainRow.name)&&job?.mode!==mainName){
+      const others=candidates.filter(r=>r.name!==mainName&&capable(r.name))
+      const otherPreferred=!mainRow.preferred&&others.some(o=>o.preferred)
+      const bestOtherQuality=others.length?Math.max(...others.map(r=>r.quality??0)):(mainRow.quality??0)
+      const lowRated=(mainRow.feedback??0)<-0.05||(mainRow.reworkRate??0)>0.35||(bestOtherQuality-(mainRow.quality??0))>0.08
+      const mainRem=mainRow.remaining
+      if(!otherPreferred&&!lowRated){
+        const scale=mainRem==null||mainRem>=40?1:mainRem>=20?(mainRem-20)/20:0
+        if(scale>0){
+          const boost=Math.round((0.09*scale)*10000)/10000
+          mainRow.score+=boost
+          mainRow.defaultBoost=boost
+          mainRow.preferredDefault=true
+        }
+      }
+      if(mainRem!=null&&mainRem<20&&!mainRow.preferred){
+        const healthyOther=others.some(o=>o.remaining==null||o.remaining>=30)
+        if(healthyOther){
+          mainRow.score-=((20-mainRem)/20)*0.12
+          mainRow.protected=true
+        }
       }
     }
   }

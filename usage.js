@@ -3,17 +3,32 @@ import {estimate} from './public/planner.js'
 export function argumentsFor(name,{model,effort}){
   if(name==='Codex')return ['--json','--model',model,'-c','model_reasoning_effort="'+effort+'"']
   if(name==='Grok')return []
-  const flags=['--output-format',name==='Gemini'?'stream-json':'json','--effort',effort]
+  const flags=['--output-format','stream-json','--effort',effort]
+  if(name==='Claude') flags.push('--verbose')
   if(name==='Gemini') flags.push('--model',model+'-'+effort)
   return flags
 }
 
 export function outputReader(name,model,log=()=>{}){
   let buffer='', text='', usage, cost, failed=false, reported
-  let finalResult, lastStep, denied
+  let finalResult, lastStep, denied, grokStarted=false
   function event(line){
     try{
       const e=JSON.parse(line)
+      if(name==='Claude'){
+        if(e.type==='result'||(!e.type&&typeof e.result==='string'))finalResult=e
+        else if(e.type==='assistant'&&Array.isArray(e.message?.content)){
+          for(const part of e.message.content){
+            if(part.type==='tool_use'){
+              const labels=new Map([['Read','파일 읽기'],['Write','파일 작성'],['Edit','파일 수정'],['Glob','파일 검색'],['Grep','내용 검색']])
+              log((labels.get(part.name)||'도구 호출')+' 요청')
+            }else if(part.type==='text')log('응답 작성')
+          }
+        }else if(e.type==='user'&&Array.isArray(e.message?.content)){
+          for(const part of e.message.content)if(part.type==='tool_result')log(part.is_error?'도구 실행 실패':'도구 실행 완료')
+        }
+        return
+      }
       if(name==='Gemini'){
         if(e.event==='result')finalResult=e.result
         else if(e.status)finalResult=e
@@ -40,20 +55,26 @@ export function outputReader(name,model,log=()=>{}){
   return {
     push(chunk){
       buffer+=chunk
-      if(name==='Codex'||name==='Gemini'){
+      if(name!=='Grok'){
         const lines=buffer.split('\n')
         buffer=lines.pop()
         for(const l of lines)event(l)
+      }else if(!grokStarted&&String(chunk||'').trim()){
+        grokStarted=true
+        log('응답 수신 중')
       }
       if(buffer.length>4000000)buffer=buffer.slice(-4000000)
     },
     finish(){
-      if(name==='Grok')return {text:buffer.trim().slice(-16000),failed:false}
+      if(name==='Grok'){
+        if(grokStarted)log('응답 수신 완료')
+        return {text:buffer.trim().slice(-16000),failed:false}
+      }
       if(name==='Codex')event(buffer)
       else {
         try {
-          if(name==='Gemini')event(buffer)
-          const e=name==='Gemini'?finalResult:JSON.parse(buffer)
+          event(buffer)
+          const e=finalResult
           if(!e)throw new Error('결과 누락')
           failed=!!e.is_error || (name==='Gemini'&&e.status!=='SUCCESS')
           text=e.result||e.response||e.error?.message||e.error
@@ -68,7 +89,7 @@ export function outputReader(name,model,log=()=>{}){
             reported=names.join(', ')||undefined
             if(Number.isFinite(e.total_cost_usd)) cost=e.total_cost_usd
           }
-        }catch{failed=true;text=buffer.trim().startsWith('{')?'CLI 응답 분석 실패':buffer}
+        }catch{failed=true;text=name==='Claude'||buffer.trim().startsWith('{')?'CLI 응답 분석 실패':buffer}
       }
       const result={text:typeof text==='string'?text.slice(-16000):'',failed}
       if(denied)result.denied=true
