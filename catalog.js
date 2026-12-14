@@ -1,3 +1,4 @@
+import {command as cliCommand} from './platform.js'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { agents, cliEnv } from './runner.js'
@@ -209,8 +210,8 @@ export async function discoverCatalog(available, options = {}) {
   const timeoutMs = Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
     ? options.timeoutMs
     : DEFAULT_TIMEOUT_MS
-  const execFn = options.exec ?? defaultExec
-  const spawnFn = options.spawn ?? spawn
+  const execFn = options.exec ?? ((cmd,args,opts)=>defaultExec(...cliCommand(cmd,args),opts))
+  const spawnFn = options.spawn ?? ((cmd,args,opts)=>spawn(...cliCommand(cmd,args),opts))
   const commands = options.commands ?? {}
 
   await Promise.all(names.map(async name => {

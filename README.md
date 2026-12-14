@@ -9,10 +9,27 @@
     <br>
     <img alt="CLI: Codex, Gemini, Claude Code, Grok" src="https://img.shields.io/badge/CLI-Codex%20%C2%B7%20Gemini%20%C2%B7%20Claude%20Code%20%C2%B7%20Grok-6655CD">
   </p>
-  <p><a href="#시작하기">시작하기</a> · <a href="docs/guide.md">사용 가이드</a> · <a href="docs/remote.md">모바일 접속과 Slack</a></p>
+  <p><strong>한국어</strong> · <a href="README.en.md">English</a></p>
 </div>
 
-Anthias는 브라우저에서 개발 작업을 요청하고, 코드 변경과 테스트 결과를 검토할 수 있는 로컬 앱입니다. Codex, Gemini, Claude Code, Grok 중 하나만 연결해도 시작할 수 있습니다.
+## 처음 시작하기
+
+코딩을 몰라도 연습 프로젝트로 첫 답변을 받아볼 수 있습니다. **사용하는 컴퓨터를 선택하세요.**
+
+| 환경 | 설치부터 첫 답변까지 | English |
+| --- | --- | --- |
+| Windows | [Windows 시작 가이드](docs/start-ko.md#windows) | [Windows setup](docs/guide-en.md#windows) |
+| Mac | [Mac 시작 가이드](docs/start-ko.md#mac) | [Mac setup](docs/guide-en.md#mac) |
+
+1. [Node.js 24 이상](https://nodejs.org/en/download)과 [Git](https://git-scm.com/downloads)을 설치하고 AI 도구 하나에 로그인하세요. 위 가이드에 복사해서 쓸 수 있는 명령이 있습니다.
+2. 이 저장소 상단의 **Code → Download ZIP**을 누르고 압축을 풉니다. 이미 저장소를 복제했다면 그 폴더를 사용하세요.
+3. Windows는 `Start-Windows.cmd`, Mac은 `Start-Mac.command`를 두 번 클릭합니다.
+4. 브라우저에서 **프로젝트 선택 → Anthias-Practice → 첫 작업 준비**를 누르세요. 내용을 확인한 뒤 **첫 작업 실행**을 누르면 AI가 연습 문서를 설명합니다.
+
+> [!NOTE]
+> Windows는 명령 실행 경로를 모의 테스트했습니다. 실제 Windows PC에서 처음부터 끝까지 실행하는 검증은 남아 있습니다.
+
+[사용 가이드](docs/guide.md) · [자주 묻는 질문](#자주-묻는-질문) · [모바일 접속과 Slack](docs/remote.md) · [개발 로드맵](ROADMAP.md)
 
 ![Anthias 대화 화면 예시. 답변 아래에 모델별 사용량과 상세 보기 버튼이 표시됩니다.](docs/chat.png)
 
@@ -26,7 +43,7 @@ Anthias는 브라우저에서 개발 작업을 요청하고, 코드 변경과 �
 | 사용량 파악하기 | 답변 아래에서 모델별 사용량을 확인하고 **대시보드**에서 토큰 수와 API 요금 기준 예상 비용을 비교하세요. |
 | 외부에서 진행 상황 보기 | [모바일 접속](docs/remote.md)을 설정하면 휴대폰에서 작업을 확인하고 Slack으로 승인 요청과 완료 알림을 받을 수 있습니다. |
 
-## 시작하기
+## 기존 개발 환경에서 실행
 
 **준비물**은 Node.js 24 이상, Git, 로그인한 코딩 CLI 한 개 이상입니다. 작업할 Git 저장소에는 커밋이 하나 이상 있어야 합니다.
 

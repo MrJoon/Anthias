@@ -56,14 +56,14 @@
 
 | ID | 항목 | 상태 | 구현 근거와 남은 일 |
 |---|---|---|---|
-| 5.1 | 최초 실행 시 설정 마법사 | 완료 | 설치와 연결, 프로젝트 선택, 첫 작업 실행, 결과 확인. 임시 Git 프로젝트와 Chrome 375px에서 Gemini 실제 답변까지 확인 |
-| 5.2 | CLI 설치 및 로그인 안내 | 부분 | CLI별 감지, 공식 안내와 로그인 명령, 재검사·연결 검사 구현. Grok은 도움말과 공식 문서만 제공. 신규 계정 실증 필요 |
+| 5.1 | 최초 실행 시 설정 마법사 | 완료 | 설치와 연결, 프로젝트 선택, 첫 작업 실행, 결과 확인. 임시 Git 프로젝트와 Chrome 375px에서 Gemini 실제 답변까지 확인. 한영 시작 가이드와 첫 예문을 conversation.test.js 및 Chrome 375px에서 전송 직전까지 확인 |
+| 5.2 | CLI 설치 및 로그인 안내 | 부분 | CLI별 감지, 공식 안내와 로그인 명령, 재검사·연결 검사 구현. Grok은 도움말과 공식 문서만 제공. 신규 계정 실증 필요. Windows 명령 프롬프트와 Mac 터미널 설치·로그인 안내를 GitHub README의 OS별 한영 문서에 추가 |
 | 5.3 | Cloudflare 연결 자동화 | 완료 | 선택 기능으로 앱 내 설정(외부 연결)에서 cloudflared 감지·임시 터널 시작/중지·HTTPS 주소 복사 및 서버 종료 시 자동 정리 구현. 인증 포트(4318)만 연결. tunnel.test.js·server.test.js·conversation.test.js 모의 검증 및 로컬 설치 감지 확인 |
 | 5.4 | 고정 도메인 지원 | 제외 | 유료 커스텀 도메인 구매가 필요한 영역이므로 기본 제품 범위에서 제외. 필요 시 사용자가 Cloudflare Named Tunnel을 별도로 구성 |
 | 5.5 | 여러 PC 연결 및 관리 | 부분 | 설정에서 브라우저 사이트별 HTTPS 주소 등록·현재 주소 채우기·현재 접속 PC 표시·연결 끊기·새 탭 열기·삭제 지원. conversation.test.js 모의 DOM으로 키 포함 URL 거부, 등록·삭제·현재 접속 세션 해제 버튼 검증. 실제 두 PC 접속 실측 필요 |
-| 5.6 | macOS·Windows·Linux 지원 | 부분 | macOS 실행 확인. Windows·Linux 설치 및 실행 검증 필요 |
-| 5.7 | 설치 및 자동 업데이트 기능 | 부분 | setup.mjs 개인 실행기 및 선택형 시작 시 업데이트. 로컬 원격 저장소로 fast-forward, 미커밋 변경 및 다른 브랜치 보호 테스트. OS별 배포 패키지 미제공 |
+| 5.6 | macOS·Windows·Linux 지원 | 부분 | macOS 실행 확인. Windows·Linux 설치 및 실행 검증 필요. Windows 실행 파일 및 npm Codex 경로는 platform.test.js 모의 검증. Windows 실기기 미확인 |
+| 5.7 | 설치 및 자동 업데이트 기능 | 부분 | setup.mjs 개인 실행기 및 선택형 시작 시 업데이트. 로컬 원격 저장소로 fast-forward, 미커밋 변경 및 다른 브랜치 보호 테스트. 서명된 설치 패키지 미제공. Windows CMD와 Mac command 실행기 추가. macOS 압축 해제 후 별도 홈에서 연습 서버 기동, 기존 연습 파일 보존 확인 |
 
 ## 이어서 작업할 때
 
-기능 개발 항목은 선택형 Cloudflare 임시 터널·Grok 진행 로그·여러 PC 현재 접속 관리까지 반영했고 5.4(고정 도메인)는 유료 도메인 필요 사유로 제외했다. 남은 일은 실기기·실환경 검증(실제 모바일 키보드와 iOS 홈 화면 설치, Claude·Grok 실CLI 로그, 승인된 GitHub PR, 실제 두 PC 접속, Windows·Linux 설치·실행) 순서로 진행한다. Slack 인증 후 바로 실행은 docs/remote.md를 참고한다.
+Windows 실기기에서 GitHub 가이드대로 최초 실행과 로그인을 확인한다. 기능 개발 항목은 선택형 Cloudflare 임시 터널·Grok 진행 로그·여러 PC 현재 접속 관리까지 반영했고 5.4(고정 도메인)는 유료 도메인 필요 사유로 제외했다. 남은 일은 실기기·실환경 검증(실제 모바일 키보드와 iOS 홈 화면 설치, Claude·Grok 실CLI 로그, 승인된 GitHub PR, 실제 두 PC 접속, Windows·Linux 설치·실행) 순서로 진행한다. Slack 인증 후 바로 실행은 docs/remote.md를 참고한다.

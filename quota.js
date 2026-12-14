@@ -1,3 +1,4 @@
+import {command as cliCommand} from './platform.js'
 import { spawn } from "node:child_process";
 
 const TIMEOUT_MS = 9000, MAX_BUF = 1048576;
@@ -32,7 +33,7 @@ function run(cmd, args, stdin, setup) {
       resolve(res);
     };
     const timer = setTimeout(finish, TIMEOUT_MS);
-    try { child = spawn(cmd, args, { stdio: [stdin, "pipe", "ignore"] }); } catch { return finish(); }
+    try { child = spawn(...cliCommand(cmd,args), {windowsHide:true, stdio: [stdin, "pipe", "ignore"] }); } catch { return finish(); }
     child.stdout.setEncoding("utf8");
     for (const s of [child, child.stdin, child.stdout]) s?.on("error", () => finish());
     setup(child, finish);

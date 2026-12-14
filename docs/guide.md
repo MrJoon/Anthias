@@ -1,6 +1,6 @@
 # Anthias 사용 가이드
 
-[시작하기](../README.md) · [외부 접속과 Slack](remote.md)
+[처음 설치하기 · Windows와 Mac](start-ko.md) · [English](guide-en.md) · [시작하기](../README.md) · [외부 접속과 Slack](remote.md)
 
 ## 대화 화면
 

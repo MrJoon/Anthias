@@ -1,3 +1,4 @@
+import {command as cliCommand} from './platform.js'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {mkdtemp,rm} from 'node:fs/promises'
@@ -9,14 +10,14 @@ import {readQuota} from './quota.js'
 const execute=promisify(execFile)
 async function check(cmd,args,cwd){
   try{
-    const {stdout,stderr}=await execute(cmd,args,{cwd,env:cliEnv(),timeout:9000,maxBuffer:65536})
+    const {stdout,stderr}=await execute(...cliCommand(cmd,args),{cwd,env:cliEnv(),timeout:9000,maxBuffer:65536})
     return stdout.trim()||stderr.trim()
   }catch{return null}
 }
 
 export async function discover(enabled,verified){
   const rows=await Promise.all(Object.entries(agents).map(async ([name,[cmd]])=>{
-    const path=await check('which',[cmd])
+    const path=process.platform==='win32'?cliCommand(cmd,[])[0]!==cmd:await check('which',[cmd])
     return {name,installed:!!path,enabled:enabled[name]!==false}
   }))
   const names=rows.filter(r=>r.installed&&r.enabled).map(r=>r.name)

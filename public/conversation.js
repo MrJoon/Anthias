@@ -405,7 +405,73 @@ function paint(){
   }
   updateMode()
 }
-function wizard(dialog,dismiss){
+let introEnglish=false
+function languageButton(dialog,fn){
+  const link=add(dialog,'a','guide-language',introEnglish?'한국어':'English')
+  link.href='#'
+  link.onclick=e=>{e.preventDefault();fn()}
+  dialog.lang=introEnglish?'en':'ko'
+}
+const introLabels={
+  "설치와 계정 연결": "Connect an AI tool",
+  "프로젝트 선택": "Choose a project",
+  "첫 작업": "First task",
+  "작업 결과": "Result",
+  "확인 중…": "Checking…",
+  "작업이 끝나거나 프로젝트가 갱신된 뒤 다시 시도하세요.": "Wait for the current task to finish, then try again.",
+  "커밋이 있는 Git 저장소의 최상위 경로를 확인하세요.": "Choose the top folder of a Git project with at least one saved commit.",
+  "설치 및 로그인 상태를 확인하세요.": "Check the installation and sign in again.",
+  "상태를 다시 확인하세요.": "Refresh and try again.",
+  "Anthias 시작하기 · ": "Get started · ",
+  "연결 방법": "How to connect",
+  "공식 안내 ↗": "Official guide ↗",
+  "사용 켜기": "Enable",
+  "연결 검사 (토큰 사용)": "Test connection (uses tokens)",
+  "연결 설정 열기 ›": "Connection settings ›",
+  "다시 확인": "Check again",
+  "마지막 커밋으로 작업 복사본을 만듭니다. 프로젝트를 전환하면 기존 외부 연결은 만료됩니다.": "Anthias works on a copy of the last saved Git version. Switching projects ends existing remote connections.",
+  "작업할 프로젝트": "Project",
+  "또는 새 Git 저장소의 절대 경로": "Optional full path to an existing Git project",
+  "첫 작업 준비": "Preview first task",
+  "프로젝트를 전환하고 기존 외부 연결을 종료할까요?": "Switch projects and end existing remote connections?",
+  "프로젝트의 구조와 주요 실행 흐름을 설명해 줘.": "Explain what this project contains and how it works.",
+  " · 자동 선택 · 낮은 추론 강도": " · Auto · Low reasoning",
+  "실행하면 선택된 제공자에게 요청과 프로젝트 정보가 전달되며 토큰이 사용됩니다.": "Running this task sends your request and project information to the selected AI provider and uses tokens.",
+  "첫 작업 실행": "Run first task",
+  "첫 작업을 완료했어요.": "Your first task is complete.",
+  "답변을 준비하고 있어요.": "Preparing a reply…",
+  " · 실행 상세에서 원인을 확인하세요.": " · See task details for more information.",
+  "답변 보기": "View reply",
+  "실행 상세": "Task details",
+  "연결 확인": "Check connection",
+  "이전": "Back",
+  "닫기": "Close",
+  "Anthias 시작하기": "Get started with Anthias",
+  "외부 접속에서는 대화 목록에서 작업을 선택하고 상세 보기로 결과를 확인하세요.": "Select a task from the conversation list and open its details to see the result.",
+  "현재는 조회만 가능합니다.": "You have view-only access.",
+  "이 연결은 만료까지 별도 승인 없이 실행됩니다.": "Requests run immediately until this session expires.",
+  "사전 승인 횟수가 남아 있으면 요청이 즉시 실행됩니다.": "Requests run immediately while pre-approved requests remain.",
+  "보낸 요청은 서버에서 승인한 뒤 실행됩니다.": "Requests run after approval on the host computer.",
+  "에이전트 연결과 프로젝트 변경은 서버를 실행한 컴퓨터에서 관리합니다.": "Manage AI connections and approve project changes on the host computer.",
+  "대화 보기": "View conversations",
+  "사용 가능": "Ready",
+  "미설치": "Not installed",
+  "사용 안 함": "Disabled",
+  "로그인 필요": "Sign in required",
+  "로그인 확인 필요": "Check sign-in",
+  "한도 소진": "Limit reached",
+  "확인 필요": "Check connection",
+  "완료": "Complete",
+  "중단": "Stopped",
+  "실패": "Failed",
+  "한 가지 도구만 연결하면 됩니다. 사용 가능이 보이면 프로젝트 선택을 누르세요.": "One AI tool is enough. If one says Ready, choose a project.",
+  "처음이라면 Codex 연결하기": "New here? Connect Codex",
+  "Windows 시작 메뉴에서 명령 프롬프트를 열고 아래 두 줄을 한 줄씩 실행하세요.": "Open Command Prompt from the Windows Start menu. Run each line separately.",
+  "Mac에서는 Spotlight로 터미널을 열고 아래 두 줄을 한 줄씩 실행하세요.": "On Mac, open Terminal using Spotlight. Run each line separately.",
+  "브라우저에서 로그인한 뒤 돌아와 다시 확인을 누르세요. 목록에 없으면 앱을 종료하고 다시 여세요.": "Sign in through the browser, then click Check again. Restart Anthias if the tool is still missing.",
+  "연습 프로젝트를 그대로 선택하세요. 아래 경로는 비워 두세요.": "Keep the practice project selected and leave the path blank."
+}
+function wizard(dialog,dismiss,tr,toggle){
   const tools={
     Codex:['codex login','https://developers.openai.com/codex/cli/'],
     Gemini:['agy login','https://antigravity.google/docs/cli/getting-started/'],
@@ -424,16 +490,16 @@ function wizard(dialog,dismiss){
     if(busy)return
     busy=true
     const message=dialog.querySelector('[role=status]')
-    message.textContent='확인 중…'
+    message.textContent=tr('확인 중…')
     try{
       const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
-      if(!r.ok)throw Error(r.status===409?'작업이 끝나거나 프로젝트가 갱신된 뒤 다시 시도하세요.':path==='/project'?'커밋이 있는 Git 저장소의 최상위 경로를 확인하세요.':'설치 및 로그인 상태를 확인하세요.')
+      if(!r.ok)throw Error(r.status===409?tr('작업이 끝나거나 프로젝트가 갱신된 뒤 다시 시도하세요.'):path==='/project'?tr('커밋이 있는 Git 저장소의 최상위 경로를 확인하세요.'):tr('설치 및 로그인 상태를 확인하세요.'))
       const result=await r.json()
       if(!dialog.open||dialog.wizard!==render)return
       if(path==='/jobs')jobId=result.id
       else {
         const response=await fetch('/state',{cache:'no-store'})
-        if(!response.ok)throw Error('상태를 다시 확인하세요.')
+        if(!response.ok)throw Error(tr('상태를 다시 확인하세요.'))
         const state=await response.json()
         if(!dialog.open||dialog.wizard!==render)return
         mountConversation(state)
@@ -445,70 +511,79 @@ function wizard(dialog,dismiss){
   function render(index=page){
     page=index
     dialog.replaceChildren()
-    add(dialog,'small','','Anthias 시작하기 · '+(page+1)+' / 4')
-    add(dialog,'h2','',title[page]).id='introTitle'
+    add(dialog,'small','',tr('Anthias 시작하기 · ')+(page+1)+' / 4')
+    add(dialog,'h2','',tr(title[page])).id='introTitle'
+    languageButton(dialog,()=>{if(!busy){toggle();render()}})
     if(page===0){
-      add(dialog,'p','','도구 하나만 연결해도 됩니다. 설치 후 터미널에서 로그인하고 다시 확인하세요.')
+      const windows=/Win/i.test(window.navigator.platform||window.navigator.userAgent)
+      add(dialog,'p','',tr('한 가지 도구만 연결하면 됩니다. 사용 가능이 보이면 프로젝트 선택을 누르세요.'))
+      const guide=add(dialog,'details','')
+      add(guide,'summary','',tr('처음이라면 Codex 연결하기'))
+      add(guide,'p','',windows?tr('Windows 시작 메뉴에서 명령 프롬프트를 열고 아래 두 줄을 한 줄씩 실행하세요.'):tr('Mac에서는 Spotlight로 터미널을 열고 아래 두 줄을 한 줄씩 실행하세요.'))
+      add(guide,'code','','npm install -g @openai/codex')
+      add(guide,'code','','codex login')
+      add(guide,'p','',tr('브라우저에서 로그인한 뒤 돌아와 다시 확인을 누르세요. 목록에 없으면 앱을 종료하고 다시 여세요.'))
       const list=add(dialog,'ul','')
       for(const p of data.providers){
         const row=add(list,'li','',p.name)
-        add(row,'span',p.ready?'ready':'',p.status)
+        add(row,'span',p.ready?'ready':'',tr(p.status))
         if(!p.ready&&tools[p.name]){
           const [cmd,url]=tools[p.name]
           const detail=add(row,'details','')
-          add(detail,'summary','','연결 방법')
-          const a=add(detail,'a','','공식 안내 ↗')
+          add(detail,'summary','',tr('연결 방법'))
+          const a=add(detail,'a','',tr('공식 안내 ↗'))
           a.href=url
           a.target='_blank'
           a.rel='noopener noreferrer'
           add(detail,'code','',cmd)
           if(p.installed&&(!p.enabled||p.canTest)){
-            const b=add(detail,'button','light',!p.enabled?'사용 켜기':'연결 검사 (토큰 사용)')
+            const b=add(detail,'button','light',!p.enabled?tr('사용 켜기'):tr('연결 검사 (토큰 사용)'))
             b.onclick=()=>send('/providers',{action:p.enabled?'test':'toggle',name:p.name,enabled:true},0)
           }
         }
       }
-      button('연결 설정 열기 ›',()=>{
+      button(tr('연결 설정 열기 ›'),()=>{
         dismiss()
         show('prefs')
         $('#providers').open=true
         $('#providers summary').focus()
         $('#providers').scrollIntoView?.({block:'start'})
       })
-      button('다시 확인',()=>send('/providers',{action:'refresh'},0))
-      button('프로젝트 선택',()=>render(1),true).disabled=!data.available.length
+      button(tr('다시 확인'),()=>send('/providers',{action:'refresh'},0))
+      button(tr('프로젝트 선택'),()=>render(1),true).disabled=!data.available.length
     }else if(page===1){
-      add(dialog,'p','','마지막 커밋으로 작업 복사본을 만듭니다. 프로젝트를 전환하면 기존 외부 연결은 만료됩니다.')
+      add(dialog,'p','',tr('마지막 커밋으로 작업 복사본을 만듭니다. 프로젝트를 전환하면 기존 외부 연결은 만료됩니다.'))
+      if(data.project==='Anthias-Practice')add(dialog,'p','',tr('연습 프로젝트를 그대로 선택하세요. 아래 경로는 비워 두세요.'))
       const pick=add(dialog,'select','')
-      pick.setAttribute('aria-label','작업할 프로젝트')
+      pick.setAttribute('aria-label',tr('작업할 프로젝트'))
       for(const p of data.projects||[])pick.add(new Option(p.name+' · '+p.root,p.id))
       if(!pick.length)pick.add(new Option(data.project,data.projectId))
       pick.value=data.projectId
       const path=add(dialog,'input','')
-      path.placeholder='또는 새 Git 저장소의 절대 경로'
+      path.placeholder=tr('또는 새 Git 저장소의 절대 경로')
       path.setAttribute('aria-label',path.placeholder)
-      button('첫 작업 준비',()=>{
+      button(tr('첫 작업 준비'),()=>{
         if(!path.value.trim()&&pick.value===data.projectId)return render(2)
-        if(window.confirm('프로젝트를 전환하고 기존 외부 연결을 종료할까요?'))
+        if(window.confirm(tr('프로젝트를 전환하고 기존 외부 연결을 종료할까요?')))
           send('/project',path.value.trim()?{path:path.value.trim()}:{id:pick.value},2)
       },true)
     }else if(page===2){
-      const prompt='프로젝트의 구조와 주요 실행 흐름을 설명해 줘.'
-      add(dialog,'p','',data.project+' · 자동 선택 · 낮은 추론 강도')
+      const prompt=tr('프로젝트의 구조와 주요 실행 흐름을 설명해 줘.')
+      add(dialog,'p','',data.project+tr(' · 자동 선택 · 낮은 추론 강도'))
       add(dialog,'blockquote','',prompt)
-      add(dialog,'p','','실행하면 선택된 제공자에게 요청과 프로젝트 정보가 전달되며 토큰이 사용됩니다.')
-      button('첫 작업 실행',()=>send('/jobs',{projectId:data.projectId,mode:'Auto',effort:'low',session:'시작하기',prompt},3),true)
+      add(dialog,'p','',tr('실행하면 선택된 제공자에게 요청과 프로젝트 정보가 전달되며 토큰이 사용됩니다.'))
+      button(tr('첫 작업 실행'),()=>send('/jobs',{projectId:data.projectId,mode:'Auto',effort:'low',session:'시작하기',prompt},3),true)
     }else{
       const job=data.jobs.find(j=>j.id===jobId)
       const finished=job?.status==='완료'
       const running=!job||job.status==='실행 중'
-      add(dialog,'p','',finished?'첫 작업을 완료했어요.':running?'답변을 준비하고 있어요.':job.status+' · 실행 상세에서 원인을 확인하세요.')
-      if(job)button(finished?'답변 보기':'실행 상세',()=>{dismiss();if(finished)changeThread(job.session);else show('detail',job.id)},true)
-      if(!running&&!finished)button('연결 확인',()=>render(0))
+      add(dialog,'p','',finished?tr('첫 작업을 완료했어요.'):running?tr('답변을 준비하고 있어요.'):tr(job.status)+tr(' · 실행 상세에서 원인을 확인하세요.'))
+      if(job)button(finished?tr('답변 보기'):tr('실행 상세'),()=>{dismiss();if(finished)changeThread(job.session);else show('detail',job.id)},true)
+      if(!running&&!finished)button(tr('연결 확인'),()=>render(0))
     }
     add(dialog,'p','').setAttribute('role','status')
-    if(page===1||page===2)button('이전',()=>render(page-1))
-    const close=add(dialog,'button','light','닫기')
+    if(page===1||page===2)button(tr('이전'),()=>render(page-1))
+    const close=add(dialog,'button','light',tr('닫기'))
     close.onclick=dismiss
     dialog.scrollTop=0
   }
@@ -518,10 +593,16 @@ function wizard(dialog,dismiss){
 }
 function setupIntro(){
   const key='anthias.intro.v1'
+  const tr=text=>introEnglish?(introLabels[text]||text):text
+  function toggle(){
+    introEnglish=!introEnglish
+    try{window.localStorage.setItem('anthias.guide.language',introEnglish?'en':'ko')}catch{}
+  }
+  try{introEnglish=window.localStorage.getItem('anthias.guide.language')==='en'}catch{}
   const dialog=add(document.body,'dialog','')
   dialog.id='intro'
   dialog.setAttribute('aria-labelledby','introTitle')
-  const reopen=add($('#prefsPage'),'button','light','시작 가이드 다시 보기')
+  const reopen=add($('#prefsPage'),'button','light','시작 가이드 다시 보기 · Quick start')
   $('#prefsPage h1').after(reopen)
   const remember=()=>{try{window.localStorage.setItem(key,'done')}catch{}}
   dialog.oncancel=remember
@@ -532,17 +613,18 @@ function setupIntro(){
       const btn=add(dialog,'button',cls,label)
       btn.onclick=()=>{dismiss();fn?.()}
     }
-    add(dialog,'h2','','Anthias 시작하기').id='introTitle'
+    add(dialog,'h2','',tr('Anthias 시작하기')).id='introTitle'
     if(data.remote){
-      add(dialog,'p','','외부 접속에서는 대화 목록에서 작업을 선택하고 상세 보기로 결과를 확인하세요.')
-      add(dialog,'p','',!data.grant?'현재는 조회만 가능합니다.':data.grant.direct?'이 연결은 만료까지 별도 승인 없이 실행됩니다.':data.grant.remaining?'사전 승인 횟수가 남아 있으면 요청이 즉시 실행됩니다.':'보낸 요청은 서버에서 승인한 뒤 실행됩니다.')
-      add(dialog,'p','','에이전트 연결과 프로젝트 변경은 서버를 실행한 컴퓨터에서 관리합니다.')
-      action('대화 보기',()=>show('chat'),'primary')
+      languageButton(dialog,()=>{toggle();open()})
+      add(dialog,'p','',tr('외부 접속에서는 대화 목록에서 작업을 선택하고 상세 보기로 결과를 확인하세요.'))
+      add(dialog,'p','',!data.grant?tr('현재는 조회만 가능합니다.'):data.grant.direct?tr('이 연결은 만료까지 별도 승인 없이 실행됩니다.'):data.grant.remaining?tr('사전 승인 횟수가 남아 있으면 요청이 즉시 실행됩니다.'):tr('보낸 요청은 서버에서 승인한 뒤 실행됩니다.'))
+      add(dialog,'p','',tr('에이전트 연결과 프로젝트 변경은 서버를 실행한 컴퓨터에서 관리합니다.'))
+      action(tr('대화 보기'),()=>show('chat'),'primary')
     }else{
-      wizard(dialog,dismiss)
+      wizard(dialog,dismiss,tr,toggle)
     }
-    if(data.remote)action('닫기')
-    dialog.showModal()
+    if(data.remote)action(tr('닫기'))
+    if(!dialog.open)dialog.showModal()
   }
   reopen.onclick=open
   let seen=false

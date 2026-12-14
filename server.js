@@ -1,3 +1,4 @@
+import {basename} from 'node:path'
 import {readQuota,quotaChange} from './quota.js'
 import {balance,recoveryCandidates} from './public/routing.js'
 import {devAction,stopAllPreviews} from './devtools.js'
@@ -54,7 +55,7 @@ setInterval(scan,300000).unref()
 const file=base+'/jobs.json'
 const jobs=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):[]
 const registry=base+'/projects.json'
-const config=fs.existsSync(registry)?JSON.parse(fs.readFileSync(registry)):{items:[{id:'default',name:process.cwd().split('/').pop(),root:process.cwd()}],selected:'default'}
+const config=fs.existsSync(registry)?JSON.parse(fs.readFileSync(registry)):{items:[{id:'default',name:basename(process.cwd()),root:process.cwd()}],selected:'default'}
 const current=()=>config.items.find(p=>p.id===config.selected)
 const slackForProject=()=>new SlackAccess(base+'/slack-'+config.selected+'.json')
 let slack=slackForProject()

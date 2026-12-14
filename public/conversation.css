@@ -348,3 +348,6 @@ body:has(#login:not([hidden])) header{visibility:hidden}
 #tunnelPanel .keyline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
 #tunnelPanel code{margin:0;flex:1 1 210px;min-width:0;display:block;user-select:all;background:var(--mist);padding:10px;border-radius:8px}
 .tunnel-open{display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;border-radius:9px;text-decoration:none;font-size:13px;font-weight:600;color:var(--brand);background:var(--pill)}
+#intro .guide-language{display:inline-block;padding:5px 0 10px;text-decoration:underline;text-underline-offset:3px}
+#intro[lang=en] p{word-break:normal}
+#intro details code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin-block:8px}

@@ -1,3 +1,4 @@
+import {command as cliCommand} from './platform.js'
 import {imageArgs} from './images.js'
 import { spawn, spawnSync } from 'node:child_process'
 
@@ -12,7 +13,7 @@ export const agents = {
 }
 
 export function cliEnv(){
-  return Object.fromEntries(['HOME','PATH','LANG','USER','TMPDIR','SHELL'].map(k => [k,process.env[k]]))
+  return Object.fromEntries(['HOME','PATH','LANG','USER','TMPDIR','SHELL',...(process.platform==='win32'?['USERPROFILE','APPDATA','LOCALAPPDATA','SystemRoot','TEMP','TMP','ComSpec','PATHEXT','USERNAME']:[])].map(k => [k,process.env[k]]))
 }
 
 export function invoke(name, prompt, cwd, selection, options={}) {
@@ -30,16 +31,22 @@ export function invoke(name, prompt, cwd, selection, options={}) {
   const reader=outputReader(name,selection.model,options.log)
   const env = cliEnv()
   return new Promise(resolve => {
-    const child = spawn(cmd, [...args, prompt], {cwd, env, detached:true, stdio:['ignore','pipe','pipe']})
+    const child = spawn(...cliCommand(cmd,[...args,prompt]), {cwd, env, windowsHide:true, detached:process.platform!=='win32', stdio:['ignore','pipe','pipe']})
     let err = '', expired = false
     child.stdout.setEncoding('utf8').on('data',reader.push)
     child.stderr.setEncoding('utf8').on('data',b=>err=(err+b).slice(-4000))
-    const stop=()=>{if(child.pid)try{process.kill(-child.pid,'SIGKILL')}catch{}}
+    const stop=()=>{
+      if(!child.pid||child.exitCode!==null)return
+      if(process.platform==='win32'){
+        const result=spawnSync('taskkill.exe',['/PID',String(child.pid),'/T','/F'],{windowsHide:true,timeout:5000})
+        if(result.status!==0)child.kill()
+      }else try{process.kill(-child.pid,'SIGKILL')}catch{}
+    }
     options.signal?.addEventListener('abort',stop,{once:true})
     if(options.signal?.aborted) stop()
     const timer = setTimeout(() => {
       expired = true
-      try { process.kill(-child.pid, 'SIGKILL') } catch {}
+      stop()
     }, 610000)
     child.on('error', e => err = e.message)
     child.on('close', code => {
