@@ -169,6 +169,8 @@ test('단순 대화와 설명은 권한 거부 후에도 저비용으로 처리�
     const status=await run(job,()=>{},['Gemini','Codex'],async(name,text,dir,selection,opts)=>{
       assert.equal(selection.effort,'low')
       assert(opts.chat)
+      assert.equal(opts.explain,prompt.includes('설명'))
+      assert.equal(job.steps.at(-1).role,opts.explain?'설명':'대화')
       assert(!text.includes('기존 변경을 먼저 확인'))
       return name==='Gemini'?{ok:false,denied:true,text:'권한 거부'}:{ok:true,text:'ok'}
     },new AgentHealth(),{retry:true})

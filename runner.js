@@ -17,7 +17,7 @@ export function cliEnv(){
 
 export function invoke(name, prompt, cwd, selection, options={}) {
   const [cmd, ...args] = agents[name]
-  if(name==='Gemini'&&!options.chat){
+  if(name==='Gemini'&&(!options.chat||options.explain)){
     prompt='작업 루트는 현재 디렉터리입니다. 파일 도구에는 상대 경로를 사용하고 절대 경로가 필요하면 다음 루트를 정확히 복사하세요. '+cwd+'\n'+prompt
   }
   args.splice(name==='Codex'?1:0,0,...argumentsFor(name,selection))
@@ -115,7 +115,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     const selection=plan(job,name,!!draft,{stats:options.stats})
     const talk=!draft&&(job.chat||(!review&&smallTalk(job.prompt)))
     const explain=!talk&&!draft&&!review&&!job.resuming&&explainOnly(job.prompt)
-    const step = {...selection,name,category:draft?'review':job.category, started:Date.now(), role:talk?'대화':draft?'검토':'개발', status:'실행 중'}
+    const step = {...selection,name,category:draft?'review':job.category, started:Date.now(), role:talk?'대화':explain?'설명':draft?'검토':'개발', status:'실행 중'}
     job.steps.push(step)
     save()
     const instruction = talk?'대화만 하세요. 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':draft ? '도구나 명령을 실행하지 마세요. 아래 발췌 자료와 개발자 요약만으로 검토하세요. 원래 요청의 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 근거를 쓰세요. 자료가 부족하면 미확인으로 표시하세요.\n'+reviewContext(job.dir)+'\n개발자 요약 '+draft.slice(-1800)
@@ -127,7 +127,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     log(name+' '+step.role+' 시작')
     const context=talk&&!job.chat&&!followUp(job.prompt)?'':options.context||''
     const suffix=talk||explain?'':' 한국어로 결과와 검증 여부를 간단히 보고하세요.'
-    const result = await call(name, instruction+context+suffix+'\n요청\n'+job.prompt, job.dir, selection,{signal:options.signal,log,chat:talk||explain})
+    const result = await call(name, instruction+context+suffix+'\n요청\n'+job.prompt, job.dir, selection,{signal:options.signal,log,chat:talk||explain,explain})
     if(result.denied)step.denied=true
     if(result.model) step.model=result.model
     if(result.usage) step.usage=result.usage
