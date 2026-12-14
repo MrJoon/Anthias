@@ -1,0 +1,255 @@
+.cd-panel {
+  margin-bottom: 10px;
+}
+
+.cd-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cd-summary-title {
+  font-weight: 600;
+}
+
+.cd-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--x-accent-soft, #dff8ee);
+  color: var(--x-accent, #103f3c);
+}
+
+.cd-body {
+  margin-top: 12px;
+  display: grid;
+  gap: 14px;
+}
+
+.cd-version-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cd-version-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--x-border, #dce3dd);
+  background: var(--x-surface-2, #f4f7f5);
+  color: var(--x-text, #182c29);
+  font-size: 12px;
+}
+
+.cd-version-chip strong {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.cd-version-chip code {
+  font-size: 12px;
+  color: var(--x-muted, #526b65);
+}
+
+.cd-version-chip.is-active {
+  border-color: var(--x-accent, #126954);
+  background: var(--x-accent-soft, #e3f5eb);
+}
+
+.cd-form {
+  display: grid;
+  gap: 10px;
+}
+
+.cd-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--x-muted, #526b65);
+}
+
+.cd-field select {
+  width: 100%;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--x-text, #182c29);
+  background: var(--x-surface-2, #eef2ef);
+  border: 1px solid var(--x-border, #dce3dd);
+  border-radius: 9px;
+  padding: 9px 12px;
+}
+
+.cd-field select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.cd-version-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--x-muted, #526b65);
+}
+
+.cd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cd-save-btn,
+.cd-clear-btn {
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+.cd-status {
+  font-size: 13px;
+  color: var(--x-muted, #526b65);
+}
+
+.cd-status[data-tone="ok"] {
+  color: var(--x-success, #047857);
+  font-weight: 600;
+}
+
+.cd-status[data-tone="error"] {
+  color: var(--x-danger, #b91c1c);
+  font-weight: 600;
+}
+
+.cd-policy {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--x-border, #d6e4df);
+  background: var(--x-surface-2, #f5f9f7);
+}
+
+.cd-policy-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--x-text, #174e47);
+}
+
+.cd-policy-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--x-muted, #4b6763);
+}
+
+.cd-policy-live {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--x-border, #dce6e1);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--x-text, #18413e);
+}
+
+.cd-forecast {
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--x-border, #d6e4df);
+  background: var(--x-surface-2, #edf4f0);
+  display: grid;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-forecast-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.cd-forecast-label {
+  color: var(--x-muted, #4b6763);
+}
+
+.cd-forecast-value {
+  font-size: 13px;
+  color: var(--x-text, #194844);
+}
+
+.cd-forecast-main {
+  padding-top: 6px;
+  border-top: 1px solid var(--x-border, #d6e4df);
+}
+
+#compose footer {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cd-chat-btn {
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+.cd-panel select:focus-visible,
+.cd-panel button:focus-visible,
+.cd-chat-btn:focus-visible {
+  outline: 2px solid var(--x-focus, #0d9488);
+  outline-offset: 2px;
+}
+
+:root[data-theme="dark"] .cd-policy-title,
+:root[data-theme="dark"] .cd-policy-live,
+:root[data-theme="dark"] .cd-forecast-value {
+  color: var(--x-text, #e6f4f1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cd-policy-title,
+  :root:not([data-theme="light"]) .cd-policy-live,
+  :root:not([data-theme="light"]) .cd-forecast-value {
+    color: var(--x-text, #e6f4f1);
+  }
+}
+
+@media (max-width: 750px) {
+  .cd-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 580px) {
+  .cd-summary {
+    align-items: flex-start;
+  }
+
+  .cd-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cd-save-btn,
+  .cd-clear-btn,
+  .cd-chat-btn {
+    width: 100%;
+    text-align: center;
+  }
+}

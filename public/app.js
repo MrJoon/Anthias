@@ -1,0 +1,798 @@
+import {mountConversation} from './conversation.js'
+import {mountConductor} from './conductor.js'
+import {mountImages,imagePayload} from './images.js'
+import {mountNotifications} from './notifications.js'
+import {mountDevUI} from './devui.js'
+if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>{})
+import {classify,categories,recommend,balance} from './routing.js'
+import {dashboard} from './dashboard.js'
+import {estimate,models,plan,needsReview} from './planner.js'
+import {mountExtras} from './extras.js'
+import {showBrowser} from './browser.js'
+const $=s=>document.querySelector(s)
+let last='', busy=false
+// Some in-app browsers block Web Storage. Keep the current tab usable in memory.
+function setting(area,name,initial=''){
+  let value=initial
+  try{value=window[area].getItem(name)||initial}catch{}
+  return {
+    get:()=>value,
+    set(next){
+      value=next
+      try{
+        if(next)window[area].setItem(name,next)
+        else window[area].removeItem(name)
+      }catch{}
+    }
+  }
+}
+const accessKey=setting('sessionStorage','anthias.access')
+const alerts=setting('localStorage','alerts')
+const validKey=value=>/^[A-Za-z0-9_-]{32}$/.test(value)
+function headers(){
+  const value=accessKey.get()
+  return validKey(value)?{Authorization:'Bearer '+value}:{}
+}
+
+function element(parent,tag,text){
+  const node=document.createElement(tag)
+  node.textContent=text
+  parent.append(node)
+  return node
+}
+function badge(parent,name){
+  const icon=element(parent,'span','')
+  icon.className='badge '+name
+  icon.setAttribute('aria-hidden','true')
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('viewBox','0 0 32 32')
+  const path=document.createElementNS(svg.namespaceURI,'path')
+  if(name==='Grok'){
+    path.setAttribute('d','M4 26L26 4M25 12A11 11 0 1 1 18 5')
+    path.setAttribute('fill','none')
+    path.setAttribute('stroke','currentColor')
+    path.setAttribute('stroke-width','3')
+  }else if(name==='Gemini'){
+    path.setAttribute('d','M16 0Q17 15 32 16Q17 17 16 32Q15 17 0 16Q15 15 16 0')
+    path.setAttribute('fill','currentColor')
+  }else{
+    path.setAttribute('d',name==='Claude'?
+      'M16 3v26 M3 16h26 M7 7l18 18 M25 7L7 25 M11 4l10 24 M4 11l24 10 M4 21l24-10 M11 28L21 4':
+      'M5 8l8 8-8 8 M16 24h10')
+    path.setAttribute('stroke','currentColor')
+    path.setAttribute('stroke-width','3.3')
+    path.setAttribute('stroke-linecap','round')
+    path.setAttribute('fill','none')
+  }
+  svg.append(path)
+  icon.append(svg)
+}
+const duration=ms=>{
+  const seconds=Math.max(0,Math.floor(ms/1000))
+  return Math.floor(seconds/60)+'분 '+String(seconds%60).padStart(2,'0')+'초'
+}
+let started
+function tick(){
+  if(started && $('#clock')) $('#clock').textContent=duration(Date.now()-started)+' 경과'
+}
+setInterval(tick,1000)
+function monitor(data){
+  const active=data.jobs.find(j=>j.status==='실행 중')
+  const pending=data.jobs.filter(j=>j.status==='승인 대기')
+  const recent=data.jobs.find(j=>j.steps.length)
+  const job=active||pending[0]||recent
+  const live=active?.steps.filter(s=>s.status==='실행 중')||[]
+  const step=live[0]||active?.steps.at(-1)
+  const signal=$('#signal')
+  const timeline=$('#timeline')
+  signal.replaceChildren()
+  timeline.replaceChildren()
+  $('#monitor').classList.toggle('live',!!active)
+  const line=element(signal,'div',active?'실시간 작업':pending.length?'승인 대기 '+pending.length+'건':'현재 실행 중인 작업 없음')
+  started=active?.started
+  element(line,'time',!active&&job?.finished?'최근 작업 · '+duration(job.finished-job.started):'').id='clock'
+  tick()
+  const last=job?.steps.at(-1)
+  const title=active?(step?step.name+' · '+specification(step)+' · '+step.role+' 중':'작업 폴더 준비 중')
+    :pending.length?'승인할 작업이 있어요':recent?'최근 작업 · '+recent.status:'작업을 시작할 수 있어요'
+  element(signal,'h2',live.length>1?live.map(s=>s.name).join(' + ')+' · 병렬 개발 중':title)
+  if(job) element(signal,'p',job.prompt)
+  else element(signal,'p','작업을 요청하면 담당 에이전트와 진행 단계가 여기에 표시됩니다.')
+  if(job){
+    const stages=[['요청',job.remote?'원격':'로컬']]
+    if(job.status==='승인 대기') stages.push(['승인','대기 중'])
+    else {
+      for(const role of ['계획','개발','검토']){
+        const steps=job.steps.filter(s=>s.role===role)
+        if(role==='계획'&&!steps.length)continue
+        if(role==='검토'&&!steps.length&&!job.review)continue
+        const current=steps.at(-1)
+        stages.push([role,current?.name||'—',current?.status||'예정'])
+      }
+      stages.push(['결과',active?'대기':job.status,active?'예정':job.status])
+    }
+    for(const [label,value,status='완료'] of stages){
+      const li=element(timeline,'li','')
+      li.className=status==='완료'?'done':status==='실행 중'?'now':status==='예정'?'next':'warn'
+      element(li,'b',label)
+      element(li,'span',value)
+    }
+    const previous=job.steps.slice(0,-1).filter(s=>!['완료','실행 중'].includes(s.status))
+    if(previous.length && last) element(signal,'small',previous.map(s=>s.name+' '+s.status).join(' · ')+' → '+last.name)
+  }
+}
+const money=n=>n==null?'비용 미제공':'≈ $'+n.toFixed(4)
+const count=n=>Number.isFinite(n)?n.toLocaleString('ko'):'—'
+const selection=()=>({mode:$('#mode').value,model:$('#model').value,effort:$('#effort').value})
+const specification=s=>[s.model,s.effort].filter(Boolean).join(' · ')
+let context
+function preview(){
+  if(!context)return
+  const job={...selection(),prompt:$('#compose textarea').value}
+  const auto=['Auto','Review','Parallel'].includes(job.mode)
+  const parallel=job.mode==='Parallel'||job.mode==='Auto'&&/병렬|동시에|in parallel/i.test(job.prompt)
+  const ranked=category=>balance(recommend(context.order,context.stats||{},context.quota,{...job,category},context.preferred),job,context.quota,context.mainChat?.name,context.jobs)
+  const kind=classify(job.prompt)
+  const rows=ranked(kind)
+  const first=rows[0]
+  const names=auto?(context.remote?context.order:rows.map(r=>r.name)).slice(0,1):[job.mode]
+  if(auto&&(needsReview(job)||parallel)){
+    const second=parallel?context.order.find(n=>n!==names[0]):ranked('review').find(r=>r.name!==names[0])?.name
+    if(second)names.push(second)
+  }
+  const box=$('#preview')
+  box.replaceChildren()
+  if(first&&auto){
+    const factors=[categories[kind]]
+    if(context.remote)factors.push('예상 배정 · 실제 배정은 로컬 설정 적용')
+    else {
+      if(first.preferred)factors.push('선호 설정')
+      if(first.feedback>0)factors.push('긍정 평가')
+      if(first.usd!=null&&rows.some(r=>r.usd!=null&&r.usd>first.usd))factors.push('낮은 예상 비용')
+      if(first.n)factors.push('가중 재작업률 '+Math.round(first.reworkRate*100)+'%')
+      if(first.n)factors.push('같은 유형 '+first.n+'건 참고')
+      if(first.remaining!=null)factors.push('최소 잔여 '+first.remaining+'%')
+    }
+    element(box,'small',factors.join(' · '))
+    if(parallel)element(box,'small','계획 후 세부 작업별로 다시 배정합니다.')
+  }
+  for(const [i,name] of names.entries()){
+    const pick=plan(job,name,i>0&&!parallel)
+    const role=i&&!parallel?'검토':'개발'
+    element(box,'b',role+' · '+(pick.model||name)+' · '+pick.effort)
+    const samples=context.jobs.flatMap(j=>j.steps).filter(s=>s.status==='완료'&&s.role===role&&s.name===name&&s.effort===pick.effort&&s.model===pick.model&&s.usage?.usd!=null).slice(0,5)
+    if(samples.length){
+      const mean=measure=>samples.reduce((sum,s)=>sum+measure(s.usage),0)/samples.length
+      element(box,'small','같은 설정 최근 '+samples.length+'건 평균 · '+count(Math.round(mean(u=>u.input+u.output)))+' 토큰 · '+money(mean(u=>u.usd)))
+    }
+  }
+  if(!names.length)element(box,'b','자동 선택 가능한 CLI 없음')
+  const options=$('#comparison')
+  options.replaceChildren()
+  for(const model of new Set(names.flatMap(n=>models[n]||[]))){
+    const row=element(options,'div',model)
+    element(row,'b',money(estimate(model,{input:10000,output:1000})))
+  }
+  $('#compare').hidden=!options.children.length
+}
+function chooseMode(){
+  const menu=$('#model')
+  menu.replaceChildren(new Option('자동 선택',''))
+  for(const m of new Set(models[$('#mode').value]||[]))menu.add(new Option(m,m))
+  $('#modelLabel').hidden=menu.options.length===1
+  preview()
+}
+function totals(parent,steps){
+  const known=steps.filter(s=>s.usage)
+  if(!known.length)return
+  const priced=known.filter(s=>s.usage.usd!=null)
+  const total=known.reduce((sum,s)=>sum+s.usage.input+s.usage.output,0)
+  const amount=priced.reduce((sum,s)=>sum+s.usage.usd,0)
+  const box=element(parent,'section','')
+  box.className='usage'
+  element(box,'b',count(total)+' 토큰')
+  element(box,'span',priced.length?money(amount):'비용 미제공')
+  if(priced.length<steps.length||known.length<steps.length)element(box,'small','일부만 집계')
+}
+let seenJobs=new Set()
+let lastProject
+function notify(data){
+  const running=new Set()
+  for(const job of data.jobs){
+    if(job.status==='실행 중')running.add(job.id)
+    else if(seenJobs.has(job.id)&&alerts.get()==='yes'&&window.Notification?.permission==='granted'){
+      try{new Notification('Anthias · '+job.status,{body:data.project+' · '+(job.session||'기본')})}catch{}
+    }
+  }
+  seenJobs=running
+}
+const reserveOptions=[0,10,20,30,50,100]
+function providerPanel(data){
+  const panel=$('#providers')
+  panel.hidden=data.remote
+  if(data.remote)return
+  const disabled=data.jobs.some(j=>j.status==='실행 중')
+  const grid=$('#connections')
+  grid.replaceChildren()
+  for(const p of data.providers){
+    const row=element(grid,'section','')
+    row.className=p.ready?'connected':''
+    const label=element(row,'label',p.name)
+    const toggle=element(label,'input','')
+    toggle.type='checkbox'
+    toggle.checked=p.enabled&&p.installed
+    toggle.disabled=disabled||!p.installed
+    toggle.setAttribute('role','switch')
+    toggle.onchange=async()=>{
+      toggle.disabled=true
+      if(!await configure({action:'toggle',name:p.name,enabled:toggle.checked}))providerPanel(data)
+    }
+    element(row,'span',p.status)
+    const reserveLabel=element(row,'label','자동 모드 보존 한도')
+    const reserve=element(reserveLabel,'select','')
+    const current=Number(data.reserve?.[p.name]??0)
+    for(const pct of reserveOptions)reserve.add(new Option(pct+'%',String(pct)))
+    if(!reserveOptions.includes(current))reserve.add(new Option(current+'%',String(current)))
+    reserve.value=String(current)
+    reserve.disabled=disabled
+    reserve.onchange=async()=>{
+      reserve.disabled=true
+      if(!await configure({action:'reserve',name:p.name,percent:Number(reserve.value)}))providerPanel(data)
+    }
+    if(current>0){
+      const label=element(row,'label','다른 도구 실패 시 보존 한도')
+      const floor=element(label,'select','')
+      floor.add(new Option('기본 한도 유지','-1'))
+      const saved=data.recoveryFloor?.[p.name]??-1
+      for(const value of new Set([...reserveOptions,saved])){
+        if(value>=0&&value<current)floor.add(new Option(value+'%',String(value)))
+      }
+      floor.value=String(saved)
+      floor.disabled=disabled
+      floor.onchange=async()=>{
+        floor.disabled=true
+        if(!await configure({action:'recoveryFloor',name:p.name,percent:Number(floor.value)}))providerPanel(data)
+      }
+    }
+    if(p.canTest){
+      const test=element(row,'button','연결 검사')
+      test.disabled=disabled
+      test.onclick=()=>{
+        if(confirm(p.name+'에 짧은 확인 요청 1건을 보냅니다. 사용량이 차감될 수 있습니다. 계속할까요?'))configure({action:'test',name:p.name})
+      }
+    }
+  }
+  $('#rescan').disabled=disabled
+  const preferences=$('#preferred')
+  preferences.replaceChildren()
+  for(const [category,title] of Object.entries(categories)){
+    const label=element(preferences,'label',title)
+    const menu=element(label,'select','')
+    menu.add(new Option('자동', ''))
+    for(const name of data.available)menu.add(new Option(name,name))
+    const value=data.preferred[category]||''
+    if(value&&!data.available.includes(value))menu.add(new Option(value+' · 비활성',value))
+    menu.value=value
+    menu.disabled=disabled
+    menu.onchange=()=>configure({action:'prefer',name:menu.value,category})
+  }
+}
+async function configure(body){
+  $('#saving').textContent='확인 중…'
+  const ok=await post('/providers',body)
+  $('#saving').textContent=ok?'적용됨':'설정을 확인해 주세요.'
+  if(ok){last='';refresh()}
+  return ok
+}
+function rate(parent,job,step,index){
+  const section=element(parent,'section','')
+  section.className='rating'
+  const category=step.category||(step.role==='검토'?'review':classify(job.prompt))
+  element(section,'span',categories[category]+' 결과')
+  for(const [rating,text] of [[1,'좋았어요'],[-1,'아쉬워요']]){
+    const button=element(section,'button',text)
+    button.setAttribute('aria-pressed',String(step.rating===rating))
+    button.onclick=()=>post('/rating',{id:job.id,index,rating:step.rating===rating?0:rating})
+  }
+}
+
+function preferences(data){
+  providerPanel(data)
+  notify(data)
+  $('#projects').hidden=data.remote
+  $('#recovery').hidden=data.remote
+  if(lastProject!==data.projectId){
+    lastProject=data.projectId
+    $('#session').value='기본'
+    $('#compose textarea').value=''
+    $('#filter').value=''
+    if(!data.remote){
+      $('#repo').replaceChildren(...data.projects.map(p=>new Option(p.name+' · '+p.root,p.id)))
+      $('#repo').value=data.projectId
+    }
+  }
+  const sessions=[...new Set(['기본',...data.jobs.map(j=>j.session||'기본')])]
+  $('#sessions').replaceChildren(...sessions.map(s=>new Option(s,s)))
+  const filter=$('#filter')
+  const selected=filter.value
+  filter.replaceChildren(new Option('모든 세션',''),...sessions.map(s=>new Option(s,s)))
+  filter.value=sessions.includes(selected)?selected:''
+  dashboard($('#dashboard'),data.metrics)
+  $('#limits').textContent=(data.checkedAt?'한도 확인 '+new Date(data.checkedAt).toLocaleTimeString('ko'):'한도 확인 중')+
+    ' · 사용 가능 '+data.available.length+'개'
+  $('#alerts').textContent=alerts.get()==='yes'?'알림 끄기':'완료 알림 켜기'
+}
+function controls(card,job,data,running){
+  if(job.note)element(card,'p',job.note)
+  if(job.validation){
+    const v=job.validation
+    const checked=typeof v.checked==='number'?v.checked+'개 파일'
+      :Array.isArray(v.checked)?v.checked.join(', ')
+      :v.checked?String(v.checked):''
+    const info=element(card,'p',[v.ok?'✓ 검증 통과':'✕ 검증 실패',v.summary,checked].filter(Boolean).join(' · '))
+    info.className=v.ok?'validation ok':'validation fail'
+  }
+  if(job.parts)for(const [i,p] of job.parts.entries()){
+    element(card,'p','작업 '+(i+1)+' · '+p.prompt)
+    if(!job.merged&&p.dir)element(card,'code',p.dir)
+  }
+  if(job.turns?.length){
+    const history=element(card,'details','')
+    history.id='turns'+job.id
+    element(history,'summary','이전 요청 '+job.turns.length+'건')
+    for(const prompt of job.turns) element(history,'p',prompt)
+  }
+  if(job.tokens||job.usd)element(card,'p','단계 예산 · '+[job.tokens?count(job.tokens)+' 토큰':'',job.usd?'$'+job.usd:''].filter(Boolean).join(' · '))
+  if(data.remote||!job.baseCommit||job.chat&&job.status!=='실행 중')return
+  if(job.applied)return element(card,'p',job.pushed?'✓ 푸시 완료 '+job.commit.slice(0,8):job.commit?'커밋 완료 · 푸시 확인 필요':'✓ 원본에 반영됨')
+  const actions=element(card,'section','')
+  actions.className='actions tools'
+  if(job.status==='실행 중'){
+    element(actions,'button','중지').onclick=()=>post('/control',{id:job.id,action:'stop'})
+    return
+  }
+  if(running||job.parts&&!job.merged)return
+  element(actions,'button','변경 비교').onclick=async()=>{
+    const response=await fetch('/diff/'+job.id)
+    if(!response.ok)return alert('비교할 수 없습니다. 작업 폴더와 변경 파일 크기를 확인해 주세요.')
+    const {hash,diff,target}=await response.json()
+    $('#patch').textContent=diff||'변경된 파일이 없습니다.'
+    $('#apply').hidden=!diff||job.status!=='완료'
+    $('#apply').onclick=async()=>{
+      if(confirm('검토한 변경을 원본 작업 폴더에 반영할까요? Git 커밋은 생성하지 않습니다.')){
+        $('#review').close()
+        await post('/control',{id:job.id,action:'apply',hash})
+      }
+    }
+    $('#publish').hidden=job.quality?.evidence?.verdicts?.some(v=>v.status==='미충족')||!target||!job.validation?.ok||$('#apply').hidden
+    $('#publish').onclick=async()=>{
+      const message=prompt('검토한 변경을 현재 브랜치에 커밋할 메시지')
+      if(!message?.trim()||!confirm('원본에 반영하고 origin/'+target.branch+' 브랜치로 푸시할까요?'))return
+      $('#review').close()
+      if(!await post('/control',{id:job.id,action:'publish',hash,target,message}))alert('반영, 커밋 또는 푸시가 중단됐습니다. Git 상태에서 마지막 완료 단계를 확인하세요.')
+    }
+    $('#review').showModal()
+  }
+  const resume=element(actions,'button','이어서 작업')
+  resume.className='light'
+  resume.onclick=()=>{
+    if((job.status==='예산 도달'||job.status==='중단')&&(job.tokens||job.usd)&&!confirm('재개하면 설정한 예산을 새로 배정합니다. 계속할까요?'))return
+    const next=prompt('같은 작업 폴더에서 이어갑니다. 추가 지시가 없으면 그대로 확인하세요.','')
+    if(next!==null)post('/control',{id:job.id,action:'resume',prompt:next})
+  }
+}
+
+function syncSubmit(){
+  if(!context)return
+  const grant=context.grant
+  const pending=context.remote && grant && !grant.direct && !grant.remaining
+  const running=context.jobs.some(j=>j.status==='실행 중')
+  const queued=!context.remote && !!$('#queue')?.checked
+  const button=$('#startWork')
+  button.disabled=!context.available.length||(!pending&&!queued&&running)
+  button.textContent=pending?'승인 요청 ↗':queued?'대기열에 추가 ↗':running?'실행 중':'작업 시작 ↗'
+}
+
+function initSchedule(){
+  if($('#schedule'))return
+  const compose=$('#compose')
+  if(!compose)return
+  const fieldset=document.createElement('fieldset')
+  fieldset.id='schedule'
+  const queueLabel=element(fieldset,'label','')
+  const queue=document.createElement('input')
+  queue.type='checkbox'
+  queue.id='queue'
+  queueLabel.append(queue,' 대기열에 추가')
+  const whenLabel=element(fieldset,'label','예약 실행 시각')
+  const when=document.createElement('input')
+  when.type='datetime-local'
+  when.id='when'
+  whenLabel.append(when)
+  const repairLabel=element(fieldset,'label','')
+  const repair=document.createElement('input')
+  repair.type='checkbox'
+  repair.id='repair'
+  repairLabel.append(repair,' 신뢰하는 프로젝트에서 npm test 실행 · 실패 시 한 번 수정 후 재검사')
+  const footer=compose.querySelector('footer')
+  if(footer)compose.insertBefore(fieldset,footer)
+  else compose.append(fieldset)
+  when.disabled=true
+  queue.onchange=()=>{when.disabled=!queue.checked;syncSubmit()}
+}
+
+function draw(data){
+  preferences(data)
+  slackSettings(data)
+  showBrowser(data)
+  $('#room').hidden=false
+  $('#login').hidden=true
+  $('#project').textContent=data.project
+  monitor(data)
+  const grant=data.grant
+  const canSubmit=!data.remote||!!grant
+  const pending=data.remote && grant && !grant.direct && !grant.remaining
+  const running=data.jobs.some(j=>j.status==='실행 중')
+  $('#newTitle').textContent=canSubmit?'새 작업':'외부 접속'
+  $('#compose').hidden=!canSubmit
+  if($('#schedule'))$('#schedule').hidden=data.remote
+  $('#access').hidden=data.remote
+  $('#changeKey').hidden=$('#leave').hidden=!data.remote
+  const policy=grant ? new Date(grant.expires).toLocaleString('ko')+' 만료 · '+(grant.direct?'세션 즉시 실행':'즉시 실행 '+grant.remaining+'건 남음') : ''
+  if(!data.remote){
+    $('#viewKey').textContent=data.key
+    $('#issued').hidden=!grant
+    $('#expiry').textContent=policy
+    $('#requestKey').textContent=grant?.secret||''
+  }
+  const select=$('#mode')
+  const previous=select.value
+  if(Array.from(select.options).slice(3).map(o=>o.value).join()!==data.available.join()){
+    while(select.options.length>3)select.remove(3)
+    for(const name of data.available)select.add(new Option(name,name))
+    select.value=data.available.includes(previous)||['Auto','Review','Parallel'].includes(previous)?previous:'Auto'
+  }
+  context=data
+  if(select.value!==previous)chooseMode()
+  preview()
+  $('#aggregate').replaceChildren()
+  const visible=data.jobs.filter(j=>!$('#filter').value||$('#filter').value===(j.session||'기본'))
+  totals($('#aggregate'),visible.flatMap(j=>j.steps))
+  syncSubmit()
+  $('#hint').textContent=!data.remote?'현재 커밋을 별도 폴더에 복사합니다. 원본에는 자동 반영되지 않습니다.'
+    :!grant?'조회 전용 · 요청 키로 다시 연결하면 작업을 맡길 수 있습니다.'
+    :policy+(pending?' · 관리자 승인 후 실행됩니다.':' · 요청 즉시 실행됩니다.')
+  if(data.sessionExpires)$('#hint').textContent+=' · Slack 연결 만료 '+new Date(data.sessionExpires).toLocaleString('ko')
+  const list=$('#jobs')
+  const open=[...list.querySelectorAll('details[open]')].map(n=>n.id)
+  list.replaceChildren()
+  if(!visible.length) element(list,'div','아직 실행한 작업이 없습니다.').className='empty'
+  for(const j of visible){
+    const card=element(list,'article','')
+    const head=element(card,'div',(j.remote?'원격 · ':'')+(j.session||'기본')+' · '+j.mode+' · '+new Date(j.date).toLocaleString('ko'))
+    element(head,'em',j.status)
+    element(card,'strong',j.prompt)
+    totals(card,j.steps)
+    if(j.status==='승인 대기')element(card,'p',(j.model||'모델 자동')+' · '+(j.effort||'auto'))
+    if(j.status==='승인 대기'&&!data.remote){
+      const actions=element(card,'section','')
+      actions.className='actions'
+      const approve=element(actions,'button','승인 및 실행')
+      approve.disabled=running
+      approve.onclick=()=>post('/decision',{id:j.id,action:'approve'})
+      if(j.sessionApprovalUntil){
+        const trust=element(actions,'button','실행 및 이 연결 허용')
+        trust.disabled=running
+        trust.onclick=()=>{
+          const until=new Date(j.sessionApprovalUntil).toLocaleString('ko')
+          if(confirm('본인이 보낸 요청인지 확인하세요. 이 요청을 실행하고 '+until+'까지 같은 연결의 새 요청을 횟수 제한 없이 즉시 실행합니다. 다른 대기 요청은 유지됩니다. 허용할까요?'))post('/decision',{id:j.id,action:'approveSession'})
+        }
+      }
+      const reject=element(actions,'button','거절')
+      reject.className='light'
+      reject.onclick=()=>post('/decision',{id:j.id,action:'reject'})
+    }
+    if(j.status==='대기열'&&!data.remote){
+      if(j.when)element(card,'p','예약 시각 · '+new Date(j.when).toLocaleString('ko'))
+      const actions=element(card,'section','')
+      actions.className='actions'
+      const cancel=element(actions,'button','대기 취소')
+      cancel.className='light'
+      cancel.onclick=()=>post('/queue/cancel',{id:j.id})
+    }
+    j.steps.forEach((s,i)=>{
+      const row=element(card,'details','')
+      row.id='step'+j.date+'-'+i
+      row.open=open.includes(row.id)
+      const summary=element(row,'summary','')
+      badge(summary,s.name)
+      element(summary,'span',s.name+' · '+s.role+(specification(s)?' · '+specification(s):''))
+      element(summary,'em',s.status+(s.finished?' · '+duration(s.finished-s.started):''))
+      if(s.status==='실행 중')row.open=true
+      if(s.events?.length){
+        const log=element(row,'section','')
+        for(const item of s.events)element(log,'p',new Date(item.at).toLocaleTimeString('ko')+' · '+item.message)
+      }
+      if(s.usage){
+        const u=s.usage
+        const cache=u.cached==null&&u.write==null?'캐시 사용량 미제공':u.cached+u.write>u.input?'캐시 수치 불일치 · 비용 계산 제외':'캐시 읽기 '+count(u.cached)+', 쓰기 '+count(u.write)+' 포함'
+        const info=element(row,'p','입력 '+count(u.input)+' ('+cache+') · 출력 '+count(u.output)+(u.reasoning!=null?' (추론 '+count(u.reasoning)+' 포함)':'')+' · '+money(u.usd))
+        info.className='breakdown'
+      }else if(s.status==='완료')element(row,'p','토큰 및 비용 정보 없음')
+      if(!s.text&&!s.usage&&!s.events?.length) row.className='noText'
+      if(s.text) element(row,'pre',s.text)
+      if(!data.remote&&s.status==='완료'&&s.role!=='계획'&&j.status!=='실행 중')rate(row,j,s,i)
+    })
+    controls(card,j,data,running)
+    if(j.dir){
+      const details=element(card,'details','')
+      details.id='dir'+j.date
+      details.open=open.includes(details.id)
+      element(details,'summary','작업 폴더')
+      element(details,'code',j.dir)
+    }
+  }
+}
+let awaitingKey=false
+let slackEnabled=false,challenge='',settingsView='',loginAttempt=false
+function slackSettings(data){
+  $('#slackPanel').hidden=data.remote
+  if(data.remote||!data.slack)return
+  const s=data.slack
+  $('#slackStatus').textContent=s.registered?'웹훅 등록됨 · Slack 연결 '+s.sessions+'개':'등록된 웹훅 없음'
+  const snapshot=JSON.stringify([data.projectId,s.registered,s.mode,s.alerts])
+  if(snapshot!==settingsView){
+    settingsView=snapshot
+    $('#hook').value=''
+    $('#hook').placeholder=s.registered?'기존 주소 유지 · 교체할 때만 입력':'Slack Incoming Webhook URL'
+    $('#slackAlerts').checked=s.alerts
+    $('#slackMode').value=s.mode
+  }
+  $('#removeSlack').hidden=$('#revokeSlack').hidden=!s.registered
+}
+async function setupSlack(action){
+  const body={action}
+  if(action==='save'){
+    body.url=$('#hook').value.trim()
+    body.alerts=$('#slackAlerts').checked
+    body.mode=$('#slackMode').value
+    if(body.mode==='away'&&!confirm('이 채널에 접근 가능한 모든 사람이 사전 승인 키의 남은 횟수로 서버에서 즉시 코드를 실행할 수 있습니다. 허용할까요?'))return
+    if(body.mode==='direct'&&!confirm('Slack 코드로 인증하면 24시간 동안 별도 승인 없이 서버에서 작업을 실행할 수 있습니다. 이 채널에 허용할까요?'))return
+    if(!['direct','off','away'].includes(body.mode)&&!confirm('이 채널을 읽을 수 있는 사람은 코드를 요청해 프로젝트 기록을 볼 수 있습니다. 이 채널에 허용할까요?'))return
+  }else if(action==='remove'&&!confirm('접속 웹훅을 삭제하고 Slack 연결을 모두 종료할까요?'))return
+  $('#slackResult').textContent='처리 중…'
+  if(await post('/slack',body)){
+    $('#hook').value=''
+    $('#slackResult').textContent=action==='save'?'테스트 메시지 전송 및 저장 완료':'처리 완료'
+    settingsView=''
+    last=''
+    refresh()
+  }else $('#slackResult').textContent='설정을 확인해 주세요. 웹훅 주소나 전송 상태를 확인하세요.'
+}
+async function slackLogin(action){
+  const button=action==='code'?$('#sendCode'):$('#verifyCode')
+  button.disabled=true
+  $('#error').textContent=''
+  try{
+    const r=await fetch('/auth/'+action,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(action==='code'?{}:{id:challenge,code:$('#otp').value.trim()})})
+    if(!r.ok){
+      $('#error').textContent=({401:'코드가 틀렸거나 만료됐습니다.',403:'서버 설정에서 Slack 인증을 활성화해 주세요.',429:'코드는 1분에 1회, 시간당 10회까지 요청할 수 있습니다.'})[r.status]||'Slack 인증 요청에 실패했습니다.'
+      return
+    }
+    const data=await r.json()
+    if(action==='code'){
+      challenge=data.id
+      $('#codeTag').textContent='요청 '+data.tag+' · Slack에서 같은 번호의 코드를 확인하세요. 5분간 유효합니다.'
+      $('#codeForm').hidden=false
+      $('#otp').value=''
+      $('#otp').focus()
+    }else{
+      $('#otp').value=''
+      challenge=''
+      awaitingKey=false
+      accessKey.set(data.secret)
+      await refresh()
+    }
+  }catch{$('#error').textContent='서버 연결을 확인해 주세요.'}
+  finally{button.disabled=false}
+}
+function logout(){
+  if(context?.sessionExpires)void fetch('/auth/logout',{method:'POST',headers:headers(),keepalive:true}).catch(()=>{})
+  accessKey.set('')
+}
+
+function requireKey(){
+  $('#slackLogin').hidden=!slackEnabled
+  $('#codeForm').hidden=true
+  const expired=!!accessKey.get()
+  accessKey.set('')
+  awaitingKey=true
+  last=''
+  lastProject=undefined
+  seenJobs.clear()
+  context=undefined
+  $('#menuToggle').hidden=true
+  $('#newThread').hidden=true
+  $('#pageName').textContent=''
+  $('#project').textContent=''
+  $('#room').hidden=true
+  $('#messages').replaceChildren()
+  $('#jobs').replaceChildren()
+  $('#signal').replaceChildren()
+  $('#timeline').replaceChildren()
+  $('#meters').replaceChildren()
+  $('#dashboard').replaceChildren()
+  $('#compose').reset()
+  $('#login').hidden=false
+  $('#connection').textContent='인증 필요'
+  $('#retry').hidden=true
+  $('#error').textContent=expired?'키가 만료되었거나 올바르지 않습니다. 서버 설정에서 현재 키를 확인해 주세요.':''
+}
+async function refresh(){
+  if(busy||awaitingKey)return
+  busy=true
+  const controller=new AbortController()
+  const timer=setTimeout(()=>controller.abort(),15000)
+  let stage='network'
+  try{
+    const auth=headers()
+    if(loginAttempt)auth['X-Anthias-Login']='1'
+    const r=await fetch('/state',{headers:auth,cache:'no-store',signal:controller.signal})
+    loginAttempt=false
+    if(r.status===401){
+      slackEnabled=!!(await r.json()).slack
+      return requireKey()
+    }
+    if(!r.ok){
+      $('#connection').textContent='서버 응답 오류 ('+r.status+')'
+      $('#retry').hidden=false
+      return
+    }
+    stage='response'
+    const data=await r.json()
+    if(data.remote)slackEnabled=!!data.slackEnabled
+    stage='render'
+    const snapshot=JSON.stringify(data)
+    if(snapshot!==last){
+      draw(data)
+      for(const mount of [mountConductor,mountImages,mountNotifications,mountDevUI,mountConversation]){
+        try{mount(data)}catch(error){console.error(error)}
+      }
+      last=snapshot
+    }
+    $('#connection').textContent='● 연결됨'
+    $('#retry').hidden=true
+  }catch{
+    $('#connection').textContent=stage==='render'?'화면 표시 오류':stage==='response'?'서버 응답 확인 필요':
+      controller.signal.aborted?'응답 시간 초과':navigator.onLine===false?'인터넷 연결 끊김':'서버 연결 실패'
+    $('#retry').hidden=false
+  }finally{
+    clearTimeout(timer)
+    busy=false
+  }
+}
+let sending=false
+async function post(path,body){
+  if(sending)return
+  sending=true
+  $('#error').textContent=''
+  try{
+    const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',
+      ...headers()},body:JSON.stringify(body)})
+    if(r.status===401){requireKey();return false}
+    if(!r.ok){
+      $('#error').textContent=({422:'연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.',409:'작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.',429:'승인 대기 요청은 최대 5건입니다.',401:'키가 만료되었습니다.'})[r.status]||'요청을 처리하지 못했습니다.'
+      return false
+    }
+    return true
+  }catch{$('#error').textContent='연결이 끊어졌습니다. 최근 작업을 확인해 주세요.'}
+  finally{sending=false;refresh()}
+}
+
+function init(){
+  $('#mode').onchange=chooseMode
+  $('#model').onchange=$('#effort').onchange=$('#compose textarea').oninput=preview
+  $('#rescan').onclick=()=>configure({action:'refresh'})
+  $('#alerts').onclick=async()=>{
+    if(alerts.get()==='yes')alerts.set('')
+    else if(window.Notification && await Notification.requestPermission()==='granted')alerts.set('yes')
+    else return alert('이 브라우저에서 알림을 허용해 주세요.')
+    preferences(context)
+  }
+  $('#filter').onchange=()=>{if($('#filter').value)$('#session').value=$('#filter').value;draw(context)}
+  $('#changeRepo').onclick=()=>{
+    if(confirm('프로젝트를 바꾸면 현재 외부 접속 키가 모두 만료됩니다. 전환할까요?'))post('/project',{id:$('#repo').value})
+  }
+  $('#addRepo').onclick=()=>{
+    const path=prompt('Git 프로젝트 절대 경로를 입력하세요. 전환하면 현재 접속 키가 만료됩니다.')
+    if(path)post('/project',{path:path.trim()})
+  }
+  $('#saveSlack').onclick=()=>setupSlack('save')
+  $('#removeSlack').onclick=()=>setupSlack('remove')
+  $('#revokeSlack').onclick=()=>setupSlack('revoke')
+  $('#sendCode').onclick=()=>slackLogin('code')
+  $('#codeForm').onsubmit=e=>{e.preventDefault();return slackLogin('verify')}
+  $('#retry').onclick=()=>refresh()
+  $('#unlock').onsubmit=async e=>{
+    e.preventDefault()
+    if(busy)return
+    const field=$('#unlock input')
+    const value=field.value.trim()
+    if(!validKey(value)){
+      $('#error').textContent='외부 접속 설정에 표시된 32자리 접속 키만 입력해 주세요.'
+      return
+    }
+    awaitingKey=false
+    accessKey.set(value)
+    loginAttempt=true
+    field.value=''
+    $('#error').textContent=''
+    $('#connection').textContent='인증 중'
+    await refresh()
+  }
+  $('#compose').onsubmit=async e=>{
+    e.preventDefault()
+    if(!context)return
+    const prompt=$('#compose textarea').value.trim()
+    const queue=!context.remote&&!!$('#queue')?.checked
+    const whenValue=!context.remote&&$('#when')?.value?Date.parse($('#when').value):0
+    const when=Number.isFinite(whenValue)?whenValue:0
+    const repair=!context.remote&&!!$('#repair')?.checked
+    const intent=$('#chatIntent')
+    const chat=intent?.value==='yes'
+    if(intent)intent.value=''
+    const image=context.remote?null:imagePayload()
+    if(prompt && await post('/jobs',{chat,image,prompt,...selection(),projectId:context.projectId,session:$('#session').value,recover:$('#recover').checked,tokens:Number($('#tokens').value),usd:Number($('#usd').value),queue,when,repair})){
+      $('#compose textarea').value=''
+      $('#compose').dispatchEvent(new window.Event('anthias:submitted'))
+      if($('#when'))$('#when').value=''
+      preview()
+    }
+  }
+  for(const button of document.querySelectorAll('[data-grant]')){
+    button.onclick=()=>{
+      const action=button.dataset.grant
+      const hours=Number($('#hours').value),limit=Number($('#limit').value)
+      if(action==='away'&&!confirm('이 키로 '+hours+'시간 동안 최대 '+limit+'건을 즉시 실행할 수 있습니다. 발급할까요?'))return
+      post('/grant',{action,hours,limit})
+    }
+  }
+  for(const button of document.querySelectorAll('[data-copy]')){
+    const original=button.textContent
+    button.onclick=async()=>{
+      const code=$('#'+button.dataset.copy)
+      if(!validKey(code.textContent))return
+      try{
+        await navigator.clipboard.writeText(code.textContent)
+        button.textContent='복사 완료'
+      }catch{
+        const range=document.createRange()
+        range.selectNodeContents(code)
+        const selection=window.getSelection()
+        selection.removeAllRanges()
+        selection.addRange(range)
+        button.textContent='선택됨 · 직접 복사'
+      }
+      setTimeout(()=>{button.textContent=original},2500)
+    }
+  }
+  $('#changeKey').onclick=()=>{
+    if(busy||sending)return
+    logout()
+    requireKey()
+    $('#unlock input').focus()
+  }
+  $('#leave').onclick=()=>{
+    logout()
+    location.reload()
+  }
+  initSchedule()
+  mountExtras()
+  refresh()
+  window.addEventListener('online',refresh)
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
+  setInterval(()=>{if(!document.hidden)refresh()},2000)
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true})
+else init()

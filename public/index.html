@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Anthias">
+<title>Anthias · 작업실</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/extras.css"><link rel="stylesheet" href="/browser.css">
+<script type="module" src="/app.js"></script><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/conductor.css"><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/devui.css"><link rel="stylesheet" href="/conversation.css"></head>
+<body><header><div><button class="light" id="menuToggle" aria-label="대화 목록" aria-controls="rail" hidden><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M15 5l-7 7 7 7"/></svg></button><b><img src="/icon.svg" width="32" height="32" alt="">Anthias</b><div id="topline"><span id="pageName"></span><small id="project"></small></div>
+<button hidden id="newThread" class="light" aria-label="새 대화"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M12 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-6M18 3l3 3-10 10-4 1 1-4z"/></svg></button><span id="connection">연결 중</span></div></header>
+<main>
+<button hidden id="retry" class="light">다시 연결</button>
+<section id="login" hidden>
+<img src="/icon.svg" alt="" width="76" height="76"><h1>Anthias에 연결</h1>
+<section id="slackLogin" hidden>
+<button id="sendCode">Slack으로 인증 코드 받기</button>
+<form id="codeForm" hidden><p id="codeTag"></p>
+<input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required placeholder="숫자 8자리" aria-label="Slack 인증 코드">
+<button id="verifyCode">인증하고 연결</button></form>
+<p>또는 접속 키로 연결하세요.</p></section>
+<p>서버의 설정 → 외부 접속에서 키를 복사하세요.</p>
+<form id="unlock"><input type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="접속 키" aria-label="접속 키"><button>연결</button></form>
+</section>
+<section id="room" hidden>
+<nav id="rail" aria-label="작업실 메뉴">
+<div class="libraryHead"><button class="light" id="dismissLibrary" aria-label="목록 닫기">×</button><button class="light" id="fresh" aria-label="새 대화"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-6M18 3l3 3-10 10-4 1 1-4z"/></svg><span>새 대화</span></button></div><h1>대화</h1><div id="destinations">
+<button class="light" data-screen="chat"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 8 0 1 1-15.2-5.8A9 8 0 0 1 21 11ZM6 17l-2 4 6-2"/></svg>대화</button>
+<button class="light" data-screen="dash"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 19V12m8 7V4m8 15V8"/></svg>대시보드</button>
+<button class="light" data-screen="tools"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg>프로젝트</button>
+<button class="light" data-screen="prefs"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 7h4m4 0h8M4 17h8m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M16 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>설정</button>
+</div><div id="findThread"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" placeholder="대화 검색" aria-label="대화 검색" id="searchThread"></div><h3>최근 대화</h3><div id="threadList"></div><p id="noThreads" hidden>검색 결과가 없어요.</p>
+</nav><button hidden id="scrim" aria-label="메뉴 닫기"></button>
+<div id="surface">
+
+<section id="chatPage"><div id="messages" role="log" aria-label="대화 내용"></div>
+<div id="dock"><button type="button" class="light" id="sheetShade" hidden aria-label="옵션 닫기"></button><div id="quickOptions" aria-label="메시지 옵션" hidden></div><h2 hidden id="newTitle"></h2><form id="compose" hidden>
+<label class="session">대화 세션<input maxlength="60" id="session" list="sessions" value="기본" required><datalist id="sessions"></datalist></label>
+<textarea required maxlength="4000" placeholder="무엇을 도와드릴까요?" aria-label="작업 요청"></textarea>
+<div class="choices"><label>실행 방식<select id="mode"><option value="Auto">자동 선택</option><option value="Review">개발 + 검토</option><option value="Parallel">병렬 개발</option></select></label>
+<label>추론 강도<select id="effort"><option value="auto">자동 선택</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option></select></label>
+<label id="modelLabel" hidden>모델<select id="model"><option value="">자동 선택</option></select></label></div>
+<details class="budget"><summary>작업 예산 설정</summary>
+<div class="choices"><label>토큰<input id="tokens" type="number" min="1" step="1" placeholder="제한 없음"></label><label>USD 환산액<input id="usd" type="number" min="0.0001" step="any" placeholder="제한 없음"></label></div>
+<p>호출 사이에 확인합니다. 진행 중인 호출이나 동시 작업은 한도를 넘길 수 있습니다.</p></details>
+<label id="recovery"><input type="checkbox" id="recover"> 서버 재시작 시 작업 한 번 자동 재개</label><div id="preview"></div>
+<details id="compare"><summary>모델별 예상 비용 비교</summary>
+<p>호출당 입력 1만 · 출력 1천 토큰, 캐시 미사용 가정</p><div id="comparison"></div>
+<p>추론 강도가 높으면 출력 토큰이 늘어날 수 있습니다.</p></details>
+<footer><button type="button" class="light" id="optionsBtn" aria-expanded="false" aria-label="첨부 및 작업 옵션">＋</button><span id="intentSwitch" role="group" aria-label="입력 모드"><button class="light" type="button" id="talkIntent">대화</button><button class="light" type="button" id="workIntent">작업</button></span><button type="button" class="light" id="activeModel"></button><button type="submit" id="startWork">작업 시작 ↗</button></footer>
+</form>
+</div></section>
+<section id="dashPage" hidden><h1>대시보드</h1><div id="meters"></div><section id="monitor" aria-label="작업 현황">
+<svg class="orbit" width="280" height="160" viewBox="0 0 280 160" aria-hidden="true">
+<g fill="none" stroke="#82eacc" stroke-width="1" transform="rotate(-25 150 80)">
+<ellipse cx="150" cy="80" rx="142" ry="56"/><ellipse cx="150" cy="80" rx="112" ry="43"/><ellipse cx="150" cy="80" rx="81" ry="30"/>
+<circle cx="69" cy="80" r="6" fill="#82eacc"/><circle cx="150" cy="37" r="4" fill="#82eacc"/><circle cx="250" cy="120" r="5" fill="#82eacc"/></g></svg>
+<div id="signal" aria-live="polite"></div>
+<ol id="timeline"></ol>
+</section>
+
+<div class="strip"><span id="limits"></span><button class="light" id="alerts">완료 알림 켜기</button></div>
+<details open class="panel"><summary>사용량 및 모델별 실행 통계</summary><div id="dashboard"></div><p>API 환산액 기준 · 성공률은 CLI 정상 완료 비율입니다. 기간별 통계는 최초 요청일 기준입니다.</p></details>
+
+<section id="studio-collab" class="st-collab"></section>
+<div id="aggregate"></div><p class="note">최근 작업 중 사용량이 확인된 단계만 합산합니다.</p></section>
+<section id="toolsPage" hidden><h1>프로젝트</h1><div id="projects" hidden class="actions"><select aria-label="프로젝트" id="repo"></select><button id="changeRepo" class="light">전환</button><button id="addRepo" class="light">+ 프로젝트</button></div>
+</section>
+<section id="prefsPage" hidden><h1>설정</h1><h2>화면 및 설치</h2><div id="appearance"></div><h2 id="permissionTitle">접속 권한</h2><div id="permissions"><p id="hint"></p><button id="leave" class="light" hidden>연결 끊기</button><button id="changeKey" class="light" hidden>키 변경</button></div><h2 id="modelSection">모델과 도구</h2><details class="panel" id="providers" hidden>
+<summary>에이전트 연결 및 자동 선택</summary>
+<div class="strip"><b>이 컴퓨터의 CLI</b><span id="saving" role="status"></span><button class="light" id="rescan">다시 확인</button></div>
+<div id="connections"></div>
+<p>사용을 허용하고 연결이 확인된 CLI만 실행합니다. 로그인이나 설치 후 다시 확인하세요. 실행 중에는 설정을 바꿀 수 없습니다.</p>
+<h3>작업별 선호 에이전트</h3>
+<div id="preferred" class="choices"></div>
+<p>선호도는 자동 선택에 가산점으로 반영됩니다. 최근 결과를 펼쳐 평가하면 이 컴퓨터에서 같은 유형의 작업을 배정할 때 참고합니다. 평가를 다시 누르면 취소됩니다.</p>
+</details>
+<h2 id="externalSection">외부 연결</h2><details id="slackPanel" class="panel" hidden><summary>Slack 접속 알림 · 인증</summary>
+<p id="slackStatus"></p>
+<input type="password" id="hook" aria-label="Slack 웹훅 주소" autocomplete="off" spellcheck="false">
+<label><input type="checkbox" id="slackAlerts"> 외부 접속 시도와 인증 결과 알림</label>
+<label>Slack으로 인증한 기기의 권한<select id="slackMode">
+<option value="off">코드 발급 안 함</option><option value="view">조회 전용</option><option value="direct">인증 후 바로 실행 (24시간)</option><option value="request">요청마다 승인</option><option value="away">기존 사전 승인 한도 공유</option>
+</select></label>
+<p>코드는 5분, 연결은 24시간 유효합니다. 바로 실행을 선택하면 인증 코드를 받은 사용자는 연결이 만료될 때까지 횟수 제한 없이 작업을 실행할 수 있습니다. 한도 공유 시 채널 멤버도 발급된 사전 승인 잔여 횟수만큼 작업을 실행할 수 있습니다. 설정을 저장하면 기존 Slack 연결은 종료됩니다.</p>
+<div class="actions"><button id="saveSlack">테스트 후 저장</button><button class="light" id="revokeSlack">연결 회수</button><button class="light" id="removeSlack">웹훅 삭제</button></div>
+<p role="status" id="slackResult"></p></details>
+<details id="access" hidden>
+<summary>외부 접속 · 키 관리</summary>
+<h3>조회 키</h3>
+<p>최근 작업 요청과 결과만 확인할 수 있습니다.</p>
+<div class="keyline"><code id="viewKey"></code><button data-copy="viewKey">조회 키 복사</button></div>
+<h3>요청 키</h3>
+<p>일반 요청은 관리자 승인 후 실행됩니다. 사전 승인 키는 지정한 횟수만큼 즉시 실행할 수 있습니다.</p>
+<div class="choices"><label>유효 시간<select id="hours"><option value="1">1시간</option><option value="8" selected>8시간</option><option value="24">24시간</option></select></label><label>즉시 실행 한도<select id="limit"><option value="3">3건</option><option value="10">10건</option><option value="20">20건</option></select></label></div>
+<div class="actions">
+<button data-grant="request">일반 요청 키 발급</button>
+<button data-grant="away" class="light">사전 승인 키 발급</button>
+</div>
+<div id="issued" hidden>
+<p id="expiry"></p><div class="keyline"><code id="requestKey"></code><button data-copy="requestKey">요청 키 복사</button></div>
+<button class="light" data-grant="revoke">요청 키 회수</button>
+</div>
+<p>새 키를 발급하면 이전 요청 키가 만료됩니다. 실행 중이거나 승인 대기 중인 작업은 유지됩니다.</p>
+</details>
+</section>
+<section id="detailPage" hidden><button class="light" id="goBack">‹ 대화</button>
+<h1>실행 상세</h1><div id="jobs"></div><div id="jobGraph"></div></section>
+<select hidden id="filter" aria-label="세션 필터"></select>
+</div></section>
+<p id="error" role="alert"></p></main><dialog id="review"><form method="dialog"><div class="strip"><b>변경 비교</b><button>닫기</button></div></form><pre id="patch"></pre><button id="apply">검토한 변경 반영</button><button id="publish" hidden>반영 · 커밋 · 푸시</button></dialog></body></html>

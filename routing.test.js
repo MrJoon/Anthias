@@ -1,0 +1,213 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {classify,learn,recommend,balance,forecast as routingForecast} from './public/routing.js'
+import {plan,forecast} from './public/planner.js'
+
+test('모델별 재작업률과 실패 이력을 학습해 품질 점수에 반영',()=>{
+  const jobs=[
+    {prompt:'버그 수정',steps:[
+      {name:'Gemini',role:'개발',model:'gemini-4-neon',status:'실패',usage:{input:4000,output:500,usd:0.02}},
+      {name:'Gemini',role:'개발',model:'gemini-4-neon',status:'완료',usage:{input:5000,output:600,usd:0.024}}
+    ]},
+    {prompt:'오류 디버깅',validation:{ok:false},steps:[
+      {name:'Gemini',role:'개발',model:'gemini-4-neon',status:'완료',usage:{input:4500,output:500,usd:0.021}}
+    ]},
+    {prompt:'예외 처리 고쳐줘',steps:[
+      {name:'Codex',role:'개발',model:'gpt-6.2-sol',status:'완료',usage:{input:4000,output:500,usd:0.013}}
+    ]},
+    {prompt:'장애 수정',steps:[
+      {name:'Codex',role:'개발',model:'gpt-6.2-sol',status:'완료',usage:{input:4200,output:520,usd:0.014}}
+    ]}
+  ]
+  const stats=learn(jobs)
+  assert.equal(classify('버그 수정'),'debug')
+  assert(stats.debug.Gemini.reworkRate>0.5)
+  assert.equal(stats.debug.Codex.reworkRate,0)
+  assert(stats.debug.Gemini.models['gemini-4-neon'].reworkRate>0.5)
+  const ranked=recommend(['Gemini','Codex'],stats,{Gemini:{five:80},Codex:{five:80}},{prompt:'버그 수정'})
+  assert.equal(ranked[0].name,'Codex')
+  assert(ranked[0].quality>ranked[1].quality)
+})
+
+test('실패 및 검증 실패 후 상위 모델과 추론 강도로 자동 에스컬레이션',()=>{
+  const simple={prompt:'문구 수정'}
+  assert.deepEqual(plan(simple,'Codex'),{model:'gpt-6.1-terra',effort:'low'})
+
+  const afterOneFail={
+    prompt:'문구 수정',
+    steps:[{name:'Codex',role:'개발',model:'gpt-6.1-terra',effort:'low',status:'실패'}]
+  }
+  assert.deepEqual(plan(afterOneFail,'Codex'),{model:'gpt-6.2-sol',effort:'medium'})
+
+  const afterTwoFails={
+    prompt:'문구 수정',
+    steps:[
+      {name:'Codex',role:'개발',model:'gpt-6.1-terra',effort:'low',status:'실패'},
+      {name:'Codex',role:'개발',model:'gpt-6.2-sol',effort:'medium',status:'검증 실패'}
+    ]
+  }
+  assert.deepEqual(plan(afterTwoFails,'Codex'),{model:'gpt-6.3-astra',effort:'high'})
+
+  const afterThreeFails={
+    prompt:'문구 수정',
+    steps:[
+      {name:'Codex',role:'개발',model:'gpt-6.1-terra',effort:'low',status:'실패'},
+      {name:'Codex',role:'개발',model:'gpt-6.2-sol',effort:'medium',status:'실패'},
+      {name:'Codex',role:'개발',model:'gpt-6.3-astra',effort:'high',status:'실패'}
+    ]
+  }
+  assert.deepEqual(plan(afterThreeFails,'Codex'),{model:'gpt-6.3-astra',effort:'xhigh'})
+
+  const afterValidationFail={prompt:'일반 개발',validation:{ok:false}}
+  assert.deepEqual(plan(afterValidationFail,'Codex'),{model:'gpt-6.3-astra',effort:'high'})
+
+  const badStats=learn([
+    {prompt:'문구 수정',steps:[{name:'Codex',role:'개발',model:'gpt-6.1-terra',status:'실패'}]},
+    {prompt:'오타 수정',steps:[{name:'Codex',role:'개발',model:'gpt-6.1-terra',status:'실패'}]}
+  ])
+  assert.deepEqual(plan(simple,'Codex',false,{stats:badStats}),{model:'gpt-6.2-sol',effort:'medium'})
+})
+
+test('balance는 품질이 유사한 워커를 우선해 메인 채팅 제공자를 보호',()=>{
+  const quota={Codex:{five:80,week:80},Gemini:{five:80,week:80}}
+  const job={prompt:'일반 개발'}
+  const rows=recommend(['Codex','Gemini'],{},quota,job)
+  assert.equal(rows[0].name,'Codex')
+  const snapshot=rows.map(r=>({...r}))
+
+  const balanced=balance(rows,job,quota,'Codex',[])
+  assert.equal(balanced[0].name,'Gemini')
+  assert.equal(balanced.find(r=>r.name==='Codex').protected,true)
+  assert.deepEqual(rows,snapshot)
+})
+
+test('balance는 사용자 선호와 명확한 품질 우위를 보존',()=>{
+  const quota={Codex:{five:80,week:80},Gemini:{five:80,week:80}}
+  const job={prompt:'화면 레이아웃 수정'}
+  const prefRows=recommend(['Codex','Gemini'],{},quota,job,{ui:'Codex'})
+  const prefBalanced=balance(prefRows,job,quota,'Codex',[])
+  assert.equal(prefBalanced[0].name,'Codex')
+  assert.equal(prefBalanced[0].protected,false)
+
+  const stats=learn([
+    {prompt:'버그 수정',steps:[{name:'Codex',role:'개발',status:'완료',rating:1}]},
+    {prompt:'오류 수정',steps:[{name:'Codex',role:'개발',status:'완료',rating:1}]},
+    {prompt:'장애 수정',steps:[{name:'Gemini',role:'개발',status:'실패',rating:-1}]}
+  ])
+  const capRows=recommend(['Codex','Gemini'],stats,quota,{prompt:'버그 수정'})
+  const capBalanced=balance(capRows,{prompt:'버그 수정'},quota,'Codex',[])
+  assert.equal(capBalanced[0].name,'Codex')
+  assert.equal(capBalanced[0].protected,false)
+})
+
+test('balance는 5시간·주간 두 윈도우와 리셋 헤드룸, 실행 부하를 모두 반영',()=>{
+  const now=Date.UTC(2026,11,13,12,0,0)
+  const baseRows=recommend(['Codex','Gemini'],{},{Codex:{five:50,week:50},Gemini:{five:50,week:50}},{prompt:'일반 개발'})
+
+  const twoWindowQuota={
+    Codex:{five:50,week:50},
+    Gemini:{five:50,week:95}
+  }
+  const winBalanced=balance(baseRows,{prompt:'일반 개발',now},twoWindowQuota,null,[])
+  assert.equal(winBalanced[0].name,'Gemini')
+
+  const resetQuota={
+    Codex:{five:40,week:80,fiveResetAt:now+4.5*3600*1000},
+    Gemini:{five:40,week:80,fiveResetAt:now+15*60*1000}
+  }
+  const resetBalanced=balance(baseRows,{prompt:'일반 개발',now},resetQuota,null,[])
+  assert.equal(resetBalanced[0].name,'Gemini')
+  assert(resetBalanced[0].headroom>resetBalanced[1].headroom)
+
+  const busyJobs=[
+    {status:'실행 중',steps:[{name:'Codex',role:'개발',status:'실행 중'}]},
+    {status:'실행 중',steps:[{name:'Codex',role:'개발',status:'실행 중'}]}
+  ]
+  const loadBalanced=balance(baseRows,{prompt:'일반 개발',now},{Codex:{five:80,week:80},Gemini:{five:80,week:80}},null,busyJobs)
+  assert.equal(loadBalanced[0].name,'Gemini')
+  assert(loadBalanced.find(r=>r.name==='Codex').load>0)
+})
+
+test('forecast는 사전 예상 토큰과 비용을 산출하고 관측 이력을 반영',()=>{
+  assert.equal(forecast,routingForecast)
+
+  const simpleEst=forecast({prompt:'문구 수정',mode:'Codex'},[])
+  const complexEst=forecast({prompt:'보안 인증 아키텍처 마이그레이션',mode:'Codex'},[])
+  assert(Number.isInteger(simpleEst.tokens)&&simpleEst.tokens>0)
+  assert(typeof simpleEst.usd==='number'&&simpleEst.usd>0)
+  assert(complexEst.tokens>simpleEst.tokens)
+  assert(complexEst.usd>simpleEst.usd)
+
+  const history=Array.from({length:4},()=>({
+    prompt:'화면 스타일 변경',
+    category:'ui',
+    steps:[{name:'Codex',role:'개발',model:'gpt-6.2-sol',status:'완료',usage:{input:40000,output:4000,usd:0.08}}]
+  }))
+  const baseUi=forecast({prompt:'반응형 화면 개선',mode:'Codex'},[])
+  const learnedUi=forecast({prompt:'반응형 화면 개선',mode:'Codex'},history)
+  assert(learnedUi.samples===4)
+  assert(learnedUi.tokens>baseUi.tokens)
+  assert(Math.abs(learnedUi.tokens-44000)<Math.abs(baseUi.tokens-44000))
+  assert(learnedUi.usd>baseUi.usd)
+
+  const claudeHistory=[
+    {prompt:'API 설계',category:'architecture',steps:[{name:'Claude',role:'개발',status:'완료',usage:{input:20000,output:2500,usd:0.42}}]}
+  ]
+  const claudeEst=forecast({prompt:'시스템 구조 설계',mode:'Claude'},claudeHistory)
+  assert(claudeEst.tokens>0)
+  assert.equal(claudeEst.usd,0.42)
+
+  const grokEst=forecast({prompt:'요약',mode:'Grok'},[])
+  assert(grokEst.tokens>0)
+  assert.equal(grokEst.usd,null)
+})
+
+test('단순 대화와 설명은 권한 거부 후에도 저비용으로 처리하고 직접 선택과 검증 실패는 구분한다',async()=>{
+  const {run,AgentHealth}=await import('./runner.js')
+  for(const prompt of ['넌 뭘 할 수 있니','프로젝트의 구조와 주요 실행 흐름을 설명해 줘.','뭐가 대기야?']){
+    const job={prompt,mode:'Auto',steps:[]}
+    const status=await run(job,()=>{},['Gemini','Codex'],async(name,text,dir,selection,opts)=>{
+      assert.equal(selection.effort,'low')
+      assert(opts.chat)
+      assert(!text.includes('기존 변경을 먼저 확인'))
+      return name==='Gemini'?{ok:false,denied:true,text:'권한 거부'}:{ok:true,text:'ok'}
+    },new AgentHealth(),{retry:true})
+    assert.equal(status,'완료')
+    assert.equal(job.steps[1].model,'gpt-6.1-terra')
+  }
+  assert.equal(plan({prompt:'일반 개발',steps:[{status:'실패',denied:true}]},'Codex').effort,'medium')
+  assert.equal(plan({prompt:'안녕',effort:'xhigh'},'Codex').effort,'xhigh')
+  assert.equal(plan({prompt:'보안 인증 설계를 설명해 줘'},'Codex').effort,'high')
+})
+
+test('후속 질문은 같은 프로젝트와 접속 범위에서 직전 완료 답변만 참조한다',async()=>{
+  const {recentDialogue,run}=await import('./runner.js')
+  const job={id:'new',date:20,remote:true,projectId:'a',session:'one',prompt:'그래서?',resuming:true,mode:'Auto',steps:[]}
+  const prior={...job,date:10,id:'old',prompt:'처음',status:'완료',steps:[{text:'정상 답변',status:'완료'}]}
+  const context=recentDialogue(job,[{...prior,remote:false,prompt:'비공개'},{...prior,projectId:'b',prompt:'다른 프로젝트'},{...prior,session:'two',prompt:'별도 대화'},prior])
+  assert.match(context,/정상 답변/)
+  assert.doesNotMatch(context,/비공개|다른 프로젝트|별도 대화/)
+  await run(job,()=>{},['Gemini'],async(n,text,d,selection,opts)=>{
+    assert(opts.chat)
+    assert.equal(selection.effort,'low')
+    assert.match(text,/정상 답변/)
+    return {ok:true,text:'ok'}
+  },undefined,{context})
+  assert.equal(job.steps[0].role,'대화')
+})
+test('보존선 아래의 예비 도구는 명시한 하한을 초과하고 일반 후보 실패 시에만 한 번 호출한다',async()=>{
+  const {recoveryCandidates}=await import('./public/routing.js')
+  const {run}=await import('./runner.js')
+  const pick=(five,week,floor,paused={})=>recoveryCandidates(['Codex'],{Codex:{five,week}},{Codex:30},{Codex:floor},paused)
+  assert.deepEqual(pick(25,65,10),['Codex'])
+  for(const args of [[25,65,undefined],[25,10,10],[10,65,10],[31,65,10],[25,undefined,10],[25,65,10,{Codex:true}]]){
+    assert.deepEqual(pick(...args),[])
+  }
+  for(const [mode,ok,expected] of [['Auto',false,2],['Auto',true,1],['Gemini',false,1]]){
+    const job={mode,steps:[],prompt:'그래서?'}
+    let calls=0
+    await run(job,()=>{},['Gemini'],async name=>({ok:ok||name==='Codex',denied:!ok&&name==='Gemini',text:'result'}),undefined,{retry:true,recover:async()=>{calls++;return 'Codex'}})
+    assert.equal(calls,expected-1)
+    assert.equal(job.steps.length,expected)
+  }
+})

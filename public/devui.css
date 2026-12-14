@@ -1,0 +1,16 @@
+.dev-panel { margin-top: 1rem; }
+.dev-warn { margin: .5rem 0; padding: .5rem .75rem; border-radius: 8px; border: 1px solid #d97706; background: #fffbeb; color: #92400e; font-size: .85rem; }
+.dev-warn-sub { margin: 0; font-size: .8rem; color: #92400e; }
+.dev-status { margin: .25rem 0; min-height: 1.2em; font-size: .85rem; color: #0f766e; }
+.dev-error { margin: .25rem 0; padding: .45rem .65rem; border-radius: 6px; background: #fef2f2; color: #b91c1c; font-size: .85rem; }
+.dev-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .75rem; margin-top: .5rem; }
+.dev-card { display: flex; flex-direction: column; gap: .45rem; padding: .75rem; border: 1px solid rgba(16, 63, 60, .16); border-radius: 10px; background: rgba(255, 255, 255, .7); }
+.dev-card h3 { margin: 0; font-size: .92rem; }
+.dev-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.dev-row > input, .dev-row > select { flex: 1 1 110px; min-width: 0; }
+.dev-card textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, monospace; font-size: .82rem; resize: vertical; }
+.dev-check { display: inline-flex; align-items: center; gap: .3rem; font-size: .82rem; }
+.dev-badge { font-size: .8rem; padding: .15rem .45rem; border-radius: 999px; background: rgba(16, 63, 60, .1); }
+.dev-meta { margin: 0; font-size: .8rem; color: #475569; word-break: break-all; }
+.dev-logs { margin: 0; padding: .5rem; max-height: 9rem; overflow: auto; border-radius: 6px; background: #0f172a; color: #e2e8f0; font-size: .78rem; white-space: pre-wrap; word-break: break-word; }
+.dev-panel :is(button, input, select, textarea, summary, a):focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }

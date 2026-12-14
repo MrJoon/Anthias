@@ -1,0 +1,316 @@
+import { execFile, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
+import { agents, cliEnv } from './runner.js'
+import { plan } from './public/planner.js'
+
+const defaultExec = promisify(execFile)
+const DEFAULT_TIMEOUT_MS = 5000
+const MAX_BUFFER = 512 * 1024
+const AUTO_MODES = new Set(['Auto', 'Review', 'Parallel'])
+const EFFORT_SUFFIX = /-(?:none|low|medium|high|xhigh|max)$/i
+const ANSI_RE = /\x1b\[[0-9;]*[a-zA-Z]/g
+const UNSTABLE_SEGMENT = /^(?:alpha|beta|rc|preview|exp|experimental|nightly|canary|dev|devel|test|testing|staging|internal|draft|unofficial|labs|early|next|edge|insiders|snapshot|latest)(?:\d.*)?$/i
+const MODEL_PATTERN = /^([a-z][a-z0-9]*)-(\d+(?:\.\d+){0,2})(?:-([a-z0-9]+(?:-[a-z0-9]+)*))?$/i
+const MODEL_TOKEN = /^[a-z][a-z0-9._-]*\d[a-z0-9._-]*$/i
+
+function cleanText(value) {
+  return String(value ?? '').replace(ANSI_RE, '').trim()
+}
+
+function parseVersion(output) {
+  const first = cleanText(output).split(/\r?\n/).map(line => line.trim()).find(Boolean)
+  if (!first) return null
+  const match = first.match(/\bv?(\d+\.\d+(?:\.\d+)?(?:-[0-9a-z.-]+)?)\b/i)
+  return match ? match[1] : first.slice(0, 64)
+}
+
+function uniqueStrings(list) {
+  const seen = new Set()
+  const out = []
+  for (const item of list) {
+    if (typeof item !== 'string') continue
+    const trimmed = item.trim()
+    if (!trimmed || seen.has(trimmed)) continue
+    seen.add(trimmed)
+    out.push(trimmed)
+  }
+  return out
+}
+
+function extractModelsFromJson(value) {
+  const entries = Array.isArray(value)
+    ? value
+    : Array.isArray(value?.data)
+      ? value.data
+      : Array.isArray(value?.models)
+        ? value.models
+        : Array.isArray(value?.items)
+          ? value.items
+          : []
+  const ids = []
+  for (const entry of entries) {
+    if (typeof entry === 'string') {
+      ids.push(entry)
+      continue
+    }
+    if (!entry || typeof entry !== 'object') continue
+    if (entry.hidden === true || entry.disabled === true || entry.deprecated === true || entry.available === false || entry.enabled === false) {
+      continue
+    }
+    const id = entry.id ?? entry.model ?? entry.slug ?? entry.name
+    if (typeof id === 'string') ids.push(id)
+  }
+  return uniqueStrings(ids)
+}
+
+function parseCliModelsOutput(output) {
+  const text = cleanText(output)
+  if (!text) return []
+  if (text.startsWith('[') || text.startsWith('{')) {
+    try {
+      return extractModelsFromJson(JSON.parse(text))
+    } catch {}
+  }
+  const ids = []
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim().replace(/^[*•>-]+\s*/, '')
+    if (!line) continue
+    const token = line.split(/[\s,:()—]+/)[0]
+    if (token && MODEL_TOKEN.test(token)) ids.push(token)
+  }
+  return uniqueStrings(ids)
+}
+
+async function runExec(execFn, cmd, args, timeoutMs) {
+  try {
+    const res = await execFn(cmd, args, {
+      env: cliEnv(),
+      timeout: timeoutMs,
+      maxBuffer: MAX_BUFFER,
+      killSignal: 'SIGKILL'
+    })
+    return cleanText(res?.stdout) || cleanText(res?.stderr)
+  } catch {
+    return null
+  }
+}
+
+function terminateChild(child) {
+  if (!child) return
+  try { child.stdin?.end() } catch {}
+  if (child.pid && process.platform !== 'win32') {
+    try { process.kill(-child.pid, 'SIGKILL') } catch {}
+  }
+  try { child.kill('SIGKILL') } catch {}
+}
+
+function queryCodexModels(spawnFn, cmd, timeoutMs) {
+  return new Promise(resolve => {
+    let settled = false
+    let child
+    let timer
+    let buffer = ''
+    let listRequested = false
+
+    const finish = models => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      terminateChild(child)
+      resolve(models)
+    }
+
+    const send = payload => {
+      try {
+        child?.stdin?.write(JSON.stringify(payload) + '\n')
+      } catch {
+        finish([])
+      }
+    }
+
+    const requestList = () => {
+      if (listRequested) return
+      listRequested = true
+      send({ jsonrpc: '2.0', method: 'initialized', params: {} })
+      send({ jsonrpc: '2.0', id: 2, method: 'model/list', params: {} })
+    }
+
+    try {
+      child = spawnFn(cmd, ['app-server'], {
+        env: cliEnv(),
+        detached: process.platform !== 'win32',
+        stdio: ['pipe', 'pipe', 'pipe']
+      })
+    } catch {
+      finish([])
+      return
+    }
+
+    timer = setTimeout(() => finish([]), timeoutMs)
+    timer.unref?.()
+
+    child.stdin?.on('error', () => {})
+    child.stderr?.on('data', () => {})
+    child.on('error', () => finish([]))
+    child.on('close', () => finish([]))
+
+    child.stdout?.setEncoding('utf8')
+    child.stdout?.on('data', chunk => {
+      if (settled) return
+      buffer += chunk
+      if (buffer.length > MAX_BUFFER) {
+        finish([])
+        return
+      }
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const raw of lines) {
+        const line = raw.trim()
+        if (!line) continue
+        let msg
+        try { msg = JSON.parse(line) } catch { continue }
+        if (msg?.id === 1) {
+          requestList()
+        } else if (msg?.id === 2) {
+          if (msg.error) finish([])
+          else finish(extractModelsFromJson(msg.result))
+          return
+        }
+      }
+    })
+
+    send({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { clientInfo: { name: 'anthias', version: '1.0.0' } }
+    })
+  })
+}
+
+async function queryModels(name, cmd, execFn, spawnFn, timeoutMs) {
+  if (name === 'Codex') return queryCodexModels(spawnFn, cmd, timeoutMs)
+  if (name === 'Gemini') {
+    const output = await runExec(execFn, cmd, ['models'], timeoutMs)
+    return output ? parseCliModelsOutput(output) : []
+  }
+  return []
+}
+
+export async function discoverCatalog(available, options = {}) {
+  const versions = {}
+  const models = {}
+  if (!available || typeof available[Symbol.iterator] !== 'function') {
+    return { versions, models }
+  }
+  const names = uniqueStrings([...available]).filter(name => Object.hasOwn(agents, name))
+  if (!names.length) return { versions, models }
+
+  const timeoutMs = Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+    ? options.timeoutMs
+    : DEFAULT_TIMEOUT_MS
+  const execFn = options.exec ?? defaultExec
+  const spawnFn = options.spawn ?? spawn
+  const commands = options.commands ?? {}
+
+  await Promise.all(names.map(async name => {
+    const cmd = commands[name] ?? agents[name][0]
+    const [versionOut, modelList] = await Promise.all([
+      runExec(execFn, cmd, ['--version'], timeoutMs),
+      queryModels(name, cmd, execFn, spawnFn, timeoutMs)
+    ])
+    const version = parseVersion(versionOut)
+    if (version) versions[name] = version
+    if (Array.isArray(modelList) && modelList.length) models[name] = modelList
+  }))
+
+  return { versions, models }
+}
+
+function parseModel(id) {
+  if (typeof id !== 'string') return null
+  const trimmed = id.trim()
+  const match = trimmed.match(MODEL_PATTERN)
+  if (!match) return null
+  const family = match[1].toLowerCase()
+  const version = match[2].split('.').map(part => Number.parseInt(part, 10))
+  if (version.some(n => !Number.isSafeInteger(n) || n < 0 || n >= 1000)) return null
+  const tier = (match[3] ?? '').toLowerCase()
+  if (tier) {
+    const segments = tier.split('-')
+    if (segments.some(seg => UNSTABLE_SEGMENT.test(seg) || /^\d+$/.test(seg))) return null
+  }
+  return { id: trimmed, family, version, tier }
+}
+
+function compareVersions(a, b) {
+  const len = Math.max(a.length, b.length)
+  for (let i = 0; i < len; i++) {
+    const av = a[i] ?? 0
+    const bv = b[i] ?? 0
+    if (av !== bv) return av > bv ? 1 : -1
+  }
+  return 0
+}
+
+function candidateIdsFor(name, rawModels, effort) {
+  const normalized = uniqueStrings(rawModels)
+  if (name !== 'Gemini') return normalized
+
+  const lowerSet = new Set(normalized.map(m => m.toLowerCase()))
+  const effortSuffix = typeof effort === 'string' && effort ? `-${effort.toLowerCase()}` : ''
+  const bases = []
+  for (const item of normalized) {
+    if (!EFFORT_SUFFIX.test(item)) {
+      bases.push(item)
+      continue
+    }
+    const base = item.replace(EFFORT_SUFFIX, '')
+    if (!effortSuffix || lowerSet.has(base.toLowerCase()) || lowerSet.has(base.toLowerCase() + effortSuffix)) {
+      bases.push(base)
+    }
+  }
+  return uniqueStrings(bases)
+}
+
+export function adapt(job, name, catalog, reviewer = false, chosen = null) {
+  const copy = job && typeof job === 'object' ? { ...job } : {}
+  if (!AUTO_MODES.has(copy.mode)) return copy
+  if (typeof copy.model === 'string' && copy.model.trim() && copy.model.trim() !== 'auto') {
+    return copy
+  }
+
+  const rawModels = catalog?.models?.[name]
+  if (!Array.isArray(rawModels) || !rawModels.length) return copy
+
+  const selection = chosen || plan({ ...copy, prompt: typeof copy.prompt === 'string' ? copy.prompt : '' }, name, reviewer)
+  const baseline = parseModel(selection?.model)
+  if (!baseline) return copy
+
+  const candidates = candidateIdsFor(name, rawModels, selection.effort)
+  let best = null
+  let ambiguous = false
+
+  for (const rawId of candidates) {
+    const parsed = parseModel(rawId)
+    if (!parsed) continue
+    if (parsed.family !== baseline.family || parsed.tier !== baseline.tier) continue
+    if (compareVersions(parsed.version, baseline.version) <= 0) continue
+
+    if (!best) {
+      best = parsed
+      ambiguous = false
+      continue
+    }
+    const cmp = compareVersions(parsed.version, best.version)
+    if (cmp > 0) {
+      best = parsed
+      ambiguous = false
+    } else if (cmp === 0 && parsed.id.toLowerCase() !== best.id.toLowerCase()) {
+      ambiguous = true
+    }
+  }
+
+  if (!best || ambiguous) return copy
+  return { ...copy, model: best.id }
+}

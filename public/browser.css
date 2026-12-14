@@ -1,0 +1,584 @@
+#explorer,
+#explorer-modal {
+  --exp-bg: #ffffff;
+  --exp-surface: #f6f8fa;
+  --exp-surface-hover: #eef2f6;
+  --exp-border: #d0d7de;
+  --exp-text: #1f2328;
+  --exp-muted: #59636e;
+  --exp-accent: #0969da;
+  --exp-accent-soft: #ddf4ff;
+  --exp-danger: #cf222e;
+  --exp-added: #1a7f37;
+  --exp-modified: #9a6700;
+  --exp-code-bg: #f6f8fa;
+  --exp-backdrop: rgba(15, 23, 42, 0.55);
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  color: var(--exp-text);
+}
+
+:root[data-theme="dark"] #explorer,
+:root[data-theme="dark"] #explorer-modal {
+  --exp-bg: #161b22;
+  --exp-surface: #21262d;
+  --exp-surface-hover: #30363d;
+  --exp-border: #30363d;
+  --exp-text: #e6edf3;
+  --exp-muted: #8b949e;
+  --exp-accent: #58a6ff;
+  --exp-accent-soft: rgba(56, 139, 253, 0.18);
+  --exp-danger: #f85149;
+  --exp-added: #3fb950;
+  --exp-modified: #d29922;
+  --exp-code-bg: #0d1117;
+  --exp-backdrop: rgba(1, 4, 9, 0.72);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) #explorer,
+  :root:not([data-theme="light"]) #explorer-modal {
+    --exp-bg: #161b22;
+    --exp-surface: #21262d;
+    --exp-surface-hover: #30363d;
+    --exp-border: #30363d;
+    --exp-text: #e6edf3;
+    --exp-muted: #8b949e;
+    --exp-accent: #58a6ff;
+    --exp-accent-soft: rgba(56, 139, 253, 0.18);
+    --exp-danger: #f85149;
+    --exp-added: #3fb950;
+    --exp-modified: #d29922;
+    --exp-code-bg: #0d1117;
+    --exp-backdrop: rgba(1, 4, 9, 0.72);
+  }
+}
+
+#explorer *,
+#explorer-modal * {
+  box-sizing: border-box;
+}
+
+#explorer[hidden],
+#explorer [hidden],
+#explorer-modal[hidden],
+#explorer-modal [hidden] {
+  display: none;
+}
+
+#explorer {
+  margin-top: 12px;
+  border: 1px solid var(--exp-border);
+  border-radius: 8px;
+  background: var(--exp-bg);
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+#explorer .exp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--exp-surface);
+  border-bottom: 1px solid transparent;
+}
+
+#explorer .exp-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--exp-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+#explorer .exp-toggle:hover {
+  background: var(--exp-surface-hover);
+}
+
+#explorer .exp-toggle:focus-visible,
+#explorer .exp-refresh-btn:focus-visible,
+#explorer .exp-tab:focus-visible,
+#explorer .exp-clear-btn:focus-visible,
+#explorer .exp-file-open:focus-visible,
+#explorer .exp-insert-btn:focus-visible,
+#explorer .exp-change-path-btn:focus-visible,
+#explorer .exp-search-input:focus-visible,
+#explorer-modal .exp-modal-insert-btn:focus-visible,
+#explorer-modal .exp-modal-close-btn:focus-visible {
+  outline: 2px solid var(--exp-accent);
+  outline-offset: 1px;
+}
+
+#explorer .exp-toggle-icon {
+  flex-shrink: 0;
+  width: 14px;
+  text-align: center;
+  color: var(--exp-muted);
+}
+
+#explorer .exp-title {
+  white-space: nowrap;
+}
+
+#explorer .exp-branch-badge {
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--exp-accent-soft);
+  color: var(--exp-accent);
+  font-size: 11px;
+  font-weight: 500;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#explorer .exp-refresh-btn {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--exp-border);
+  border-radius: 6px;
+  background: var(--exp-bg);
+  color: var(--exp-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#explorer .exp-refresh-btn:hover:not(:disabled) {
+  background: var(--exp-surface-hover);
+}
+
+#explorer .exp-refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+#explorer .exp-body {
+  padding: 10px;
+  border-top: 1px solid var(--exp-border);
+}
+
+#explorer .exp-notice {
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--exp-accent-soft);
+  color: var(--exp-accent);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+#explorer .exp-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--exp-border);
+  padding-bottom: 8px;
+}
+
+#explorer .exp-tab {
+  padding: 5px 10px;
+  border: 1px solid var(--exp-border);
+  border-radius: 6px;
+  background: var(--exp-surface);
+  color: var(--exp-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+#explorer .exp-tab:hover {
+  background: var(--exp-surface-hover);
+  color: var(--exp-text);
+}
+
+#explorer .exp-tab.exp-tab-active {
+  background: var(--exp-accent);
+  border-color: var(--exp-accent);
+  color: #ffffff;
+}
+
+#explorer .exp-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+#explorer .exp-search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--exp-border);
+  border-radius: 6px;
+  background: var(--exp-bg);
+  color: var(--exp-text);
+  font: inherit;
+  font-size: 12px;
+}
+
+#explorer .exp-clear-btn {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--exp-border);
+  border-radius: 6px;
+  background: var(--exp-surface);
+  color: var(--exp-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#explorer .exp-clear-btn:hover {
+  background: var(--exp-surface-hover);
+}
+
+#explorer .exp-meta {
+  margin-bottom: 6px;
+  color: var(--exp-muted);
+  font-size: 12px;
+}
+
+#explorer .exp-meta-inline {
+  color: var(--exp-muted);
+  font-size: 12px;
+}
+
+#explorer .exp-file-list,
+#explorer .exp-branch-list,
+#explorer .exp-change-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--exp-border);
+  border-radius: 6px;
+  background: var(--exp-bg);
+}
+
+#explorer .exp-file-item,
+#explorer .exp-branch-item,
+#explorer .exp-change-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--exp-border);
+}
+
+#explorer .exp-file-item:last-child,
+#explorer .exp-branch-item:last-child,
+#explorer .exp-change-item:last-child {
+  border-bottom: none;
+}
+
+#explorer .exp-file-item:hover,
+#explorer .exp-change-item:hover {
+  background: var(--exp-surface);
+}
+
+#explorer .exp-file-open,
+#explorer .exp-change-path-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--exp-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#explorer .exp-file-open:hover,
+#explorer .exp-change-path-btn:hover {
+  color: var(--exp-accent);
+  text-decoration: underline;
+}
+
+#explorer .exp-insert-btn {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--exp-border);
+  border-radius: 5px;
+  background: var(--exp-surface);
+  color: var(--exp-text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+#explorer .exp-insert-btn:hover {
+  background: var(--exp-accent);
+  border-color: var(--exp-accent);
+  color: #ffffff;
+}
+
+#explorer .exp-empty {
+  padding: 12px;
+  text-align: center;
+  color: var(--exp-muted);
+  font-size: 12px;
+}
+
+#explorer .exp-git-block {
+  margin-bottom: 12px;
+}
+
+#explorer .exp-git-block:last-child {
+  margin-bottom: 0;
+}
+
+#explorer .exp-git-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+#explorer .exp-git-heading {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--exp-muted);
+}
+
+#explorer .exp-git-heading-row .exp-git-heading {
+  margin-bottom: 0;
+}
+
+#explorer .exp-current-branch {
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--exp-border);
+  border-radius: 6px;
+  background: var(--exp-surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+#explorer .exp-branch-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#explorer .exp-branch-current {
+  background: var(--exp-accent-soft);
+}
+
+#explorer .exp-current-tag {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--exp-accent);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#explorer .exp-status-code {
+  flex-shrink: 0;
+  min-width: 24px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--exp-surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+#explorer .exp-status-added,
+#explorer .exp-status-untracked {
+  color: var(--exp-added);
+}
+
+#explorer .exp-status-modified,
+#explorer .exp-status-renamed {
+  color: var(--exp-modified);
+}
+
+#explorer .exp-status-deleted {
+  color: var(--exp-danger);
+}
+
+#explorer .exp-status-other {
+  color: var(--exp-muted);
+}
+
+#explorer .exp-change-path-text {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  color: var(--exp-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#explorer-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--exp-backdrop);
+}
+
+#explorer-modal .exp-modal-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(920px, 100%);
+  max-height: 85vh;
+  border: 1px solid var(--exp-border);
+  border-radius: 10px;
+  background: var(--exp-bg);
+  overflow: hidden;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+}
+
+#explorer-modal .exp-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--exp-surface);
+  border-bottom: 1px solid var(--exp-border);
+}
+
+#explorer-modal .exp-modal-title {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#explorer-modal .exp-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+#explorer-modal .exp-modal-insert-btn,
+#explorer-modal .exp-modal-close-btn {
+  padding: 5px 12px;
+  border: 1px solid var(--exp-border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#explorer-modal .exp-modal-insert-btn {
+  background: var(--exp-accent);
+  border-color: var(--exp-accent);
+  color: #ffffff;
+}
+
+#explorer-modal .exp-modal-insert-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#explorer-modal .exp-modal-close-btn {
+  background: var(--exp-bg);
+  color: var(--exp-text);
+}
+
+#explorer-modal .exp-modal-close-btn:hover {
+  background: var(--exp-surface-hover);
+}
+
+#explorer-modal .exp-modal-body {
+  flex: 1;
+  min-height: 160px;
+  overflow: auto;
+  background: var(--exp-code-bg);
+}
+
+#explorer-modal .exp-modal-state,
+#explorer-modal .exp-modal-error {
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 13px;
+}
+
+#explorer-modal .exp-modal-state {
+  color: var(--exp-muted);
+}
+
+#explorer-modal .exp-modal-error {
+  color: var(--exp-danger);
+}
+
+#explorer-modal .exp-code-view {
+  display: table;
+  width: 100%;
+  padding: 8px 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+#explorer-modal .exp-code-line {
+  display: table-row;
+}
+
+#explorer-modal .exp-code-line:hover {
+  background: var(--exp-surface-hover);
+}
+
+#explorer-modal .exp-line-no {
+  display: table-cell;
+  width: 1%;
+  min-width: 44px;
+  padding: 0 12px 0 10px;
+  text-align: right;
+  color: var(--exp-muted);
+  user-select: none;
+  border-right: 1px solid var(--exp-border);
+  vertical-align: top;
+}
+
+#explorer-modal .exp-line-text {
+  display: table-cell;
+  padding: 0 14px;
+  white-space: pre;
+  color: var(--exp-text);
+  vertical-align: top;
+}
