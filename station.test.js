@@ -190,7 +190,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}'
    await post('/jobs',{mode:'Auto',prompt,strategy:'balanced'})
    for(let i=0;i<100;i++){
      const s=await state()
-     if(Object.values(s.savings.observed).reduce((n,r)=>n+r.five.count,0)===s.jobs.length)break
+     if(s.jobs.every(j=>j.status==='완료')&&Object.values(s.savings.observed).reduce((n,r)=>n+r.five.count,0)===s.jobs.length)break
      await sleep(50)
    }
  }

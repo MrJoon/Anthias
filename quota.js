@@ -37,7 +37,8 @@ function run(cmd, args, stdin, setup) {
     timer.unref?.();
     try { child = spawn(...cliCommand(cmd,args), {windowsHide:true, env: cliEnv(), stdio: [stdin, "pipe", "ignore"] }); } catch { return finish(); }
     child.stdout.setEncoding("utf8");
-    for (const s of [child, child.stdin, child.stdout]) s?.on("error", () => finish());
+    for (const s of [child, child.stdout]) s?.on("error", () => finish());
+    child.stdin?.on("error", () => {});
     setup(child, finish);
   });
 }
