@@ -231,7 +231,7 @@ function updateMode(){
   const chat=$('#cd-chat-submit')
   $('#dock').dataset.policy=!data.remote?'':!data.grant?'조회 전용':!(data.grant.direct||data.grant.remaining)?'승인 후 실행':'바로 실행'
   const mainExhausted=data.providers?.some(p=>p.name===data.mainChat?.name&&p.status==='한도 소진')
-  const allowed=!data.remote&&!!data.mainChat?.name&&(data.available.includes(data.mainChat.name)||(mainExhausted&&data.available.length>0))
+  const allowed=!data.remote&&!!data.mainChat?.name&&(data.available.includes(data.mainChat.name)||(mainExhausted&&data.routingPolicy?.auto!==false&&data.routingPolicy?.fallback!==false&&(data.order||data.available).length>0))
   if(!allowed)asChat=false
   else if(asChat==null)asChat=true
   $('#intentSwitch').hidden=!allowed
@@ -581,10 +581,16 @@ function wizard(dialog,dismiss,tr,toggle){
       },true)
     }else if(page===2){
       const prompt=tr('프로젝트의 구조와 주요 실행 흐름을 설명해 줘.')
-      add(dialog,'p','',data.project+tr(' · 자동 선택 · 낮은 추론 강도'))
+      const direct=data.routingPolicy?.auto===false||data.order?.length===0
+      const pick=direct?add(dialog,'select',''):null
+      if(pick){
+        pick.setAttribute('aria-label',introEnglish?'AI for first task':'첫 작업 담당 AI')
+        for(const name of data.available)pick.add(new Option(name,name))
+      }
+      add(dialog,'p','',data.project+(direct?(introEnglish?' · Low reasoning':' · 낮은 추론 강도'):tr(' · 자동 선택 · 낮은 추론 강도')))
       add(dialog,'blockquote','',prompt)
       add(dialog,'p','',tr('실행하면 선택된 제공자에게 요청과 프로젝트 정보가 전달되며 토큰이 사용됩니다.'))
-      button(tr('첫 작업 실행'),()=>send('/jobs',{projectId:data.projectId,mode:'Auto',effort:'low',session:'시작하기',prompt},3),true)
+      button(tr('첫 작업 실행'),()=>send('/jobs',{projectId:data.projectId,mode:pick?.value||'Auto',effort:'low',session:'시작하기',prompt},3),true)
     }else{
       const job=data.jobs.find(j=>j.id===jobId)
       const finished=job?.status==='완료'
@@ -807,7 +813,7 @@ function setup(){
   panel.append($('.x-compose-tools'))
   const box=add(panel,'div','work-options')
   for(const item of [...$('#compose').children]){
-    if(item.matches('textarea,footer,input[type=hidden]'))continue
+    if(item.matches('textarea,footer,input[type=hidden],#designChip'))continue
     for(const el of item.querySelectorAll('input,select'))el.setAttribute('form','compose')
     ;(item.matches('.session')?panel:box).append(item)
   }

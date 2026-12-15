@@ -474,3 +474,101 @@ dialog.live-view{width:min(96vw,1150px);max-width:96vw}
 #surface #meters .tide-meter:has(.quota-level) svg{display:none}
 #surface #meters .tide-meter:has(.quota-level){display:flex;align-items:flex-start;text-align:left;padding:14px}
 html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
+
+/* Remote access and private notification choices */
+#tunnelPanel .remote-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#tunnelPanel .remote-head h3,#tunnelPanel .remote-head .actions{margin:0}
+#tunnelPanel code{overflow-wrap:anywhere}
+#tunnelPanel #remoteChoices{display:flex;flex-wrap:wrap;gap:8px}
+#tunnelPanel #remoteChoices button{flex:auto;min-height:44px}
+#slackPanel #notifyUrl{width:100%;padding:11px;font-size:16px;border-radius:10px}
+#slackJobNotifications{border-top:1px solid var(--line);margin-top:14px}
+#slackJobNotifications .hook-events:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:6px 14px}
+#slackJobNotifications .hook-events label{display:flex;align-items:center;gap:8px;margin:0;min-height:40px}
+#slackPanel input[type=checkbox]{min-width:18px;min-height:18px;vertical-align:middle}
+#slackPanel p:empty,#tunnelPanel p:empty{display:none}
+#routeCandidates{display:grid;gap:6px;margin-block:12px}
+#routeCandidates>div{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;border-top:1px solid var(--line);padding-block:5px}
+#routeCandidates strong{flex:1 0 5em}
+#routeCandidates label{gap:4px}
+#routeCandidates .weight[hidden]{display:none}
+#routeCandidates select,#routeStrategy select{width:auto;max-width:100%;padding-block:5px}
+#routeStrategy label{flex-wrap:wrap}
+@media(max-width:550px){#routeCandidates strong{flex-basis:100%}#routeCandidates>div{gap:2px 10px}}
+
+/* Quota cards use a full row per interval and pair compact, unmeasured providers. */
+#meters .tide-title,#meters .quota-tasks h2,#usageView h2{font-size:18px;margin:0 0 12px;letter-spacing:-.35px}
+#meters .tide-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:24px}
+#surface #meters .tide-grid .tide-meter{display:block;text-align:start;padding:16px;border-radius:16px;min-width:0;font-variant-numeric:tabular-nums}
+#surface #meters .tide-grid .tide-meter svg,#surface #meters .tide-grid .tide-summary{display:none}
+#surface #meters .tide-meter>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px}
+#meters .tide-grid .tide-meter strong{margin:0}
+#meters .tide-status{font-size:12px;line-height:1.4;border-radius:20px;background:var(--pill);color:var(--quiet);padding:4px 9px}
+#meters .active .tide-status{color:var(--brand)}
+#meters .tide-meter>div>:is(small,progress,div){grid-column:1/-1}
+#surface #meters .tide-meter .quota-caption{display:flex;gap:8px;align-items:baseline;margin:9px 0 0}
+#meters .quota-caption small:first-child{margin-inline-end:auto}
+#meters .quota-caption b{font-size:16px;line-height:1.3;letter-spacing:0}
+#meters .tide-meter[data-provider=Gemini] .quota-level[data-low=false]::-webkit-progress-value{background:#8071d6}
+#meters .quota-level[data-low=true]{accent-color:#da8730}
+#meters .unmeasured{order:1;border-style:dashed}
+#meters .quota-tasks{display:grid;margin-bottom:22px;gap:6px}
+#meters .quota-tasks button{display:flex;align-items:center;gap:14px;max-width:100%;min-width:0;min-height:48px}
+#meters .quota-tasks b{font-size:13px}
+#meters .quota-tasks span:first-of-type{flex:1;overflow:hidden;text-overflow:ellipsis;text-align:left;white-space:nowrap;color:var(--ink)}
+#savings .quota-sample{width:100%;height:8px;accent-color:var(--brand)}
+#dashPage .quota-report,#dashPage #usageView{overflow-wrap:anywhere}
+@media(max-width:650px){
+ #meters .tide-grid{gap:8px}
+ #meters .tide-meter:not(.unmeasured){grid-column:1/-1}
+ #surface #meters .tide-grid .unmeasured{padding:12px}
+ #surface #meters .unmeasured>div{grid-template-columns:1fr;justify-items:start}
+ #surface #dashPage .range-tabs button{padding-inline:7px;flex:1}
+ #meters .quota-caption .quota-reset{font-size:11px}
+}
+
+#dashPage #savings .quota-report small,#dashPage .usage-stats small,#dashPage .project-stat small{letter-spacing:normal;text-transform:none;font-size:13px;font-weight:400;line-height:1.55}
+#savings .quota-report>.manage-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;margin:0 0 8px;gap:4px}
+#savings .quota-report>.manage-row button{flex:0 0 auto;width:auto}
+#savings .quota-report>small+small{margin-top:8px}
+#meters .tide-grid:has(>.unmeasured):not(:has(>.unmeasured ~ .unmeasured))>.unmeasured{grid-column:1/-1}
+#dashPage #limits{color:var(--quiet);font-size:13px}
+#dashPage .strip{flex-wrap:wrap;margin-bottom:14px;gap:6px}
+#meters .quota-caption b{color:var(--ink)}
+@media(max-width:650px){
+ #surface #dashPage>h1{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #meters .tide-title{margin-top:0}
+ #dashPage #alerts{font-size:13px;padding-inline:10px}
+}
+
+/* Stitch-derived dashboard surface hierarchy, tabular quota bars and status pills */
+#dashPage{--st-card:var(--paper);--st-elevated:var(--mist);--st-track:#e2e8f0;--st-mint:#0b8a6b;--st-mint-soft:#10b981;--st-warn:#d97706;--st-ink:var(--ink);--st-sub:var(--quiet);--st-border:var(--line)}
+:root[data-theme=dark] #dashPage{--st-card:#141f34;--st-elevated:#1f2a3f;--st-track:#2a354b;--st-mint:#5cfdd0;--st-mint-soft:#34e0b5;--st-warn:#fabc45;--st-ink:#d7e2ff;--st-sub:#bacac2;--st-border:#263046}
+:root[data-theme=dark] #surface:has(#dashPage:not([hidden])){background:#071327}
+#surface #dashPage :where(.tide-meter,#usageView,#savings,#monitor,.panel,.st-collab){background:var(--st-card);border-color:var(--st-border);border-radius:16px}
+#surface #dashPage #meters .tide-meter.inactive{background:var(--mist)}
+#meters .tide-meter{padding:16px;gap:12px;transition:border-color .15s ease}
+#meters .tide-meter strong{font-size:16px;font-weight:650;color:var(--st-ink);letter-spacing:-.2px}
+#meters .tide-status{display:inline-flex;align-items:center;gap:6px;background:var(--st-elevated);border:1px solid var(--st-border);color:var(--st-sub);font-weight:550;padding:4px 10px}
+#meters .tide-meter.active .tide-status{color:var(--st-mint)}
+#meters .tide-meter.active .tide-status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--st-mint);flex:none}
+#meters .tide-meter.paused .tide-status{color:var(--st-warn)}
+#meters .tide-meter.paused .tide-status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--st-warn);flex:none}
+#meters .quota-caption{font-variant-numeric:tabular-nums}
+#meters .quota-caption small{color:var(--st-sub)}
+#meters .quota-caption b{color:var(--st-ink);font-weight:650;font-variant-numeric:tabular-nums}
+#meters .quota-level{appearance:none;width:100%;height:8px;border-radius:999px;overflow:hidden;border:0;background:var(--st-track)}
+#meters .quota-level::-webkit-progress-bar{background:var(--st-track);border-radius:999px}
+#meters .quota-level::-webkit-progress-value{background:var(--st-mint);border-radius:999px}
+#meters .quota-level::-moz-progress-bar{background:var(--st-mint);border-radius:999px}
+#meters .tide-meter .quota-caption + .quota-level ~ .quota-level::-webkit-progress-value{background:var(--st-mint-soft)}
+#meters .tide-meter .quota-caption + .quota-level ~ .quota-level::-moz-progress-bar{background:var(--st-mint-soft)}
+#meters .tide-meter[data-provider=Gemini] .quota-level[data-low=false]::-webkit-progress-value{background:#8071d6}
+#meters .tide-meter[data-provider=Gemini] .quota-level[data-low=false]::-moz-progress-bar{background:#8071d6}
+#meters .tide-meter .quota-caption + .quota-level ~ .quota-level[data-low=true]::-webkit-progress-value,
+#meters .tide-meter .quota-level[data-low=true]::-webkit-progress-value{background:var(--st-warn)}
+#meters .tide-meter .quota-caption + .quota-level ~ .quota-level[data-low=true]::-moz-progress-bar,
+#meters .tide-meter .quota-level[data-low=true]::-moz-progress-bar{background:var(--st-warn)}
+#dashPage .usage-stats>div{background:var(--st-elevated);border:1px solid var(--st-border);border-radius:12px;padding:12px 14px}
+#dashPage .usage-stats strong{color:var(--st-ink);font-variant-numeric:tabular-nums}
+#dashPage .usage-stats small,#dashPage .usage-note{color:var(--st-sub)}

@@ -114,9 +114,9 @@ Display requires 20 valid pairs, 10 verified completions and 10 pp consumed per 
 
 Remote creation defaults to immediate creation under `~/Anthias-Projects/<name>` on the host. Explicit approval and disabled settings are preserved. Temporary request keys still need host approval to switch, but can upload to the latest project they created in the same session before switching.
 
-Use **프로젝트 → 파일 업로드** on the host, as an owner, or with direct Slack access. Files go into the Git-ignored `anthias-uploads/` folder. Existing files are preserved. Limits are 10 MiB per file, 100 MiB and 100 files per project. Start a request with `@uploads` to copy all uploaded files into the selected project's AI workspace. Keep sensitive files out of this folder.
+Use **프로젝트 → 파일 업로드** on the host, as an owner, or with direct webhook access. Files go into the Git-ignored `anthias-uploads/` folder. Existing files are preserved. Limits are 10 MiB per file, 100 MiB and 100 files per project. Start a request with `@uploads` to copy all uploaded files into the selected project's AI workspace. Keep sensitive files out of this folder.
 
-Five wrong Slack codes from one IP within five minutes block code issuance and verification for that IP for 24 hours and trigger one Slack alert. Successful authentication resets the count. Reissuing a code does not. The block survives restarts and project switches and applies to all clients sharing that IP.
+Five wrong entries for active webhook codes from one IP within 24 hours block code issuance and verification for that IP for 24 hours and trigger one alert in the private authentication channel. Successful authentication resets the count. Reissuing a code does not. The block survives restarts and project switches and applies to all clients sharing that IP.
 
 ## Choosing a design tool
 
@@ -126,3 +126,11 @@ Open **설정 → 디자인** on the PC or an owner device. Design defaults to o
 - Sign in to Claude Code with `claude auth login`. Checking [Claude Design](https://code.claude.com/docs/en/commands) uses a short model request to verify the response and /design command. Artifacts may still be restricted by organization policy or noninteractive mode.
 
 Select a tool, click **기본값 저장**, then use **연결 확인** after each restart. Open **프로젝트 → 디자인 시안** to request a mobile or desktop design. Requests run in temporary directories and can consume quota. Stitch creates a new project. Open the returned link before refreshing the page. No automatic fallback or code changes occur. Owner devices require a PIN for generation and Claude connection tests. Ordinary remote sessions cannot access design settings.
+
+## Mobile access and notifications
+
+In **Settings → Remote access**, start the Cloudflare tunnel and copy its HTTPS address. Open it on your phone and authenticate using a private webhook code, a key or a registered device. Keep the local control port private. A stopped temporary tunnel loses its address. See [channel types](public-release.md#webhooks).
+
+Use the host to choose the authentication channel. **Test** sends a harmless message without changing your settings. **Test and save** verifies both channels and revokes existing webhook sessions. Choose a separate job channel before sharing notifications. Enable completion, failure or review, approval, low quota (10% or less), or server start and shutdown independently. Authentication codes and block alerts always go to the private channel.
+
+After a network interruption, check recent jobs first. If a submission did not receive a response, resubmit it unchanged within ten minutes in the same tab and session. The browser uses a one-time request ID to avoid duplicates. It keeps only a digest, timestamp and ID for that retry. Reload recovery requires browser session storage and Web Crypto.

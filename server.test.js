@@ -95,6 +95,17 @@ test('원격 요청 권한, 승인, 사전 승인 한도와 회수', async t=>{
   assert.equal(queued.status,'승인 대기')
   const approve={id:queued.id,action:'approve'}
   await request('/decision',token,approve,403)
+  const limited={auto:true,fallback:false,excluded:[],remoteExcluded:['Codex'],queueExcluded:['Codex'],strategy:'custom',weights:{Codex:4},crossReview:true}
+  await request('/routing',null,{...limited,weights:{Codex:8}},400)
+  await request('/routing',null,limited)
+  assert.deepEqual((await state()).routingPolicy,limited)
+  assert.deepEqual((await request('/state',token)).available,[])
+  await request('/jobs',token,{...task,mode:'Codex'},409)
+  await request('/jobs',null,{...task,mode:'Codex',queue:true},409)
+  await request('/jobs',null,{...task,queue:true},409)
+  await request('/decision',null,approve,409)
+  await request('/routing',null,{...limited,strategy:'balanced',crossReview:false,remoteExcluded:[],queueExcluded:[],fallback:true})
+
   assert.equal((await state()).jobs[0].dir,undefined)
   await request('/decision',null,approve)
   await request('/decision',null,approve,409)

@@ -1,3 +1,4 @@
+import {english,label as tr} from './language.js'
 import {authorized} from './auth.js'
 const $=s=>document.querySelector(s)
 function add(root,tag,text,cls){
@@ -12,7 +13,7 @@ function button(root,text,fn,cls='light'){
   b.type='button'
   b.onclick=async()=>{
     b.disabled=true
-    try{await fn()}catch(e){window.alert(e.message)}finally{b.disabled=false}
+    try{await fn()}catch(e){window.alert(tr(e.message))}finally{b.disabled=false}
   }
   return b
 }
@@ -30,7 +31,7 @@ function field(root,label,value='',type='text'){
   const input=add(wrap,type==='textarea'?'textarea':'input')
   if(type==='checkbox'){input.type=type;input.checked=value;wrap.prepend(input)}
   else{
-    input.type=type
+    if(type!=='textarea')input.type=type
     input.value=value
     if(type==='number')input.min='0'
   }
@@ -122,7 +123,7 @@ export function mountManagement(state,headers,refresh,post){
     if(state.grant?.direct&&!state.device)uploadButton(manager)
     if(choices.length){
       add(manager,'h2','전환 요청')
-      for(const p of choices)button(manager,p.name,()=>change(p.id))
+      for(const p of choices)button(manager,p.name,()=>change(p.id)).translate=false
     }
     if(state.requestsBlocked){
       notice.hidden=false
@@ -134,7 +135,7 @@ export function mountManagement(state,headers,refresh,post){
   const current=projects.find(p=>p.id===projectId)
   const configure=()=>{
     const box=dialog('원격 프로젝트 생성')
-    add(box,'p',state.project+'에 요청 권한으로 접속한 사용자에게 적용됩니다. 조회 전용 사용자는 만들 수 없습니다.')
+    add(box,'p',english()?'Applies to users with request access to '+state.project+'. Read-only users cannot create projects.':state.project+'에 요청 권한으로 접속한 사용자에게 적용됩니다. 조회 전용 사용자는 만들 수 없습니다.')
     const mode=add(add(box,'label','생성 권한'),'select')
     mode.append(new Option('차단','off'),new Option('매번 PC에서 승인','ask'),new Option('즉시 생성','direct'))
     mode.value=current?.creation?.mode||'direct'
@@ -167,7 +168,7 @@ export function mountManagement(state,headers,refresh,post){
     button(notice,'거절',()=>send('dismiss'))
   }
   const repo=$('#repo'), prev=repo.value
-  repo.replaceChildren(...sorted(projects).map(p=>new Option((p.favorite?'★ ':'')+p.root?p.name+' · '+p.root:p.name,p.id)))
+  repo.replaceChildren(...sorted(projects).map(p=>new Option((p.favorite?'★ ':'')+p.name+(p.root?' · '+p.root:''),p.id)))
   repo.value=projects.some(p=>p.id===prev)?prev:projectId
   manager.replaceChildren()
   const actions=add(manager,'div','','manage-row')
@@ -208,7 +209,7 @@ export function mountManagement(state,headers,refresh,post){
     const box=dialog('등록한 프로젝트')
     for(const p of sorted(projects)){
       const row=add(box,'div','','manage-row')
-      add(row,'strong',p.name+(p===current?' · 현재':''))
+      add(row,'strong',p.name+(p===current?(english()?' · Current':' · 현재'):''))
       const update=async(action,extra)=>{await send(action,{id:p.id,...extra});box.close()}
       button(row,p.favorite?'★ 해제':'☆ 즐겨찾기',()=>update('favorite'))
       button(row,'이름 변경',()=>{const name=prompt('표시 이름',p.name);if(name)return update('rename',{name})})
@@ -216,9 +217,9 @@ export function mountManagement(state,headers,refresh,post){
     }
   })
   if(!state.device)button(actions,'프로젝트 설정',()=>{
-    const box=dialog(current.name+' 설정'), p=current.policy||{}
+    const box=dialog(current.name+(english()?' settings':' 설정')), p=current.policy||{}
     const agent=add(add(box,'label','자동 배정 시 선호 AI'),'select')
-    agent.append(new Option('공통 설정',''),...state.providers.map(v=>new Option(v.name+(v.ready?'':' · '+v.status),v.name)))
+    agent.append(new Option('공통 설정',''),...state.providers.map(v=>new Option(v.name+(v.ready?'':' · '+tr(v.status)),v.name)))
     agent.value=p.preferred||''
     const rules=field(box,'작업 규칙 · AI에 전달되므로 비밀값은 제외하세요',p.rules,'textarea')
     rules.maxLength=1500
@@ -235,7 +236,7 @@ export function mountManagement(state,headers,refresh,post){
   button(actions,'환경 점검',async()=>{
     const env=await send('environment'), box=dialog('개발 환경')
     add(box,'p','Node '+env.node)
-    for(const [label,key] of [['package.json','package'],['package-lock.json','lock'],['node_modules','modules']])add(box,'p',label+' · '+(env[key]?'있음':'없음'))
+    for(const [label,key] of [['package.json','package'],['package-lock.json','lock'],['node_modules','modules']])add(box,'p',label+' · '+(english()?(env[key]?'Found':'Missing'):(env[key]?'있음':'없음')))
     if(env.package)button(box,'npm 의존성 설치',async()=>{
       if(!confirm('현재 프로젝트에서 npm install --ignore-scripts를 실행합니다. 잠금 파일과 설치 폴더가 변경될 수 있습니다.'))return
       await send('install')
@@ -246,8 +247,8 @@ export function mountManagement(state,headers,refresh,post){
     const {ids,logs}=await send('storage')
     const box=dialog('저장 공간 정리')
     add(box,'p','변경 없는 임시 복제본만 정리합니다. 해당 작업은 재개할 수 없습니다. 원본 프로젝트는 유지됩니다.')
-    button(box,'임시 폴더 '+ids.length+'개 정리',async()=>{if(confirm('복제본을 삭제할까요?')){await send('clean',{ids});box.close()}}).disabled=!ids.length
-    button(box,'단계 로그 '+logs+'개 정리',async()=>{if(confirm('답변과 사용량을 남기고 종료된 작업의 단계 로그를 삭제할까요?')){await send('logs');box.close()}}).disabled=!logs
+    button(box,english()?'Clean temporary folders ('+ids.length+')':'임시 폴더 '+ids.length+'개 정리',async()=>{if(confirm('복제본을 삭제할까요?')){await send('clean',{ids});box.close()}}).disabled=!ids.length
+    button(box,english()?'Clean step logs ('+logs+')':'단계 로그 '+logs+'개 정리',async()=>{if(confirm('답변과 사용량을 남기고 종료된 작업의 단계 로그를 삭제할까요?')){await send('logs');box.close()}}).disabled=!logs
   })
   $('#threadManage').onclick=()=>{
     const box=dialog('대화 관리')

@@ -1,0 +1,93 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { candidates, policy, followProvider } from './providers/index.js'
+
+test('자동 배정 OFF일 때 automatic=true이면 빈 배열을 반환한다', () => {
+  const available = ['Codex', 'Claude', 'Gemini']
+  const rules = policy({ auto: false })
+
+  assert.deepEqual(candidates(available, rules, {}, true), [])
+})
+
+test('원격 실행(scope.remote=true)일 때 remoteExcluded 에이전트를 제외한다', () => {
+  const available = ['Codex', 'Claude', 'Gemini']
+  const rules = policy({ remoteExcluded: ['Claude'] })
+
+  assert.deepEqual(candidates(available, rules, { remote: true }, true), ['Codex', 'Gemini'])
+})
+
+test('사용자 지정과 대기열, 원격, 수동 지정의 허용 범위를 구분한다',()=>{
+  const available=['Claude','Grok','Gemini','Codex']
+  const rules=policy({excluded:['Codex'],queueExcluded:['Gemini'],remoteExcluded:['Grok']})
+  assert.deepEqual(candidates(available,rules,{when:0}),['Claude','Grok'])
+  assert.deepEqual(candidates(available,rules,{when:0},false),['Claude','Grok','Codex'])
+  assert.deepEqual(candidates(available,rules,{remote:true},false),['Claude','Gemini','Codex'])
+  assert.deepEqual(candidates(available,rules,{remote:true}),['Claude','Gemini'])
+  assert.deepEqual(candidates(available,policy({...rules,auto:false}),{},false),available)
+  for(const invalid of [{crossReview:'yes'},{strategy:'other'},{weights:{Claude:0}},{weights:{Grok:6}},{weights:{Gemini:1.2}},{queueExcluded:['fake']},{remoteExcluded:null}]){
+    assert.throws(()=>policy(invalid))
+  }
+})
+
+import {priority} from './public/allocation.js'
+import {recommend} from './public/routing.js'
+import {canSpend} from './autonomy.js'
+import {run} from './runner.js'
+import {workflow} from './workflow.js'
+import {AgentHealth} from './runner.js'
+import {invocation} from './providers/index.js'
+
+test('사용자 지정 우선순위는 동점 시 균형 배정을 적용하고 한도 소진은 제외한다',()=>{
+  const rows=[{name:'Claude',score:.6},{name:'Grok',score:.3},{name:'Codex',score:.7}]
+  const sorted=priority(rows,'custom',{}, {},{Grok:5,Claude:3})
+  assert.deepEqual(sorted.map(r=>r.name),['Grok','Codex','Claude'])
+  assert.equal(canSpend({planRemaining:20},20),false)
+  assert.equal(canSpend({planRemaining:21},20),true)
+  assert.deepEqual(recommend(['Grok'],{},{Grok:{planRemaining:0}}),[])
+})
+
+test('교차 검토는 자동 개발에서만 적용하고 검토자는 읽기 전용으로 호출한다',async()=>{
+  for(const [mode,crossReview,expected] of [['Auto',true,2],['Auto',false,1],['Review',false,2],['Grok',true,1]]){
+    const job={mode,crossReview,prompt:'인증 변경',steps:[]}
+    const calls=[]
+    const result=await run(job,()=>{},['Grok','Claude'],async(name,prompt,dir,selection,options)=>{
+      calls.push([name,options.chat])
+      return {ok:true,text:'ok'}
+    })
+    assert.equal(result,'완료')
+    assert.equal(calls.length,expected)
+    if(expected===2)assert.deepEqual(calls[1],['Claude',true])
+  }
+  assert(!invocation('Claude',{chat:true}).join(' ').includes('Edit,Write'))
+  assert(!invocation('Grok',{chat:true}).includes('--allow'))
+})
+
+test('대체 OFF이면 병렬 계획 단계의 실패도 다른 에이전트에게 넘기지 않는다',async()=>{
+  const job={mode:'Parallel',prompt:'두 작업을 동시에',steps:[],fallback:false}
+  const calls=[]
+  const result=await workflow(job,()=>{},['Grok','Claude'],new AgentHealth(),undefined,'',async(name,prompt,dir,selection,options)=>{
+    calls.push([name,options.chat])
+    return {ok:false,limited:true,text:'limit'}
+  })
+  assert.equal(result,'중단')
+  assert.deepEqual(calls,[['Grok',true]])
+})
+
+test('자동 전환 OFF는 검토 뒤 재검증과 후속 회차에서도 개발자만 유지한다',()=>{
+  const job={mode:'Auto',fallback:false,steps:[{role:'개발',name:'Grok',status:'완료'},{role:'검토',name:'Claude',status:'완료'}]}
+  const rows=[{name:'Claude'},{name:'Grok'}]
+  assert.equal(followProvider(job,rows),'Grok')
+  assert.equal(followProvider(job,rows.slice(0,1)),undefined)
+  assert.equal(followProvider({...job,fallback:true},rows),'Claude')
+})
+
+test('배정 목록은 중복을 제거하고 잘못된 키·이름을 거부한다',()=>{
+  const excluded=['Codex','Grok','Codex']
+  const rules=policy({excluded,extra:'ignored'})
+  excluded.push('Gemini')
+  assert.deepEqual(rules.excluded,['Codex','Grok'])
+  assert(!Object.hasOwn(rules,'extra'))
+  for(const name of ['toString','constructor','__proto__',null,123,{},['Codex']]){
+    assert.throws(()=>policy({excluded:[name]}))
+  }
+})

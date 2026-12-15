@@ -1,5 +1,5 @@
 import {run,invoke} from './runner.js'
-import {git,branch,combine} from './workspace.js'
+import {git,branch,combine,assertSafeConfig} from './workspace.js'
 import {classify} from './public/routing.js'
 import {plan,needsReview} from './public/planner.js'
 
@@ -23,11 +23,16 @@ const PHASE_CUE_RE=/먼저|그\s*다음|이후|후에|단계별|1단계|2단계|
 const ACTION_VERB_RE=/구현|작성|추가|수정|연동|검증|테스트|분리|적용|리팩터링|생성|개선|설계|통합|implement|add|update|write|build|refactor|integrate|test|design|migrate/gi
 const TRIVIAL_EDIT_RE=/^(?:단일\s*파일\s*)?(?:오타|문구|번역|요약|색상|주석|typo|copy|color).{0,24}$/i
 
+// Steps that never consumed a provider call (rate limit, deferred, failed with no usage)
+// must not trip the fail-closed missing-usage check, or fallback after a limit is aborted.
+const nonConsuming=s=>s.status==='한도 도달'||s.status==='보류'||(s.status==='실패'&&!s.usage)
+const num=v=>Number.isFinite(v)?v:0
 export function over(job){
   const used=job.steps.slice(job.budgetStart||0).filter(s=>s.status!=='실행 중'&&s.status!=='인증 필요')
+  const billed=used.filter(s=>!nonConsuming(s))
   return Boolean(
-    (job.tokens && (used.some(s=>!s.usage||!Number.isFinite(s.usage.input)||!Number.isFinite(s.usage.output))||used.reduce((n,s)=>n+s.usage.input+s.usage.output,0)>=job.tokens)) ||
-    (job.usd && (used.some(s=>!Number.isFinite(s.usage?.usd))||used.reduce((n,s)=>n+s.usage.usd,0)>=job.usd))
+    (job.tokens && (billed.some(s=>!s.usage||!Number.isFinite(s.usage.input)||!Number.isFinite(s.usage.output))||used.reduce((n,s)=>n+num(s.usage?.input)+num(s.usage?.output),0)>=job.tokens)) ||
+    (job.usd && (billed.some(s=>!Number.isFinite(s.usage?.usd))||used.reduce((n,s)=>n+num(s.usage?.usd),0)>=job.usd))
   )
 }
 
@@ -165,6 +170,7 @@ export function assignWave(ranked,pool){
 
 function snapshot(dir,parent){
   if(!/^[0-9a-f]{40,64}$/i.test(String(parent||'')))throw Error('유효하지 않은 기준 커밋입니다.')
+  assertSafeConfig(dir)
   git(dir,['add','-A','--','.'])
   const tree=git(dir,['write-tree']).trim()
   if(tree===git(dir,['rev-parse',`${parent}^{tree}`]).trim())return parent
@@ -225,11 +231,12 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
     const planStep={...choice,name:first,role:'계획',status:'실행 중',started:Date.now()}
     job.steps.push(planStep)
     save()
-    const result=await call(first,PLAN_PROMPT+job.prompt,job.dir,choice,{signal})
+    const result=await call(first,PLAN_PROMPT+job.prompt,job.dir,choice,{signal,chat:true})
     Object.assign(planStep,{finished:Date.now(),model:result.model||choice.model,text:result.text,usage:result.usage,status:signal?.aborted?'중단':result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'})
     health.record(first,result)
     save()
     if(signal?.aborted)return '중단'
+    if(!result.ok&&job.fallback===false)return '중단'
     parsed=result.ok?parsePlan(result.text):{ok:false,reason:'invalid'}
   }
   if(!parsed.ok){
@@ -290,7 +297,9 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
           ...part,
           category:classify(task.prompt),
           mode:'Auto',
+          crossReview:false,
           effort:job.effort,
+          defaultLlm:job.defaultLlm,
           steps:[],
           prompt:`${prefix}${task.prompt}\n공통 목표(본인에게 할당된 범위만 구현) ${job.prompt}`
         }
@@ -336,7 +345,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
   const lastWaveAuthors=new Set(lastWave.flatMap(idx=>(lanes[idx]?.steps||[]).filter(s=>s.role==='개발'&&s.status==='완료').map(s=>s.name)))
   const reviewers=selectReviewers(pool,health,route,job,authors,lastWaveAuthors)
   const unusedReviewers=reviewers.filter(name=>!authors.has(name))
-  const shouldCrossReview=job.review!==false&&(job.review===true||needsReview(job)||Boolean(route)||unusedReviewers.length>0)
+  const shouldCrossReview=job.crossReview??(job.review!==false&&(job.review===true||needsReview(job)||Boolean(route)||unusedReviewers.length>0))
 
   if(shouldCrossReview&&reviewers.length){
     if(signal?.aborted)return '중단'
@@ -383,7 +392,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
       }
       job.steps.push(reviewStep)
       save()
-      const reviewResult=await call(reviewerName,reviewPrompt,job.dir,reviewChoice,{signal})
+      const reviewResult=await call(reviewerName,reviewPrompt,job.dir,reviewChoice,{signal,chat:true})
       if(reviewResult.denied)reviewStep.denied=true
       if(reviewResult.model)reviewStep.model=reviewResult.model
       if(reviewResult.usage)reviewStep.usage=reviewResult.usage

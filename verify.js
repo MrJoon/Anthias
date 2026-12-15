@@ -81,7 +81,18 @@ function isSecretPath(relPath) {
   return SECRET_FILE_PATTERNS.some((pattern) => pattern.test(baseName));
 }
 
-function runCommand(command, args, { cwd, timeoutMs, signal, killProcessGroup = false }) {
+const GIT_SAFE_ARGS = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false'];
+
+// Git runs in agent-written checkouts: disable hooks/fsmonitor and ignore system/global
+// config. Only git gets this env; `npm test` keeps the normal safe env.
+function runGit(args, options) {
+  return runCommand('git', [...GIT_SAFE_ARGS, ...args], {
+    ...options,
+    extraEnv: { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
+  });
+}
+
+function runCommand(command, args, { cwd, timeoutMs, signal, killProcessGroup = false, extraEnv }) {
   if (signal?.aborted) {
     return Promise.resolve({
       aborted: true,
@@ -111,7 +122,7 @@ function runCommand(command, args, { cwd, timeoutMs, signal, killProcessGroup = 
       shell: false,
       detached: useGroup,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: buildSafeEnv(),
+      env: { ...buildSafeEnv(), ...extraEnv },
     });
 
     const killTarget = (sig) => {
@@ -130,11 +141,16 @@ function runCommand(command, args, { cwd, timeoutMs, signal, killProcessGroup = 
       }
     };
 
+    let terminating = false;
     const terminateChild = () => {
-      if (child.killed || child.exitCode !== null) return;
+      if (settled || terminating || child.exitCode !== null || child.signalCode !== null) return;
+      terminating = true;
       killTarget('SIGTERM');
+      if (killTimer) clearTimeout(killTimer);
       killTimer = setTimeout(() => {
-        if (child.exitCode === null) {
+        killTimer = null;
+        // Never signal after exit: the PID (or process group) may have been reused.
+        if (!settled && child.exitCode === null && child.signalCode === null) {
           killTarget('SIGKILL');
         }
       }, 500);
@@ -528,7 +544,7 @@ export async function verifyChanges(dir, baseCommit, signal, options = {}) {
     return { ok: false, summary: '검증 실패: 올바르지 않은 기준 커밋 형식입니다.', checked: 0 };
   }
 
-  const gitCheck = await runCommand('git', ['rev-parse', '--is-inside-work-tree'], {
+  const gitCheck = await runGit(['rev-parse', '--is-inside-work-tree'], {
     cwd: rootRealPath,
     timeoutMs: Math.min(CMD_TIMEOUT_MS, getRemainingMs()),
     signal,
@@ -545,8 +561,7 @@ export async function verifyChanges(dir, baseCommit, signal, options = {}) {
 
   let resolvedBase = null;
   if (hasBaseCommit) {
-    const verifyRef = await runCommand(
-      'git',
+    const verifyRef = await runGit(
       ['rev-parse', '--verify', '--end-of-options', `${baseCommit}^{commit}`],
       {
         cwd: rootRealPath,
@@ -571,7 +586,7 @@ export async function verifyChanges(dir, baseCommit, signal, options = {}) {
     ? ['diff', '--check', '--relative', resolvedBase, '--', '.']
     : ['diff', '--check', '--relative', '--', '.'];
 
-  const diffCheckRes = await runCommand('git', diffCheckArgs, {
+  const diffCheckRes = await runGit(diffCheckArgs, {
     cwd: rootRealPath,
     timeoutMs: Math.min(CMD_TIMEOUT_MS, getRemainingMs()),
     signal,
@@ -596,7 +611,7 @@ export async function verifyChanges(dir, baseCommit, signal, options = {}) {
 
   const candidateSet = new Set();
   const collectChanged = async (args) => {
-    const res = await runCommand('git', args, {
+    const res = await runGit(args, {
       cwd: rootRealPath,
       timeoutMs: Math.min(CMD_TIMEOUT_MS, getRemainingMs()),
       signal,

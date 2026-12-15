@@ -1,3 +1,4 @@
+import {english,label as tr} from './language.js'
 import {node,button,select,input,dialog,api} from './station.js'
 import {categories} from './routing.js'
 const $=s=>document.querySelector(s)
@@ -82,7 +83,7 @@ export function mountHub(state,refresh){
   }
   const remove=(box,list,id)=>()=>confirm('목록에서 삭제할까요?')&&change(box,'remove',{list,id})
   const section=title=>{
-    const box=dialog(state.project+' · '+title)
+    const box=dialog(state.project+' · '+tr(title))
     box.dataset.hubProject=state.projectId
     return box
   }
@@ -113,7 +114,7 @@ export function mountHub(state,refresh){
       }
       node(task,'strong',c.title)
       node(task,'small',c.accepted?'확인 완료':before&&!before.accepted?'대기 · '+before.title:job?.outcome||job?.status||'할 일')
-      node(task,'p',c.prompt)
+      node(task,'p',c.prompt).translate=false
       if(!c.accepted&&(!before||before.accepted)&&!['실행 중','대기열'].includes(job?.status)){
         if(job?.status==='완료')button(task,'완료 확인',()=>change(box,'accept',{id:c.id}))
         button(task,job?'다시 배정':'Auto 실행',()=>confirm('최대 1시간, 5만 토큰 예산으로 대기열에 넣을까요?')&&change(box,'run',{id:c.id}))
@@ -137,7 +138,7 @@ export function mountHub(state,refresh){
     node(box,'p','Auto가 작업별로 우선 고려할 AI를 선택합니다. 한도와 도구 상태에 따라 달라질 수 있습니다.')
     const grid=node(box,'div','','role-grid')
     const roles=Object.entries(categories).map(([key,name])=>{
-      const field=select(grid,name,[['','자동'],...state.providers.map(v=>[v.name,v.name+(v.ready?'':' · 미연결')])])
+      const field=select(grid,name,[['','자동'],...state.providers.map(v=>[v.name,v.name+(v.ready?'':(english()?' · Offline':' · 미연결'))])])
       field.value=p.roles[key]||''
       return [key,field]
     })
@@ -275,25 +276,26 @@ export function mountHub(state,refresh){
   })
 }
 
-const pp=v=>Number(v.toFixed(3))+'%p'
-const experimentName=name=>name==='score'?'기본 점수':name+' 우선'
-function renderSavings(state,refresh){
+const pp=v=>Number(v.toFixed(3))+(english()?' pp':'%p')
+const experimentName=name=>name==='score'?tr('기본 점수'):name+(english()?' first':' 우선')
+export function renderSavings(state,refresh){
+  const en=english()
   const root=$('#savings')
   if(!root)return
   root.replaceChildren()
   if(!state.savings)return
-  const {observed,results}=state.savings
+  const {observed,results,plan}=state.savings
   const experiment=state.remote?state.remoteExperiment:state.hub?.experiment
   const {active,baseline='score'}=experiment||{}
   const panel=node(root,'section','','panel quota-report')
   const head=node(panel,'div','','manage-row')
   node(head,'strong','구독 한도 실측')
   if(!state.remote)button(head,active?'비교 중 · 설정':'비교 설정',()=>{
-    const box=dialog('구독 한도 비교 · '+state.project)
+    const box=dialog((en?'Compare quota usage · ':'구독 한도 비교 · ')+state.project)
     box.dataset.hubProject=state.projectId
-    node(box,'p','현재 프로젝트에서 새로 들어오는 일반 Auto 개발 요청을 유형과 길이에 따라 두 건씩 짝짓습니다. 한 건은 기준 방식, 다른 한 건은 최적화 방식으로 실행합니다. 같은 요청을 중복 실행하지 않습니다.')
-    node(box,'p','Codex와 Gemini 두 후보가 모두 가능할 때만 적용합니다. 직접 지정, 검토가 필요한 요청, 복합 작업과 재개는 제외합니다. 실제 배정과 구독 사용량이 달라질 수 있습니다.')
-    const mode=select(box,'비교 기준',['score','Codex','Gemini'].map(b=>[b,experimentName(b)]))
+    node(box,'p',en?'Two similar Auto requests are matched by task type and length. The baseline handles one and optimized routing handles the other. Requests are never duplicated.':'현재 프로젝트에서 새로 들어오는 일반 Auto 개발 요청을 유형과 길이에 따라 두 건씩 짝짓습니다. 한 건은 기준 방식, 다른 한 건은 최적화 방식으로 실행합니다. 같은 요청을 중복 실행하지 않습니다.')
+    node(box,'p',en?'Only balanced tasks with Codex and Gemini as the top two candidates qualify. Manual selection, reviews, plans and resumed tasks are excluded. This affects real routing and quota.':'균형 배정에서 Codex와 Gemini가 상위 두 후보일 때만 적용합니다. 직접 지정, 검토가 필요한 요청, 복합 작업과 재개는 제외합니다. 실제 배정과 구독 사용량이 달라질 수 있습니다.')
+    const mode=select(box,en?'Baseline':'비교 기준',['score','Codex','Gemini'].map(b=>[b,experimentName(b)]))
     mode.value=baseline
     const save=async enabled=>{
       await api('/hub',{action:'experiment',active:enabled,baseline:enabled?mode.value:baseline,projectId:state.projectId})
@@ -302,43 +304,55 @@ function renderSavings(state,refresh){
     button(box,active?'기준 저장':'비교 시작',()=>save(true))
     if(active)button(box,'배정 비교 중지',()=>save(false))
   })
-  node(panel,'small',state.project+(state.remote?' · 원격 즉시 실행 기록 · ':' · 전체 보관 기록 · ')+(active?experimentName(baseline)+' 대비 Auto':'배정 변경 없이 측정 중'))
+  node(panel,'small',en?state.project+(state.remote?' · Direct remote runs · ':' · All retained runs · ')+(active?'Auto vs '+experimentName(baseline):'Observation only'):state.project+(state.remote?' · 원격 즉시 실행 기록 · ':' · 전체 보관 기록 · ')+(active?experimentName(baseline)+' 대비 Auto':'배정 변경 없이 측정 중'))
+  const hasObservations=Object.values(observed).some(w=>Object.values(w).some(r=>r.seen||r.legacy))
+  if(!experiment&&!hasObservations&&!plan?.seen){
+    node(panel,'small',en?'Run a task to track quota changes. Comparisons never duplicate requests.':'작업을 실행하면 한도 변화를 기록합니다. 비교를 위해 같은 요청을 중복 실행하지 않습니다.')
+    return
+  }
   const tabs=node(panel,'div','','range-tabs')
   const body=node(panel,'div')
   const render=key=>{
     root.dataset.window=key
     body.replaceChildren()
     for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.key===key))
-    for(const [name,windows] of Object.entries(observed)){
-      const r=windows[key]
+    for(const [name,r] of key==='plan'?[['Grok',plan]]:Object.entries(observed).map(([name,w])=>[name,w[key]])){
       const line=node(body,'div','','quota-readout')
       node(line,'b',name)
-      node(line,'strong',r.count?pp(r.used):'측정 대기')
-      node(line,'small',r.count+'건 관측 · 표시 변화 없음 '+r.unchanged+'건')
-      if(r.legacy)node(line,'small','이전 기록 '+pp(r.legacyDelta)+' 감소 · '+r.legacy+'건 (비교 제외)')
+      node(line,'strong',!r.count?tr('측정 대기'):!r.used?(en?'No visible change':'표시 변화 없음'):pp(r.used))
+      node(line,'small',en?r.count+' of '+r.seen+' readings · '+r.unchanged+' unchanged · '+r.remote+' remote':r.seen+'건 중 '+r.count+'건 관측 · 변화 없음 '+r.unchanged+'건 · 원격 '+r.remote+'건')
+      if(r.legacy)node(line,'small',en?'Earlier decrease '+pp(r.legacyDelta)+' · '+r.legacy+' legacy runs excluded':'이전 기록 '+pp(r.legacyDelta)+' 감소 · '+r.legacy+'건 (비교 제외)')
+      if(r.reasons&&Object.keys(r.reasons).length)node(line,'small',Object.entries(r.reasons).map(([reason,count])=>tr(reason)+' '+count).join(' · '))
     }
     const r=results[key]
-    if(experiment){
+    if(experiment&&r){
       const delta=r.change
-      const label=delta===null?'표본 수집 중':delta===0?'관측 차이 없음':Math.abs(delta).toFixed(1)+'% '+(delta>0?'감소':'증가')
-      node(body,'h3','완료당 한도 사용 · '+label)
-      node(body,'small',experimentName(baseline)+' 대비 Auto · 유효 '+r.count+'쌍')
-      for(const [name,arm] of [[experimentName(baseline),r.control],['Auto',r.auto]]){
-        node(body,'p',name+' · '+arm.wins+'/'+r.count+'건 검증 완료 · '+(arm.perWin==null?'계산 대기':pp(arm.perWin)+'/건'))
-        if(r.count)node(body,'small','누적 Codex '+pp(arm.totals[0])+' · Gemini '+pp(arm.totals[1]))
+      const label=delta===null?tr('표본 수집 중'):delta===0?(en?'No difference':'관측 차이 없음'):Math.abs(delta).toFixed(1)+'% '+(en?(delta>0?'lower':'higher'):(delta>0?'감소':'증가'))
+      node(body,'h3',(en?'Quota per completion · ':'완료당 한도 사용 · ')+label)
+      const n=r.informative
+      node(body,'small',en?'Auto vs '+experimentName(baseline)+' · '+n+' of '+r.count+' valid pairs had different recommendations':experimentName(baseline)+' 대비 Auto · 유효 '+r.count+'쌍 중 추천 차이 '+n+'쌍')
+      if(delta===null){
+        const progress=node(body,'progress','','quota-sample')
+        progress.max=20
+        progress.value=Math.min(n,20)
+        progress.setAttribute('aria-label',en?'Informative pairs':'추천이 다른 표본')
       }
-      if(Object.keys(r.reasons).length)node(body,'small',Object.entries(r.reasons).map(([k,v])=>k+' '+v+'쌍').join(' · '))
-      if(r.count)node(body,'small','첫 추천이 달랐던 요청 '+r.different+' / '+(2*r.count)+'건')
-      if(r.count&&!r.different)node(body,'p','두 방식 모두 같은 AI를 추천해 절감률 계산을 보류합니다.')
-      else if(delta===null)node(body,'p','20쌍 이상, 방식별 10건 이상 검증 완료 및 누적 10%p 이상 감소할 때 비교합니다.')
-      if(r.auto.wins<r.control.wins)node(body,'strong','Auto의 검증 완료율이 낮습니다. 비용과 품질을 함께 확인하세요.')
-      node(body,'small','두 구독의 감소 폭을 같은 비중으로 합산해 실패 비용을 포함합니다. 금액이나 확정 절감률이 아닙니다.')
+      for(const [name,arm] of [[experimentName(baseline),r.control],['Auto',r.auto]]){
+        node(body,'p',name+' · '+arm.wins+'/'+n+(en?' verified · ':'건 검증 완료 · ')+(arm.perWin==null?(en?'Pending':'계산 대기'):pp(arm.perWin)+(en?'/task':'/건')))
+        if(n)node(body,'small',(en?'Total ':'누적 ')+'Codex '+pp(arm.totals[0])+' · Gemini '+pp(arm.totals[1]))
+      }
+      if(Object.keys(r.reasons).length)node(body,'small',Object.entries(r.reasons).map(([k,v])=>tr(k)+' '+v+(en?' pairs':'쌍')).join(' · '))
+      if(delta===null)node(body,'p',en?'Requires 20 pairs with differing recommendations, 10 verified completions and a cumulative decrease of 10 pp per method.':'추천 차이가 있는 20쌍 이상, 방식별 검증 완료 10건 이상, 누적 10%p 이상 감소할 때 비교합니다.')
+      if(r.auto.wins<r.control.wins)node(body,'strong',en?'Auto verified fewer completions. Check quality alongside cost.':'Auto의 검증 완료율이 낮습니다. 비용과 품질을 함께 확인하세요.')
+      node(body,'small',en?'Both subscriptions carry equal weight. Failures count. This observation cannot establish financial savings.':'두 구독의 감소 폭을 같은 비중으로 합산해 실패 비용을 포함합니다. 금액이나 확정 절감률이 아닙니다.')
     }
   }
-  for(const [key,title] of [['five','5시간'],['week','주간']]){
-    const b=button(tabs,title,()=>render(key))
+  const intervals=hasObservations||experiment?[['five','5시간'],['week','주간']]:[]
+  if(plan?.seen)intervals.push(['plan',en?'Plan':'요금제'])
+  for(const [key,title] of intervals){
+    const b=button(tabs,tr(title),()=>render(key))
     b.dataset.key=key
   }
-  render(root.dataset.window||'five')
+  render(intervals.some(([key])=>key===root.dataset.window)?root.dataset.window:intervals[0][0])
   node(panel,'small','잔여율의 표시 단위와 반영 지연, 다른 앱의 사용이 영향을 줍니다. 표시 변화가 없어도 사용량이 있을 수 있습니다.')
 }

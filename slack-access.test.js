@@ -100,3 +100,21 @@ test('24시간 차단은 재시작 후에도 유지되고 만료 시각에 해�
   tick(1)
   assert.equal((await next.issue(ip))[0],200)
 })
+
+test('누적 실패와 성공 초기화가 재시작 후에도 유지된다',async t=>{
+  const {s,messages,restart}=await setup(t)
+  const wrong=(a,id)=>a.verify({id,code:'bad'})[0]
+  const [,{id}]=await s.issue()
+  for(let i=0;i<3;i++)assert.equal(wrong(s,id),401)
+  const next=restart()
+  const [,other]=await next.issue()
+  const code=messages.at(-1).match(/코드 (\d{8})/)[1]
+  assert.equal(wrong(next,other.id),401)
+  assert.equal(next.verify({id:other.id,code})[0],200)
+  const last=restart()
+  const [,third]=await last.issue()
+  for(let i=0;i<4;i++)assert.equal(wrong(last,third.id),401)
+  const fourth=restart()
+  const [,challenge]=await fourth.issue()
+  assert.equal(wrong(fourth,challenge.id),429)
+})

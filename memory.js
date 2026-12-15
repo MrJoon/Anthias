@@ -255,8 +255,13 @@ function tokenSimilarity(a, b) {
   return union === 0 ? 0 : intersect / union;
 }
 
+// Runs inside agent-written checkouts: disable hooks/fsmonitor and system/global config.
 function runGit(dir, args) {
-  return execFileSync('git', args, {
+  const env = { GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+  for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'SYSTEMROOT']) {
+    if (process.env[key]) env[key] = process.env[key];
+  }
+  return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args], {
     cwd: dir,
     encoding: 'utf8',
     shell: false,
@@ -264,6 +269,7 @@ function runGit(dir, args) {
     maxBuffer: GIT_MAX_BUFFER,
     stdio: ['ignore', 'pipe', 'ignore'],
     windowsHide: true,
+    env,
   });
 }
 
@@ -571,6 +577,13 @@ function buildCodeIndex(resolvedDir, files, filesSet) {
   let totalSymbols = 0;
   let totalEdges = 0;
 
+  let realRoot = null;
+  try {
+    realRoot = fs.realpathSync(resolvedDir);
+  } catch {
+    realRoot = null;
+  }
+
   for (let i = 0; i < toIndex.length; i++) {
     const relPath = toIndex[i];
     const absPath = path.join(resolvedDir, relPath);
@@ -578,6 +591,11 @@ function buildCodeIndex(resolvedDir, files, filesSet) {
     try {
       const st = fs.lstatSync(absPath);
       if (!st.isFile() || st.isSymbolicLink() || st.size === 0 || st.size > MAX_FILE_BYTES) continue;
+      // A symlinked parent directory could still point outside the repository.
+      if (!realRoot) continue;
+      const realFile = fs.realpathSync(absPath);
+      const rel = path.relative(realRoot, realFile);
+      if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) continue;
       source = fs.readFileSync(absPath, 'utf8');
     } catch {
       continue;
@@ -1210,6 +1228,7 @@ function findAndCacheReusableAnalysis(
   relevantPaths,
   changedInfo,
   isRemote,
+  options = {},
 ) {
   const promptText = cleanText(prompt, 240);
   if (!promptText) return { lines: [], matchedKeys: new Set() };
@@ -1219,7 +1238,13 @@ function findAndCacheReusableAnalysis(
   const currentFiles = new Set(relevantPaths.slice(0, 8));
   const workingChanged = changedInfo?.working || new Map();
 
-  const cacheKey = repo ? `${repo.projectKey}:${isRemote ? 'remote' : 'local'}` : '';
+  // Remote sessions are isolated from each other: key by session, and never share a
+  // cache bucket when the session is unknown.
+  const session = options?.session;
+  const hasSession = session !== undefined && session !== null && session !== '';
+  const cacheKey = !repo || (isRemote && !hasSession)
+    ? ''
+    : isRemote ? `${repo.projectKey}:remote:${String(session)}` : `${repo.projectKey}:local`;
   const cachedList = cacheKey ? analysisCache.get(cacheKey) || [] : [];
 
   const jobRecords = [];
@@ -1364,6 +1389,7 @@ export function contextFor(dir, prompt, priorJobs, options = {}) {
       relevantPaths,
       changedInfo,
       isRemote,
+      opts,
     );
     const decisions = mergeProjectDecisions(repo, scopedPriorJobs, isRemote, opts, 12);
     const recentSummaries = extractRecentSummaries(scopedPriorJobs, 8, opts, reusable.matchedKeys);

@@ -1,3 +1,4 @@
+import {ensureRuntime} from './bootstrap.mjs'
 // Node.js 24+ · optional local launcher. The application runs directly from this checkout.
 import {spawnSync} from 'node:child_process'
 import {mkdirSync,writeFileSync,readFileSync,renameSync} from 'node:fs'
@@ -41,6 +42,7 @@ export function start(auto=false){
     console.log('업데이트',result)
     if(result==='failed')throw Error('업데이트 실패. 저장소를 확인하고 npm start로 실행하세요.')
   }
+  ensureRuntime()
   const server=spawnSync(process.execPath,['server.js'],{cwd:root,stdio:'inherit'})
   process.exitCode=server.status??1
 }

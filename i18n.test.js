@@ -1,0 +1,63 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {JSDOM} from 'jsdom'
+import {mountLanguage,translate} from './public/language.js'
+
+test('영문 모드에서 index.html의 모든 정적 UI 라벨과 속성이 영어로 번역되고 사용자 원문 영역은 보호된다',t=>{
+  const html=fs.readFileSync(new URL('./public/index.html',import.meta.url),'utf8')
+  const dom=new JSDOM(html,{url:'http://localhost/'})
+  const props=['document','window','localStorage','MutationObserver','Node']
+  const old=props.map(k=>Object.getOwnPropertyDescriptor(globalThis,k))
+  for(const key of props)Object.defineProperty(globalThis,key,{configurable:true,value:dom.window[key]})
+  t.after(()=>{
+    dom.window.close()
+    props.forEach((key,i)=>{if(old[i])Object.defineProperty(globalThis,key,old[i]);else delete globalThis[key]})
+  })
+
+  // Seed user-owned content that must never be translated
+  const messages=document.querySelector('#messages')
+  const q=document.createElement('div')
+  q.className='question'
+  q.textContent='사용자 질문 원문 대기'
+  messages.append(q)
+
+  localStorage.setItem('anthias.language','en')
+  mountLanguage()
+
+  assert.equal(document.documentElement.lang,'en')
+  assert.equal(document.title,'Anthias · Workspace')
+  assert.equal(q.textContent,'사용자 질문 원문 대기')
+
+  const hangul=/[가-힣]/
+  const ignore='[data-language],[translate=no],#messages .question,#messages .prose,#messages .usageItem,#jobs,#threadList,#repo,#quickRepo,.quota-tasks,script,style,pre,code,textarea'
+  const missed=[]
+  const walker=document.createTreeWalker(document.body,dom.window.NodeFilter.SHOW_TEXT)
+  let node
+  while((node=walker.nextNode())){
+    const text=node.nodeValue.trim()
+    if(!text||!hangul.test(text))continue
+    const el=node.parentElement
+    if(!el||el.closest(ignore))continue
+    missed.push({type:'text',tag:el.tagName,id:el.id,text})
+  }
+  for(const el of document.querySelectorAll('[aria-label],[placeholder],[title]')){
+    if(el.closest(ignore))continue
+    for(const attr of ['aria-label','placeholder','title']){
+      const val=el.getAttribute(attr)
+      if(val&&hangul.test(val))missed.push({type:attr,tag:el.tagName,id:el.id,text:val})
+    }
+  }
+  assert.deepEqual(missed,[])
+})
+
+test('translate()는 동적 상태 문구와 복합 구분자 문구를 정확히 영문 변환한다',()=>{
+  assert.equal(translate('Claude · 5시간 82% · 주간 61% · 확인 필요'),'Claude · 5h 82% · Weekly 61% · Check required')
+  assert.equal(translate('Grok · Plan 55% · 확인 필요'),'Grok · Plan 55% · Check required')
+  assert.equal(translate('Gemini · 미설치'),'Gemini · Not installed')
+  assert.equal(translate('개발 · gpt-6.2-sol · medium'),'Develop · gpt-6.2-sol · medium')
+  assert.equal(translate('남은 글자 수: 3,980자'),'Remaining characters: 3,980')
+  assert.equal(translate('Claude 계정 로그인 필요'),'Claude sign-in required')
+  assert.equal(translate('임시 HTTPS 주소 사용 중'),'Temporary HTTPS address active')
+  assert.equal(translate('오류 · cloudflared를 설치한 뒤 다시 확인하세요.'),'Error · Install cloudflared and check again.')
+})

@@ -91,7 +91,7 @@ export function plan(job,name,reviewer=false,options={}){
   return {model,effort}
 }
 export function needsReview(job){
-  return job?.mode==='Review'||(job?.mode==='Auto'&&/보안|인증|결제|마이그레이션|security|migration/i.test(job?.prompt||''))
+  return job?.mode==='Review'||(job?.mode==='Auto'&&(job.crossReview??/보안|인증|결제|마이그레이션|security|migration/i.test(job?.prompt||'')))
 }
 
 function priceTokens(model,input,output){

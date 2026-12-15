@@ -1,3 +1,4 @@
+import {ensureRuntime} from './bootstrap.mjs'
 import {spawn,spawnSync} from 'node:child_process'
 import {existsSync,mkdirSync,writeFileSync} from 'node:fs'
 import {homedir} from 'node:os'
@@ -23,6 +24,7 @@ export async function practice(home){
 async function start(){
   if(Number(process.versions.node.split('.')[0])<24)throw Error('Node.js 24+ required / Node.js 24 이상을 설치하세요.')
   if(spawnSync('git',['--version']).status!==0)throw Error('Install Git / Git을 설치하세요. https://git-scm.com/downloads')
+  ensureRuntime()
   const cwd=await practice(homedir())
   const port=process.env.PORT||'4317'
   const url='http://127.0.0.1:'+port

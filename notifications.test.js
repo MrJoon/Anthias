@@ -263,3 +263,22 @@ test('PWA manifest, icon, and service worker enforce static-only caching with no
   assert.equal(stored.has('http://127.0.0.1:4317/manifest.webmanifest'),true)
   assert.equal(stored.has('http://127.0.0.1:4317/icon.svg'),true)
 })
+
+test('개별 이벤트 변경은 프로젝트 ID를 포함하고 기기 소유자 화면에서는 비활성화한다',async t=>{
+  const calls=[]
+  const {window,document}=setupDom(t,async(_,opts)=>{
+    calls.push(JSON.parse(opts.body))
+    return {ok:true}
+  })
+  const {mountNotifications}=await import(`./public/notifications.js?case=${++seq}`)
+  const events={complete:true,failed:true,approval:true,quota:false,server:false}
+  const state={projectId:'demo',slack:{registered:true},notifications:true,webhooks:{events}}
+  mountNotifications(state)
+  const quota=document.querySelector('#notify-quota')
+  quota.checked=true
+  quota.dispatchEvent(new window.Event('change'))
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(calls,[{action:'notifications',projectId:'demo',enabled:true,events:{...events,quota:true}}])
+  mountNotifications({...state,device:{role:'owner'}})
+  assert(document.querySelector('#slackJobNotifications').hidden)
+})

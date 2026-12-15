@@ -5,14 +5,14 @@ import {execFile,spawn} from 'node:child_process'
 import {promisify} from 'node:util'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {git,changes} from './workspace.js'
+import {userGit as git,changes} from './workspace.js'
 import {devAction} from './devtools.js'
 const exec=promisify(execFile)
 const live=new Map()
 export async function closeScreens(root){
   await Promise.allSettled([...live.values()].filter(v=>!root||v.root===root).map(v=>v.close()))
 }
-export async function capture(root,device,ports,body={},owner='local'){
+export async function capture(root,device,ports,body={},owner='local',offlineDocument=null){
   if(body.screen){
     const v=live.get(body.screen)
     if(!v||v.owner!==owner||v.root!==root||v.busy)throw Error('세션 종료')
@@ -26,7 +26,7 @@ export async function capture(root,device,ports,body={},owner='local'){
   }
   if(body.action!==undefined&&body.action!=='live')throw Error('화면 세션 필요')
   if(live.size>=4)throw Error('화면 수 제한')
-  const preview=await devAction(root,{action:'preview.status'})
+  const preview=offlineDocument?{running:true,url:"http://127.0.0.1:1"}:await devAction(root,{action:'preview.status'})
   if(!preview.running||!preview.url)throw Error('미리보기 서버를 먼저 시작하세요.')
   const url=new URL(preview.url)
   if(url.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||!url.port||ports.includes(Number(url.port)))throw Error('지원하지 않는 미리보기 주소입니다.')
@@ -73,7 +73,7 @@ export async function capture(root,device,ports,body={},owner='local'){
         if(msg.sessionId!==sessionId)continue
         if(msg.method==='Fetch.requestPaused'){
           const {requestId,request}=msg.params
-          const allowed=URL.canParse(request.url)&&new URL(request.url).origin===url.origin
+          const allowed=!offlineDocument&&URL.canParse(request.url)&&new URL(request.url).origin===url.origin
           call(allowed?'Fetch.continueRequest':'Fetch.failRequest',allowed?{requestId}:{requestId,errorReason:'BlockedByClient'}).catch(()=>{})
         }
         if(msg.method==='Page.loadEventFired')loaded=true
@@ -101,8 +101,14 @@ export async function capture(root,device,ports,body={},owner='local'){
     await call('Runtime.enable')
     await call('Emulation.setDeviceMetricsOverride',{width,height,mobile,deviceScaleFactor:1})
     loaded=false
-    const nav=await call('Page.navigate',{url:url.href})
-    if(nav.errorText)throw Error('미리보기 연결 실패')
+    if(offlineDocument){
+      await call('Emulation.setScriptExecutionDisabled',{value:true})
+      const {frameTree}=await call('Page.getFrameTree')
+      await call('Page.setDocumentContent',{frameId:frameTree.frame.id,html:offlineDocument})
+    }else{
+      const nav=await call('Page.navigate',{url:url.href})
+      if(nav.errorText)throw Error('미리보기 연결 실패')
+    }
     for(let i=0;i<50&&!loaded;i++)await delay(100)
     await delay(500)
     async function frame({action,x,y,text,dy}){
@@ -119,7 +125,7 @@ export async function capture(root,device,ports,body={},owner='local'){
       if(action==='reload')await call('Page.reload')
       if(action!=='frame')await delay(120)
       const {frameTree}=await call('Page.getFrameTree')
-      if(new URL(frameTree.frame.url).origin!==url.origin)throw Error('프로젝트 이탈')
+      if(offlineDocument?frameTree.frame.url!=='about:blank':new URL(frameTree.frame.url).origin!==url.origin)throw Error('프로젝트 이탈')
       const format=retain?'jpeg':'png'
       const {data}=await call('Page.captureScreenshot',{format,...(retain?{quality:72}:{}),captureBeyondViewport:false})
       if(retain){

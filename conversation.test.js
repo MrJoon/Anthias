@@ -270,3 +270,29 @@ test('로컬 설정에서 선택형 Cloudflare 임시 터널 상태를 표시하
  assert.equal(el('#tunnelUrl').textContent,'https://demo-pc.trycloudflare.com')
  assert.equal(el('#stopTunnel').hidden,false)
 })
+
+test('Grok 요금제 meter 작업이 렌더링을 깨뜨리지 않고 designChip이 입력창에 유지된다',async t=>{
+ const state={
+   jobs:[{
+     id:'g1',prompt:'요약',status:'완료',mode:'Grok',date:100,session:'기본',
+     steps:[{name:'Grok',role:'개발',status:'완료',text:'완료'}],
+     meter:{used:['Grok'],rows:{Grok:{plan:{start:90,end:88,delta:2}}}}
+   }],
+   remote:false,available:['Grok'],order:['Grok'],quota:{},
+   projectId:'p',project:'test',projects:[],providers:[],preferred:{},stats:{},slack:{},
+   mainChat:{name:'Grok',model:'',effort:'auto'}
+ }
+ const {window}=new JSDOM(readFileSync('public/index.html','utf8'),{url:'http://localhost:4317'})
+ window.localStorage.setItem('anthias.intro.v1','done')
+ const saved={}
+ for(const [keyName,value] of Object.entries({window,document:window.document,Option:window.Option,setInterval:()=>0,fetch:async()=>Response.json(state)})){
+   saved[keyName]=globalThis[keyName];globalThis[keyName]=value
+ }
+ t.after(()=>{Object.assign(globalThis,saved);window.close()})
+ await import('./public/app.js?grokmeter')
+ await new Promise(r=>setImmediate(r))
+ const el=s=>document.querySelector(s)
+ assert.equal(el('#connection').textContent,'● 연결됨')
+ assert.match(el('#jobs').textContent,/Grok · 요금제 90% → 88%/)
+ assert.equal(el('#designChip').parentElement,el('#compose'))
+})

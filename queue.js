@@ -50,7 +50,7 @@ export function createQueue({ jobs, currentId, active, launch, save, supports })
           !isBusy &&
           projectId != null &&
           job.projectId === projectId &&
-          supports(job.mode)
+          supports(job.mode,job)
         ) {
           nextDelay = 0;
           break;
@@ -143,7 +143,7 @@ export function createQueue({ jobs, currentId, active, launch, save, supports })
 
       const dueAt = isValidWhen(job.when) ? job.when : 0;
       if (dueAt > now) continue;
-      if (!supports(job.mode)) continue;
+      if (!supports(job.mode,job)) continue;
 
       launch(job);
       save();

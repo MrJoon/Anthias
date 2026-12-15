@@ -98,3 +98,22 @@ test('Cloudflare IP별 OTP 차단과 Slack 경보는 일반 알림 설정과 독
   assert.match(out[0],/192\.0\.2\.20/)
   assert(!out[0].includes(id))
 })
+
+test('웹훅 테스트, 설정 및 이벤트 전송은 PC와 현재 프로젝트로 제한한다',async t=>{
+  const {request,url,cwd}=await fixture(t)
+  const projectId=(await request(false,'/state',null,200)).projectId
+  const body={action:'test',projectId,url,mode:'view',alerts:false}
+  await request(false,'/slack',{...body,projectId:'different'},409)
+  await request(false,'/slack',body,200)
+  assert.equal((await request(false,'/state',null,200)).slack.registered,false)
+  await request(false,'/slack',{...body,action:'save'},200)
+  const events={complete:false,failed:true,approval:true,quota:false,server:false}
+  await request(false,'/slack',{action:'notifications',enabled:true,events,projectId},200)
+  const local=await request(false,'/state',null,200)
+  assert.deepEqual(local.webhooks.events,events)
+  assert(!JSON.stringify(local).includes(url))
+  const remote=await request(true,'/state',null,200,local.key)
+  assert.equal(remote.webhooks,undefined)
+  await request(true,'/slack',body,403,local.key)
+  assert.equal(readFileSync(cwd+'/out','utf8').trim().split('\n').length,2)
+})

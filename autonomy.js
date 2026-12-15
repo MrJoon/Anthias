@@ -1,7 +1,7 @@
 import {priority} from './public/allocation.js'
 import {over} from './workflow.js'
 
-export const policies=['balanced','quality','economy','quota']
+export const policies=['balanced','quality','economy','quota','custom']
 export function options(body,now=Date.now()){
   const {rounds=1,deadline=0,floor=0,strategy='balanced'}=body
   if(!Number.isInteger(rounds)||rounds<1||rounds>12||!policies.includes(strategy)||
@@ -12,12 +12,12 @@ export function options(body,now=Date.now()){
 }
 export function canSpend(q,floor){
   if(!floor)return true
-  const limits=[q?.five,q?.week].filter(Number.isFinite)
+  const limits=[q?.five,q?.week,q?.planRemaining].filter(Number.isFinite)
   return limits.length>0&&Math.min(...limits)>floor
 }
 export function prioritize(rows,job,quota,reserve={}){
   const list=rows.filter(r=>canSpend(quota[r.name],job.floor))
-  return list.some(r=>Number.isFinite(r.score))?priority(list,job.strategy,quota,reserve):list
+  return list.some(r=>Number.isFinite(r.score))?priority(list,job.strategy,quota,reserve,job.weights):list
 }
 export function continuation(job){
   if(job.deadline&&Date.now()>=job.deadline||over(job))return

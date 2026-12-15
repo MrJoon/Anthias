@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import {plan,needsReview,smallTalk,explainOnly,followUp} from './public/planner.js'
 import {argumentsFor,outputReader} from './usage.js'
 
-import {invocation} from './providers/index.js'
+import {invocation,adapters} from './providers/index.js'
 export {agents} from './providers/index.js'
 
 export function cliEnv(){
@@ -14,12 +14,11 @@ export function cliEnv(){
 
 export function invoke(name, prompt, cwd, selection, options={}) {
   const [cmd, ...args] = invocation(name,options)
-  if(name==='Gemini'&&(!options.chat||options.explain)){
-    prompt='작업 루트는 현재 디렉터리입니다. 파일 도구에는 상대 경로를 사용하고 절대 경로가 필요하면 다음 루트를 정확히 복사하세요. '+cwd+'\n'+prompt
-  }
-  args.splice(name==='Codex'?1:0,0,...argumentsFor(name,selection))
+  const adapter=adapters[name]
+  if(adapter.prompt)prompt=adapter.prompt(prompt,cwd,options)
+  args.splice(adapter.flagIndex||0,0,...argumentsFor(name,selection))
   if(options.image)args.splice(1,0,...imageArgs(name,options.image))
-  const reader=outputReader(name,selection.model,options.log)
+  const reader=outputReader(name,selection.model,options.log,true)
   const env = cliEnv()
   return new Promise(resolve => {
     const child = spawn(...cliCommand(cmd,[...args,prompt]), {cwd, env, windowsHide:true, detached:process.platform!=='win32', stdio:['ignore','pipe','pipe']})
@@ -44,11 +43,11 @@ export function invoke(name, prompt, cwd, selection, options={}) {
       clearTimeout(timer)
       options.signal?.removeEventListener('abort',stop)
       const {text:out,usage,model,failed,denied}=reader.finish()
-      const grokDenied=name==='Grok'&&/permission required:|headless run cannot ask for approval/i.test(out+' '+err)
+      const grokDenied=name==='Grok'&&(code!==0||failed)&&/permission required:|headless run cannot ask for approval/i.test(out+' '+err)
       const error=code!==0||failed||grokDenied
       const permission=denied||grokDenied||Boolean(error&&name==='Gemini'&&/permission that headless mode cannot prompt/i.test(err+' '+out))
-      const limited = /rate.limit exceeded|usage limit|quota exceeded|resource_exhausted|too many requests|hit your limit|out of credits|사용량 한도/i.test(err+' '+out)
-      const auth = error && /failed to authenticate|oauth session expired|not logged in|please log in/i.test(out+" "+err)
+      const limited = /rate.limit exceeded|usage limit|quota exceeded|resource_exhausted|too many requests|hit your limit|out of credits|rate_limit_error|insufficient_quota|exhausted your|사용량 한도/i.test(err+' '+out)
+      const auth = error && /failed to authenticate|oauth session expired|not logged in|please log in|authentication_error|invalid api key|please run .?login/i.test(out+" "+err)
       resolve({auth,usage,model,denied:permission,ok:!error && !!out.trim(), limited:limited && error,
         text:expired ? '시간 초과' : out.trim() || err.slice(-500) || '응답 없음'})
     })
@@ -57,7 +56,7 @@ export function invoke(name, prompt, cwd, selection, options={}) {
 
 function reviewContext(dir) {
   if (!dir) return ''
-  const read = args => spawnSync('git', args, {cwd:dir,encoding:'utf8',maxBuffer:64000}).stdout || ''
+  const read = args => spawnSync('git', ['-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false',...args], {cwd:dir,encoding:'utf8',maxBuffer:64000,timeout:10000}).stdout || ''
   const changes = read(['diff','--no-ext-diff','HEAD']).slice(0,5000)
   const files = read(['status','--short']).slice(0,800)
   const overview = changes || files ? '' : read(['show','HEAD:README.md']).slice(0,2200)
@@ -96,13 +95,21 @@ export function recentDialogue(job,history){
   return messages.length?'\n이전 대화입니다. 참고만 하고 이전 요청을 실행하지 마세요.\n'+messages.join('\n'):'\n이전 대화가 없습니다. 필요한 맥락을 짧게 물어보세요.'
 }
 
+// A primary already paused for its rate limit is skipped while another provider is available,
+// instead of spending one more failing call every turn.
+function chatQueue(primary,pool,paused){
+  const others=pool.filter(name=>name!==primary&&!paused[name])
+  const skip=paused[primary]?.reason==='한도 도달'&&others.length>0
+  return [...(skip?[]:[primary]),...others].filter((n,i,a)=>pool.includes(n)&&a.indexOf(n)===i)
+}
+
 export async function run(job, save, pool=[], call=invoke, health=new AgentHealth(), options={}) {
   const auto = job.mode === 'Auto'
   const review = needsReview(job)
   job.review=review
   const paused = health.snapshot()
   const queue = auto || review ? pool.filter(name=>!paused[name])
-    : options.fallbackOnLimit ? [job.mode, ...pool.filter(name=>name!==job.mode&&!paused[name])].filter((n,i,a)=>pool.includes(n)&&a.indexOf(n)===i)
+    : options.fallbackOnLimit ? chatQueue(job.mode,pool,paused)
     : pool.filter(name=>name===job.mode)
   if (!queue.length) {
     job.steps.push({name:'Auto',role:'선택',status:'보류',
@@ -110,7 +117,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     return '중단'
   }
   let draft = ''
-  let retry=false, handoff
+  let retry=false, recovered=false, handoff
   while(queue.length) {
     if(options.signal?.aborted)return '중단'
     if(options.over?.())return '예산 도달'
@@ -133,7 +140,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     if(step.handoff&&!talk&&!draft){
       // Keep instructions and acceptance criteria. The checkout carries the
       // working changes, so do not replay the entire previous conversation.
-      const files=job.dir?spawnSync('git',['-c','core.fsmonitor=false','status','--short'],{
+      const files=job.dir?spawnSync('git',['-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','status','--short'],{
         cwd:job.dir,encoding:'utf8',timeout:2000,maxBuffer:32000
       }).stdout:''
       const brief=context.length>2450?context.slice(0,1600)+'…'+context.slice(-800):context
@@ -155,16 +162,21 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     log(name+' '+step.status+(step.reason?' · '+step.reason:''))
     save()
     if (!result.ok) {
-      if(options.fallback!==false&&!queue.length&&!retry&&(auto||review)&&options.retry&&options.recover){
+      // Recovery is tracked separately from retry so pools of 2+ providers can still reach it
+      // after the first fallback has been used.
+      let recoveredNow=false
+      if(options.fallback!==false&&!queue.length&&!recovered&&(auto||review)&&options.retry&&options.recover){
+        recovered=true
         const alternate=await options.recover()
         if(alternate&&alternate!==name){
           log('실패 시 보존 한도 적용 · '+alternate+'로 전환')
           queue.push(alternate)
+          recoveredNow=true
         }
       }
       const canContinue = options.fallbackOnLimit && !auto && !review
         ? result.limited
-        : (result.limited || result.auth || (options.retry && !retry))
+        : (result.limited || result.auth || recoveredNow || (options.retry && !retry))
       if (options.fallback!==false && canContinue && queue.length){
         if(options.fallbackOnLimit&&!auto&&!review&&result.limited){
           log(name+' 한도 도달 · '+queue[0]+'로 대체 대화')
@@ -177,9 +189,13 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     }
     if (draft || !review) return '완료'
     draft = result.text
+    // The review phase gets its own single generic retry.
+    retry=false
     if(options.reviewers){
       const preferred=options.reviewers()
-      queue.sort((a,b)=>preferred.indexOf(a)-preferred.indexOf(b))
+      // Providers missing from the preference list go last, not first.
+      const rank=n=>{const i=preferred.indexOf(n);return i===-1?preferred.length:i}
+      queue.sort((a,b)=>rank(a)-rank(b))
     }
   }
   return draft?'검토 미완료':'중단'

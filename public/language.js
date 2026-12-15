@@ -21,7 +21,137 @@ Object.assign(en,{
   '요청 내용과 화면 크기를 선택한 서비스에 전송합니다. 사용량이 차감될 수 있습니다. Stitch는 새 프로젝트를 만듭니다.':'Your brief and screen size go to the selected service and may consume quota. Stitch creates a project.'
 })
 group('다크|라이트|이번 주|이번 달|측정 대기|프로젝트별 사용량과 진행 상황|지정 안 함 (자동 선택)|잔여율의 표시 단위와 반영 지연, 다른 앱의 사용이 영향을 줍니다. 표시 변화가 없어도 사용량이 있을 수 있습니다.','Dark|Light|This week|This month|Waiting for data|Usage and progress by project|No preference (automatic)|Rounding, delayed updates and other apps affect quota readings. No visible change does not mean zero usage.')
-export function translate(value){return Object.hasOwn(en,value)?en[value]:value}
+group('잔여량 증가|초기화 시각 미확인|한도 창 변경|다른 사용 감지|재개·추가 지시|조회 대기|대상 밖 호출|짝 대기|동시 실행|조회 실패','Quota increased|Unknown reset time|Window changed|Other usage detected|Resumed or revised|Reading pending|Outside comparison|Awaiting match|Concurrent runs|Reading failed')
+group('설계|디버깅|테스트|문서|리팩터링|일반 개발|실행 중|개발 중|검토 중|설명 중|대화 중|계획 중|일시중지|비활성|로그인 확인 필요|한도|제한|결과|로컬|원격|계획|대기 중|검토 필요|승인 대기|중단|성공|실패|일시 중지','Design|Debugging|Tests|Documentation|Refactoring|General development|Running|Developing|Reviewing|Explaining|Chatting|Planning|Paused|Inactive|Verify login|Quota|Limited|Result|Local|Remote|Planning|Waiting|Needs review|Awaiting approval|Stopped|Success|Failed|Paused')
+group('시작 가이드 다시 보기 · Quick start|설정 해제|기본 LLM 가중치 · 자동 워커 정책|기기와 팀 권한|기기 등록 · 접속 키 발급|원격 프로젝트 생성|즉시 생성 · 변경|AI 설정 백업|백업 다운로드|백업 복원|등록된 웹훅 없음|작업 완료 및 원격 승인 요청 알림|연결 끊김|작업 보드|기본|모든 세션|설정 변경|사용 중|연결 테스트|설치 안내','Quick start|Clear default|Default LLM and routing policy|Devices and team access|Register device or issue key|Remote project creation|Instant creation · Edit|Back up AI settings|Download backup|Restore backup|No webhook configured|Job completion and remote approval alerts|Disconnected|Task board|Default|All sessions|Change settings|Enabled|Test connection|Installation guide')
+group('파일 탐색기|새로고침|프로젝트 설정|환경 점검|저장 공간|화면 검토|배포 워크플로|작업 관리|역할과 공통 기억|반복 예약|GitHub · 실행 환경|워크플로 플러그인|로컬 모델 · MCP|팀 활동|로컬 개발 도구|편집|브랜치|미리보기|파일 읽기 · 편집|불러오기|불러온 파일 없음|기준 저장|배정 비교 중지|비교 중 · 설정|한도 비교 설정|최근 반영 내역|작업 효율|작업 유형별 AI 성과','File explorer|Refresh|Project settings|Environment check|Storage|Screen review|Deployment workflow|Manage work|Roles and shared memory|Schedules|GitHub · Environment|Workflow plugins|Local models · MCP|Team activity|Local developer tools|Edit|Branches|Preview|View and edit files|Load|No file loaded|Save baseline|Stop comparison|Comparing · Settings|Quota comparison|Recent changes|Task efficiency|Results by task type')
+group('기간별 사용량|모델별 실행 현황|성공률|성공/시도|비용|평균시간|재시도|누락|모델별 실행 기록이 없습니다.|에이전트 협업 · 실시간 로그|알림 끄기|최근 24시간 · 5시간 한도 추이|작업 현황|사용량 범위|실행 완료|첫 시도 완료|대체 성공|검토 대기|완료당 토큰|인계·재시도 토큰|현재 프로젝트|측정 없음|토큰 미측정','Usage by period|Model performance|Success rate|Successes / attempts|Cost|Avg. time|Retries|Missing|No model runs yet.|Agent workflow and live logs|Turn off notifications|5-hour quota over the past day|Job activity|Usage scope|Completed|First pass|Successful failovers|Pending review|Tokens per completion|Retry and handoff tokens|Current project|No readings|Tokens unavailable')
+Object.assign(en,{
+ 'API 환산액 기준 · 성공률은 CLI 정상 완료 비율입니다. 기간별 통계는 최초 요청일 기준입니다.':'Costs use API equivalents. Success means the CLI completed normally. Periods are based on the first request.',
+ '실행 중이거나 완료된 작업이 생기면 의존성 그래프와 단계별 실행 로그가 표시됩니다.':'The graph and step logs appear once a task starts.',
+ '기본 LLM을 지정하지 않으면 대화·작업 모두 자동 선택 정책을 따릅니다.':'Without a default LLM, chat and tasks follow the routing policy.',
+ '대화는 지정한 기본 LLM이 담당하며, 한도에 도달하면 사용 가능한 다른 CLI로 대체 응답할 수 있습니다.':'Chat uses the default LLM. When fallback is enabled, a different CLI may answer if quota runs out.',
+ '자동 워커는 품질·평가가 비슷하고 잔여 한도가 충분하면 기본 LLM에 가중치를 주며, 평가가 낮거나 한도가 부족하면 다른 CLI를 우선합니다.':'Auto favors your default LLM when quality is similar and quota allows. Lower ratings or low quota favor other tools.',
+ '5시간·주간 잔여 한도가 자동 모드 보존 한도 이하이거나 한도 도달·인증 오류가 발생한 CLI는 자동 워커에서 제외·일시 중지하여 쿼터를 보호합니다.':'Auto pauses CLIs at their quota reserve, when limits are reached or when sign-in fails.',
+ '보존 한도 미설정 (에이전트 연결 패널에서 CLI별 보존 비율 설정 가능)':'No quota reserved. Set a reserve per CLI in the connections panel.',
+ '사용을 허용하고 연결이 확인된 CLI만 실행합니다. 로그인이나 설치 후 다시 확인하세요. 실행 중에는 설정을 바꿀 수 없습니다.':'Only allowed, connected CLIs can run. Refresh after signing in or installing. Settings are locked during a run.',
+ '선호도는 자동 선택에 가산점으로 반영됩니다. 최근 결과를 펼쳐 평가하면 이 컴퓨터에서 같은 유형의 작업을 배정할 때 참고합니다. 평가를 다시 누르면 취소됩니다.':'Auto considers preferences and your local ratings for similar work. Select a rating again to remove it.',
+ '이 브라우저의 현재 사이트에 이름과 HTTPS 주소만 저장합니다. PC마다 별도로 로그인하세요. 목록에서 삭제해도 열린 세션은 유지됩니다.':'Only names and HTTPS URLs are saved in this browser. Sign in on each computer. Removing a computer leaves existing sessions open.',
+ '웹훅을 먼저 등록하면 작업 완료와 원격 승인 요청 알림을 켤 수 있습니다.':'Set up a webhook to enable job and approval notifications.',
+ 'cloudflared 미설치 · brew install cloudflared 후 다시 확인하세요.':'Install cloudflared with brew install cloudflared and check again.',
+ '선택 기능입니다. 시작하면 인증이 적용된 외부 접속 포트만 임시 HTTPS 주소로 연결합니다. 중지하거나 서버를 종료하면 주소가 만료됩니다.':'Optional. Only the authenticated port is exposed via a temporary HTTPS address. It expires when the tunnel or server stops.',
+ '최근 작업 요청과 결과만 확인할 수 있습니다.':'Allows viewing recent requests and results only.',
+ '일반 요청은 관리자 승인 후 실행됩니다. 사전 승인 키는 지정한 횟수만큼 즉시 실행할 수 있습니다.':'Standard requests need approval. Preapproved keys allow a fixed number of immediate runs.',
+ '새 키를 발급하면 이전 요청 키가 만료됩니다. 실행 중이거나 승인 대기 중인 작업은 유지됩니다.':'Issuing a key expires the previous key. Running and pending tasks are preserved.',
+ '주의: 로컬 전용 도구입니다. 신뢰할 수 있는 프로젝트 코드만 실행하고, 커밋·푸시·PR 전 변경 내용을 확인하세요.':'Local tools only. Run trusted project code and review changes before committing, pushing or opening a PR.'
+})
+group('외부 접속 켜기|외부 접속 끄기|새 탭 열기|웹훅 인증번호|접속 키|기기 등록|인증 웹훅 주소|작업 알림 웹훅 주소|작업 알림 웹훅 URL|테스트 전송|고급 설정 · 기기 권한과 패스키|작업실|프로젝트 전환|제한 없음|입력 모드|연결 확인 중…|저장 중…|확인 중…|적용됨|설정을 확인해 주세요.','Start remote access|Stop remote access|Open in new tab|Webhook code|Access key|Register device|Authentication webhook URL|Job webhook URL|Job webhook URL|Send test|Advanced · Device access and passkeys|Studio|Switch project|No limit|Input mode|Checking connection…|Saving…|Checking…|Applied|Check settings.')
+group('임시 HTTPS 주소 사용 중|임시 주소 발급 중…|처리 중…|테스트 전송 성공 · 설정은 변경되지 않았습니다.|테스트 메시지 전송 및 저장 완료|처리 완료|설정을 확인해 주세요. 웹훅 주소나 전송 상태를 확인하세요.|cloudflared를 설치한 뒤 다시 확인하세요.|중지됨 · 필요할 때만 시작하세요.|임시 터널을 시작하는 중…|터널을 중지하는 중…|설치 상태를 확인하는 중…|임시 터널이 시작되었습니다.|임시 터널을 중지했습니다.|설치 상태를 확인했습니다.','Temporary HTTPS address active|Requesting an address…|Working…|Test sent. Settings unchanged.|Test sent and settings saved|Done|Check the webhook URL and delivery status.|Install cloudflared and check again.|Stopped. Start only when needed.|Starting temporary tunnel…|Stopping tunnel…|Checking installation…|Temporary tunnel started.|Temporary tunnel stopped.|Installation checked.')
+group('균형|성능 우선|비용 절약|잔여 한도 우선|자율 실행 · 야간 작업 · AI 배정|자동 선택 기준|최대 작업 회차 (1~12)|종료 시각|최소 잔여 한도 (%)|출퇴근 설정 · 1시간|웹훅 인증 요청에 실패했습니다.|키가 만료되었습니다.|요청을 처리하지 못했습니다.|권한 또는 확인 암호를 확인하세요.|코드가 틀렸거나 만료됐습니다.|서버 설정에서 웹훅 인증을 활성화해 주세요.|코드는 1분에 1회, 시간당 10회까지 요청할 수 있습니다.','Balanced|Quality first|Economy|Most quota left|Autonomy, overnight work and routing|Routing strategy|Maximum rounds (1–12)|End time|Minimum quota (%)|Commute · 1 hour|Webhook verification failed.|Key expired.|Unable to process request.|Check your permissions or confirmation code.|Incorrect or expired code.|Enable webhook sign-in in server settings.|Request a code once per minute, up to 10 times per hour.')
+Object.assign(en,{
+ '주소를 휴대폰에서 열고 아래 방법 중 하나로 로그인하세요. 터널을 끄면 이 주소가 만료됩니다.':'Open the URL on your phone and choose a sign-in method below. Stopping the tunnel expires this URL.',
+ '인증번호와 차단 경보를 받을 비공개 채널을 지정하세요.':'Choose a private channel for sign-in codes and block alerts.',
+ '코드는 5분, 연결은 24시간 유효합니다. 바로 실행을 선택하면 인증 코드를 받은 사용자는 연결이 만료될 때까지 횟수 제한 없이 작업을 실행할 수 있습니다. 한도 공유 시 채널 멤버도 발급된 사전 승인 잔여 횟수만큼 작업을 실행할 수 있습니다. 인증 설정을 저장하면 기존 웹훅 인증 세션이 종료됩니다.':'Codes expire in 5 minutes and sessions in 24 hours. Immediate execution allows unlimited runs until the session expires. Sharing the allowance lets channel members use remaining preapproved runs. Saving authentication settings ends existing webhook sessions.',
+ '임시 터널 요청을 처리하지 못했습니다. cloudflared 설치와 네트워크 상태를 확인하세요.':'Tunnel request failed. Check cloudflared and your network.',
+ '예: 이번 주 구독 사용량과 남은 한도를 보여주는 대시보드':'Example: Dashboard with weekly usage and remaining quota',
+ '예측할 사용 이력이 부족합니다.':'Not enough readings to predict exhaustion.',
+ '현 추세라면 소진 전에 한도가 초기화됩니다.':'At this rate the quota should reset before it runs out.'
+})
+group('숫자 8자리|Slack 인증 코드|웹훅 인증 코드|시안 요청 중…|설정 → 디자인에서 연결 확인 필요|연결 확인 완료|자동|미연결|없음|있음|변경|작업 규칙 · AI에 전달되므로 비밀값은 제외하세요|작업별 토큰 상한 · 0은 제한 없음|작업별 USD 상한 · 호출 사이에 확인|외부 작업 요청 허용|외부 전환 요청 목록에 이름 공개|저장된 전략|사용자 정의|웹훅 종류와 주소, 선택한 프로젝트를 확인하세요.|검색 결과가 없어요.|호출 사이에 확인합니다. 진행 중인 호출이나 동시 작업은 한도를 넘길 수 있습니다.|호출당 입력 1만 · 출력 1천 토큰, 캐시 미사용 가정|추론 강도가 높으면 출력 토큰이 늘어날 수 있습니다.|Anthias · 작업실','8 digits|Webhook code|Webhook code|Requesting draft…|Check connection under Settings → Design|Connection verified|Auto|Offline|None|Present|Edit|Instructions sent to the AI · Omit secrets|Tokens per task · 0 for unlimited|USD per task · Checked between calls|Allow remote requests|Show project name to remote users|Saved strategy|Custom|Check the webhook type, URL and selected project.|No matching chats.|Checked between calls. Running or concurrent steps may exceed the limit.|Assumes 10k input and 1k output tokens per call without cache.|Higher reasoning effort may increase output tokens.|Anthias · Workspace')
+group('에이전트|자동 배정|사용 불가|소진|승인 요청|예약|아직 대화가 없어요|어디서 시작할까요?|프로젝트 이해하기|변경 검토하기|작업 계획 세우기|상세|승인 검토|전체 보기|접기|복사됨|복사 실패|첨부 및 옵션|완료|현재 주소 채우기|삭제|목록에서 삭제|대화 목록|목록 닫기|옵션 닫기|메뉴 닫기|메시지 보내기|승인 요청 보내기|작업 예약|작업 시작|자동 선택으로 초기화|자동 선택으로 설정했습니다.|기본 LLM을 자동 선택으로 초기화했습니다.|기본 LLM을 자동 선택으로 바꿨어요.|기본 LLM 설정이 저장되었습니다.|기본 LLM 설정이 해제되었습니다.|설정 해제 중…|로컬 예상 사용량|비용 미제공|측정 불가|대화 보내기|설치된 CLI 버전|기본 LLM 에이전트|기본 LLM 모델|기본 LLM 추론 강도|원격 기본 LLM|원격 기본 LLM 모델|원격 기본 LLM 추론 강도|자동 워커 및 할당량 보호 정책','Agent|Auto routing|Unavailable|Exhausted|Approval needed|Scheduled|No chats yet|Where should we start?|Understand this project|Review recent changes|Plan next steps|Details|Review request|Show more|Show less|Copied|Copy failed|Attachments & options|Done|Use current URL|Remove|Remove from list|Chat list|Close list|Close options|Close menu|Send message|Send approval request|Schedule task|Start task|Reset to Auto|Set to Auto.|Default LLM reset to Auto.|Default LLM set to Auto.|Default LLM saved.|Default LLM cleared.|Clearing…|Local estimate|Cost unavailable|Unavailable|Send chat|Installed CLI versions|Default LLM agent|Default LLM model|Default LLM effort|Remote default LLM|Remote default LLM model|Remote default LLM effort|Auto routing and quota policy')
+group('템플릿 삽입…|파일 첨부|초안 비우기|버그 수정|기능 구현|코드 리뷰 · 리팩터링|테스트 작성 · 보강|성능 · 장애 분석|문서 · README 정리|탭 초안 자동 저장 · 파일 드래그 앤 드롭 지원|작업 작성 보조 도구|작업 템플릿|텍스트 파일 첨부|입력 글자 수 비율|삽입된 텍스트 파일|이미지 첨부|첨부 제거|로컬 이미지 첨부|첨부할 이미지 선택|대기열에 추가|예약 실행 시각|신뢰하는 프로젝트에서 npm test 실행 · 실패 시 한 번 수정 후 재검사|작업 완료|작업 실패 및 검토 필요|원격 승인 요청|구독 잔여 한도 10% 이하|서버 시작 및 종료|작업 채널 알림 사용|웹훅을 먼저 저장하세요.|선택 즉시 적용됩니다. 프롬프트, 코드, 파일 경로는 전송하지 않습니다.|알림 설정 저장 완료|설정을 저장하지 못했습니다. 웹훅 등록 상태를 확인해 주세요.','Insert template…|Attach file|Clear draft|Bug fix|New feature|Code review & refactor|Add tests|Performance & debug|Docs & README|Auto-saved per tab · Drag & drop text files|Compose helpers|Task template|Attach text file|Character limit meter|Attached text files|Attach image|Remove attachment|Local image attachment|Choose image|Add to queue|Scheduled time|Run npm test in trusted repo · auto-fix once on failure|Job completed|Job failed or needs review|Remote approval requested|Subscription quota at or below 10%|Server start and stop|Enable job channel alerts|Save a webhook first.|Applies immediately. Prompts, code and file paths are never sent.|Notification settings saved|Unable to save settings. Check webhook status.')
+group('아직 실행한 작업이 없습니다.|현재 실행 중인 작업 없음|실시간 작업|작업 폴더 준비 중|승인할 작업이 있어요|작업을 시작할 수 있어요|자동 선택 가능한 CLI 없음|일부만 집계|기본 배정 전략|절약|성능|예정|선호 설정|기본 LLM 가중치|긍정 평가|낮은 예상 비용|계획 후 세부 작업별로 다시 배정합니다.|예상 배정 · 실제 배정은 로컬 설정 적용|도구 하나를 설치하고 로그인하세요.|작업 실행 가능 · 협업하려면 도구 하나를 더 연결하세요.|여러 AI가 함께 작업할 수 있습니다.|다른 도구 실패 시 보존 한도|기본 한도 유지|연결 검사|승인 및 실행|실행 및 이 연결 허용|대기 취소|중지|이어서 작업|작업 폴더|토큰 및 비용 정보 없음|좋았어요|아쉬워요|검증 통과|검증 실패|원본에 반영됨|복사 완료|선택됨 · 직접 복사|인증 필요|인증 중','No jobs yet.|No running jobs|Live task|Preparing workspace|Review pending requests|Ready for work|No available CLI for Auto|Partial count|Default routing strategy|Economy|Performance|Planned|Preferred|Default LLM weight|Positive rating|Lower estimated cost|Tasks are reassigned after planning.|Estimated · Host policy applies at runtime|Install and sign in to at least one CLI.|Ready to run · Connect one more CLI to collaborate.|Multiple AIs can collaborate.|Fallback reserve on failure|Keep default reserve|Test connection|Approve and run|Run and trust session|Cancel queued|Stop|Continue task|Workspace folder|No token or cost data|Helpful|Needs work|Checks passed|Checks failed|Applied to repo|Copied|Selected · Copy manually|Sign-in required|Signing in')
+group('추적 중인 파일 경로 (예: src/app.js)|파일 경로|파일을 불러오면 내용이 표시됩니다.|파일 내용|브랜치 미확인|로컬 브랜치 선택|새 브랜치 이름|브랜치 이름|생성|커밋 파일 (쉼표로 구분)|커밋할 파일 목록|커밋 메시지|커밋|원격 이름|원격 저장소|푸시|PR 제목|대상 브랜치 (선택)|PR 대상 브랜치|PR 설명 (선택)|PR 본문|GitHub 연결 확인|PR 생성|포트 (선택)|미리보기 포트|시작|상태|미리보기 중지됨|미리보기 로그|분리된 HEAD|Git · PR|새 브랜치로 바로 전환|업스트림(-u) 설정|Draft PR로 생성|파일 경로를 입력하세요.|오류가 발생했습니다.|파일 검색|Git 상태|변경 파일 없음|경로 삽입|파일 미리보기|닫기|작업실 메뉴|대화 내용|메시지 옵션|Default LLM 선택|작업 템플릿 선택|파일 목록 새로고침|파일 편집|브랜치 관리|Git 및 PR|라이트 모드로 전환|다크 모드로 전환|다크 모드 · 클릭해 전환|라이트 모드 · 클릭해 전환|시스템 테마 · 클릭해 전환|텍스트 파일을 읽어 요청란에 추가합니다 (자동 전송 안 함)|Claude Design 연결 확인|Google Stitch 연결 확인|작업 적합도·잔여 한도·실행 부하|세션 필터','Tracked file path (e.g. src/app.js)|File path|File contents appear after loading.|File contents|Branch unknown|Select local branch|New branch name|Branch name|Create|Files to commit (comma-separated)|Commit files|Commit message|Commit|Remote name|Remote repo|Push|PR title|Base branch (optional)|PR base branch|PR body (optional)|PR description|Check GitHub|Create PR|Port (optional)|Preview port|Start|Status|Preview stopped|Preview logs|Detached HEAD|Git · PR|Checkout new branch|Set upstream (-u)|Create as Draft PR|Enter a file path.|An error occurred.|Search files|Git status|No modified files|Insert path|File preview|Close|Workspace menu|Conversation|Message options|Select Default LLM|Select task template|Refresh file list|Edit files|Branch management|Git and PR|Switch to light mode|Switch to dark mode|Dark mode · click to toggle|Light mode · click to toggle|System theme · click to toggle|Read a text file into the prompt (does not send automatically)|Check Claude Design connection|Check Google Stitch connection|Task fit, remaining quota and load|Session filter')
+group('출퇴근 설정 · 1시간|야간 설정 · 다음 오전 8시까지|추가 지시 · AI 변경|다음 회차에 반영|추가하거나 바꿀 내용을 입력하세요|담당 AI|기존 배정 유지|유지|낮음|보통|높음|지시 추가|반영 되돌리기|내 접속 권한|기기 또는 팀원 이름|권한|소유자|협업자|게스트|발급|회수|원격 생성 권한|차단|승인 후 생성|즉시 생성|파일 업로드|업로드|불러오는 중…|목록 비어 있음|현재 프로젝트|새 프로젝트 만들기|바로 만들기|만들고 등록|예: 나의 첫 앱|PC에 생성 요청|조회 전용입니다. 요청 권한으로 다시 접속하세요.|현재 프로젝트는 외부 작업 요청이 꺼져 있습니다.|자동 선택에서 제외|원격 실행에서 제외|예약 실행에서 제외|교차 검토 사용|사용자 지정 우선순위','Commute · 1 hour|Overnight · Until 8:00 AM|Follow-up · Switch AI|Apply on next round|Enter follow-up or changes|Assigned AI|Keep current assignment|Keep|Low|Medium|High|Add instruction|Revert applied changes|My access|Device or teammate name|Role|Owner|Collaborator|Guest|Issue|Revoke|Remote creation|Blocked|Approve first|Instant|Upload files|Upload|Loading…|List is empty|Current project|Create project|Create now|Create and register|e.g. my-first-app|Request creation on host|Read-only. Reconnect with request permission.|Remote requests are disabled for this project.|Exclude from Auto|Exclude from remote|Exclude from schedule|Enable cross-review|Custom priority')
+Object.assign(en,{
+  '이 기기의 기본 LLM으로 저장되며, 자동 작업은 품질과 잔여 한도를 함께 반영합니다.':'Saved as this device’s default LLM. Auto tasks weigh quality and remaining quota.',
+  '대화는 기본 LLM이 맡고, 자동 작업은 품질과 잔여 한도가 충분할 때 가중치를 줍니다.':'Chat uses the default LLM; Auto tasks favor it when quality and quota allow.',
+  '대화는 기본 LLM을 사용합니다. 한도에 도달하면 자동 배정과 전환을 모두 켠 경우에만 다른 AI로 전환합니다.':'Chat uses the default LLM. Fallback runs only when both Auto and failover are enabled.',
+  '이 기기에서 보내는 자동 작업에 기본 LLM 가중치를 적용합니다. 평가가 낮거나 잔여 한도가 부족하면 다른 CLI를 우선합니다.':'Applies default LLM weighting to Auto tasks from this device when quality and quota allow.',
+  '조회 전용 연결입니다. 요청 키로 연결하면 설정한 기본 LLM 가중치가 요청에 반영됩니다.':'Read-only connection. Reconnect with a request key to apply your default LLM.',
+  '기본 LLM을 변경하지 못했습니다. 사용 가능한 CLI를 확인해 주세요.':'Could not change default LLM. Check available CLIs.',
+  '서버 연결을 확인해 주세요.':'Check the server connection.',
+  '유효하지 않은 설정입니다. 에이전트와 모델을 확인해 주세요.':'Invalid setting. Check agent and model.',
+  '로컬 환경에서만 메인 대화 설정을 변경할 수 있습니다.':'Default chat settings can only be changed locally.',
+  '실행 중인 작업이 있어 설정을 변경할 수 없습니다.':'Cannot change settings while a task is running.',
+  '메인 대화 설정을 저장하지 못했습니다.':'Could not save default LLM settings.',
+  '현재 커밋을 별도 폴더에 복사합니다. 원본에는 자동 반영되지 않습니다.':'Copies the current commit to an isolated workspace. Original files are never modified automatically.',
+  '조회 전용 · 요청 키로 다시 연결하면 작업을 맡길 수 있습니다.':'Read-only · Reconnect with a request key to submit tasks.',
+  '작업이 끝나면 여기에서 결과를 확인할 수 있습니다.':'Results appear here once a task finishes.',
+  '실행이 끝난 뒤 변경 비교에서 수정 내용을 확인하고 반영할 수 있습니다.':'Review diffs in Compare changes before applying.',
+  '이미지 첨부는 로컬 환경에서 Gemini 또는 Codex를 직접 선택했을 때만 지원됩니다. (JPEG · PNG, 최대 1MiB)':'Image attachments require local direct Gemini or Codex mode (JPEG/PNG, up to 1 MiB).',
+  '프로젝트의 구조와 주요 실행 흐름을 설명해 줘.':'Explain the project structure and main execution flow.',
+  '최근 커밋을 검토하고 놓친 테스트가 있는지 확인해 줘.':'Review recent commits and check for missing tests.',
+  '다음 목표를 구현하기 위한 계획을 세워 줘.':'Plan the implementation steps for the next goal.',
+  '소유자 · 작업 실행, 변경 검토, 승인, 프로젝트 전환 가능. 기기 권한 관리는 PC에서만 가능합니다.':'Owner · Can run tasks, review changes, approve and switch projects. Manage device roles on the host.',
+  '요청 권한 · 전체 대화, 파일 편집, 승인과 배포는 소유자 기기 키가 필요합니다.':'Requester · Full chat, edits, approvals and deployment require an owner device key.',
+  '조회 전용 · 작업을 요청하려면 PC에서 요청 키를 발급하세요.':'Read-only · Issue a request key on the host to submit tasks.',
+  '출퇴근 설정은 Auto로 대기열에 넣고 1시간 뒤 종료합니다. 예산이 비어 있으면 5만 토큰을 설정합니다. 서버 재시작 시 첨부 없는 단일 작업만 한 번 재개합니다.':'Commute mode queues an Auto task for 1 hour (default 50k tokens) and resumes once after restart.',
+  '2회 이상은 종료 시각과 작업 예산이 필요합니다. 한 회차에 여러 호출이 포함될 수 있습니다. 한도 확인이 안 되면 보존 설정이 있는 작업을 멈춥니다. 자동 푸시·배포는 하지 않습니다.':'Multiple rounds require an end time and budget. Reserved jobs pause if quota cannot be read. Never auto-pushes.',
+  'PC에 지정된 폴더 안에 새 Git 프로젝트를 만듭니다. 전환은 PC에서 승인합니다.':'Creates a new Git repository in the host folder. Switching requires host approval.'
+})
+export const english=()=>globalThis.document?.documentElement?.lang==='en'
+export const label=text=>english()?translate(text):text
+group('디자인 작업|기존 디자인 유지 · 직접 요청|필요한 경우 시안 제안|개발 전 시안 먼저 제안|시안 생성 개수|시안 선택 후 개발 시작|웹훅 즉시 실행 세션 모두에 현재 프로젝트의 시안 조회·생성·교체 허용|로컬 시안 지우기','Design workflow|Keep existing design · manual|Suggest designs when relevant|Offer a design before development|Number of proposals|Start development on selection|Allow all direct webhook sessions to view, create and replace this project’s designs|Clear local designs')
+export function translate(value){
+  if(typeof value!=='string')return value
+  if(Object.hasOwn(en,value))return en[value]
+  let m
+  if((m=/^웹훅 등록됨 · 웹훅 인증 연결 (\d+)개$/.exec(value)))return 'Webhook configured · '+m[1]+' authenticated sessions'
+  if((m=/^작업 보드 · (\d+)$/.exec(value)))return 'Task board · '+m[1]
+  if((m=/^(\d+)시간$/.exec(value)))return m[1]+' h'
+  if((m=/^(\d+)건$/.exec(value)))return m[1]+' runs'
+  if((m=/^(\d+)개$/.exec(value)))return m[1]
+  if((m=/^보존 (\d+)%$/.exec(value)))return 'Reserve '+m[1]+'%'
+  if((m=/^승인 대기 (\d+)건$/.exec(value)))return m[1]+' awaiting approval'
+  if((m=/^(\d+)분 (\d+)초 경과$/.exec(value)))return m[1]+'m '+m[2]+'s elapsed'
+  if((m=/^최근 작업 · (\d+)분 (\d+)초$/.exec(value)))return 'Last run · '+m[1]+'m '+m[2]+'s'
+  if((m=/^5시간 (\d+)% · 주간 (\d+)%( · 부족)?$/.exec(value)))return '5h '+m[1]+'% · Weekly '+m[2]+'%'+(m[3]?' · Low':'')
+  if((m=/^5시간 (\d+)%( · 부족)?$/.exec(value)))return '5h '+m[1]+'%'+(m[2]?' · Low':'')
+  if((m=/^주간 (\d+)%( · 부족)?$/.exec(value)))return 'Weekly '+m[1]+'%'+(m[2]?' · Low':'')
+  if((m=/^(.+?) · 5시간 (\d+)% · 주간 (\d+)%$/.exec(value)))return m[1]+' · 5h '+m[2]+'% · Weekly '+m[3]+'%'
+  if((m=/^(.+?) · 5시간 (\d+)%$/.exec(value)))return m[1]+' · 5h '+m[2]+'%'
+  if((m=/^(\S+)로 바로 전환$/.exec(value)))return 'Switch to '+m[1]
+  if((m=/^(\S+) 잔여 한도 부족 \((.+)\)$/.exec(value)))return m[1]+' quota low ('+translate(m[2])+')'
+  if((m=/^(\S+) 잔여 한도 부족 \((.+)\) · (\S+)로 전환할 수 있어요\.$/.exec(value)))return m[1]+' quota low ('+translate(m[2])+') · Switch to '+m[3]+'.'
+  if((m=/^기본 LLM을 (\S+)\(으\)로 (?:변경했어요|저장했습니다|전환했습니다)\.$/.exec(value)))return 'Default LLM set to '+m[1]+'.'
+  if((m=/^(\S+) 현재 CLI 버전: (.+?)(?: · 잔여 한도 (.+))?$/.exec(value)))return m[1]+' CLI v'+m[2]+(m[3]?' · Quota '+translate(m[3]):'')
+  if((m=/^(\S+) CLI 버전: 미확인(?: · 잔여 한도 (.+))?$/.exec(value)))return m[1]+' CLI version: unknown'+(m[2]?' · Quota '+translate(m[2]):'')
+  if((m=/^보존 한도 적용: (.+)$/.exec(value)))return 'Quota reserves: '+m[1]
+  if((m=/^일시 중지: (.+)$/.exec(value)))return 'Paused: '+m[1]
+  if((m=/^대화 보내기 · (\S+)$/.exec(value)))return 'Send chat · '+m[1]
+  if((m=/^메인 대화 예상 \((\S+)\)$/.exec(value)))return 'Default chat estimate ('+m[1]+')'
+  if((m=/^자동 · (\S+)\((.+)\)$/.exec(value)))return 'Auto · '+m[1]+'('+translate(m[2])+')'
+  if((m=/^자동 · (\S+)$/.exec(value)))return 'Auto · '+m[1]
+  if((m=/^승인 · (\S+)$/.exec(value)))return 'Approve · '+m[1]
+  if((m=/^(\S+) \(소진\)$/.exec(value)))return m[1]+' (exhausted)'
+  if((m=/^대화 · (.+)$/.exec(value)))return 'Chat · '+m[1].split(' · ').map(translate).join(' · ')
+  if((m=/^작업 · (.+)$/.exec(value)))return 'Task · '+m[1].split(' · ').map(translate).join(' · ')
+  if((m=/^기본 (.+)$/.exec(value)))return 'Default '+m[1]
+  if((m=/^한도 확인 (.+) · 사용 가능 (\d+)개$/.exec(value)))return 'Quota checked '+m[1]+' · '+m[2]+' available'
+  if((m=/^연결된 도구 (\d+)개 · (.+)$/.exec(value)))return m[1]+' connected · '+translate(m[2])
+  if((m=/^([\d,]+) \/ ([\d,]+)자$/.exec(value)))return m[1]+' / '+m[2]+' chars'
+  if((m=/^([\d,]+) 토큰 · (.+)$/.exec(value)))return m[1]+' tokens · '+translate(m[2])
+  if((m=/^([\d,]+) 토큰$/.exec(value)))return m[1]+' tokens'
+  if((m=/^임시 터널 실행 중 · (.+)$/.exec(value)))return 'Temporary tunnel active · '+m[1]
+  if((m=/^오류 · (.+)$/.exec(value)))return 'Error · '+translate(m[1])
+  if((m=/^현재: (.+)$/.exec(value)))return 'Current: '+m[1]
+  if((m=/^(.+) · 현재 접속 중$/.exec(value)))return m[1]+' · Current session'
+  if((m=/^시안 ([A-Z0-9]+) ×$/.exec(value)))return 'Design '+m[1]+' ×'
+  if((m=/^최근 작업 · (.+)$/.exec(value)))return 'Recent · '+translate(m[1])
+  if((m=/^(.+) · 사용 불가$/.exec(value)))return m[1]+' · Unavailable'
+  if((m=/^(.+) · 한도 소진$/.exec(value)))return m[1]+' · Exhausted'
+  if((m=/^(.+) · 현재 사용 불가$/.exec(value)))return m[1]+' · Unavailable'
+  if((m=/^(.+) · 비활성$/.exec(value)))return m[1]+' · Inactive'
+  if((m=/^남은 글자 수: ([\d,]+)자$/.exec(value)))return 'Remaining characters: '+m[1]
+  if((m=/^(\S+) 계정 로그인 필요$/.exec(value)))return m[1]+' sign-in required'
+  if(value.includes(' · ')){
+    const parts=value.split(' · ').map(part=>translate(part))
+    const joined=parts.join(' · ')
+    if(joined!==value)return joined
+  }
+  return value
+}
 
 export function mountLanguage(){
   let english=false
@@ -38,17 +168,18 @@ export function mountLanguage(){
   if(!english)return
   document.documentElement.lang='en'
   document.title='Anthias · Workspace'
-  const controls='button,option,label,summary,h1,h2,h3,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge'
-  const skip='#messages,#threads,#jobs,#timeline,#intro,pre,code,textarea,.prose,#repo,#quickRepo'
+  const controls='#fresh>span,.x-sr-only,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b'
+  const skip='[translate=no],[data-language],.quota-tasks,#messages .question,#messages .prose,#messages .usageItem,#threads,#threadList,#jobs,#timeline,#intro,pre,code,textarea,.prose,#repo,#quickRepo'
   function convert(node){
     if(node.nodeType===3){
       if(!node.parentElement?.matches(controls)||node.parentElement.closest(skip))return
       const key=node.data.trim()
-      const value=translate(key)
+      const amount=node.parentElement.matches('#hours option,#limit option')&&/^(\d+)(시간|건)$/.exec(key)
+      const value=amount?amount[1]+(amount[2]==='시간'?' h':' runs'):translate(key)
       if(key!==value)node.data=node.data.replace(key,value)
       return
     }
-    if(node.nodeType!==1||node.closest(skip))return
+    if(node.nodeType!==1||node.closest(skip)&&node.tagName!=='TEXTAREA')return
     if(node.tagName==='OPTION'&&!node.hasAttribute('value'))node.value=node.textContent
     for(const attr of ['aria-label','placeholder','title']){
       const text=node.getAttribute(attr)

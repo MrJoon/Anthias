@@ -1,3 +1,4 @@
+import {designOptions} from './design-board.js'
 import {policy as routingPolicy} from './providers/index.js'
 import {validDesign} from './design.js'
 import {command as cliCommand} from './platform.js'
@@ -45,6 +46,7 @@ export function backup(input){
   const {mainChat=null}=input
   const result={mainChat:null}
   if(input.routing!==undefined)result.routing=routingPolicy(input.routing)
+  if(input.designOptions!==undefined)result.designOptions={...designOptions(input.designOptions),remote:false}
   if(input.design!==undefined){check(validDesign(input.design));result.design=input.design}
   if(mainChat){
     const {name,model='',effort='auto'}=mainChat

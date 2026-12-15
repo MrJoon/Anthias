@@ -19,7 +19,7 @@ export function allowance(quota,jobs,exclude){
   return result
 }
 
-export function priority(rows,strategy,quota,reserve={}){
+export function priority(rows,strategy,quota,reserve={},weights={}){
   if(!rows.length)return []
   const comparable=k=>rows.every(r=>Number.isFinite(r[k])&&r[k]>=0)
   // Use one unit for every candidate. Favor measured tokens for subscriptions.
@@ -28,11 +28,14 @@ export function priority(rows,strategy,quota,reserve={}){
   const mode=strategy||'balanced'
   const list=rows.map(r=>{
     const q=quota[r.name]||{}
-    const limits=[q.five,q.week].filter(Number.isFinite)
+    const limits=[q.five,q.week,q.planRemaining].filter(Number.isFinite)
     const headroom=limits.length?Math.max(0,Math.min(...limits)-(reserve[r.name]||0)):null
     const base=r.score??0
     let priority=0,reason='작업 적합도·잔여 한도·실행 부하'
-    if(mode==='economy'&&unit){
+    if(mode==='custom'){
+      priority=weights[r.name]??3
+      reason='사용자 우선순위 '+priority+' / 5'
+    }else if(mode==='economy'&&unit){
       priority=-r[unit]
       reason=unit==='tokens'?'유형별 평균 토큰 절약':'API 환산액 기준 절약'
     }else if(mode==='quality'){

@@ -48,6 +48,7 @@ const SECRET_EXTENSIONS = new Set([
   '.env',
   '.secret',
   '.secrets',
+  '.tfvars',
 ]);
 
 const SECRET_EXACT_NAMES = new Set([
@@ -70,20 +71,31 @@ const SECRET_PREFIX_PATTERN = /^(?:id_(?:rsa|dsa|ecdsa|ed25519)(?:\..+)?|service
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
+// Minimal environment: user/system git config can carry command hooks
+// (fsmonitor, filters, credential helpers), so neither is loaded here.
+function gitEnv() {
+  const env = {
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    LC_ALL: 'C',
+  };
+  for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'SYSTEMROOT']) {
+    if (process.env[key]) env[key] = process.env[key];
+  }
+  return env;
+}
+
 function runGit(cwd, args) {
   try {
-    return execFileSync('git', args, {
+    return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args], {
       cwd,
       shell: false,
       encoding: 'utf8',
       maxBuffer: LIMITS.maxGitOutputBytes,
       timeout: LIMITS.gitTimeoutMs,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        GIT_TERMINAL_PROMPT: '0',
-        LC_ALL: 'C',
-      },
+      env: gitEnv(),
     });
   } catch {
     throw new Error(MESSAGES.gitFailed);
@@ -184,8 +196,8 @@ function parseAndValidateRelativePath(rawPath) {
 
 function assertNoSymlinkPath(realRoot, segments) {
   let current = realRoot;
-  for (const seg of segments) {
-    current = path.join(current, seg);
+  for (let i = 0; i < segments.length; i++) {
+    current = path.join(current, segments[i]);
     if (!isInsideRoot(realRoot, current)) {
       throw new Error(MESSAGES.invalidPath);
     }
@@ -197,6 +209,12 @@ function assertNoSymlinkPath(realRoot, segments) {
     }
     if (stat.isSymbolicLink()) {
       throw new Error(MESSAGES.symlinkPath);
+    }
+    const isLeaf = i === segments.length - 1;
+    // Intermediate segments must be directories; the leaf must be a regular file
+    // or directory so FIFOs, sockets and device nodes can never be opened.
+    if (isLeaf ? !(stat.isFile() || stat.isDirectory()) : !stat.isDirectory()) {
+      throw new Error(MESSAGES.notRegularFile);
     }
   }
 

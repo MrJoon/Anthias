@@ -273,10 +273,32 @@ async function runCommand(cmd, args, cwd, deps, { timeoutMs, maxBuffer, extraEnv
   }
 }
 
+// Equivalent to `git -c core.hooksPath=/dev/null -c core.fsmonitor=false`, passed via
+// GIT_CONFIG_COUNT so argv stays unchanged for callers/tests that inspect it.
+const GIT_SAFE_CONFIG_ENV = Object.freeze({
+  GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_KEY_0: 'core.hooksPath',
+  GIT_CONFIG_VALUE_0: '/dev/null',
+  GIT_CONFIG_KEY_1: 'core.fsmonitor',
+  GIT_CONFIG_VALUE_1: 'false',
+});
+// Commands that legitimately need the user's global identity/credential config.
+const GIT_USER_CONFIG_COMMANDS = new Set(['commit', 'push', 'var']);
+
+function gitSubcommand(args) {
+  return args.find((a) => typeof a === 'string' && !a.startsWith('-')) || '';
+}
+
 async function runGit(cwd, args, deps, limits, timeoutMs = limits.gitTimeoutMs, maxBuffer = limits.maxGitOutputBytes) {
+  const extraEnv = { ...GIT_SAFE_CONFIG_ENV };
+  if (!GIT_USER_CONFIG_COMMANDS.has(gitSubcommand(args))) {
+    extraEnv.GIT_CONFIG_NOSYSTEM = '1';
+    extraEnv.GIT_CONFIG_GLOBAL = '/dev/null';
+  }
   return runCommand('git', args, cwd, deps, {
     timeoutMs,
     maxBuffer,
+    extraEnv,
     errorMessage: MESSAGES.gitFailed,
     errorCode: 'GIT_FAILED',
   });
@@ -1086,7 +1108,8 @@ function assertHasDevScript(realRoot, limits) {
 
 function terminateChildProcess(child, detached, timeoutMs) {
   return new Promise((resolve) => {
-    if (!child || child.exitCode !== null || child.killed) {
+    // child.killed only means a signal was delivered, not that the process exited.
+    if (!child || child.exitCode !== null || child.signalCode != null) {
       resolve();
       return;
     }
@@ -1222,6 +1245,12 @@ async function handlePreviewStart(realRoot, body, deps, limits) {
         startTimer = null;
       }
       child.off?.('error', onError);
+      // Keep a persistent listener: a later 'error' with no listener would crash the server.
+      child.on?.('error', onLateError);
+    };
+
+    const onLateError = () => {
+      entry.running = false;
     };
 
     const fail = async (err) => {
@@ -1229,7 +1258,7 @@ async function handlePreviewStart(realRoot, body, deps, limits) {
       settled = true;
       cleanupStartupListeners();
       entry.running = false;
-      previewRegistry.delete(realRoot);
+      if (previewRegistry.get(realRoot) === entry) previewRegistry.delete(realRoot);
       await terminateChildProcess(child, useDetached, limits.previewStopTimeoutMs);
       reject(err);
     };
@@ -1312,7 +1341,8 @@ async function handlePreviewStop(realRoot, limits) {
   const wasRunning = entry.running;
   await entry.stop(limits.previewStopTimeoutMs);
   const logs = entry.getLogs();
-  previewRegistry.delete(realRoot);
+  // A newer preview may have been registered while we awaited stop().
+  if (previewRegistry.get(realRoot) === entry) previewRegistry.delete(realRoot);
 
   return {
     ok: true,
@@ -1355,7 +1385,7 @@ export async function stopAllPreviews(timeoutMs = LIMITS.previewStopTimeoutMs) {
   const entries = Array.from(previewRegistry.entries());
   for (const [rootKey, entry] of entries) {
     await entry.stop(timeoutMs);
-    previewRegistry.delete(rootKey);
+    if (previewRegistry.get(rootKey) === entry) previewRegistry.delete(rootKey);
   }
 }
 

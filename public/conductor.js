@@ -92,20 +92,23 @@ export function quotaInfo(quota, name) {
   const q = quota && name ? quota[name] : null
   const five = Number.isFinite(q?.five) ? Math.max(0, Math.min(100, Math.round(q.five))) : null
   const week = Number.isFinite(q?.week) ? Math.max(0, Math.min(100, Math.round(q.week))) : null
-  const known = [five, week].filter(v => v != null)
+  const plan = Number.isFinite(q?.planRemaining) ? Math.max(0, Math.min(100, Math.round(q.planRemaining))) : null
+  const known = [five, week, plan].filter(v => v != null)
   const min = known.length ? Math.min(...known) : null
-  const exhausted = five === 0 || week === 0
+  const exhausted = min === 0
   const low = min != null && min <= 15
   const parts = []
   if (five != null) parts.push(`5시간 ${five}%`)
   if (week != null) parts.push(`주간 ${week}%`)
+  const planLabel=plan==null?'':(globalThis.document?.documentElement?.lang==='en'?'Plan ':'구독 ')+plan+'%'
+  if (planLabel) parts.push(planLabel)
   return {
     five,
     week,
     min,
     low,
     exhausted,
-    short: five != null ? `${five}%` : week != null ? `주간 ${week}%` : '',
+    short: five != null ? `${five}%` : week != null ? `주간 ${week}%` : planLabel,
     label: parts.join(' · '),
   }
 }
@@ -478,7 +481,7 @@ function updateChatButton(state) {
   const running = Array.isArray(state.jobs) && state.jobs.some(j => j.chat && j.status === '실행 중')
   const available = Array.isArray(state.available) ? state.available : []
   const mainExhausted = Array.isArray(state.providers) && state.providers.some(p => p?.name === mainChat?.name && p.status === '한도 소진')
-  const hasAnyProvider = Boolean(mainChat?.name && (available.includes(mainChat.name) || (mainExhausted && available.length > 0)))
+  const hasAnyProvider = Boolean(mainChat?.name && (available.includes(mainChat.name) || (mainExhausted && state.routingPolicy?.auto!==false && state.routingPolicy?.fallback!==false && (state.order||available).length>0)))
   ui.chatBtn.disabled = running || !hasAnyProvider
   ui.chatBtn.textContent = mainChat
     ? `대화 보내기 · ${mainChat.name}`
@@ -581,7 +584,7 @@ function ensureDom() {
   policy.append(el('h3', 'cd-policy-title', '기본 LLM 가중치 · 자동 워커 정책'))
   const list = el('ul', 'cd-policy-list')
   list.append(
-    el('li', '', '대화는 지정한 기본 LLM이 담당하며, 한도에 도달하면 사용 가능한 다른 CLI로 대체 응답할 수 있습니다.'),
+    el('li', '', document.documentElement?.lang==='en'?'Chat uses your default AI. Switching when its limit is reached requires automatic routing and fallback.':'대화는 기본 LLM을 사용합니다. 한도에 도달하면 자동 배정과 전환을 모두 켠 경우에만 다른 AI로 전환합니다.'),
     el('li', '', '자동 워커는 품질·평가가 비슷하고 잔여 한도가 충분하면 기본 LLM에 가중치를 주며, 평가가 낮거나 한도가 부족하면 다른 CLI를 우선합니다.'),
     el('li', '', '5시간·주간 잔여 한도가 자동 모드 보존 한도 이하이거나 한도 도달·인증 오류가 발생한 CLI는 자동 워커에서 제외·일시 중지하여 쿼터를 보호합니다.'),
   )

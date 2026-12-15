@@ -54,7 +54,7 @@ export function ownerAction(path,action){
 }
 export function needsPin(path,body){
   if(path==='/routing')return true
-  if(path==='/design')return body.action==='generate'||body.action==='check'&&body.name==='claude'
+  if(path==='/design')return ['generate','save','clear'].includes(body.action)||body.action==='check'&&body.name==='claude'
   if(path==='/enroll')return body.action==='begin'
   if(path==='/push')return body.action==='subscribe'
   if(path==='/hub')return ['experiment','group','ollama','mcp','settings','timer','plugin','run','remove','accept'].includes(body.action)

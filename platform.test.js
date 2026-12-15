@@ -25,3 +25,21 @@ test('연습 프로젝트는 최초 1회만 만들고 사용자 변경을 보존
   assert.equal(await practice(home),root)
   assert.equal(readFileSync(join(root,'README.md'),'utf8'),'mine')
 })
+
+import {ensureRuntime,missing} from './bootstrap.mjs'
+import {mkdirSync} from 'node:fs'
+test('첫 실행은 잠금 파일로 설치하고 재실행은 네트워크 없이 설치 상태를 확인한다',t=>{
+  const root=mkdtempSync(join(tmpdir(),'Anthias Install '))
+  t.after(()=>rmSync(root,{recursive:true,force:true}))
+  writeFileSync(join(root,'package-lock.json'),JSON.stringify({packages:{'':{dependencies:{demo:'^1'}},'node_modules/demo':{version:'1.1.0'}}}))
+  assert.deepEqual(missing(root),['demo'])
+  assert.throws(()=>ensureRuntime(root,()=>({status:1})))
+  ensureRuntime(root,(_cmd,args,options)=>{
+    assert(args.includes('--ignore-scripts')&&args.includes('ci')&&args.includes('--omit=dev'))
+    assert.equal(options.cwd,root)
+    mkdirSync(join(root,'node_modules/demo'),{recursive:true})
+    writeFileSync(join(root,'node_modules/demo/package.json'),'{"version":"1.1.0"}')
+    return {status:0}
+  })
+  ensureRuntime(root,()=>assert.fail('unexpected repeated install'))
+})

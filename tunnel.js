@@ -101,21 +101,34 @@ export function createTunnel({
     startedAt = 0
 
     const args = ['tunnel', '--no-autoupdate', '--protocol', 'http2', '--url', target]
-    const proc = spawnImpl(binPath, args, {
-      env: cliEnv(),
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
+    let proc
+    try {
+      proc = spawnImpl(binPath, args, {
+        env: cliEnv(),
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+    } catch (err) {
+      // Synchronous spawn failures (EACCES, ENOENT, ...) must not become unhandled rejections.
+      child = null
+      state = 'error'
+      url = ''
+      startedAt = 0
+      error = err?.message || 'cloudflared 실행에 실패했습니다.'
+      return {...status(), state: 'error', error}
+    }
     child = proc
 
-    starting = new Promise(resolve => {
-      let settled = false
+    let current = null
+    let settled = false
+    current = new Promise(resolve => {
       let output = ''
 
       const done = () => {
         if (settled) return
         settled = true
         clearTimeout(timer)
-        starting = null
+        // stop() followed by a new start() installs a newer promise; never clobber it.
+        if (current && starting === current) starting = null
         resolve(status())
       }
 
@@ -172,8 +185,9 @@ export function createTunnel({
         done()
       })
     })
+    if (!settled) starting = current
 
-    return starting
+    return current
   }
 
   return {status, refresh, start, stop}

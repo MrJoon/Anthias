@@ -1,3 +1,4 @@
+import {label as tr} from './language.js'
 import {authorized} from './auth.js'
 const $=s=>document.querySelector(s)
 function node(parent,tag,text,cls){
@@ -12,7 +13,7 @@ function button(parent,label,action){
   b.type='button'
   b.onclick=async()=>{
     b.disabled=true
-    try{await action()}catch(e){window.alert(e.message)}finally{b.disabled=false}
+    try{await action()}catch(e){window.alert(tr(e.message))}finally{b.disabled=false}
   }
   return b
 }
@@ -44,7 +45,7 @@ async function api(path,body){
 export function setupExecution(field){
   const details=node(field,'details','','execution')
   node(details,'summary','자율 실행 · 야간 작업 · AI 배정')
-  const strategy=select(details,'자동 선택 기준',[['balanced','균형'],['quality','성능 우선'],['economy','비용 절약'],['quota','잔여 한도 우선']])
+  const strategy=select(details,'자동 선택 기준',[['',document.documentElement.lang==='en'?'Saved strategy':'저장된 전략'],['balanced','균형'],['quality','성능 우선'],['economy','비용 절약'],['quota','잔여 한도 우선'],['custom',document.documentElement.lang==='en'?'Custom':'사용자 정의']])
   strategy.id='strategy'
   const rounds=input(details,'최대 작업 회차 (1~12)','number',1)
   rounds.id='rounds';rounds.min=1;rounds.max=12
@@ -81,7 +82,8 @@ export function executionOptions(){
     window.alert('시작 이후의 종료 시각과 작업 예산을 설정하세요.')
     return null
   }
-  return {rounds,deadline,floor,strategy:$('#strategy').value}
+  const strategy=$('#strategy').value
+  return {rounds,deadline,floor,...(strategy?{strategy}:{})}
 }
 export function stationControls(card,job,state,post){
   if(!job.chat&&job.status!=='실행 중'&&(!job.parts||job.merged))review(card,state,job.id)
@@ -158,6 +160,7 @@ function delivery(state){
   })
 }
 function trend(state){
+  const en=document.documentElement.lang==='en',locale=en?'en':'ko'
   const root=$('#quotaChart')
   root.replaceChildren()
   const entries=Object.entries(state.quotaTrend||{}).filter(([,v])=>v.series.length)
@@ -170,10 +173,10 @@ function trend(state){
     for(const [time,value] of series){
       const bar=node(bars,'i')
       bar.style.height=Math.max(value,2)+'%'
-      bar.title=new Date(time).toLocaleTimeString('ko')+' · '+value+'%'
+      bar.title=new Date(time).toLocaleTimeString(locale)+' · '+value+'%'
     }
-    node(details,'small',new Date(series[0][0]).toLocaleTimeString('ko')+' → '+new Date(series.at(-1)[0]).toLocaleTimeString('ko'))
-    node(details,'p',!p?'예측할 사용 이력이 부족합니다.':p.beforeReset===false?'현 추세라면 소진 전에 한도가 초기화됩니다.':'현재 추세로 예상한 소진 시각 · '+new Date(p.at).toLocaleString('ko'))
+    node(details,'small',new Date(series[0][0]).toLocaleTimeString(locale)+' → '+new Date(series.at(-1)[0]).toLocaleTimeString(locale))
+    node(details,'p',!p?'예측할 사용 이력이 부족합니다.':p.beforeReset===false?'현 추세라면 소진 전에 한도가 초기화됩니다.':(en?'Projected exhaustion · ':'현재 추세로 예상한 소진 시각 · ')+new Date(p.at).toLocaleString(locale))
   }
 }
 export function mountStation(state,post,refresh){

@@ -1,5 +1,6 @@
 import {command as cliCommand} from './platform.js'
 import { spawn } from "node:child_process";
+import { cliEnv } from './runner.js'
 
 const TIMEOUT_MS = 9000, MAX_BUF = 1048576;
 const okPct = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100;
@@ -33,7 +34,8 @@ function run(cmd, args, stdin, setup) {
       resolve(res);
     };
     const timer = setTimeout(finish, TIMEOUT_MS);
-    try { child = spawn(...cliCommand(cmd,args), {windowsHide:true, stdio: [stdin, "pipe", "ignore"] }); } catch { return finish(); }
+    timer.unref?.();
+    try { child = spawn(...cliCommand(cmd,args), {windowsHide:true, env: cliEnv(), stdio: [stdin, "pipe", "ignore"] }); } catch { return finish(); }
     child.stdout.setEncoding("utf8");
     for (const s of [child, child.stdin, child.stdout]) s?.on("error", () => finish());
     setup(child, finish);
@@ -77,9 +79,29 @@ const readCodex = () => run("codex", ["app-server"], "pipe", (child, finish) => 
   send({ id: 2, method: "account/rateLimits/read", params: {} });
 });
 
-export async function readQuota(names=["Codex","Gemini"]) {
-  const [g, c] = await Promise.all([names.includes("Gemini")?readGemini():{}, names.includes("Codex")?readCodex():{}]);
-  return { ...(Object.keys(g).length && { Gemini: g }), ...(Object.keys(c).length && { Codex: c }) };
+// Grok's plan allowance has no fixed duration in some accounts. Keep it
+// separate from the five-hour and weekly windows used for comparisons.
+export function parseGrokQuota(text) {
+  try {
+    const {status,usedPercent,resetsAt}=JSON.parse(text);
+    if(status!=="ok"||!okPct(usedPercent))return {};
+    const out={planRemaining:remain(usedPercent)};
+    const at=typeof resetsAt==="string"?Date.parse(resetsAt):NaN;
+    if(Number.isFinite(at))out.planResetAt=at;
+    return out;
+  } catch{return {}}
+}
+const readGrok = () => run("grok", ["--no-auto-update","usage","--json"], "ignore", (child,finish)=>{
+  let buf="";
+  child.stdout.on("data",c=>{if((buf+=c).length>MAX_BUF)finish()});
+  child.on("close",code=>finish(code===0?parseGrokQuota(buf):{}));
+});
+
+export async function readQuota(names=["Codex","Gemini","Grok"]) {
+  const readers={Codex:readCodex,Gemini:readGemini,Grok:readGrok};
+  const rows=await Promise.all(Object.entries(readers).filter(([name])=>names.includes(name))
+    .map(async([name,read])=>[name,await read()]));
+  return Object.fromEntries(rows.filter(([,data])=>Object.keys(data).length));
 }
 
 // Only show a change that can be observed in the same five-hour allowance.

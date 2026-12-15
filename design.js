@@ -78,13 +78,13 @@ export function designTools(run=invoke){
     }finally{busy.delete('stitch')}
     return check('stitch',true)
   }
-  async function generate(name,brief,device,staticPreview=false){
+  async function generate(name,brief,device,staticPreview=false,existing){
     if(!providers.includes(name)||busy.has(name)||rows[name]?.state!=='verified')throw Error()
     busy.add(name)
     try{
       return await isolated(async dir=>{
         if(name==='stitch'){
-          const project=JSON.parse(await run(name,['create','project','--title','Anthias','--json'],dir,30000))
+          const project=existing?{data:{id:existing}}:JSON.parse(await run(name,['create','project','--title','Anthias','--json'],dir,30000))
           const id=String(project?.data?.id||project?.data?.name||'').replace(/^projects\//,'')
           if(project.success===false||!/^[a-zA-Z0-9_-]+$/.test(id))throw Error()
           const url='https://stitch.withgoogle.com/projects/'+id
@@ -109,5 +109,24 @@ export function designTools(run=invoke){
       })
     }finally{busy.delete(name)}
   }
-  return {check,loginStitch,generate,status:()=>providers.map(status),scan:()=>Promise.all(providers.map(n=>check(n)))}
+  async function fetchScreen(id,previous=''){
+    if(!/^[a-zA-Z0-9_-]+$/.test(id)||busy.has('stitch'))return
+    busy.add('stitch')
+    try{
+      return await isolated(async dir=>{
+        const call=args=>run('stitch',args,dir,30000)
+        const files=JSON.parse(await call(['find','files','--project',id,'--json','--no-cache'])).data.items
+        const screen=files.filter(f=>/^screens\/[\w./-]+\.html$/.test(f.path)&&!f.path.includes('..'))
+          .sort((a,b)=>Date.parse(b.updateTime)-Date.parse(a.updateTime))[0]
+        if(!screen)return
+        const revision=screen.path+'#'+(screen.etag||screen.updateTime)
+        if(revision===previous)return
+        const read=path=>call(['get','file',path,'--project',id,'--stdout','--no-cache'])
+        const source=await read(screen.path)
+        const theme=files.some(f=>f.path==='tailwind.config.js')?await read('tailwind.config.js').catch(()=>''):''
+        return {source,theme,revision}
+      })
+    }finally{busy.delete('stitch')}
+  }
+  return {check,loginStitch,generate,fetchScreen,status:()=>providers.map(status),scan:()=>Promise.all(providers.map(n=>check(n)))}
 }

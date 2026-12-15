@@ -33,7 +33,7 @@
 <div id="surface"><div id="approvalBox" hidden></div><div id="switchNotice" hidden></div>
 
 <section id="chatPage"><div id="messages" role="log" aria-label="대화 내용"></div>
-<div id="dock"><button type="button" class="light" id="sheetShade" hidden aria-label="옵션 닫기"></button><div id="quickOptions" aria-label="메시지 옵션" hidden></div><h2 hidden id="newTitle"></h2><form id="compose" hidden>
+<div id="dock"><button type="button" class="light" id="sheetShade" hidden aria-label="옵션 닫기"></button><div id="quickOptions" aria-label="메시지 옵션" hidden></div><h2 hidden id="newTitle"></h2><form id="compose" hidden><button type="button" class="light" id="designChip" hidden></button>
 <label class="session">대화 세션<input maxlength="60" id="session" list="sessions" value="기본" required><datalist id="sessions"></datalist></label>
 <textarea required maxlength="4000" placeholder="무엇을 도와드릴까요?" aria-label="작업 요청"></textarea>
 <div class="choices"><label>실행 방식<select id="mode"><option value="Auto">자동 선택</option><option value="Review">개발 + 검토</option><option value="Parallel">병렬 개발</option></select></label>
@@ -49,7 +49,7 @@
 <footer><button type="button" class="light" id="optionsBtn" aria-expanded="false" aria-label="첨부 및 작업 옵션">＋</button><span id="intentSwitch" role="group" aria-label="입력 모드"><button class="light" type="button" id="talkIntent">대화</button><button class="light" type="button" id="workIntent">작업</button></span><button type="button" class="light" id="activeModel"></button><button type="submit" id="startWork">작업 시작 ↗</button></footer>
 </form>
 </div></section>
-<section id="dashPage" hidden><h1>대시보드</h1><div id="meters"></div><div id="usageView"></div><div id="savings"></div><div id="quotaChart"></div><section id="monitor" aria-label="작업 현황">
+<section id="dashPage" hidden><h1>대시보드</h1><div id="meters"></div><div class="strip"><span id="limits"></span><button class="light" id="alerts">완료 알림 켜기</button></div><div id="savings"></div><div id="usageView"></div><div id="quotaChart"></div><section id="monitor" aria-label="작업 현황">
 <svg class="orbit" width="280" height="160" viewBox="0 0 280 160" aria-hidden="true">
 <g fill="none" stroke="#82eacc" stroke-width="1" transform="rotate(-25 150 80)">
 <ellipse cx="150" cy="80" rx="142" ry="56"/><ellipse cx="150" cy="80" rx="112" ry="43"/><ellipse cx="150" cy="80" rx="81" ry="30"/>
@@ -58,7 +58,7 @@
 <ol id="timeline"></ol>
 </section>
 
-<div class="strip"><span id="limits"></span><button class="light" id="alerts">완료 알림 켜기</button></div>
+
 <details class="panel"><summary>현재 프로젝트 · 기간별 및 모델별 통계</summary><div id="dashboard"></div><p>API 환산액 기준 · 성공률은 CLI 정상 완료 비율입니다. 기간별 통계는 최초 요청일 기준입니다.</p></details>
 
 <details id="dashHistory" class="panel"><summary>실행 히스토리와 로그</summary><section id="studio-collab" class="st-collab"></section></details>
@@ -71,6 +71,8 @@
 <small>요청 내용과 화면 크기를 선택한 서비스에 전송합니다. 사용량이 차감될 수 있습니다. Stitch는 새 프로젝트를 만듭니다.</small>
 <button type="button" id="designRun">시안 요청</button>
 <div id="designResult" role="status"></div>
+<div id="designGallery"></div>
+<button type="button" class="light" id="designClear" hidden>로컬 시안 지우기</button>
 </div></details><div id="delivery"></div><div id="workspaceHub"></div>
 </section>
 <section id="prefsPage" hidden><h1>설정</h1><button type="button" class="light" data-language>English</button><h2>화면 및 설치</h2><div id="appearance"></div><h2 id="permissionTitle">접속 권한</h2><div id="permissions"><p id="hint"></p><button id="leave" class="light" hidden>연결 끊기</button><button id="changeKey" class="light" hidden>키 변경</button></div><h2 id="modelSection">모델과 도구</h2><details class="panel" id="providers" hidden>
@@ -78,9 +80,10 @@
 <div class="strip"><b>이 컴퓨터의 CLI</b><span id="saving" role="status"></span><button class="light" id="rescan">다시 확인</button></div>
 <div id="routingOptions" class="panel">
 <label><input type="checkbox" id="autoRoute" role="switch"> AI 자동 배정</label>
+<div id="routeStrategy"></div>
 <label><input type="checkbox" id="autoFallback" role="switch"> 실패·한도 도달 시 다른 AI로 전환</label>
-<p>자동 배정을 끄면 직접 선택한 AI만 사용하고 예약 실행은 멈춥니다. 대화는 기본 LLM을 사용합니다.</p>
-<div class="actions" id="routeCandidates"></div>
+<div id="reviewOptions"></div>
+<div id="routeCandidates"></div>
 <button type="button" id="saveRouting">배정 설정 저장</button>
 </div><p id="setupCheck"></p><div id="connections"></div>
 <p>사용을 허용하고 연결이 확인된 CLI만 실행합니다. 로그인이나 설치 후 다시 확인하세요. 실행 중에는 설정을 바꿀 수 없습니다.</p>
@@ -94,13 +97,17 @@
 <div class="design-title"><strong>기본 디자인 도구</strong><span class="cd-badge" id="designBadge"></span></div>
 <p>대화와 개발에 쓰는 기본 LLM은 그대로 유지됩니다.</p>
 <div id="designConnections"></div>
+<label>디자인 작업<select id="designMode"><option value="manual">기존 디자인 유지 · 직접 요청</option><option value="suggest">필요한 경우 시안 제안</option><option value="first">개발 전 시안 먼저 제안</option><option value="off">사용 안 함</option></select></label>
+<label>시안 생성 개수<select id="designCount"><option>1</option><option>2</option><option>3</option></select></label>
+<label><input type="checkbox" id="designStart"> 시안 선택 후 개발 시작</label>
+<label id="designRemoteLabel"><input type="checkbox" id="designRemote"> 웹훅 즉시 실행 세션 모두에 현재 프로젝트의 시안 조회·생성·교체 허용</label>
 <div class="design-pick"><select id="designDefault" aria-label="기본 디자인 도구">
 <option value="">사용 안 함</option><option value="claude">Claude Design</option><option value="stitch">Google Stitch</option>
 </select><button type="button" id="designSave">기본값 저장</button></div>
 <small>Claude 연결 확인은 짧은 모델 요청 1회를 사용합니다. Stitch는 프로젝트 목록 접근만 확인합니다. 시안은 생성하지 않습니다.</small>
 <div id="designStatus" role="status"></div>
 </div></section>
-<div id="phoneTools"></div><div id="teamSettings"></div><div id="creationSettings"></div><div id="settingsBackup"></div><h2>다른 PC</h2>
+<div id="creationSettings"></div><div id="settingsBackup"></div><h2>다른 PC</h2>
 <details class="panel" id="pcPanel"><summary>저장한 PC</summary>
 <p>이 브라우저의 현재 사이트에 이름과 HTTPS 주소만 저장합니다. PC마다 별도로 로그인하세요. 목록에서 삭제해도 열린 세션은 유지됩니다.</p>
 <form id="pcForm" autocomplete="off">
@@ -109,28 +116,37 @@
 <button>등록</button></form>
 <div role="status" id="pcNotice"></div><div id="pcList"></div><div id="peerTasks"></div>
 </details>
-<h2 id="externalSection">외부 연결</h2><details id="slackPanel" class="panel" hidden><summary>웹훅 · 접속 인증과 작업 알림</summary>
-<p id="slackStatus"></p>
-<label>인증 채널<select id="hookKind"></select></label>
-<label><input id="splitHook" type="checkbox"> 작업 알림은 다른 채널로 보내기</label>
-<div id="notifyFields" hidden><label>작업 채널<select id="notifyKind"></select></label>
-<input type="password" id="notifyUrl" aria-label="작업 알림 웹훅 주소" autocomplete="off" placeholder="작업 알림 웹훅 URL"></div>
-<input type="password" id="hook" aria-label="인증 웹훅 주소" autocomplete="off" spellcheck="false">
-<label><input type="checkbox" id="slackAlerts"> 외부 접속 시도와 인증 결과 알림</label>
-<label>웹훅으로 인증한 기기의 권한<select id="slackMode">
-<option value="off">코드 발급 안 함</option><option value="view">조회 전용</option><option value="direct">인증 후 바로 실행 (24시간)</option><option value="request">요청마다 승인</option><option value="away">기존 사전 승인 한도 공유</option>
-</select></label>
-<p>코드는 5분, 연결은 24시간 유효합니다. 바로 실행을 선택하면 인증 코드를 받은 사용자는 연결이 만료될 때까지 횟수 제한 없이 작업을 실행할 수 있습니다. 한도 공유 시 채널 멤버도 발급된 사전 승인 잔여 횟수만큼 작업을 실행할 수 있습니다. 설정을 저장하면 기존 Slack 연결은 종료됩니다.</p>
-<div class="actions"><button id="saveSlack">테스트 후 저장</button><button class="light" id="revokeSlack">연결 회수</button><button class="light" id="removeSlack">웹훅 삭제</button></div>
-<p role="status" id="slackResult"></p></details>
-<details id="tunnelPanel" class="panel" hidden><summary>Cloudflare 임시 외부 접속 (선택)</summary>
+<h2 id="externalSection">외부 연결</h2><section id="tunnelPanel" class="panel" hidden>
+<div class="remote-head"><h3>Cloudflare HTTPS</h3>
+<div class="actions"><button type="button" id="startTunnel">외부 접속 켜기</button><button type="button" id="stopTunnel" class="light" hidden>외부 접속 끄기</button></div></div>
 <p id="tunnelStatus"></p>
 <div id="tunnelActive" hidden>
 <div class="keyline"><code id="tunnelUrl"></code><button type="button" id="copyTunnel">주소 복사</button><a id="openTunnel" class="light tunnel-open" target="_blank" rel="noopener noreferrer">새 탭 열기</a></div>
 </div>
-<p>선택 기능입니다. 시작하면 인증이 적용된 외부 접속 포트만 임시 HTTPS 주소로 연결합니다. 중지하거나 서버를 종료하면 주소가 만료됩니다.</p>
-<div class="actions"><button type="button" id="startTunnel">임시 터널 시작</button><button type="button" id="stopTunnel" class="light" hidden>터널 중지</button><button type="button" id="checkTunnel" class="light">설치 다시 확인</button></div>
-<p role="status" id="tunnelResult"></p></details>
+<button type="button" id="checkTunnel" class="light">설치 다시 확인</button>
+<p role="status" id="tunnelResult"></p>
+<p id="remoteHint">주소를 휴대폰에서 열고 아래 방법 중 하나로 로그인하세요. 터널을 끄면 이 주소가 만료됩니다.</p>
+<div class="actions" id="remoteChoices">
+<button type="button" class="light" data-access="slackPanel">웹훅 인증번호</button>
+<button type="button" class="light" data-access="access">접속 키</button>
+<button type="button" class="light" data-access="advancedDevices">기기 등록</button>
+</div>
+</section>
+<details id="slackPanel" class="panel" hidden><summary>웹훅 · 접속 인증과 작업 알림</summary>
+<p id="slackStatus"></p>
+<p>인증번호와 차단 경보를 받을 비공개 채널을 지정하세요.</p>
+<label>인증 채널<select id="hookKind"></select></label>
+<input type="password" id="hook" aria-label="인증 웹훅 주소" autocomplete="off" spellcheck="false">
+<label><input id="splitHook" type="checkbox"> 작업 알림은 다른 채널로 보내기</label>
+<div id="notifyFields" hidden><label>작업 채널<select id="notifyKind"></select></label>
+<input type="password" id="notifyUrl" aria-label="작업 알림 웹훅 주소" autocomplete="off" placeholder="작업 알림 웹훅 URL"></div>
+<label><input type="checkbox" id="slackAlerts"> 외부 접속 시도와 인증 결과 알림</label>
+<label>웹훅으로 인증한 기기의 권한<select id="slackMode">
+<option value="off">코드 발급 안 함</option><option value="view">조회 전용</option><option value="direct">인증 후 바로 실행 (24시간)</option><option value="request">요청마다 승인</option><option value="away">기존 사전 승인 한도 공유</option>
+</select></label>
+<p>코드는 5분, 연결은 24시간 유효합니다. 바로 실행을 선택하면 인증 코드를 받은 사용자는 연결이 만료될 때까지 횟수 제한 없이 작업을 실행할 수 있습니다. 한도 공유 시 채널 멤버도 발급된 사전 승인 잔여 횟수만큼 작업을 실행할 수 있습니다. 인증 설정을 저장하면 기존 웹훅 인증 세션이 종료됩니다.</p>
+<div class="actions"><button id="testSlack" type="button" class="light">테스트 전송</button><button id="saveSlack">테스트 후 저장</button><button class="light" id="revokeSlack">연결 회수</button><button class="light" id="removeSlack">웹훅 삭제</button></div>
+<p role="status" id="slackResult"></p></details>
 <details id="access" hidden>
 <summary>외부 접속 · 키 관리</summary>
 <h3>조회 키</h3>
@@ -148,6 +164,9 @@
 <button class="light" data-grant="revoke">요청 키 회수</button>
 </div>
 <p>새 키를 발급하면 이전 요청 키가 만료됩니다. 실행 중이거나 승인 대기 중인 작업은 유지됩니다.</p>
+</details>
+<details id="advancedDevices" class="panel"><summary>고급 설정 · 기기 권한과 패스키</summary>
+<div id="phoneTools"></div><div id="teamSettings"></div>
 </details>
 </section>
 <section id="detailPage" hidden><button class="light" id="goBack">‹ 대화</button>

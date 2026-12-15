@@ -87,7 +87,7 @@ export function recommend(pool,stats={},quota={},job={},preferences={}){
   const category=job?.category||classify(job?.prompt)
   const rows=[]
   for(const name of Array.isArray(pool)?pool:[]){
-    const q=[quota?.[name]?.five,quota?.[name]?.week].filter(Number.isFinite)
+    const q=[quota?.[name]?.five,quota?.[name]?.week,quota?.[name]?.planRemaining].filter(Number.isFinite)
     if(q.includes(0))continue
     const remaining=q.length?Math.min(...q):null
     const pick=plan(job,name,false,{stats})
@@ -297,6 +297,7 @@ export function recoveryCandidates(names,quota,reserve={},fallback={},paused={})
   return names.filter(name=>{
     const normal=reserve[name],floor=fallback[name],q=quota[name]
     if(paused[name]||!Number.isInteger(floor)||floor<0||!(normal>floor))return false
+    if(Number.isFinite(q?.planRemaining))return q.planRemaining>floor&&q.planRemaining<=normal
     if(!Number.isFinite(q?.five)||!Number.isFinite(q?.week))return false
     const remaining=Math.min(q.five,q.week)
     return remaining>floor&&remaining<=normal

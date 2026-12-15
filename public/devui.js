@@ -1,6 +1,7 @@
 import {authorized} from './auth.js'
 let currentState = null;
 let lastProjectId = null;
+let projectEpoch = 0;
 let fileHash = '';
 let filePath = '';
 
@@ -145,20 +146,22 @@ function createPanel() {
   }
 
   async function run(btn, fn) {
+    const epoch = projectEpoch;
     btn.disabled = true;
     try {
-      await fn();
+      await fn(() => epoch !== projectEpoch);
     } catch (err) {
-      showError(err);
+      if (epoch === projectEpoch) showError(err);
     } finally {
       btn.disabled = btn === saveBtn ? !fileHash : false;
     }
   }
 
-  readBtn.addEventListener('click', () => run(readBtn, async () => {
+  readBtn.addEventListener('click', () => run(readBtn, async (stale) => {
     const p = pathInput.value.trim();
     if (!p) throw new Error('파일 경로를 입력하세요.');
     const res = await postDev({ action: 'read', path: p });
+    if (stale()) return;
     filePath = res.path || p;
     fileHash = res.hash || '';
     textArea.value = typeof res.text === 'string' ? res.text : '';
@@ -167,66 +170,79 @@ function createPanel() {
     showStatus('파일을 불러왔습니다.');
   }));
 
-  saveBtn.addEventListener('click', () => run(saveBtn, async () => {
+  saveBtn.addEventListener('click', () => run(saveBtn, async (stale) => {
     const p = pathInput.value.trim() || filePath;
     if (!p || !fileHash) throw new Error('먼저 파일을 불러온 뒤 저장하세요.');
     if (!confirmAction(`${p} 파일 변경 사항을 저장하시겠습니까?`)) return;
+    if (stale()) return;
     const res = await postDev({ action: 'edit', path: p, text: textArea.value, expectedHash: fileHash });
+    if (stale()) return;
     filePath = res.path || p;
     fileHash = res.hash || fileHash;
     fileMeta.textContent = `${filePath} · ${res.bytes ?? 0}B · ${fileHash.slice(0, 8)}`;
     showStatus(res.changed ? '파일을 저장했습니다.' : '변경된 내용이 없습니다.');
   }));
 
-  createBranchBtn.addEventListener('click', () => run(createBranchBtn, async () => {
+  createBranchBtn.addEventListener('click', () => run(createBranchBtn, async (stale) => {
     const name = branchName.value.trim();
     if (!name) throw new Error('생성할 브랜치 이름을 입력하세요.');
     if (!confirmAction(`브랜치 "${name}"을(를) 생성하시겠습니까?`)) return;
+    if (stale()) return;
     const res = await postDev({ action: 'branch.create', name, checkout: branchCheckout.checked });
+    if (stale()) return;
     updateBranches(res.branch, res.branches);
     branchName.value = '';
     showStatus(`브랜치 "${res.name || name}"을(를) 생성했습니다.`);
   }));
 
-  switchBtn.addEventListener('click', () => run(switchBtn, async () => {
+  switchBtn.addEventListener('click', () => run(switchBtn, async (stale) => {
     const name = branchSelect.value || branchName.value.trim();
     if (!name) throw new Error('전환할 브랜치를 선택하거나 입력하세요.');
     if (!confirmAction(`브랜치 "${name}"(으)로 전환하시겠습니까?`)) return;
+    if (stale()) return;
     const res = await postDev({ action: 'branch.switch', name });
+    if (stale()) return;
     updateBranches(res.branch, res.branches);
     showStatus(`브랜치 "${res.branch || name}"(으)로 전환했습니다.`);
   }));
 
-  commitBtn.addEventListener('click', () => run(commitBtn, async () => {
+  commitBtn.addEventListener('click', () => run(commitBtn, async (stale) => {
     const files = commitFiles.value.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
     const message = commitMsg.value.trim();
     if (!files.length || !message) throw new Error('커밋할 파일 목록과 메시지를 입력하세요.');
     if (!confirmAction(`${files.length}개 파일로 커밋하시겠습니까?`)) return;
+    if (stale()) return;
     const res = await postDev({ action: 'git.commit', files, message });
+    if (stale()) return;
     commitMsg.value = '';
     showStatus(`커밋 완료: ${res.commit || ''} (${res.branch || ''})`);
   }));
 
-  pushBtn.addEventListener('click', () => run(pushBtn, async () => {
+  pushBtn.addEventListener('click', () => run(pushBtn, async (stale) => {
     const remote = remoteInput.value.trim() || 'origin';
     if (!confirmAction(`"${remote}" 원격 저장소로 푸시하시겠습니까?`)) return;
+    if (stale()) return;
     const res = await postDev({ action: 'git.push', remote, setUpstream: upstreamCheck.checked });
+    if (stale()) return;
     showStatus(`푸시 완료: ${res.remote || remote}/${res.branch || ''}`);
   }));
 
-  checkBtn.addEventListener('click', () => run(checkBtn, async () => {
+  checkBtn.addEventListener('click', () => run(checkBtn, async (stale) => {
     const r = await postDev({ action: 'git.check' });
+    if (stale()) return;
     showStatus([r.repository, r.branch + ' → ' + (r.base || '기본 브랜치 없음'), 'GitHub @' + r.login, '커밋 작성자 ' + r.author, r.permission].join(' · '));
   }));
 
-  prBtn.addEventListener('click', () => run(prBtn, async () => {
+  prBtn.addEventListener('click', () => run(prBtn, async (stale) => {
     const title = prTitle.value.trim();
     const base = prBase.value.trim();
     if (!title) throw new Error('PR 제목을 입력하세요.');
     if (!confirmAction(`Pull Request "${title}"을(를) 생성하시겠습니까?`)) return;
+    if (stale()) return;
     const payload = { action: 'git.pr', title, body: prBody.value, draft: prDraft.checked };
     if (base) payload.base = base;
     const res = await postDev(payload);
+    if (stale()) return;
     prLink.replaceChildren();
     const url = safeUrl(res.url, false);
     if (url) {
@@ -235,7 +251,7 @@ function createPanel() {
     showStatus('Pull Request를 생성했습니다.');
   }));
 
-  startBtn.addEventListener('click', () => run(startBtn, async () => {
+  startBtn.addEventListener('click', () => run(startBtn, async (stale) => {
     const payload = { action: 'preview.start' };
     const rawPort = portInput.value.trim();
     if (rawPort !== '') {
@@ -246,19 +262,23 @@ function createPanel() {
       payload.port = port;
     }
     if (!confirmAction('주의: 신뢰할 수 있는 프로젝트 코드(npm run dev)를 실행합니다. 미리보기를 시작하시겠습니까?')) return;
+    if (stale()) return;
     const res = await postDev(payload);
+    if (stale()) return;
     renderPreview(res);
     showStatus('미리보기 서버를 시작했습니다.');
   }));
 
-  stopBtn.addEventListener('click', () => run(stopBtn, async () => {
+  stopBtn.addEventListener('click', () => run(stopBtn, async (stale) => {
     const res = await postDev({ action: 'preview.stop' });
+    if (stale()) return;
     renderPreview(res);
     showStatus('미리보기 서버를 중지했습니다.');
   }));
 
-  statusBtn.addEventListener('click', () => run(statusBtn, async () => {
+  statusBtn.addEventListener('click', () => run(statusBtn, async (stale) => {
     const res = await postDev({ action: 'preview.status' });
+    if (stale()) return;
     renderPreview(res);
     showStatus(res.running ? '미리보기 서버가 실행 중입니다.' : '미리보기 서버가 중지되어 있습니다.');
   }));
@@ -314,6 +334,7 @@ export function mountDevUI(state) {
   currentState = state;
   if (state.projectId !== lastProjectId) {
     lastProjectId = state.projectId;
+    projectEpoch += 1;
     fileHash = '';
     filePath = '';
     if (existing) {
@@ -321,6 +342,24 @@ export function mountDevUI(state) {
       const meta = existing.querySelector('#devFileMeta');
       if (saveBtn) saveBtn.disabled = true;
       if (meta) meta.textContent = '불러온 파일 없음';
+      for (const id of ['#devPath', '#devText', '#devBranchName', '#devCommitFiles', '#devCommitMsg', '#devPrTitle', '#devPrBase', '#devPrBody', '#devPort']) {
+        const node = existing.querySelector(id);
+        if (node) node.value = '';
+      }
+      const statusEl = existing.querySelector('.dev-status');
+      if (statusEl) statusEl.textContent = '';
+      const errorEl = existing.querySelector('.dev-error');
+      if (errorEl) { errorEl.textContent = ''; errorEl.hidden = true; }
+      const branchNow = existing.querySelector('#devBranchNow');
+      if (branchNow) branchNow.textContent = '브랜치 미확인';
+      const branchList = existing.querySelector('#devBranchList');
+      if (branchList) branchList.replaceChildren();
+      const prLink = existing.querySelector('#devPrLink');
+      if (prLink) prLink.replaceChildren();
+      const previewInfo = existing.querySelector('#devPreviewInfo');
+      if (previewInfo) previewInfo.textContent = '미리보기 중지됨';
+      const previewLogs = existing.querySelector('#devPreviewLogs');
+      if (previewLogs) previewLogs.textContent = '';
     }
   }
   ensureStylesheet();
