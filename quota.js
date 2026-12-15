@@ -2,7 +2,7 @@ import {command as cliCommand} from './platform.js'
 import { spawn } from "node:child_process";
 import { cliEnv } from './runner.js'
 
-const TIMEOUT_MS = 9000, MAX_BUF = 1048576;
+const TIMEOUT_MS = 15000, MAX_BUF = 1048576;
 const okPct = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100;
 const remain = (u) => (okPct(u) ? Math.round((100 - u) * 100) / 100 : undefined);
 

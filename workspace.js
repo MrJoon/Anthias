@@ -98,6 +98,27 @@ export function changes(job){
   const hash=createHash('sha256').update(diff).digest('hex')
   return {diff,hash}
 }
+// Reviewer-facing diff: includes new files, shares a fixed budget between files and marks every cut.
+export function reviewDiff(job,limit=12000){
+  if(!job.baseCommit||!existsSync(job.dir))return {text:'',truncated:false}
+  assertSafeConfig(job.dir)
+  git(job.dir,['add','-A','--','.'])
+  const diff=git(job.dir,['diff','--cached','--no-ext-diff','--no-textconv',job.baseCommit,'--'])
+  const files=diff.split(/^(?=diff --git )/m).filter(Boolean)
+  const order=files.map((text,i)=>({text,i})).sort((a,b)=>a.text.length-b.text.length)
+  const out=[],omitted=[]
+  let room=limit,left=files.length,truncated=false
+  for(const {text,i} of order){
+    const share=Math.floor(room/left--)
+    if(text.length<=share){out[i]=text;room-=text.length;continue}
+    truncated=true
+    const name=text.slice(0,text.indexOf('\n')).slice(0,200)
+    if(share<300){omitted.push(name);continue}
+    out[i]=text.slice(0,share-60)+'\n[이 파일의 나머지 '+(text.length-share+60)+'자 생략]\n'
+    room-=share
+  }
+  return {text:out.filter(Boolean).join('')+(omitted.length?'[내용이 생략된 파일 '+omitted.length+'개]\n'+omitted.join('\n').slice(0,1500)+'\n':''),truncated}
+}
 export function apply(job,root,hash){
   const current=changes(job)
   if(!current.diff||current.hash!==hash||job.applied||job.status!=='완료')throw Error('변경 사항을 다시 확인하세요.')

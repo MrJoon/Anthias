@@ -7,10 +7,10 @@
 <script type="module" src="/app.js"></script><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/conductor.css"><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/devui.css"><link rel="stylesheet" href="/conversation.css"></head>
 <body><header><div><button class="light" id="menuToggle" aria-label="대화 목록" aria-controls="rail" hidden><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M15 5l-7 7 7 7"/></svg></button><b><img src="/icon.svg" width="32" height="32" alt="">Anthias</b><div id="topline"><span id="pageName"></span><small id="project"></small></div>
-<button hidden id="newThread" class="light" aria-label="새 대화"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M12 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-6M18 3l3 3-10 10-4 1 1-4z"/></svg></button><span id="connection">연결 중</span></div></header>
+<span class="head-right"><button type="button" class="light lang-pill" data-language aria-label="언어 전환">EN</button><button hidden id="newThread" class="light" aria-label="새 대화"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M12 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-6M18 3l3 3-10 10-4 1 1-4z"/></svg></button><span id="connection">연결 중</span></span></div></header>
 <main>
 <button hidden id="retry" class="light">다시 연결</button>
-<section id="login" hidden><button type="button" class="light" data-language>English</button>
+<section id="login" hidden><button type="button" class="light lang-pill" data-language aria-label="언어 전환">EN</button>
 <img src="/icon.svg" alt="" width="76" height="76"><h1>Anthias에 연결</h1>
 <section id="slackLogin" hidden>
 <button id="sendCode">웹훅으로 인증 코드 받기</button>
@@ -36,7 +36,7 @@
 <div id="dock"><button type="button" class="light" id="sheetShade" hidden aria-label="옵션 닫기"></button><div id="quickOptions" aria-label="메시지 옵션" hidden></div><h2 hidden id="newTitle"></h2><form id="compose" hidden><button type="button" class="light" id="designChip" hidden></button>
 <label class="session">대화 세션<input maxlength="60" id="session" list="sessions" value="기본" required><datalist id="sessions"></datalist></label>
 <textarea required maxlength="4000" placeholder="무엇을 도와드릴까요?" aria-label="작업 요청"></textarea>
-<div class="choices"><label>실행 방식<select id="mode"><option value="Auto">자동 선택</option><option value="Review">개발 + 검토</option><option value="Parallel">병렬 개발</option></select></label>
+<div class="choices"><label>실행 방식<select id="mode"><option value="Auto">자동 선택</option><option value="Review">개발 + 검토</option><option value="Parallel">병렬 개발</option><option value="Discuss">다중 논의</option></select></label>
 <label>추론 강도<select id="effort"><option value="auto">자동 선택</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option></select></label>
 <label id="modelLabel" hidden>모델<select id="model"><option value="">자동 선택</option></select></label></div>
 <details class="budget"><summary>작업 예산 설정</summary>
@@ -75,7 +75,7 @@
 <button type="button" class="light" id="designClear" hidden>로컬 시안 지우기</button>
 </div></details><div id="delivery"></div><div id="workspaceHub"></div>
 </section>
-<section id="prefsPage" hidden><h1>설정</h1><button type="button" class="light" data-language>English</button><h2>화면 및 설치</h2><div id="appearance"></div><h2 id="permissionTitle">접속 권한</h2><div id="permissions"><p id="hint"></p><button id="leave" class="light" hidden>연결 끊기</button><button id="changeKey" class="light" hidden>키 변경</button></div><h2 id="modelSection">모델과 도구</h2><details class="panel" id="providers" hidden>
+<section id="prefsPage" hidden><h1>설정</h1><h2>화면 및 설치</h2><div id="appearance"></div><h2 id="permissionTitle">접속 권한</h2><div id="permissions"><p id="hint"></p><button id="leave" class="light" hidden>연결 끊기</button><button id="changeKey" class="light" hidden>키 변경</button></div><h2 id="modelSection">모델과 도구</h2><details class="panel" id="providers" hidden>
 <summary>에이전트 연결 및 자동 선택</summary>
 <div class="strip"><b>이 컴퓨터의 CLI</b><span id="saving" role="status"></span><button class="light" id="rescan">다시 확인</button></div>
 <div id="routingOptions" class="panel">

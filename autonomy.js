@@ -23,7 +23,7 @@ export function continuation(job){
   if(job.deadline&&Date.now()>=job.deadline||over(job))return
   if(job.instruction)return job.instruction
   if(!job.rounds||job.round>=job.rounds)return
-  const last=job.steps.findLast(s=>s.status==='완료'&&s.role==='개발')
+  const last=job.steps.findLast(s=>s.status==='완료'&&['개발','수정'].includes(s.role))
   if(job.validation?.ok&&/\[목표 완료\]\s*$/.test(last?.text||''))return
   return {text:'목표에서 남은 요구사항을 점검한 다음 가장 중요한 미완료 항목을 구현하세요. 변경이 불필요하면 근거를 설명하고 종료하세요.'}
 }

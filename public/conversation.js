@@ -35,7 +35,7 @@ export function usageLine(job){
 }
 const labels={chat:'대화',dash:'대시보드',tools:'프로젝트',prefs:'설정',detail:'실행 상세'}
 const effortNames={auto:'자동 선택',low:'low',medium:'medium',high:'high',xhigh:'xhigh'}
-let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false
+let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false
 const session=j=>j.session||'기본'
 function titleFor(name){
   if(!/^새 대화 · \d+$/.test(name))return name
@@ -95,7 +95,9 @@ function changeThread(name){
   }
   thread=name
   renderKey=null
+  memoryKey=''
   show('chat')
+  syncSessionMemory()
 }
 function show(page,id){
   if(screen==='chat')scroll=$('#messages').scrollTop
@@ -122,6 +124,28 @@ function populateQuickModels(providerName,preferredModel=''){
   modelSelect.value=preferredModel&&providerName?preferredModel:''
   modelSelect.disabled=savingDefault||!providerName||!list.length
   wrap.hidden=!providerName||!list.length
+}
+function syncSessionMemory(){
+  const box=$('#sessionMemoryBox')
+  if(!box||!data)return
+  const canEdit=!data.remote||(!!data.grant&&!data.requestsBlocked)
+  box.hidden=false
+  if($('#sessionMemOpen'))$('#sessionMemOpen').hidden=!canEdit
+  const key=thread||'기본'
+  const entry=data.sessionMemory?.[key]||{goal:'',summary:'',decisions:[],openIssues:[],turnCount:0,updatedAt:0}
+  const stamp=JSON.stringify([data.projectId,key,entry.updatedAt,entry.turnCount,entry.goal,entry.summary,entry.decisions,entry.openIssues])
+  const badge=$('#sessionMemoryBadge')
+  if(badge)badge.textContent=entry.turnCount?entry.turnCount+'턴 · 결정 '+(entry.decisions?.length||0):''
+  const preview=$('#sessionMemoryPreview')
+  if(preview)preview.textContent=entry.summary||entry.goal||'아직 기록된 세션 기억이 없습니다.'
+  if(memoryKey===stamp||savingMemory)return
+  const dlg=$('#sessionMemoryDialog')
+  if(dlg?.open)return
+  memoryKey=stamp
+  if($('#sessionMemGoal'))$('#sessionMemGoal').value=entry.goal||''
+  if($('#sessionMemSummary'))$('#sessionMemSummary').value=entry.summary||''
+  if($('#sessionMemDecisions'))$('#sessionMemDecisions').value=(entry.decisions||[]).map(d=>typeof d==='string'?d:d.text).filter(Boolean).join('\n')
+  if($('#sessionMemIssues'))$('#sessionMemIssues').value=(entry.openIssues||[]).map(d=>typeof d==='string'?d:d.text).filter(Boolean).join('\n')
 }
 function syncQuickDefault(statusMessage){
   const box=$('#quickDefaultLlm')
@@ -324,7 +348,7 @@ function timeline(rows){
     const head=add(reply,'div','author')
     head.hidden=displayStatus(j)==='완료'
     if(!head.hidden)add(head,'span','phase',displayStatus(j))
-    const last=j.steps.findLast(s=>s.text&&s.role!=='계획'&&s.role!=='검토')||j.steps.findLast(s=>s.text)
+    const last=j.steps.findLast(s=>s.role==='합의'&&s.text)||j.steps.findLast(s=>s.text&&!['계획','검토','재검토'].includes(s.role))||j.steps.findLast(s=>s.text)
     const running=j.steps.filter(s=>s.status==='실행 중').map(s=>s.name+' · '+s.role)
     const body=add(reply,'div','prose')
     if(running.length)body.textContent=running.join(' / ')+' 진행 중…'
@@ -342,6 +366,8 @@ function timeline(rows){
     const transfer=j.steps.findLast(s=>s.handoff)
     if(transfer)add(reply,'p','footnote',transfer.handoff.from+' · '+transfer.handoff.reason+' → '+transfer.name)
     const meta=add(reply,'div','footnote')
+    if(j.source==='orca')add(meta,'span','sourceBadge','Orca 동기화')
+    if(j.mode==='Discuss')add(meta,'span','sourceBadge','다중 논의')
     const line=usageLine(j)
     if(line)for(const item of line.split('  /  '))add(meta,'span','usageItem',item)
     const button=add(meta,'button','light openDetails',j.status==='승인 대기'?(data.remote?'승인 대기':'승인 검토'):'상세')
@@ -621,7 +647,7 @@ function setupIntro(){
   dialog.id='intro'
   dialog.setAttribute('aria-labelledby','introTitle')
   const reopen=add($('#prefsPage'),'button','light','시작 가이드 다시 보기 · Quick start')
-  $('#prefsPage h1').after(reopen)
+  ;($('#prefsPage .prefs-head')||$('#prefsPage h1')).after(reopen)
   const remember=()=>{try{window.localStorage.setItem(key,'done')}catch{}}
   dialog.oncancel=remember
   function open(){
@@ -782,7 +808,7 @@ function setup(){
   $('#workIntent').onclick=()=>{asChat=false;updateMode();ta.focus()}
   $('#mode').addEventListener('change',updateMode)
   $('#queue')?.addEventListener('change',updateMode)
-  $('#session').addEventListener('change',()=>{thread=$('#session').value.trim()||'기본';renderKey=null;paint()})
+  $('#session').addEventListener('change',()=>{thread=$('#session').value.trim()||'기본';renderKey=null;memoryKey='';paint();syncSessionMemory()})
   ta.addEventListener('keydown',e=>{
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229&&!window.matchMedia?.('(pointer: coarse)').matches){
       e.preventDefault()
@@ -896,7 +922,114 @@ function setup(){
     if(!data.remote&&event?.detail!==undefined)data.mainChat=event.detail
     updateMode()
   })
-  panel.prepend(heading,info,defaultBox,$('#intentSwitch'))
+  const memBox=document.createElement('section')
+  memBox.id='sessionMemoryBox'
+  memBox.className='session-memory-box'
+  const memHead=add(memBox,'div','session-memory-head')
+  add(memHead,'strong','','세션 기억')
+  const memBadge=add(memHead,'span','session-memory-badge','')
+  memBadge.id='sessionMemoryBadge'
+  const memPreview=add(memBox,'p','session-memory-preview','아직 기록된 세션 기억이 없습니다.')
+  memPreview.id='sessionMemoryPreview'
+  const memOpen=add(memBox,'button','light','세션 기억 편집')
+  memOpen.type='button'
+  memOpen.id='sessionMemOpen'
+
+  let memDialog=$('#sessionMemoryDialog')
+  if(!memDialog){
+    memDialog=add(document.body,'dialog','session-memory-dialog')
+    memDialog.id='sessionMemoryDialog'
+    const dHead=add(memDialog,'div','session-memory-head')
+    add(dHead,'strong','','세션 기억')
+    const dClose=add(dHead,'button','light','닫기')
+    dClose.type='button'
+    dClose.onclick=()=>memDialog.close()
+    const memBody=add(memDialog,'div','session-memory-body')
+    const memHint=add(memBody,'small','','웹과 Orca가 공유하는 압축 세션 기억입니다. 대화가 길어져도 고정 길이 요약으로 유지됩니다.')
+    memHint.className='session-memory-hint'
+    const goalLabel=add(memBody,'label','','세션 목표')
+    const goalInput=document.createElement('input')
+    goalInput.id='sessionMemGoal'
+    goalInput.type='text'
+    goalInput.maxLength=240
+    goalInput.placeholder='이 세션의 핵심 목표'
+    goalLabel.append(goalInput)
+    const sumLabel=add(memBody,'label','','진행 요약')
+    const sumInput=document.createElement('textarea')
+    sumInput.id='sessionMemSummary'
+    sumInput.rows=4
+    sumInput.maxLength=900
+    sumInput.placeholder='아직 기록된 세션 기억이 없습니다.'
+    sumLabel.append(sumInput)
+    const decLabel=add(memBody,'label','','합의된 결정')
+    const decInput=document.createElement('textarea')
+    decInput.id='sessionMemDecisions'
+    decInput.rows=3
+    decInput.placeholder='줄바꿈으로 구분'
+    decLabel.append(decInput)
+    const issLabel=add(memBody,'label','','미해결 쟁점')
+    const issInput=document.createElement('textarea')
+    issInput.id='sessionMemIssues'
+    issInput.rows=3
+    issInput.placeholder='줄바꿈으로 구분'
+    issLabel.append(issInput)
+    const memActions=add(memBody,'div','session-memory-actions')
+    const memSave=add(memActions,'button','','기억 저장')
+    memSave.type='button'
+    memSave.id='sessionMemSave'
+    const memClear=add(memActions,'button','light','기억 초기화')
+    memClear.type='button'
+    memClear.id='sessionMemClear'
+    const memStatus=add(memBody,'p','session-memory-status','')
+    memStatus.id='sessionMemStatus'
+    memStatus.setAttribute('role','status')
+    const splitLines=v=>String(v||'').split('\n').map(s=>s.trim()).filter(Boolean)
+    memSave.onclick=async()=>{
+      if(!data||(data.remote&&(!data.grant||data.requestsBlocked))||savingMemory)return
+      savingMemory=true
+      memSave.disabled=memClear.disabled=true
+      memStatus.textContent='저장 중…'
+      try{
+        const r=await authorized('/sessions/memory',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({action:'save',projectId:data.projectId,session:thread||'기본',
+            goal:goalInput.value.trim(),summary:sumInput.value.trim(),
+            decisions:splitLines(decInput.value),openIssues:splitLines(issInput.value)})})
+        if(!r.ok)throw Error()
+        const payload=await r.json().catch(()=>({}))
+        if(payload.sessions)data.sessionMemory=payload.sessions
+        memoryKey=''
+        memStatus.textContent='기억을 저장했습니다.'
+        memDialog.close()
+        syncSessionMemory()
+      }catch{memStatus.textContent='기억을 저장하지 못했습니다.'}
+      finally{savingMemory=false;memSave.disabled=memClear.disabled=false}
+    }
+    memClear.onclick=async()=>{
+      if(!data||(data.remote&&(!data.grant||data.requestsBlocked))||savingMemory)return
+      savingMemory=true
+      memSave.disabled=memClear.disabled=true
+      memStatus.textContent='처리 중…'
+      try{
+        const r=await authorized('/sessions/memory',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({action:'clear',projectId:data.projectId,session:thread||'기본'})})
+        if(!r.ok)throw Error()
+        const payload=await r.json().catch(()=>({}))
+        if(payload.sessions)data.sessionMemory=payload.sessions
+        memoryKey=''
+        memStatus.textContent='세션 기억을 초기화했습니다.'
+        memDialog.close()
+        syncSessionMemory()
+      }catch{memStatus.textContent='기억을 초기화하지 못했습니다.'}
+      finally{savingMemory=false;memSave.disabled=memClear.disabled=false}
+    }
+  }
+  memOpen.onclick=()=>{
+    memoryKey=''
+    syncSessionMemory()
+    if($('#sessionMemStatus'))$('#sessionMemStatus').textContent=''
+    if(memDialog.showModal)memDialog.showModal()
+  }
+  panel.prepend(heading,info,defaultBox,memBox,$('#intentSwitch'))
   $('#newThread').onclick=()=>$('#fresh').click()
   mountGraph(data)
 }
@@ -923,6 +1056,7 @@ export function mountConversation(state){
   if($('#devTools'))chooseTool($('#devTools'))
   if($('#devTools')&&$('#devTools').parentNode!==$('#toolsPage'))$('#toolsPage').append($('#devTools'))
   paint()
+  syncSessionMemory()
   if(!$('#intro'))setupIntro()
   else if($('#intro').open)$('#intro').refreshGuide?.()
 }

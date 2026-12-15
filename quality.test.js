@@ -388,7 +388,7 @@ describe('workflow planning, concurrency sizing, and integrated cross-review (RO
   });
 });
 
-test('검토자의 미충족 판정은 점수를 제한하고 이후 수정 시 이전 판정을 폐기한다',()=>{
+test('검토자의 미충족 판정은 점수를 제한하고 이후 수정 시 재검토 전까지 미충족을 유지한다',()=>{
   const job={status:'완료',validation:{ok:true},steps:[
     {role:'개발',status:'완료'},
     {role:'검토',status:'완료',text:'[충족] 저장 구현\n- [미충족] 삭제 누락\n[미확인] 모바일'}
@@ -398,5 +398,8 @@ test('검토자의 미충족 판정은 점수를 제한하고 이후 수정 시 
   assert.equal(q.evidence.reviewOk,false)
   assert(q.score<=49)
   job.steps.push({role:'개발',status:'완료'})
-  assert.equal(evaluateQuality(job).evidence.verdicts.length,0)
+  const stale=evaluateQuality(job)
+  assert.deepEqual(stale.evidence.verdicts.map(v=>v.status),['미확인','미충족','미확인'])
+  assert.equal(stale.evidence.reviewOk,false)
+  assert(stale.score<=49)
 })

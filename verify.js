@@ -825,22 +825,58 @@ function qualityGrade(score) {
   return '실패';
 }
 
+const VERDICT = /^(?:[-*]\s*)?(?:#?(\d+)[.:)]?\s*)?\[(충족|미충족|미확인)\]\s*(?:(?:#(\d+)|(\d+)[.:)])[\s:.·–-]*)?(.*)$/;
+// "[미충족] 없음" and similar report that nothing is open; "테스트 없음" is still a finding.
+const NOTHING_OPEN = /^(?:(?:새로|추가로)\s*(?:발견(?:한|된)\s*)?|추가\s*|신규\s*)?(?:(?:문제점?|항목|사항|이슈|결함)\s*(?:은|는|이|가)?\s*)?없(?:음|습니다|다)\.?$/;
+
+export function parseVerdicts(text) {
+  return String(text || '').split(/\r?\n/).map((line) => line.trim().replace(/\*\*/g, '').match(VERDICT))
+    .filter((m) => m && (m[5].trim() || m[1] || m[3] || m[4]))
+    .filter((m) => m[2] !== '미충족' || m[1] || m[3] || m[4] || !NOTHING_OPEN.test(m[5].trim())).slice(0, 50)
+    .map((m) => {
+      const id = Number(m[1] || m[3] || m[4]) || 0;
+      return { status: m[2], reason: m[5].trim().slice(0, 250), ...(id ? { id } : {}) };
+    });
+}
+
+// Merge a numbered re-review into the earlier verdicts. An open item is released only by an
+// evidenced [충족] for the same number; omissions, downgrades and conflicts keep it open.
+export function mergeVerdicts(prior, text) {
+  const answers = parseVerdicts(text);
+  const merged = prior.map((old, i) => {
+    const rows = answers.filter((a) => a.id === i + 1);
+    const failed = rows.find((a) => a.status === '미충족');
+    if (failed) return { status: '미충족', reason: failed.reason || old.reason, item: old.reason };
+    const met = rows.length > 0 && rows.every((a) => a.status === '충족' && a.reason);
+    if (met) return { status: '충족', reason: rows[0].reason, item: old.reason };
+    return { status: old.status === '미충족' ? '미충족' : '미확인', reason: old.reason, item: old.reason };
+  });
+  // Problems the reviewer found outside the numbered list are new open items.
+  const extra = answers.filter((a) => a.status === '미충족' && !(a.id >= 1 && a.id <= prior.length))
+    .map(({ status, reason }) => ({ status, reason: reason || '세부 내용 없음' }));
+  return [...merged, ...extra].slice(0, 60);
+}
+
+const stepVerdicts = (step) => Array.isArray(step?.verdicts) ? step.verdicts
+  : parseVerdicts(step?.text).map(({ status, reason }) => ({ status, reason }));
+
 export function evaluateQuality(job) {
   const status = typeof job?.status === 'string' ? job.status : '알 수 없음';
   const steps = Array.isArray(job?.steps) ? job.steps : [];
   const validation = job?.validation && typeof job.validation === 'object' ? job.validation : null;
   const tests = validation?.tests && typeof validation.tests === 'object' ? validation.tests : null;
 
-  const devSteps = steps.filter((s) => s && s.role !== '계획' && s.role !== '검토');
+  const devSteps = steps.filter((s) => s && s.role !== '계획' && s.role !== '검토' && s.role !== '재검토');
   const completedDevSteps = devSteps.filter((s) => s.status === '완료');
-  const reviewSteps = steps.filter((s) => s && s.role === '검토');
+  const reviewSteps = steps.filter((s) => s && (s.role === '검토' || s.role === '재검토'));
   const completedReviewSteps = reviewSteps.filter((s) => s.status === '완료');
   const reviewRan = reviewSteps.length > 0;
   const latest = completedReviewSteps.at(-1);
   const fresh = latest && steps.lastIndexOf(latest) > steps.lastIndexOf(completedDevSteps.at(-1));
-  const verdicts = fresh ? String(latest.text || '').split(/\r?\n/).map(line =>
-    line.trim().match(/^(?:[-*]\s*)?\[(충족|미충족|미확인)\]\s*(.+)$/)
-  ).filter(Boolean).slice(0, 50).map(m => ({status:m[1], reason:m[2].slice(0,250)})) : [];
+  // Code changed after the last completed review: earlier passes are no longer proven, but an
+  // open [미충족] must survive so that a failed or skipped re-review cannot unlock publishing.
+  const verdicts = fresh ? stepVerdicts(latest) : stepVerdicts(latest).map((v) =>
+    v.status === '미충족' ? v : { ...v, status: '미확인' });
   const unmet = verdicts.filter(v=>v.status==='미충족').length;
   const unknown = verdicts.filter(v=>v.status==='미확인').length;
   const reviewOk = Boolean(fresh && !unmet && !unknown);

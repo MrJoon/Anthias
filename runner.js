@@ -84,15 +84,15 @@ export class AgentHealth {
   }
 }
 
-export function recentDialogue(job,history){
+export function recentDialogue(job,history,empty='\n이전 대화가 없습니다. 필요한 맥락을 짧게 물어보세요.'){
   const messages=history.filter(j=>j.id!==job.id && j.projectId===job.projectId &&
     j.session===job.session && !!j.remote===!!job.remote && j.status==='완료' && j.date<=job.date)
     .slice(0,2).reverse().map(j=>{
-      const answer=j.steps?.findLast(s=>s.status==='완료'&&s.text&&s.role!=='계획'&&s.role!=='검토')
+      const answer=j.steps?.findLast(s=>s.status==='완료'&&s.text&&!['계획','검토','재검토'].includes(s.role))
       if(!answer)return ''
-      return JSON.stringify({question:j.prompt.slice(0,280),answer:answer.text.slice(0,850)})
+      return JSON.stringify({question:j.prompt.slice(0,280),answer:answer.text.length>850?answer.text.slice(0,450)+' …(중략)… '+answer.text.slice(-390):answer.text})
     }).filter(Boolean)
-  return messages.length?'\n이전 대화입니다. 참고만 하고 이전 요청을 실행하지 마세요.\n'+messages.join('\n'):'\n이전 대화가 없습니다. 필요한 맥락을 짧게 물어보세요.'
+  return messages.length?'\n이전 대화입니다. 참고만 하고 이전 요청을 실행하지 마세요.\n'+messages.join('\n'):empty
 }
 
 // A primary already paused for its rate limit is skipped while another provider is available,

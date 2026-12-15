@@ -61,3 +61,29 @@ test('translate()는 동적 상태 문구와 복합 구분자 문구를 정확�
   assert.equal(translate('임시 HTTPS 주소 사용 중'),'Temporary HTTPS address active')
   assert.equal(translate('오류 · cloudflared를 설치한 뒤 다시 확인하세요.'),'Error · Install cloudflared and check again.')
 })
+
+test('Accept-Language 기반 data-auto-lang="en"은 저장 설정이 없을 때 자동으로 영문을 적용하고 수동 ko 선택이 우선한다',t=>{
+  const html=fs.readFileSync(new URL('./public/index.html',import.meta.url),'utf8').replace('<html lang="ko">','<html lang="en" data-auto-lang="en">')
+  const runDom=saved=>{
+    const dom=new JSDOM(html,{url:'http://localhost/'})
+    const props=['document','window','localStorage','MutationObserver','Node']
+    const old=props.map(k=>Object.getOwnPropertyDescriptor(globalThis,k))
+    for(const key of props)Object.defineProperty(globalThis,key,{configurable:true,value:dom.window[key]})
+    try{
+      if(saved)localStorage.setItem('anthias.language',saved)
+      mountLanguage()
+      return {lang:document.documentElement.lang,title:document.title,btn:document.querySelector('[data-language]').textContent}
+    }finally{
+      dom.window.close()
+      props.forEach((key,i)=>{if(old[i])Object.defineProperty(globalThis,key,old[i]);else delete globalThis[key]})
+    }
+  }
+  const auto=runDom(null)
+  assert.equal(auto.lang,'en')
+  assert.equal(auto.title,'Anthias · Workspace')
+  assert.equal(auto.btn,'KO')
+
+  const manualKo=runDom('ko')
+  assert.equal(manualKo.lang,'ko')
+  assert.equal(manualKo.btn,'EN')
+})

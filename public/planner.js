@@ -57,7 +57,7 @@ export function plan(job,name,reviewer=false,options={}){
   const simple=light||simplePrompt(prompt)
   const baseTier=complex?2:simple&&!reviewer?0:1
   const steps=Array.isArray(job?.steps)?job.steps:[]
-  const failedSteps=steps.filter(s=>s&&!s.denied&&isFailureStatus(s.status)&&(reviewer?s.role==='검토':s.role!=='검토'&&s.role!=='계획'))
+  const failedSteps=steps.filter(s=>s&&!s.denied&&isFailureStatus(s.status)&&(reviewer?['검토','재검토'].includes(s.role):!['검토','재검토','계획'].includes(s.role)))
   const validationFail=!reviewer&&job?.validation?.ok===false&&!failedSteps.some(s=>s.status==='검증 실패')?1:0
   const explicitFail=Math.max(
     Number.isFinite(job?.failures)?Math.max(0,Math.floor(job.failures)):0,

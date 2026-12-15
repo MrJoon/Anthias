@@ -113,9 +113,9 @@ function monitor(data){
     const stages=[['요청',job.remote?'원격':'로컬']]
     if(job.status==='승인 대기') stages.push(['승인','대기 중'])
     else {
-      for(const role of ['계획','개발','검토']){
+      for(const role of ['계획','개발','검토','수정','재검토']){
         const steps=job.steps.filter(s=>s.role===role)
-        if(role==='계획'&&!steps.length)continue
+        if(['계획','수정','재검토'].includes(role)&&!steps.length)continue
         if(role==='검토'&&!steps.length&&!job.review)continue
         const current=steps.at(-1)
         stages.push([role,current?.name||'—',current?.status||'예정'])
@@ -140,7 +140,8 @@ let context
 function preview(){
   if(!context)return
   const job={...selection(),prompt:$('#compose textarea').value,crossReview:context.routingPolicy?.crossReview===true&&context.order.length>1}
-  const auto=['Auto','Review','Parallel'].includes(job.mode)
+  const discuss=job.mode==='Discuss'
+  const auto=['Auto','Review','Parallel','Discuss'].includes(job.mode)
   const parallel=job.mode==='Parallel'||job.mode==='Auto'&&/병렬|동시에|in parallel/i.test(job.prompt)
   const defaultLlm=context.remote?readRemoteDefaultLlm():context.mainChat
   const defaultName=defaultLlm?.name&&context.available.includes(defaultLlm.name)?defaultLlm.name:null
@@ -154,8 +155,8 @@ function preview(){
   const kind=classify(job.prompt)
   const rows=ranked(kind)
   const first=rows[0]
-  const names=auto?(context.remote?context.order:rows.map(r=>r.name)).slice(0,1):[job.mode]
-  if(auto&&(parallel||job.mode==='Review'||(needsReview(job)&&!smallTalk(job.prompt)&&!explainOnly(job.prompt)))){
+  const names=discuss?(context.remote?context.order:rows.map(r=>r.name)).slice(0,3):auto?(context.remote?context.order:rows.map(r=>r.name)).slice(0,1):[job.mode]
+  if(auto&&!discuss&&(parallel||job.mode==='Review'||(needsReview(job)&&!smallTalk(job.prompt)&&!explainOnly(job.prompt)))){
     const second=parallel?context.order.find(n=>n!==names[0]):ranked('review').find(r=>r.name!==names[0])?.name
     if(second)names.push(second)
   }
@@ -178,10 +179,11 @@ function preview(){
     }
     element(box,'small',factors.join(' · '))
     if(parallel)element(box,'small','계획 후 세부 작업별로 다시 배정합니다.')
+    if(discuss)element(box,'small','가용 AI가 독립 의견 · 교차 반박 후 합의안을 정리합니다.')
   }
   for(const [i,name] of names.entries()){
-    const pick=plan(job,name,i>0&&!parallel)
-    const role=i&&!parallel?'검토':'개발'
+    const pick=plan(job,name,i>0&&!parallel&&!discuss)
+    const role=discuss?'의견':i&&!parallel?'검토':'개발'
     element(box,'b',role+' · '+(pick.model||name)+' · '+pick.effort)
     const samples=context.jobs.flatMap(j=>j.steps).filter(s=>s.status==='완료'&&s.role===role&&s.name===name&&s.effort===pick.effort&&s.model===pick.model&&s.usage?.usd!=null).slice(0,5)
     if(samples.length){
@@ -561,13 +563,13 @@ function draw(data){
   }
   const select=$('#mode')
   const previous=select.value
-  if(Array.from(select.options).slice(3).map(o=>o.value).join()!==data.available.join()){
-    while(select.options.length>3)select.remove(3)
+  if(Array.from(select.options).slice(4).map(o=>o.value).join()!==data.available.join()){
+    while(select.options.length>4)select.remove(4)
     for(const name of data.available)select.add(new Option(name,name))
-    select.value=data.available.includes(previous)||['Auto','Review','Parallel'].includes(previous)?previous:'Auto'
+    select.value=data.available.includes(previous)||['Auto','Review','Parallel','Discuss'].includes(previous)?previous:'Auto'
   }
   const off=data.routingPolicy?.auto===false
-  for(const option of Array.from(select.options).slice(0,3))option.disabled=off
+  for(const option of Array.from(select.options).slice(0,4))option.disabled=off
   select.options[1].disabled=off||data.order.length<2
   if(select.value==='Review'&&select.options[1].disabled)select.value='Auto'
   if(off&&!data.available.includes(select.value)){
@@ -899,11 +901,20 @@ async function refresh(){
     busy=false
   }
 }
-let sending=false
+let sending=false,errorTimer=null
+function showErrorToast(msg){
+  const el=$('#error')
+  if(!el)return
+  el.textContent=msg
+  if(errorTimer){clearTimeout(errorTimer);errorTimer=null}
+  if(msg&&!$('#room')?.hidden){
+    errorTimer=setTimeout(()=>{if(el.textContent===msg)el.textContent='';errorTimer=null},6000)
+  }
+}
 async function post(path,body){
   if(sending)return
   sending=true
-  $('#error').textContent=''
+  showErrorToast('')
   try{
     if(path==='/jobs'&&window.crypto?.randomUUID){
       const session=accessKey.get()
@@ -915,17 +926,18 @@ async function post(path,body){
       ...headers()},body:JSON.stringify(body)})
     if(r.status===401){requireKey();return false}
     if(!r.ok){
-      $('#error').textContent=path==='/slack'?'웹훅 종류와 주소, 선택한 프로젝트를 확인하세요.':({428:'소유자 확인을 취소했습니다.',403:'권한 또는 확인 암호를 확인하세요.',422:'연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.',409:'작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.',429:'승인 대기 요청은 최대 5건입니다.',401:'키가 만료되었습니다.'})[r.status]||'요청을 처리하지 못했습니다.'
+      showErrorToast(path==='/slack'?'웹훅 종류와 주소, 선택한 프로젝트를 확인하세요.':({428:'소유자 확인을 취소했습니다.',403:'권한 또는 확인 암호를 확인하세요.',422:'연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.',409:'작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.',429:'승인 대기 요청은 최대 5건입니다.',401:'키가 만료되었습니다.'})[r.status]||'요청을 처리하지 못했습니다.')
       return false
     }
     if(path==='/jobs')pendingSubmission.reset()
     return true
-  }catch{$('#error').textContent=path==='/jobs'&&body.requestId?'응답을 받지 못했습니다. 최근 작업을 확인하세요. 같은 탭에서 동일한 요청을 다시 보내면 중복 접수를 방지합니다.':'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.'}
+  }catch{showErrorToast(path==='/jobs'&&body.requestId?'응답을 받지 못했습니다. 최근 작업을 확인하세요. 같은 탭에서 동일한 요청을 다시 보내면 중복 접수를 방지합니다.':'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.')}
   finally{sending=false;refresh()}
 }
 
 function init(){
   setupPasskey()
+  $('#error').onclick=()=>showErrorToast('')
   $('#mode').onchange=chooseMode
   $('#model').onchange=$('#effort').onchange=$('#compose textarea').oninput=preview
   $('#rescan').onclick=()=>configure({action:'refresh'})

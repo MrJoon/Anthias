@@ -55,7 +55,7 @@ export function learn(jobs){
       const repeatedSame=Boolean(step.role)&&seenSame.has(roleKey)
       if(step.role)seenSame.add(roleKey)
       let reworked=step.status!=='완료'||Boolean(step.rework||step.retry)||repeatedSame
-      if(!reworked&&failedValidation&&!markedValidation&&step.role!=='검토'){
+      if(!reworked&&failedValidation&&!markedValidation&&!['검토','재검토'].includes(step.role)){
         reworked=true
         markedValidation=true
       }
