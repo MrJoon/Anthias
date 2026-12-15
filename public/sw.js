@@ -41,3 +41,19 @@ self.addEventListener('fetch',event=>{
     }).catch(()=>caches.match(request))
   )
 })
+
+self.addEventListener('push',event=>{
+  const data=event.data?.json()||{}
+  event.waitUntil(self.registration.showNotification('Anthias · '+(data.status||'작업 알림'),{
+    body:'앱에서 작업 내용을 확인하세요.',tag:data.id,icon:'/icon-192.png',data:{id:data.id}
+  }))
+})
+self.addEventListener('notificationclick',event=>{
+  event.notification.close()
+  event.waitUntil((async()=>{
+    const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+    const tab=tabs.find(t=>new URL(t.url).origin===self.location.origin)
+    if(tab){await tab.focus();tab.postMessage({type:'open-job',id:event.notification.data?.id})}
+    else await self.clients.openWindow('/#job-'+encodeURIComponent(event.notification.data?.id||''))
+  })())
+})

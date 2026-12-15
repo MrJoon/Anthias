@@ -1,3 +1,4 @@
+import {authorized} from './auth.js'
 const MAX_COMPOSE_LENGTH = 4000;
 const NOTICE_DURATION_MS = 2500;
 
@@ -824,7 +825,7 @@ async function loadFiles() {
   renderGitView();
 
   try {
-    const response = await fetch("/files", {
+    const response = await authorized("/files", {
       signal: controller.signal,
       headers: { Accept: "application/json" },
     });
@@ -898,7 +899,7 @@ async function openFileModal(filePath) {
   renderModal();
 
   try {
-    const response = await fetch(
+    const response = await authorized(
       "/files?path=" + encodeURIComponent(filePath),
       {
         signal: controller.signal,

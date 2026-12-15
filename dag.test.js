@@ -308,3 +308,20 @@ test('동일 지시를 다른 이름으로 동시에 실행하지 않는다',()=
   const plan=parsePlan(JSON.stringify([{title:'가',prompt:'구조 분석'},{title:'나',prompt:' 구조 분석 '}]))
   assert.deepEqual(plan,{ok:false,reason:'duplicate'})
 })
+
+test('보드 묶음은 추가 계획 호출 없이 한 모델에서도 선행 변경을 통합한다',async t=>{
+  const {job,cleanup}=setupRepo()
+  t.after(cleanup)
+  job.prompt='작업 보드 통합'
+  job.boardTasks=[{title:'선행',prompt:'첫 문서 작성'},{title:'후속',prompt:'둘째 문서 작성',dependsOn:[0]}]
+  const calls=[]
+  const status=await workflow(job,()=>{},['Codex'],makeHealth(),new AbortController().signal,'',async(name,prompt,dir)=>{
+    calls.push(name)
+    if(calls.length===1)writeFileSync(join(dir,'one.txt'),'one')
+    else writeFileSync(join(dir,'two.txt'),readFileSync(join(dir,'one.txt'),'utf8')+'two')
+    return {ok:true,text:'완료',usage:okUsage}
+  })
+  assert.equal(status,'완료')
+  assert.equal(calls.length,2)
+  assert.equal(readFileSync(join(job.dir,'two.txt'),'utf8'),'onetwo')
+})

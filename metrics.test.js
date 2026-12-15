@@ -19,3 +19,11 @@ test('Gemini 한도별 UTC 초기화 시각을 분리한다',()=>{
   assert.equal(q.fiveResetAt,Date.parse('2026-12-14T01:00:00Z'))
   assert.equal(q.weekResetAt,Date.parse('2026-12-20T01:00:00Z'))
 })
+
+test('기간별 입력·출력·캐시를 중복 합산하지 않고 미측정 시도도 센다',()=>{
+ const steps=[{name:'Gemini',status:'완료',usage:{input:40,output:5,cached:20,usd:0.1}},{name:'Grok',status:'실패'}]
+ const p=metrics([{date:Date.now(),steps}]).periods[0]
+ assert.deepEqual([p.tokens,p.input,p.output,p.cached,p.measured,p.priced,p.missing],[45,40,5,20,1,1,1])
+ assert.equal(p.byAgent.Grok.calls,1)
+ assert.equal(p.byAgent.Grok.measured,0)
+})

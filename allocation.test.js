@@ -1,0 +1,75 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {priority,decision,allowance,displayStatus,deniedRecently,deferDenied} from './public/allocation.js'
+import {assignWave} from './workflow.js'
+import {run,AgentHealth} from './runner.js'
+import {conclude,prioritize} from './autonomy.js'
+import {metrics} from './metrics.js'
+import {quotaChange} from './quota.js'
+
+const a={name:'Codex',score:.9,quality:.9,usd:1}
+const b={name:'Gemini',score:.6,quality:.6,usd:.1}
+test('병렬 배정은 절약·성능 선택을 뒤집지 않는다',()=>{
+  const rows=[[a,b],[{...a,name:b.name},{...b,name:a.name}]]
+  const choose=strategy=>assignWave(rows.map(r=>prioritize(r,{strategy},{})),[]).map(r=>r[0])
+  assert.deepEqual(choose('economy'),[b.name,a.name])
+  assert.deepEqual(choose('quality'),[a.name,b.name])
+  const pick=priority(rows[0],'economy',{})
+  assert.equal(decision(pick,false).previous,a.name)
+  assert.equal(decision(pick,true),undefined)
+  assert.equal(priority([{...a,tokens:20},{...b,tokens:100}],'economy',{})[0].name,a.name)
+  assert.equal(priority([a,{...b,usd:null}],'economy',{})[0].name,a.name)
+})
+
+test('동시 실행 예상량, 주간 보존선, 미측정 및 초기화 경계',()=>{
+  const raw={Codex:{five:50,week:40},Gemini:{five:88,week:25}}
+  const jobs=[2,3,4].map(v=>({quotaUsed:{Codex:v}}))
+  jobs.push({id:1,status:'실행 중',steps:[{name:a.name,status:'실행 중'}]})
+  const q=allowance(raw,jobs)
+  assert.equal(q.Codex.five,46)
+  assert.equal(allowance(raw,jobs,1).Codex.five,50)
+  assert.equal(raw.Codex.five,50)
+  assert.equal(priority([a,b],'quota',q,{Codex:20})[0].name,b.name)
+  assert.deepEqual(prioritize([a,b],{floor:45},q),[])
+  assert.deepEqual(quotaChange({Codex:{five:80,fiveResetAt:1}},{Codex:{five:60,fiveResetAt:2}},[a]),{})
+})
+
+test('권한 거절은 같은 역할만 후순위로 두고 성공하거나 15분이 지나면 해제한다',()=>{
+  const jobs=[{steps:[{name:a.name,denied:true,role:'개발',finished:1,status:'실패'}]}]
+  assert.deepEqual(deniedRecently(jobs,'검토',2),[])
+  assert.equal(deferDenied([a,b],deniedRecently(jobs,'개발',2))[0].name,b.name)
+  assert.deepEqual(deniedRecently(jobs,'개발',900002),[])
+  jobs[0].steps.push({name:a.name,role:'개발',status:'완료',finished:3})
+  assert.deepEqual(deniedRecently(jobs,'개발',4),[])
+})
+test('개발 인계는 요구사항과 권한 사유를 보존하고 전체 문맥 반복을 제한한다',async()=>{
+  const job={prompt:'로그인 문구 수정',mode:'Auto',steps:[],date:Date.now()}
+  const context='프로젝트 규칙'+'x'.repeat(6000)+'직전 지시'
+  job.status=await run(job,()=>{},[b.name,a.name],async(name,prompt)=>{
+    if(name===b.name)return {ok:false,denied:true,text:'CLI가 파일 읽기 권한을 거부했습니다.',usage:{input:10,output:1}}
+    for(const s of [job.prompt,'프로젝트 규칙','직전 지시','파일 읽기 권한 거부'])assert.ok(prompt.includes(s))
+    assert.ok(prompt.length<3000)
+    return {ok:true,text:'done',usage:{input:20,output:2}}
+  },new AgentHealth(),{retry:true,context})
+  conclude(job,true)
+  assert.equal(displayStatus(job),'대체 성공')
+  const p=metrics([job]).periods[0]
+  assert.deepEqual([p.handoffs,p.firstPass,p.completedTokens,p.retryTokens],[1,0,33,22])
+  delete job.steps[0].usage
+  assert.equal(metrics([job]).periods[0].fullyMeasured,0)
+})
+test('변경 없는 수정 요청은 검토하고 질문과 추가 지시는 완료로 유지한다',()=>{
+  for(const prompt of ['수정해줘','CSS 추가해줘','어떻게 수정하나요?','추가 지시','기능을 설명해줘']){
+    const job={status:'완료',steps:[{role:'개발',status:'완료'}],prompt}
+    conclude(job,false)
+    assert.equal(job.status,prompt.endsWith('해줘')&&!prompt.includes('설명')?'검토 필요':'완료')
+  }
+})
+test('주간 잔량은 주간 기록만 차감하며 창이 바뀌면 해당 샘플을 제외한다',()=>{
+  const q=allowance({AI:{week:34,five:75}},[
+    {id:1,status:'실행 중',steps:[{name:'AI',status:'실행 중'}]},
+    ...[1,2,4].map(v=>({weekUsed:{AI:v}}))])
+  assert.equal(q.AI.week,30)
+  assert.equal(q.AI.five,75)
+  assert.deepEqual(quotaChange({AI:{week:55,weekResetAt:4}},{AI:{week:25,weekResetAt:5}},[{name:'AI'}],'week'),{})
+})

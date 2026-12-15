@@ -3,8 +3,8 @@ import {win32} from 'node:path'
 
 // Run known npm entry points directly. Never interpolate prompts into cmd.exe.
 export function command(cmd,args,platform=process.platform,path=process.env.PATH,exists=existsSync){
-  if(platform!=='win32'||!['codex','claude','grok','agy','npm'].includes(cmd))return [cmd,args]
-  const entry={codex:'@openai/codex/bin/codex.js',claude:'@anthropic-ai/claude-code/cli.js',npm:'npm/bin/npm-cli.js'}[cmd]
+  if(platform!=='win32'||!['codex','claude','grok','agy','npm','stitch'].includes(cmd))return [cmd,args]
+  const entry={stitch:'@google/stitch/dist/stitch.js',codex:'@openai/codex/bin/codex.js',claude:'@anthropic-ai/claude-code/cli.js',npm:'npm/bin/npm-cli.js'}[cmd]
   for(const segment of (path||'').split(';')){
     const dir=segment.trim().replace(/^"|"$/g,'')
     if(!win32.isAbsolute(dir))continue

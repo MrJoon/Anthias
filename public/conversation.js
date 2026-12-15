@@ -1,3 +1,5 @@
+import {displayStatus} from './allocation.js'
+import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
 import {renderReply} from './prose.js'
 import {mountGraph} from './studio.js'
@@ -205,7 +207,7 @@ async function saveQuickDefault(next){
   let feedback=''
   syncQuickDefault('저장 중…')
   try{
-    const response=await fetch('/main-chat',{
+    const response=await authorized('/main-chat',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify(normalized||{name:''})
@@ -280,10 +282,15 @@ function timeline(rows){
   if(!rows.length){
     const welcome=add(target,'div','welcome')
     welcome.append($('header b img').cloneNode(true))
-    add(welcome,'h1','',data.remote&&!data.grant?'아직 대화가 없어요':'어디서 시작할까요?')
+    const english=document.documentElement?.lang==='en'
+    add(welcome,'h1','',english?(data.remote&&!data.grant?'No conversations yet':'Where shall we start?'):data.remote&&!data.grant?'아직 대화가 없어요':'어디서 시작할까요?')
     if(!data.remote||data.grant){
       const prompts=add(welcome,'div','prompts')
-      for(const [label,value] of [
+      for(const [label,value] of english?[
+        ['Explore the project','Explain the project structure and main execution flow.'],
+        ['Review changes','Review the latest commit and check for missing tests.'],
+        ['Plan a task','Plan how to implement the following goal. ']
+      ]:[
         ['프로젝트 이해하기','프로젝트의 구조와 주요 실행 흐름을 설명해 줘.'],
         ['변경 검토하기','최근 커밋을 검토하고 놓친 테스트가 있는지 확인해 줘.'],
         ['작업 계획 세우기','다음 목표를 구현하기 위한 계획을 세워 줘. ']
@@ -315,8 +322,8 @@ function timeline(rows){
     }
     const reply=add(pair,'div','reply')
     const head=add(reply,'div','author')
-    head.hidden=j.status==='완료'
-    if(j.status!=='완료')add(head,'span','phase',j.status)
+    head.hidden=displayStatus(j)==='완료'
+    if(!head.hidden)add(head,'span','phase',displayStatus(j))
     const last=j.steps.findLast(s=>s.text&&s.role!=='계획'&&s.role!=='검토')||j.steps.findLast(s=>s.text)
     const running=j.steps.filter(s=>s.status==='실행 중').map(s=>s.name+' · '+s.role)
     const body=add(reply,'div','prose')
@@ -331,6 +338,9 @@ function timeline(rows){
         }
       }else renderReply(body,last?.text||j.note||j.status)
     }
+    if(j.status==='검토 필요'&&j.note&&last?.text)add(reply,'p','footnote',j.note)
+    const transfer=j.steps.findLast(s=>s.handoff)
+    if(transfer)add(reply,'p','footnote',transfer.handoff.from+' · '+transfer.handoff.reason+' → '+transfer.name)
     const meta=add(reply,'div','footnote')
     const line=usageLine(j)
     if(line)for(const item of line.split('  /  '))add(meta,'span','usageItem',item)
@@ -365,12 +375,13 @@ function paint(){
     const name=session(job)
     if(!latest.has(name)||job.date>latest.get(name).date)latest.set(name,job)
   }
-  const ordered=[...latest].sort((a,b)=>b[1].date-a[1].date)
+  const ordered=[...latest].filter(([name,j])=>!j.archived||name===thread||data.remote)
+    .sort((a,b)=>Number(!!b[1].pinned)-Number(!!a[1].pinned)||b[1].date-a[1].date)
   if(!latest.has(thread))ordered.unshift([thread,null])
   list.replaceChildren()
   for(const [name,recent] of ordered){
     const b=add(list,'button','light thread')
-    add(b,'strong','threadName',titleFor(name))
+    add(b,'strong','threadName',(recent?.pinned?'★ ':'')+titleFor(name))
     if(recent)add(b,'time','threadTime',when(recent.date))
     b.dataset.name=name
     b.setAttribute('aria-current',String(thread===name&&screen==='chat'))
@@ -384,15 +395,16 @@ function paint(){
   }
   filterThreads()
   list.scrollTop=offset
-  $('#permissions').hidden=$('#permissionTitle').hidden=!data.remote
+  $('#permissions').hidden=$('#permissionTitle').hidden=!data.remote&&!data.device
   $('#modelSection').hidden=false
-  $('#externalSection').hidden=!!data.remote
+  $('#externalSection').hidden=!!data.remote||!!data.device
   $('#pcList')?.renderPCs?.()
+  window.dispatchEvent(new window.Event('anthias:pcs-change'))
   if(screen==='chat')timeline(rows)
   if(screen==='dash')renderMeters($('#meters'),data)
   if(screen==='detail'||screen==='dash'){
     const graph=$('#studio-collab')
-    const parent=selected?$('#jobGraph'):$('#dashPage')
+    const parent=selected?$('#jobGraph'):$('#dashHistory')
     if(graph.parentElement!==parent)parent.append(graph)
     mountGraph(data,selected)
     if(selected){
@@ -492,13 +504,13 @@ function wizard(dialog,dismiss,tr,toggle){
     const message=dialog.querySelector('[role=status]')
     message.textContent=tr('확인 중…')
     try{
-      const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+      const r=await authorized(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
       if(!r.ok)throw Error(r.status===409?tr('작업이 끝나거나 프로젝트가 갱신된 뒤 다시 시도하세요.'):path==='/project'?tr('커밋이 있는 Git 저장소의 최상위 경로를 확인하세요.'):tr('설치 및 로그인 상태를 확인하세요.'))
       const result=await r.json()
       if(!dialog.open||dialog.wizard!==render)return
       if(path==='/jobs')jobId=result.id
       else {
-        const response=await fetch('/state',{cache:'no-store'})
+        const response=await authorized('/state',{cache:'no-store'})
         if(!response.ok)throw Error(tr('상태를 다시 확인하세요.'))
         const state=await response.json()
         if(!dialog.open||dialog.wizard!==render)return
@@ -629,7 +641,7 @@ function setupIntro(){
   reopen.onclick=open
   let seen=false
   try{seen=window.localStorage.getItem(key)==='done'}catch{}
-  if(!seen&&dialog.showModal)open()
+  if(!seen&&!data.device&&dialog.showModal)open()
 }
 function setupPCs(){
   const form=$('#pcForm'), notice=$('#pcNotice'), list=$('#pcList')
@@ -668,6 +680,7 @@ function setupPCs(){
     pcs=next
     notice.textContent=''
     render()
+    window.dispatchEvent(new window.Event('anthias:pcs-change'))
     return true
   }
   function render(){
@@ -740,6 +753,9 @@ function setup(){
   $('#rail').inert=!!compact()
   $('#sheetShade').onclick=()=>options(false)
   $('#activeModel').onclick=()=>options(true)
+  window.addEventListener('anthias:detail',event=>{
+    if(data.jobs.some(j=>j.id===event.detail))show('detail',event.detail)
+  })
   for(const b of document.querySelectorAll('[data-screen]'))b.onclick=()=>show(b.dataset.screen)
   $('#searchThread').oninput=filterThreads
   $('#searchThread').onkeydown=e=>{
@@ -890,14 +906,14 @@ export function mountConversation(state){
     screen='chat'
     renderKey=null
     detail=null
-    thread=session(state.jobs[0]||{})
+    thread=session(state.jobs.find(j=>!j.archived)||{})
     $('#session').value=thread
     if(thread!=='기본')$('#session').dispatchEvent(new window.Event('change'))
   }
   $('#menuToggle').hidden=false
   $('#quickOptions').querySelector('.session').hidden=true
   $('#newThread').hidden=$('#fresh').hidden=state.remote&&!state.grant
-  $('[data-screen=tools]').hidden=state.remote
+  $('[data-screen=tools]').hidden=false
   if($('#devTools'))chooseTool($('#devTools'))
   if($('#devTools')&&$('#devTools').parentNode!==$('#toolsPage'))$('#toolsPage').append($('#devTools'))
   paint()

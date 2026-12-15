@@ -1,3 +1,4 @@
+import {authorized} from './auth.js'
 import {models, efforts} from './planner.js'
 import {forecast} from './routing.js'
 
@@ -409,7 +410,7 @@ async function submitMainChat(body, isClear) {
     ui.statusEl.dataset.tone = 'info'
   }
   try {
-    const response = await fetch('/main-chat', {
+    const response = await authorized('/main-chat', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body),

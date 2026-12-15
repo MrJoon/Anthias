@@ -1,4 +1,4 @@
-import {learn,recommend} from './public/routing.js'
+import {learn,recommend,categories,classify} from './public/routing.js'
 export const SKIP = new Set(['실행 중', '보류']);
 const num = v => (Number.isFinite(v) ? v : null);
 const ms = v => (Number.isFinite(v) ? v : typeof v === 'string' ? Date.parse(v) : NaN);
@@ -11,19 +11,67 @@ export function metrics(jobs, now = Date.now()) {
     { label: '오늘', s: at(day), e: at(day + 1) },
     { label: '이번 주', s: at(day - dow), e: at(day - dow + 7) },
     { label: '이번 달', s: at(1), e: at(1, 1) },
-  ].map(p => ({ ...p, tokens: 0, usd: 0, missing: 0, count: 0 }));
+  ].map(p => ({ ...p, input:0,output:0,cached:0,measured:0,priced:0,completed:0,firstPass:0,review:0,handoffs:0,fullyMeasured:0,completedTokens:0,retryTokens:0,retryMissing:0,compared:0,changedPick:0,specialties:[],byAgent:{}, tokens: 0, usd: 0, missing: 0, count: 0 }));
   const byModel = new Map();
   for (const job of Array.isArray(jobs) ? jobs : []) {
     const dt = ms(job?.date);
     const active = Number.isFinite(dt) ? periods.filter(p => dt >= p.s && dt < p.e) : [];
-    for (const p of active) p.count++;
+    const calls=(job.steps||[]).filter(done)
+    const measured=s=>Number.isFinite(s.usage?.input)&&Number.isFinite(s.usage?.output)
+    for(const p of active){
+      p.count++
+      if(job.routing?.previous){
+        p.compared++
+        if(job.routing.previous!==job.routing.name)p.changedPick++
+      }
+      if(job.status==='검토 필요'||job.status==='검토 미완료')p.review++
+      if(job.status==='완료'){
+        p.completed++
+        if(calls.some(s=>s.handoff&&s.status==='완료'))p.handoffs++
+        if(calls.length&&calls.every(s=>s.status==='완료')&&!job.validation?.retested&&
+          !job.turns?.length&&!(job.round>1)&&!job.resuming)p.firstPass++
+        if(calls.length&&calls.every(measured)){
+          p.fullyMeasured++
+          p.completedTokens+=calls.reduce((sum,s)=>sum+s.usage.input+s.usage.output,0)
+        }
+      }
+    }
     const roles = new Set();
     for (const st of Array.isArray(job?.steps) ? job.steps : []) {
       if (!done(st)) continue;
       const inp = num(st.usage?.input), out = num(st.usage?.output), cost = num(st.usage?.usd);
       const tok = Math.max(0, inp ?? 0) + Math.max(0, out ?? 0), usd = Math.max(0, cost ?? 0);
       const miss = inp === null || out === null || cost === null ? 1 : 0;
-      for (const p of active) { p.tokens += tok; p.usd += usd; p.missing += miss; }
+      for (const p of active) {
+        if(st.handoff||st.retry){
+          if(measured(st))p.retryTokens+=tok
+          else p.retryMissing++
+        }
+        p.tokens += tok; p.usd += usd; p.missing += miss
+        p.input+=Math.max(0,inp??0)
+        p.output+=Math.max(0,out??0)
+        p.cached+=Math.max(0,num(st.usage?.cached)??0)
+        const agent=String(st.name||'기타')
+        if(['검토','개발','계획'].includes(st.role)){
+          const category=st.role==='개발'?categories[st.category||job.category||classify(job.prompt)]||'일반 개발':st.role
+          const model=st.model||agent
+          let row=p.specialties.find(r=>r.agent===agent&&r.model===model&&r.category===category)
+          if(!row){
+            row={agent,model,category,calls:0,success:0,measured:0,tokens:0,denied:0}
+            p.specialties.push(row)
+          }
+          row.calls++
+          if(st.denied)row.denied++
+          if(st.status==='완료'&&!(st.role==='개발'&&(job.noPatch||job.validation?.ok===false)))row.success++
+          if(measured(st)){row.tokens+=tok;row.measured++}
+        }
+        if(!Object.hasOwn(p.byAgent,agent))Object.defineProperty(p.byAgent,agent,{value:{calls:0,tokens:0,measured:0},enumerable:true})
+        const a=p.byAgent[agent]
+        a.calls++
+        a.tokens+=tok
+        if(inp!==null&&out!==null){p.measured++;a.measured++}
+        if(cost!==null)p.priced++
+      }
       const name = typeof st.name === 'string' ? st.name : '';
       const rawModel = typeof st.model === 'string' ? st.model.trim() : '', model = rawModel || name;
       const effort = typeof st.effort === 'string' ? st.effort : '';
@@ -39,7 +87,7 @@ export function metrics(jobs, now = Date.now()) {
     }
   }
   return {
-    periods: periods.map(({ label, tokens, usd, missing, count }) => ({ label, tokens, usd, missing, count })),
+    periods: periods.map(({s,e,...period})=>period),
     models: [...byModel.values()].sort((a, b) => b.attempts - a.attempts || b.successes - a.successes),
   };
 }

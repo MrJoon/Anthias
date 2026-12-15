@@ -5,29 +5,20 @@ import { spawn, spawnSync } from 'node:child_process'
 import {plan,needsReview,smallTalk,explainOnly,followUp} from './public/planner.js'
 import {argumentsFor,outputReader} from './usage.js'
 
-export const agents = {
-  Codex: ['codex', 'exec', '--ephemeral', '--sandbox', 'workspace-write'],
-  Claude: ['claude', '--no-session-persistence', '--permission-mode', 'acceptEdits', '--tools', 'Read,Edit,Write,Glob,Grep', '-p'],
-  Grok: ['grok','--no-auto-update','--output-format','plain','-p'],
-  Gemini: ['agy', '--sandbox', '--mode', 'accept-edits', '--print-timeout', '600s', '-p']
-}
+import {invocation} from './providers/index.js'
+export {agents} from './providers/index.js'
 
 export function cliEnv(){
   return Object.fromEntries(['HOME','PATH','LANG','USER','TMPDIR','SHELL',...(process.platform==='win32'?['USERPROFILE','APPDATA','LOCALAPPDATA','SystemRoot','TEMP','TMP','ComSpec','PATHEXT','USERNAME']:[])].map(k => [k,process.env[k]]))
 }
 
 export function invoke(name, prompt, cwd, selection, options={}) {
-  const [cmd, ...args] = agents[name]
+  const [cmd, ...args] = invocation(name,options)
   if(name==='Gemini'&&(!options.chat||options.explain)){
     prompt='작업 루트는 현재 디렉터리입니다. 파일 도구에는 상대 경로를 사용하고 절대 경로가 필요하면 다음 루트를 정확히 복사하세요. '+cwd+'\n'+prompt
   }
   args.splice(name==='Codex'?1:0,0,...argumentsFor(name,selection))
   if(options.image)args.splice(1,0,...imageArgs(name,options.image))
-  if(options.chat){
-    if(name==='Codex')args[args.indexOf('workspace-write')]='read-only'
-    if(name==='Gemini')args[args.indexOf('accept-edits')]='plan'
-    if(name==='Claude')args[args.indexOf('Read,Edit,Write,Glob,Grep')]='Read,Glob,Grep'
-  }
   const reader=outputReader(name,selection.model,options.log)
   const env = cliEnv()
   return new Promise(resolve => {
@@ -53,10 +44,12 @@ export function invoke(name, prompt, cwd, selection, options={}) {
       clearTimeout(timer)
       options.signal?.removeEventListener('abort',stop)
       const {text:out,usage,model,failed,denied}=reader.finish()
-      const error=code!==0||failed
+      const grokDenied=name==='Grok'&&/permission required:|headless run cannot ask for approval/i.test(out+' '+err)
+      const error=code!==0||failed||grokDenied
+      const permission=denied||grokDenied||Boolean(error&&name==='Gemini'&&/permission that headless mode cannot prompt/i.test(err+' '+out))
       const limited = /rate.limit exceeded|usage limit|quota exceeded|resource_exhausted|too many requests|hit your limit|out of credits|사용량 한도/i.test(err+' '+out)
       const auth = error && /failed to authenticate|oauth session expired|not logged in|please log in/i.test(out+" "+err)
-      resolve({auth,usage,model,denied,ok:!error && !!out.trim(), limited:limited && error,
+      resolve({auth,usage,model,denied:permission,ok:!error && !!out.trim(), limited:limited && error,
         text:expired ? '시간 초과' : out.trim() || err.slice(-500) || '응답 없음'})
     })
   })
@@ -74,6 +67,7 @@ function reviewContext(dir) {
 export class AgentHealth {
   #paused = new Map()
   record(name, result) {
+    if(result.policy)return
     if (result.ok) this.#paused.delete(name)
     else if (result.auth || result.limited) {
       const delay = result.auth ? 30 : 15
@@ -116,7 +110,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     return '중단'
   }
   let draft = ''
-  let retry=false
+  let retry=false, handoff
   while(queue.length) {
     if(options.signal?.aborted)return '중단'
     if(options.over?.())return '예산 도달'
@@ -125,6 +119,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     const talk=!draft&&(job.chat||(!review&&smallTalk(job.prompt)))
     const explain=!talk&&!draft&&!review&&!job.resuming&&explainOnly(job.prompt)
     const step = {...selection,name,category:draft?'review':job.category, started:Date.now(), role:talk?'대화':explain?'설명':draft?'검토':'개발', status:'실행 중'}
+    if(handoff){step.handoff=handoff;handoff=null}
     job.steps.push(step)
     save()
     const instruction = talk?'대화만 하세요. 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':draft ? '도구나 명령을 실행하지 마세요. 아래 발췌 자료와 개발자 요약만으로 검토하세요. 원래 요청의 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 근거를 쓰세요. 자료가 부족하면 미확인으로 표시하세요.\n'+reviewContext(job.dir)+'\n개발자 요약 '+draft.slice(-1800)
@@ -134,9 +129,18 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
       : '현재 작업 폴더에서만 개발하세요. 기존 변경을 먼저 확인하고 이어서 진행하세요. 커밋, 푸시, 배포는 금지합니다.'
     const log=message=>{step.events=[...(step.events||[]).slice(-14),{at:Date.now(),message}]; save()}
     log(name+' '+step.role+' 시작')
-    const context=talk&&!job.chat&&!followUp(job.prompt)?'':options.context||''
+    let context=talk&&!job.chat&&!followUp(job.prompt)?'':options.context||''
+    if(step.handoff&&!talk&&!draft){
+      // Keep instructions and acceptance criteria. The checkout carries the
+      // working changes, so do not replay the entire previous conversation.
+      const files=job.dir?spawnSync('git',['-c','core.fsmonitor=false','status','--short'],{
+        cwd:job.dir,encoding:'utf8',timeout:2000,maxBuffer:32000
+      }).stdout:''
+      const brief=context.length>2450?context.slice(0,1600)+'…'+context.slice(-800):context
+      context=brief+'\n인계 사유 '+step.handoff.reason+' · 기존 변경을 보존하고 미완료 부분만 이어서 처리하세요.\n'+(files||'').slice(0,600)
+    }
     const suffix=talk||explain?'':' 한국어로 결과와 검증 여부를 간단히 보고하세요.'
-    const result = await call(name, instruction+context+suffix+'\n요청\n'+job.prompt, job.dir, selection,{signal:options.signal,log,chat:talk||explain,explain})
+    const result = await call(name, instruction+context+suffix+'\n요청\n'+job.prompt, job.dir, selection,{signal:options.signal,log,chat:talk||explain||!!draft,explain})
     if(result.denied)step.denied=true
     if(result.model) step.model=result.model
     if(result.usage) step.usage=result.usage
@@ -145,10 +149,13 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     health.record(name, result)
     step.status = result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'
     step.text = result.text
-    log(name+' '+step.status)
+    if(!result.ok)step.reason=result.policy?result.text:result.denied?(/^CLI가 ([가-힣 ,]+) 권한을 거부/.exec(result.text)?.[1]||'도구')+' 권한 거부':result.auth?'인증 필요':result.limited?'사용 한도 도달':
+      /시간 초과|timed? ?out/i.test(result.text)?'응답 시간 초과':
+      /분석 실패|응답 없음/.test(result.text)?'최종 응답 누락 또는 형식 오류':'CLI 실행 실패'
+    log(name+' '+step.status+(step.reason?' · '+step.reason:''))
     save()
     if (!result.ok) {
-      if(!queue.length&&!retry&&(auto||review)&&options.retry&&options.recover){
+      if(options.fallback!==false&&!queue.length&&!retry&&(auto||review)&&options.retry&&options.recover){
         const alternate=await options.recover()
         if(alternate&&alternate!==name){
           log('실패 시 보존 한도 적용 · '+alternate+'로 전환')
@@ -158,10 +165,11 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
       const canContinue = options.fallbackOnLimit && !auto && !review
         ? result.limited
         : (result.limited || result.auth || (options.retry && !retry))
-      if (canContinue && queue.length){
+      if (options.fallback!==false && canContinue && queue.length){
         if(options.fallbackOnLimit&&!auto&&!review&&result.limited){
           log(name+' 한도 도달 · '+queue[0]+'로 대체 대화')
         }
+        handoff={from:name,reason:step.reason}
         retry=true
         continue
       }

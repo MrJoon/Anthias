@@ -10,16 +10,16 @@
 <button hidden id="newThread" class="light" aria-label="새 대화"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M12 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-6M18 3l3 3-10 10-4 1 1-4z"/></svg></button><span id="connection">연결 중</span></div></header>
 <main>
 <button hidden id="retry" class="light">다시 연결</button>
-<section id="login" hidden>
+<section id="login" hidden><button type="button" class="light" data-language>English</button>
 <img src="/icon.svg" alt="" width="76" height="76"><h1>Anthias에 연결</h1>
 <section id="slackLogin" hidden>
-<button id="sendCode">Slack으로 인증 코드 받기</button>
+<button id="sendCode">웹훅으로 인증 코드 받기</button>
 <form id="codeForm" hidden><p id="codeTag"></p>
 <input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required placeholder="숫자 8자리" aria-label="Slack 인증 코드">
 <button id="verifyCode">인증하고 연결</button></form>
 <p>또는 접속 키로 연결하세요.</p></section>
 <p>서버의 설정 → 외부 접속에서 키를 복사하세요.</p>
-<form id="unlock"><input type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="접속 키" aria-label="접속 키"><button>연결</button></form>
+<button id="passkeyLogin" type="button" hidden>패스키로 로그인</button><form id="unlock"><input type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="접속 키" aria-label="접속 키"><button>연결</button></form>
 </section>
 <section id="room" hidden>
 <nav id="rail" aria-label="작업실 메뉴">
@@ -28,9 +28,9 @@
 <button class="light" data-screen="dash"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 19V12m8 7V4m8 15V8"/></svg>대시보드</button>
 <button class="light" data-screen="tools"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg>프로젝트</button>
 <button class="light" data-screen="prefs"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 7h4m4 0h8M4 17h8m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M16 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>설정</button>
-</div><div id="findThread"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" placeholder="대화 검색" aria-label="대화 검색" id="searchThread"></div><h3>최근 대화</h3><div id="threadList"></div><p id="noThreads" hidden>검색 결과가 없어요.</p>
+</div><select id="quickRepo" aria-label="프로젝트 전환" hidden></select><div id="findThread"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" placeholder="대화 검색" aria-label="대화 검색" id="searchThread"></div><div class="thread-tools"><h3>최근 대화</h3><button class="light" id="threadManage">관리</button></div><div id="threadList"></div><p id="noThreads" hidden>검색 결과가 없어요.</p>
 </nav><button hidden id="scrim" aria-label="메뉴 닫기"></button>
-<div id="surface">
+<div id="surface"><div id="approvalBox" hidden></div><div id="switchNotice" hidden></div>
 
 <section id="chatPage"><div id="messages" role="log" aria-label="대화 내용"></div>
 <div id="dock"><button type="button" class="light" id="sheetShade" hidden aria-label="옵션 닫기"></button><div id="quickOptions" aria-label="메시지 옵션" hidden></div><h2 hidden id="newTitle"></h2><form id="compose" hidden>
@@ -49,7 +49,7 @@
 <footer><button type="button" class="light" id="optionsBtn" aria-expanded="false" aria-label="첨부 및 작업 옵션">＋</button><span id="intentSwitch" role="group" aria-label="입력 모드"><button class="light" type="button" id="talkIntent">대화</button><button class="light" type="button" id="workIntent">작업</button></span><button type="button" class="light" id="activeModel"></button><button type="submit" id="startWork">작업 시작 ↗</button></footer>
 </form>
 </div></section>
-<section id="dashPage" hidden><h1>대시보드</h1><div id="meters"></div><section id="monitor" aria-label="작업 현황">
+<section id="dashPage" hidden><h1>대시보드</h1><div id="meters"></div><div id="usageView"></div><div id="savings"></div><div id="quotaChart"></div><section id="monitor" aria-label="작업 현황">
 <svg class="orbit" width="280" height="160" viewBox="0 0 280 160" aria-hidden="true">
 <g fill="none" stroke="#82eacc" stroke-width="1" transform="rotate(-25 150 80)">
 <ellipse cx="150" cy="80" rx="142" ry="56"/><ellipse cx="150" cy="80" rx="112" ry="43"/><ellipse cx="150" cy="80" rx="81" ry="30"/>
@@ -59,35 +59,65 @@
 </section>
 
 <div class="strip"><span id="limits"></span><button class="light" id="alerts">완료 알림 켜기</button></div>
-<details open class="panel"><summary>사용량 및 모델별 실행 통계</summary><div id="dashboard"></div><p>API 환산액 기준 · 성공률은 CLI 정상 완료 비율입니다. 기간별 통계는 최초 요청일 기준입니다.</p></details>
+<details class="panel"><summary>현재 프로젝트 · 기간별 및 모델별 통계</summary><div id="dashboard"></div><p>API 환산액 기준 · 성공률은 CLI 정상 완료 비율입니다. 기간별 통계는 최초 요청일 기준입니다.</p></details>
 
-<section id="studio-collab" class="st-collab"></section>
-<div id="aggregate"></div><p class="note">최근 작업 중 사용량이 확인된 단계만 합산합니다.</p></section>
-<section id="toolsPage" hidden><h1>프로젝트</h1><div id="projects" hidden class="actions"><select aria-label="프로젝트" id="repo"></select><button id="changeRepo" class="light">전환</button><button id="addRepo" class="light">+ 프로젝트</button></div>
+<details id="dashHistory" class="panel"><summary>실행 히스토리와 로그</summary><section id="studio-collab" class="st-collab"></section></details>
+<div id="aggregate" hidden></div></section>
+<section id="toolsPage" hidden><h1>프로젝트</h1><div id="projects" hidden class="actions"><select aria-label="프로젝트" id="repo"></select><button id="changeRepo" class="light">전환</button><button id="addRepo" class="light">기존 폴더 등록</button></div><div id="projectManager"></div><details id="designRequest" hidden class="panel"><summary>디자인 시안 · <span id="designTarget"></span></summary>
+<div class="design-card">
+<label>화면 크기<select id="designDevice"><option value="MOBILE">모바일</option><option value="DESKTOP">데스크톱</option></select></label>
+<label id="previewKind" hidden>Claude 출력<select id="previewType"><option value="static">Claude Code · 정적 SVG 시안</option><option value="artifact">Claude Design · Artifact 링크 (권한 필요)</option></select></label>
+<label>디자인 요청<textarea id="designBrief" rows="4" maxlength="2000" placeholder="예: 이번 주 구독 사용량과 남은 한도를 보여주는 대시보드"></textarea></label>
+<small>요청 내용과 화면 크기를 선택한 서비스에 전송합니다. 사용량이 차감될 수 있습니다. Stitch는 새 프로젝트를 만듭니다.</small>
+<button type="button" id="designRun">시안 요청</button>
+<div id="designResult" role="status"></div>
+</div></details><div id="delivery"></div><div id="workspaceHub"></div>
 </section>
-<section id="prefsPage" hidden><h1>설정</h1><h2>화면 및 설치</h2><div id="appearance"></div><h2 id="permissionTitle">접속 권한</h2><div id="permissions"><p id="hint"></p><button id="leave" class="light" hidden>연결 끊기</button><button id="changeKey" class="light" hidden>키 변경</button></div><h2 id="modelSection">모델과 도구</h2><details class="panel" id="providers" hidden>
+<section id="prefsPage" hidden><h1>설정</h1><button type="button" class="light" data-language>English</button><h2>화면 및 설치</h2><div id="appearance"></div><h2 id="permissionTitle">접속 권한</h2><div id="permissions"><p id="hint"></p><button id="leave" class="light" hidden>연결 끊기</button><button id="changeKey" class="light" hidden>키 변경</button></div><h2 id="modelSection">모델과 도구</h2><details class="panel" id="providers" hidden>
 <summary>에이전트 연결 및 자동 선택</summary>
 <div class="strip"><b>이 컴퓨터의 CLI</b><span id="saving" role="status"></span><button class="light" id="rescan">다시 확인</button></div>
-<div id="connections"></div>
+<div id="routingOptions" class="panel">
+<label><input type="checkbox" id="autoRoute" role="switch"> AI 자동 배정</label>
+<label><input type="checkbox" id="autoFallback" role="switch"> 실패·한도 도달 시 다른 AI로 전환</label>
+<p>자동 배정을 끄면 직접 선택한 AI만 사용하고 예약 실행은 멈춥니다. 대화는 기본 LLM을 사용합니다.</p>
+<div class="actions" id="routeCandidates"></div>
+<button type="button" id="saveRouting">배정 설정 저장</button>
+</div><p id="setupCheck"></p><div id="connections"></div>
 <p>사용을 허용하고 연결이 확인된 CLI만 실행합니다. 로그인이나 설치 후 다시 확인하세요. 실행 중에는 설정을 바꿀 수 없습니다.</p>
 <h3>작업별 선호 에이전트</h3>
 <div id="preferred" class="choices"></div>
 <p>선호도는 자동 선택에 가산점으로 반영됩니다. 최근 결과를 펼쳐 평가하면 이 컴퓨터에서 같은 유형의 작업을 배정할 때 참고합니다. 평가를 다시 누르면 취소됩니다.</p>
 </details>
-<h2>다른 PC</h2>
+<section id="designPanel" hidden>
+<h2>디자인</h2>
+<div class="panel design-card">
+<div class="design-title"><strong>기본 디자인 도구</strong><span class="cd-badge" id="designBadge"></span></div>
+<p>대화와 개발에 쓰는 기본 LLM은 그대로 유지됩니다.</p>
+<div id="designConnections"></div>
+<div class="design-pick"><select id="designDefault" aria-label="기본 디자인 도구">
+<option value="">사용 안 함</option><option value="claude">Claude Design</option><option value="stitch">Google Stitch</option>
+</select><button type="button" id="designSave">기본값 저장</button></div>
+<small>Claude 연결 확인은 짧은 모델 요청 1회를 사용합니다. Stitch는 프로젝트 목록 접근만 확인합니다. 시안은 생성하지 않습니다.</small>
+<div id="designStatus" role="status"></div>
+</div></section>
+<div id="phoneTools"></div><div id="teamSettings"></div><div id="creationSettings"></div><div id="settingsBackup"></div><h2>다른 PC</h2>
 <details class="panel" id="pcPanel"><summary>저장한 PC</summary>
 <p>이 브라우저의 현재 사이트에 이름과 HTTPS 주소만 저장합니다. PC마다 별도로 로그인하세요. 목록에서 삭제해도 열린 세션은 유지됩니다.</p>
 <form id="pcForm" autocomplete="off">
 <label>PC 이름<input name="pcName" maxlength="40" required placeholder="작업실"></label>
 <label>Anthias 주소<input name="pcUrl" type="url" required placeholder="https://pc.example.com"></label>
 <button>등록</button></form>
-<div role="status" id="pcNotice"></div><div id="pcList"></div>
+<div role="status" id="pcNotice"></div><div id="pcList"></div><div id="peerTasks"></div>
 </details>
-<h2 id="externalSection">외부 연결</h2><details id="slackPanel" class="panel" hidden><summary>Slack 접속 알림 · 인증</summary>
+<h2 id="externalSection">외부 연결</h2><details id="slackPanel" class="panel" hidden><summary>웹훅 · 접속 인증과 작업 알림</summary>
 <p id="slackStatus"></p>
-<input type="password" id="hook" aria-label="Slack 웹훅 주소" autocomplete="off" spellcheck="false">
+<label>인증 채널<select id="hookKind"></select></label>
+<label><input id="splitHook" type="checkbox"> 작업 알림은 다른 채널로 보내기</label>
+<div id="notifyFields" hidden><label>작업 채널<select id="notifyKind"></select></label>
+<input type="password" id="notifyUrl" aria-label="작업 알림 웹훅 주소" autocomplete="off" placeholder="작업 알림 웹훅 URL"></div>
+<input type="password" id="hook" aria-label="인증 웹훅 주소" autocomplete="off" spellcheck="false">
 <label><input type="checkbox" id="slackAlerts"> 외부 접속 시도와 인증 결과 알림</label>
-<label>Slack으로 인증한 기기의 권한<select id="slackMode">
+<label>웹훅으로 인증한 기기의 권한<select id="slackMode">
 <option value="off">코드 발급 안 함</option><option value="view">조회 전용</option><option value="direct">인증 후 바로 실행 (24시간)</option><option value="request">요청마다 승인</option><option value="away">기존 사전 승인 한도 공유</option>
 </select></label>
 <p>코드는 5분, 연결은 24시간 유효합니다. 바로 실행을 선택하면 인증 코드를 받은 사용자는 연결이 만료될 때까지 횟수 제한 없이 작업을 실행할 수 있습니다. 한도 공유 시 채널 멤버도 발급된 사전 승인 잔여 횟수만큼 작업을 실행할 수 있습니다. 설정을 저장하면 기존 Slack 연결은 종료됩니다.</p>

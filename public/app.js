@@ -1,3 +1,10 @@
+import {mountLanguage} from './language.js'
+import {mountDesign} from './design-ui.js'
+import {mountHub,setupPasskey} from './hub-ui.js'
+import {smallTalk,explainOnly} from './planner.js'
+import {displayStatus,priority,deferDenied} from './allocation.js'
+import {connectSession,authorized} from './auth.js'
+import {mountStation,stationControls,executionOptions,setupExecution} from './station.js'
 import {mountConversation} from './conversation.js'
 import {mountConductor,readRemoteDefaultLlm} from './conductor.js'
 import {mountImages,imagePayload} from './images.js'
@@ -5,7 +12,8 @@ import {mountNotifications} from './notifications.js'
 import {mountDevUI} from './devui.js'
 if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>{})
 import {classify,categories,recommend,balance} from './routing.js'
-import {dashboard} from './dashboard.js'
+import {mountManagement} from './manage.js'
+import {dashboard,usageView} from './dashboard.js'
 import {estimate,models,plan,needsReview} from './planner.js'
 import {mountExtras} from './extras.js'
 import {showBrowser} from './browser.js'
@@ -94,7 +102,7 @@ function monitor(data){
   tick()
   const last=job?.steps.at(-1)
   const title=active?(step?step.name+' · '+specification(step)+' · '+step.role+' 중':'작업 폴더 준비 중')
-    :pending.length?'승인할 작업이 있어요':recent?'최근 작업 · '+recent.status:'작업을 시작할 수 있어요'
+    :pending.length?'승인할 작업이 있어요':recent?'최근 작업 · '+displayStatus(recent):'작업을 시작할 수 있어요'
   element(signal,'h2',live.length>1?live.map(s=>s.name).join(' + ')+' · 병렬 개발 중':title)
   if(job) element(signal,'p',job.prompt)
   else element(signal,'p','작업을 요청하면 담당 에이전트와 진행 단계가 여기에 표시됩니다.')
@@ -109,7 +117,7 @@ function monitor(data){
         const current=steps.at(-1)
         stages.push([role,current?.name||'—',current?.status||'예정'])
       }
-      stages.push(['결과',active?'대기':job.status,active?'예정':job.status])
+      stages.push(['결과',active?'대기':displayStatus(job),active?'예정':job.status])
     }
     for(const [label,value,status='완료'] of stages){
       const li=element(timeline,'li','')
@@ -133,7 +141,13 @@ function preview(){
   const parallel=job.mode==='Parallel'||job.mode==='Auto'&&/병렬|동시에|in parallel/i.test(job.prompt)
   const defaultLlm=context.remote?readRemoteDefaultLlm():context.mainChat
   const defaultName=defaultLlm?.name&&context.available.includes(defaultLlm.name)?defaultLlm.name:null
-  const ranked=category=>balance(recommend(context.order,context.stats||{},context.quota,{...job,category},context.preferred),job,context.quota,defaultName,context.jobs)
+  const effective=context.effectiveQuota||context.quota
+  const floor=context.remote?0:Number($('#minQuota')?.value||0)
+  const ranked=category=>{
+    const rows=balance(recommend(context.order,context.stats||{},effective,{...job,category},context.preferred),job,effective,defaultName,context.jobs)
+    const list=priority(rows.filter(r=>!floor||r.remaining>floor),context.remote?'balanced':$('#strategy')?.value,effective,context.reserve)
+    return category==='review'||smallTalk(job.prompt)||explainOnly(job.prompt)?list:deferDenied(list,context.deferred||[])
+  }
   const kind=classify(job.prompt)
   const rows=ranked(kind)
   const first=rows[0]
@@ -146,6 +160,7 @@ function preview(){
   box.replaceChildren()
   if(first&&auto){
     const factors=[categories[kind]]
+    if(!context.remote)factors.push(first.reason)
     if(context.remote){
       if(defaultName)factors.push('기본 LLM · '+defaultName)
       factors.push('예상 배정 · 실제 배정은 로컬 설정 적용')
@@ -205,8 +220,8 @@ function notify(data){
   const running=new Set()
   for(const job of data.jobs){
     if(job.status==='실행 중')running.add(job.id)
-    else if(seenJobs.has(job.id)&&alerts.get()==='yes'&&window.Notification?.permission==='granted'){
-      try{new Notification('Anthias · '+job.status,{body:data.project+' · '+(job.session||'기본')})}catch{}
+    else if(!data.pushEnabled&&seenJobs.has(job.id)&&alerts.get()==='yes'&&window.Notification?.permission==='granted'){
+      try{new Notification('Anthias · '+displayStatus(job),{body:data.project+' · '+(job.session||'기본')})}catch{}
     }
   }
   seenJobs=running
@@ -217,6 +232,42 @@ function providerPanel(data){
   panel.hidden=data.remote
   if(data.remote)return
   const disabled=data.jobs.some(j=>j.status==='실행 중')
+  const countReady=data.available.length
+  $('#setupCheck').textContent=document.documentElement.lang==='en'?
+    countReady+' CLIs ready · '+(countReady<1?'Install and sign in to one CLI to start.':countReady===1?'One CLI can run tasks. Connect another for collaboration.':'Multi-agent tasks available.'):
+    '연결된 도구 '+countReady+'개 · '+(countReady<1?'도구 하나를 설치하고 로그인하세요.':countReady===1?'작업 실행 가능 · 협업하려면 도구 하나를 더 연결하세요.':'여러 AI가 함께 작업할 수 있습니다.')
+  const rules=data.routingPolicy||{auto:true,fallback:true,excluded:[]}
+  const stamp=JSON.stringify([rules,data.providers.map(p=>[p.name,p.installed,p.enabled])])
+  const choices=$('#routeCandidates')
+  if(choices.dataset.stamp!==stamp){
+    choices.dataset.stamp=stamp
+    $('#autoRoute').checked=rules.auto
+    $('#autoFallback').checked=rules.fallback
+    choices.replaceChildren()
+    for(const provider of data.providers){
+      const label=element(choices,'label',provider.name)
+      const check=element(label,'input','')
+      check.type='checkbox'
+      check.value=provider.name
+      check.checked=!rules.excluded.includes(provider.name)
+      check.disabled=!provider.enabled||!provider.installed
+      label.prepend(check)
+    }
+  }
+  $('#saveRouting').disabled=disabled
+  $('#saveRouting').onclick=async()=>{
+    const auto=$('#autoRoute').checked,fallback=$('#autoFallback').checked
+    const excluded=[...choices.querySelectorAll('input:not(:checked)')].map(n=>n.value)
+    if(auto&&data.available.length&&data.available.every(name=>excluded.includes(name))){
+      $('#saving').textContent='자동 배정할 AI를 선택하세요.'
+      return
+    }
+    if(await post('/routing',{auto,fallback,excluded})){
+      $('#saving').textContent='배정 설정 저장 완료'
+      last=''
+      await refresh()
+    }
+  }
   const grid=$('#connections')
   grid.replaceChildren()
   for(const p of data.providers){
@@ -233,6 +284,8 @@ function providerPanel(data){
       if(!await configure({action:'toggle',name:p.name,enabled:toggle.checked}))providerPanel(data)
     }
     element(row,'span',p.status)
+    const commands={Codex:'codex login',Claude:'claude auth login',Grok:'grok login',Gemini:'agy login'}
+    if(!p.ready&&commands[p.name]&&p.enabled)element(row,'code',p.installed?commands[p.name]:({Claude:'npm install -g @anthropic-ai/claude-code',Codex:'npm install -g @openai/codex',Gemini:'https://antigravity.google/',Grok:'https://docs.grok.com/build/overview'})[p.name])
     const reserveLabel=element(row,'label','자동 모드 보존 한도')
     const reserve=element(reserveLabel,'select','')
     const current=Number(data.reserve?.[p.name]??0)
@@ -303,6 +356,7 @@ function rate(parent,job,step,index){
 
 function preferences(data){
   providerPanel(data)
+  mountDesign(data,refresh)
   notify(data)
   $('#projects').hidden=data.remote
   $('#recovery').hidden=data.remote
@@ -323,6 +377,7 @@ function preferences(data){
   filter.replaceChildren(new Option('모든 세션',''),...sessions.map(s=>new Option(s,s)))
   filter.value=sessions.includes(selected)?selected:''
   dashboard($('#dashboard'),data.metrics)
+  usageView($('#usageView'),data)
   $('#limits').textContent=(data.checkedAt?'한도 확인 '+new Date(data.checkedAt).toLocaleTimeString('ko'):'한도 확인 중')+
     ' · 사용 가능 '+data.available.length+'개'
   $('#alerts').textContent=alerts.get()==='yes'?'알림 끄기':'완료 알림 켜기'
@@ -349,6 +404,7 @@ function controls(card,job,data,running){
   }
   if(job.tokens||job.usd)element(card,'p','단계 예산 · '+[job.tokens?count(job.tokens)+' 토큰':'',job.usd?'$'+job.usd:''].filter(Boolean).join(' · '))
   if(data.remote||!job.baseCommit||job.chat&&job.status!=='실행 중')return
+  stationControls(card,job,context,post)
   if(job.applied)return element(card,'p',job.pushed?'✓ 푸시 완료 '+job.commit.slice(0,8):job.commit?'커밋 완료 · 푸시 확인 필요':'✓ 원본에 반영됨')
   const actions=element(card,'section','')
   actions.className='actions tools'
@@ -358,7 +414,7 @@ function controls(card,job,data,running){
   }
   if(running||job.parts&&!job.merged)return
   element(actions,'button','변경 비교').onclick=async()=>{
-    const response=await fetch('/diff/'+job.id)
+    const response=await authorized('/diff/'+job.id)
     if(!response.ok)return alert('비교할 수 없습니다. 작업 폴더와 변경 파일 크기를 확인해 주세요.')
     const {hash,diff,target}=await response.json()
     $('#patch').textContent=diff||'변경된 파일이 없습니다.'
@@ -423,6 +479,8 @@ function initSchedule(){
   if(footer)compose.insertBefore(fieldset,footer)
   else compose.append(fieldset)
   when.disabled=true
+  setupExecution(fieldset)
+  fieldset.addEventListener("change",preview)
   queue.onchange=()=>{when.disabled=!queue.checked;syncSubmit()}
 }
 
@@ -436,16 +494,16 @@ function draw(data){
   $('#project').textContent=data.project
   monitor(data)
   const grant=data.grant
-  const canSubmit=!data.remote||!!grant
+  const canSubmit=!data.remote||!!grant&&!data.requestsBlocked
   const pending=data.remote && grant && !grant.direct && !grant.remaining
   const running=data.jobs.some(j=>j.status==='실행 중')
   $('#newTitle').textContent=canSubmit?'새 작업':'외부 접속'
   $('#compose').hidden=!canSubmit
   if($('#schedule'))$('#schedule').hidden=data.remote
-  $('#access').hidden=data.remote
-  $('#changeKey').hidden=$('#leave').hidden=!data.remote
+  $('#access').hidden=data.remote||!!data.device
+  $('#changeKey').hidden=$('#leave').hidden=!data.remote&&!data.device
   const policy=grant ? new Date(grant.expires).toLocaleString('ko')+' 만료 · '+(grant.direct?'세션 즉시 실행':'즉시 실행 '+grant.remaining+'건 남음') : ''
-  if(!data.remote){
+  if(!data.remote&&!data.device){
     $('#viewKey').textContent=data.key
     $('#issued').hidden=!grant
     $('#expiry').textContent=policy
@@ -458,6 +516,11 @@ function draw(data){
     for(const name of data.available)select.add(new Option(name,name))
     select.value=data.available.includes(previous)||['Auto','Review','Parallel'].includes(previous)?previous:'Auto'
   }
+  const off=data.routingPolicy?.auto===false
+  for(const option of Array.from(select.options).slice(0,3))option.disabled=off
+  if(off&&!data.available.includes(select.value)){
+    select.value=data.available.includes(data.mainChat?.name)?data.mainChat.name:data.available[0]||''
+  }
   context=data
   if(select.value!==previous)chooseMode()
   preview()
@@ -465,10 +528,10 @@ function draw(data){
   const visible=data.jobs.filter(j=>!$('#filter').value||$('#filter').value===(j.session||'기본'))
   totals($('#aggregate'),visible.flatMap(j=>j.steps))
   syncSubmit()
-  $('#hint').textContent=!data.remote?'현재 커밋을 별도 폴더에 복사합니다. 원본에는 자동 반영되지 않습니다.'
-    :!grant?'조회 전용 · 요청 키로 다시 연결하면 작업을 맡길 수 있습니다.'
+  $('#hint').textContent=data.device?data.device.name+' · '+data.device.role+' · '+new Date(data.device.expires).toLocaleString('ko')+' 만료':!data.remote?'현재 커밋을 별도 폴더에 복사합니다. 원본에는 자동 반영되지 않습니다.'
+    :data.requestsBlocked?'프로젝트 설정에서 외부 작업 요청이 꺼져 있습니다.':!grant?'조회 전용 · 요청 키로 다시 연결하면 작업을 맡길 수 있습니다.'
     :policy+(pending?' · 관리자 승인 후 실행됩니다.':' · 요청 즉시 실행됩니다.')
-  if(data.sessionExpires)$('#hint').textContent+=' · Slack 연결 만료 '+new Date(data.sessionExpires).toLocaleString('ko')
+  if(data.sessionExpires)$('#hint').textContent+=' · 웹훅 인증 연결 만료 '+new Date(data.sessionExpires).toLocaleString('ko')
   const list=$('#jobs')
   const open=[...list.querySelectorAll('details[open]')].map(n=>n.id)
   list.replaceChildren()
@@ -476,7 +539,17 @@ function draw(data){
   for(const j of visible){
     const card=element(list,'article','')
     const head=element(card,'div',(j.remote?'원격 · ':'')+(j.session||'기본')+' · '+j.mode+' · '+new Date(j.date).toLocaleString('ko'))
-    element(head,'em',j.status)
+    element(head,'em',displayStatus(j))
+    if(j.trial)element(card,'small','구독 한도 비교 · '+(j.trial.arm==='auto'?'최적화 Auto':'기준 배정'))
+    if(j.meter?.reason)element(card,'small','한도 실측 · '+j.meter.reason)
+    for(const name of j.meter?.used||[]){
+      const readings=j.meter.rows[name]
+      const show=r=>r.reason||r.start+'% → '+r.end+'%'
+      element(card,'small',name+' · 5시간 '+show(readings.five)+' · 주간 '+show(readings.week))
+    }
+    if(j.routing)element(card,'small','최초 추천 '+j.routing.name+' · '+j.routing.reason+
+      (j.routing.held?' · 다른 작업 예상 사용량 '+j.routing.held.toFixed(1)+'%p 반영':''))
+    for(const step of j.steps)if(step.handoff)element(card,'small',step.handoff.from+' · '+step.handoff.reason+' → '+step.name)
     element(card,'strong',j.prompt)
     totals(card,j.steps)
     if(j.status==='승인 대기')element(card,'p',(j.model||'모델 자동')+' · '+(j.effort||'auto'))
@@ -542,15 +615,26 @@ function draw(data){
 let awaitingKey=false
 let slackEnabled=false,challenge='',settingsView='',loginAttempt=false
 function slackSettings(data){
-  $('#slackPanel').hidden=data.remote
+  $('#slackPanel').hidden=data.remote||!!data.device
   if(data.remote||!data.slack)return
   const s=data.slack
-  $('#slackStatus').textContent=s.registered?'웹훅 등록됨 · Slack 연결 '+s.sessions+'개':'등록된 웹훅 없음'
-  const snapshot=JSON.stringify([data.projectId,s.registered,s.mode,s.alerts])
+  $('#slackStatus').textContent=s.registered?'웹훅 등록됨 · 웹훅 인증 연결 '+s.sessions+'개':'등록된 웹훅 없음'
+  const snapshot=JSON.stringify([data.projectId,s.registered,s.mode,s.alerts,data.webhooks])
   if(snapshot!==settingsView){
     settingsView=snapshot
+    for(const id of ['hookKind','notifyKind']){
+      const input=$('#'+id)
+      if(!input.options.length){
+        for(const [key,label] of Object.entries({slack:'Slack',discord:'Discord',teams:'Microsoft Teams',google:'Google Chat',mattermost:'Mattermost',telegram:'Telegram',custom:'Custom HTTPS · JSON'}))input.add(new Option(label,key))
+      }
+      input.value=data.webhooks?.[id==='hookKind'?'kind':'notifyKind']||'slack'
+    }
+    $('#splitHook').checked=!!data.webhooks?.separate
+    $('#splitHook').onchange=()=>{$('#notifyFields').hidden=!$('#splitHook').checked}
+    $('#splitHook').onchange()
+    $('#notifyUrl').value=''
     $('#hook').value=''
-    $('#hook').placeholder=s.registered?'기존 주소 유지 · 교체할 때만 입력':'Slack Incoming Webhook URL'
+    $('#hook').placeholder=s.registered?'기존 주소 유지 · 교체할 때만 입력':'HTTPS Webhook URL'
     $('#slackAlerts').checked=s.alerts
     $('#slackMode').value=s.mode
   }
@@ -593,12 +677,16 @@ async function setupSlack(action){
   const body={action}
   if(action==='save'){
     body.url=$('#hook').value.trim()
+    body.kind=$('#hookKind').value
+    body.separate=$('#splitHook').checked
+    body.notifyKind=$('#notifyKind').value
+    body.notifyUrl=$('#notifyUrl').value.trim()
     body.alerts=$('#slackAlerts').checked
     body.mode=$('#slackMode').value
     if(body.mode==='away'&&!confirm('이 채널에 접근 가능한 모든 사람이 사전 승인 키의 남은 횟수로 서버에서 즉시 코드를 실행할 수 있습니다. 허용할까요?'))return
-    if(body.mode==='direct'&&!confirm('Slack 코드로 인증하면 24시간 동안 별도 승인 없이 서버에서 작업을 실행할 수 있습니다. 이 채널에 허용할까요?'))return
+    if(body.mode==='direct'&&!confirm('웹훅 코드로 인증하면 24시간 동안 별도 승인 없이 서버에서 작업을 실행할 수 있습니다. 이 채널에 허용할까요?'))return
     if(!['direct','off','away'].includes(body.mode)&&!confirm('이 채널을 읽을 수 있는 사람은 코드를 요청해 프로젝트 기록을 볼 수 있습니다. 이 채널에 허용할까요?'))return
-  }else if(action==='remove'&&!confirm('접속 웹훅을 삭제하고 Slack 연결을 모두 종료할까요?'))return
+  }else if(action==='remove'&&!confirm('접속 웹훅을 삭제하고 웹훅 인증 연결을 모두 종료할까요?'))return
   $('#slackResult').textContent='처리 중…'
   if(await post('/slack',body)){
     $('#hook').value=''
@@ -616,13 +704,19 @@ async function slackLogin(action){
     const r=await fetch('/auth/'+action,{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(action==='code'?{}:{id:challenge,code:$('#otp').value.trim()})})
     if(!r.ok){
-      $('#error').textContent=({401:'코드가 틀렸거나 만료됐습니다.',403:'서버 설정에서 Slack 인증을 활성화해 주세요.',429:'코드는 1분에 1회, 시간당 10회까지 요청할 수 있습니다.'})[r.status]||'Slack 인증 요청에 실패했습니다.'
+      if(r.status===429&&r.headers.get('Retry-After')){
+        const minutes=Math.ceil(Number(r.headers.get('Retry-After'))/60)
+        const left=(minutes>=60?Math.floor(minutes/60)+'시간 ':'')+(minutes%60?minutes%60+'분':'')
+        $('#error').textContent='인증번호 5회 실패로 현재 IP가 24시간 차단되었습니다. 약 '+left.trim()+' 후 새 코드를 요청하세요.'
+        return
+      }
+      $('#error').textContent=({401:'코드가 틀렸거나 만료됐습니다.',403:'서버 설정에서 웹훅 인증을 활성화해 주세요.',429:'코드는 1분에 1회, 시간당 10회까지 요청할 수 있습니다.'})[r.status]||'웹훅 인증 요청에 실패했습니다.'
       return
     }
     const data=await r.json()
     if(action==='code'){
       challenge=data.id
-      $('#codeTag').textContent='요청 '+data.tag+' · Slack에서 같은 번호의 코드를 확인하세요. 5분간 유효합니다.'
+      $('#codeTag').textContent='요청 '+data.tag+' · 인증 채널에서 같은 번호의 코드를 확인하세요. 5분간 유효합니다.'
       $('#codeForm').hidden=false
       $('#otp').value=''
       $('#otp').focus()
@@ -637,7 +731,7 @@ async function slackLogin(action){
   finally{button.disabled=false}
 }
 function logout(){
-  if(context?.sessionExpires)void fetch('/auth/logout',{method:'POST',headers:headers(),keepalive:true}).catch(()=>{})
+  if(context?.sessionExpires||context?.device)void fetch('/auth/logout',{method:'POST',headers:headers(),keepalive:true}).catch(()=>{})
   accessKey.set('')
 }
 
@@ -646,6 +740,7 @@ function requireKey(){
   $('#codeForm').hidden=true
   const expired=!!accessKey.get()
   accessKey.set('')
+  if(context?.device){window.location.reload();return}
   awaitingKey=true
   last=''
   lastProject=undefined
@@ -694,10 +789,15 @@ async function refresh(){
     stage='render'
     const snapshot=JSON.stringify(data)
     if(snapshot!==last){
+      connectSession(headers,data)
       draw(data)
       for(const mount of [mountConductor,mountImages,mountNotifications,mountDevUI,mountConversation]){
         try{mount(data)}catch(error){console.error(error)}
       }
+      mountManagement(data,headers,refresh,post)
+      mountStation(data,post,refresh)
+      mountHub(data,refresh)
+      $('#monitor').hidden=!data.jobs.some(j=>['실행 중','승인 대기','대기열'].includes(j.status))
       last=snapshot
     }
     $('#connection').textContent='● 연결됨'
@@ -711,25 +811,32 @@ async function refresh(){
     busy=false
   }
 }
-let sending=false
+let sending=false,unconfirmed
 async function post(path,body){
   if(sending)return
   sending=true
+  if(path==='/jobs'&&window.crypto?.randomUUID){
+    const payload=JSON.stringify(body)
+    if(unconfirmed?.payload!==payload)unconfirmed={payload,id:window.crypto.randomUUID()}
+    body={...body,requestId:unconfirmed.id}
+  }
   $('#error').textContent=''
   try{
-    const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',
+    const r=await authorized(path,{method:'POST',headers:{'Content-Type':'application/json',
       ...headers()},body:JSON.stringify(body)})
     if(r.status===401){requireKey();return false}
     if(!r.ok){
-      $('#error').textContent=({422:'연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.',409:'작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.',429:'승인 대기 요청은 최대 5건입니다.',401:'키가 만료되었습니다.'})[r.status]||'요청을 처리하지 못했습니다.'
+      $('#error').textContent=({428:'소유자 확인을 취소했습니다.',403:'권한 또는 확인 암호를 확인하세요.',422:'연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.',409:'작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.',429:'승인 대기 요청은 최대 5건입니다.',401:'키가 만료되었습니다.'})[r.status]||'요청을 처리하지 못했습니다.'
       return false
     }
+    if(path==='/jobs')unconfirmed=null
     return true
-  }catch{$('#error').textContent='연결이 끊어졌습니다. 최근 작업을 확인해 주세요.'}
+  }catch{$('#error').textContent=path==='/jobs'&&unconfirmed?'응답을 받지 못했습니다. 최근 작업을 확인하세요. 같은 탭에서 동일한 요청을 다시 보내면 중복 접수를 방지합니다.':'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.'}
   finally{sending=false;refresh()}
 }
 
 function init(){
+  setupPasskey()
   $('#mode').onchange=chooseMode
   $('#model').onchange=$('#effort').onchange=$('#compose textarea').oninput=preview
   $('#rescan').onclick=()=>configure({action:'refresh'})
@@ -795,7 +902,7 @@ function init(){
   }
   $('#compose').onsubmit=async e=>{
     e.preventDefault()
-    if(!context)return
+    if(!context||context.requestsBlocked)return
     const prompt=$('#compose textarea').value.trim()
     const queue=!context.remote&&!!$('#queue')?.checked
     const whenValue=!context.remote&&$('#when')?.value?Date.parse($('#when').value):0
@@ -810,7 +917,9 @@ function init(){
     const defaultLlm=context.remote&&remoteDef?.name&&context.available.includes(remoteDef.name)?remoteDef.name:''
     if(defaultLlm&&picked.mode===defaultLlm&&!picked.model&&remoteDef.model&&models[defaultLlm]?.includes(remoteDef.model))picked.model=remoteDef.model
     if(defaultLlm&&picked.effort==='auto'&&remoteDef.effort&&remoteDef.effort!=='auto')picked.effort=remoteDef.effort
-    if(prompt && await post('/jobs',{chat,image,prompt,...picked,...(defaultLlm?{defaultLlm}:{}),projectId:context.projectId,session:$('#session').value,recover:$('#recover').checked,tokens:Number($('#tokens').value),usd:Number($('#usd').value),queue,when,repair})){
+    const execution=chat||context.remote?{}:executionOptions()
+    if(!execution)return
+    if(prompt && await post('/jobs',{...execution,chat,image,prompt,...picked,...(defaultLlm?{defaultLlm}:{}),projectId:context.projectId,session:$('#session').value,recover:$('#recover').checked,tokens:Number($('#tokens').value),usd:Number($('#usd').value),queue,when,repair})){
       $('#compose textarea').value=''
       $('#compose').dispatchEvent(new window.Event('anthias:submitted'))
       if($('#when'))$('#when').value=''
@@ -869,3 +978,5 @@ function init(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true})
 else init()
+
+mountLanguage()

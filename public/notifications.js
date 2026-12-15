@@ -57,9 +57,9 @@ function updateHint(ctrl,registered,enabled){
   if(!registered){
     ctrl.hint.textContent='웹훅을 먼저 등록하면 작업 완료와 원격 승인 요청 알림을 켤 수 있습니다.'
   }else if(enabled){
-    ctrl.hint.textContent='켜짐 · 작업 완료와 원격 승인 요청 시 최소 정보(프롬프트·코드 제외)만 Slack으로 보냅니다. 접속 알림과 별개로 즉시 적용됩니다.'
+    ctrl.hint.textContent='켜짐 · 작업 완료와 원격 승인 요청 시 최소 정보(프롬프트·코드 제외)만 작업 웹훅으로 보냅니다. 접속 알림과 별개로 즉시 적용됩니다.'
   }else{
-    ctrl.hint.textContent='꺼짐 · 켜면 작업 완료와 원격 승인 요청 시 최소 정보만 Slack으로 알립니다. 접속 알림과 별개로 즉시 적용됩니다.'
+    ctrl.hint.textContent='꺼짐 · 켜면 작업 완료와 원격 승인 요청 시 최소 정보만 작업 웹훅으로 알립니다. 접속 알림과 별개로 즉시 적용됩니다.'
   }
 }
 

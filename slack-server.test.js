@@ -23,9 +23,9 @@ async function fixture(t){
   })
   t.after(()=>{child.kill();rmSync(cwd,{recursive:true,force:true})})
   await once(child.stdout,'data')
-  async function request(remote,path,body,status,secret){
+  async function request(remote,path,body,status,secret,ip){
     const origin='http://127.0.0.1:'+(port+Number(remote))
-    const r=await fetch(origin+path,{method:body?'POST':'GET',headers:{origin,'content-type':'application/json',...(secret?{authorization:'Bearer '+secret}:{})},body:body?JSON.stringify(body):undefined})
+    const r=await fetch(origin+path,{method:body?'POST':'GET',headers:{origin,...(ip?{'cf-connecting-ip':ip}:{}),'content-type':'application/json',...(secret?{authorization:'Bearer '+secret}:{})},body:body?JSON.stringify(body):undefined})
     assert.equal(r.status,status,path)
     return r.json()
   }
@@ -84,4 +84,17 @@ for(const mode of ['request','direct'])test('Slack 인증 후 연결 실행 권�
   assert.equal((await submit()).status,'실행 중')
   await request(true,'/auth/logout',{},200,secret)
   await request(true,'/state',null,401,secret)
+})
+
+test('Cloudflare IP별 OTP 차단과 Slack 경보는 일반 알림 설정과 독립적이다',async t=>{
+  const {request,url,cwd}=await fixture(t)
+  await request(false,'/slack',{action:'save',url,alerts:false,mode:'direct'},200)
+  const {id}=await request(true,'/auth/code',{},200,null,'192.0.2.20')
+  for(let i=1;i<=5;i++)await request(true,'/auth/verify',{id,code:'bad'},i===5?429:401,null,'192.0.2.20')
+  assert.equal((await request(true,'/auth/code',{},429,null,'192.0.2.20')).blocked,true)
+  assert.equal((await request(true,'/auth/code',{},429,null,'192.0.2.21')).blocked,undefined)
+  const out=readFileSync(cwd+'/out','utf8').split('\n').filter(line=>line.includes('차단'))
+  assert.equal(out.length,1)
+  assert.match(out[0],/192\.0\.2\.20/)
+  assert(!out[0].includes(id))
 })

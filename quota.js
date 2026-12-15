@@ -83,10 +83,12 @@ export async function readQuota(names=["Codex","Gemini"]) {
 }
 
 // Only show a change that can be observed in the same five-hour allowance.
-export function quotaChange(before,after,steps){
+export function quotaChange(before,after,steps,windowKey='five'){
   const result={}
   for(const {name} of steps){
-    const start=before[name]?.five,end=after[name]?.five
+    const start=before[name]?.[windowKey],end=after[name]?.[windowKey]
+    const reset=windowKey+'ResetAt'
+    if(before[name]?.[reset]&&after[name]?.[reset]&&before[name][reset]!==after[name][reset])continue
     if(okPct(start)&&okPct(end)&&start>end)result[name]=Math.round((start-end)*100)/100
   }
   return result

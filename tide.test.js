@@ -58,3 +58,12 @@ test('repaints without duplicate content and handles empty or null input', () =>
   assert.match(root.textContent || '', /사용 가능한 에이전트가 없습니다/);
   assert.doesNotThrow(() => renderMeters(null, {}));
 });
+
+test('지원하는 네 CLI를 표시하고 비활성 사유와 미측정 값을 구분한다',()=>{
+ const root=mount()
+ renderMeters(root,{available:['Codex','Gemini'],providerStatus:[{name:'Claude',status:'사용 안 함'},{name:'Grok',status:'미설치'}]})
+ assert.equal(root.querySelectorAll('.tide-meter').length,4)
+ assert.equal(root.querySelectorAll('[aria-disabled=true]').length,2)
+ assert.match(root.querySelector('[data-provider=Grok]').textContent,/미설치/)
+ assert.doesNotMatch(root.querySelector('[data-provider=Claude]').textContent,/0%/)
+})

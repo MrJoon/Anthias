@@ -175,7 +175,7 @@ test('원격 웹에서도 설정과 채팅 옵션에서 기본 LLM을 바꾸고 
  const requests=[]
  const key='r'.repeat(32)
  const state={
-   jobs:[],remote:true,grant:{direct:true,expires:Date.now()+600000},
+   jobs:[],remote:true,creationMode:'ask',grant:{direct:true,expires:Date.now()+600000},
    available:['Codex','Gemini'],order:['Gemini'],
    quota:{Codex:{five:6,week:62},Gemini:{five:98,week:83}},
    projectId:'p',project:'test'
@@ -195,12 +195,22 @@ test('원격 웹에서도 설정과 채팅 옵션에서 기본 LLM을 바꾸고 
    saved[keyName]=globalThis[keyName];globalThis[keyName]=value
  }
  t.after(()=>{Object.assign(globalThis,saved);window.close()})
+ window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+ window.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
  await import('./public/app.js?remotedefault')
  await new Promise(r=>setImmediate(r))
  const el=s=>document.querySelector(s)
  el('[data-screen=prefs]').click()
  assert.equal(el('#modelSection').hidden,false)
  assert.equal(el('#remoteDefaultLlm').hidden,false)
+ assert.equal(el('[data-screen=tools]').hidden,false)
+ el('[data-screen=tools]').click()
+ assert(!el('#toolsPage').hidden)
+ assert(el('#projects').hidden)
+ el('#projectManager button').click()
+ el('.manage-box input').value='첫 프로젝트'
+ await el('.manage-box button.primary').onclick()
+ assert.deepEqual(requests.at(-1),{url:'/project-create',body:{projectId:'p',name:'첫 프로젝트'}})
  assert.equal(el('#conductor').hidden,true)
  el('[data-screen=chat]').click()
  el('#optionsBtn').click()

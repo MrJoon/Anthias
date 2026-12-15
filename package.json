@@ -7,9 +7,16 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "doctor": "node doctor.mjs"
   },
   "devDependencies": {
     "jsdom": "^26.1.0"
-  }
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@simplewebauthn/server": "^13.3.3",
+    "web-push": "^3.6.7"
+  },
+  "license": "Apache-2.0"
 }

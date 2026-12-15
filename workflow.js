@@ -133,22 +133,28 @@ export function assignWave(ranked,pool){
     const names=ranked[0].map(r=>r.name)
     return [names.length?names:pool]
   }
-  let best=null,bestScore=-Infinity
+  // A wave must compare the same objective as the individual task.
+  // When units differ, maximize the number of first choices, then base fit.
+  const mixed=new Set(ranked.flat().map(r=>r.unit)).size>1
+  let best=null,bestScore=-Infinity,bestPriority=-Infinity,minDeferred=Infinity
   const used=new Set(),pick=Array(ranked.length)
-  function dfs(i,score){
+  function dfs(i,score,priority,deferred){
     if(i===ranked.length){
-      if(score>bestScore){bestScore=score;best=pick.slice()}
+      if(deferred<minDeferred||deferred===minDeferred&&(priority>bestPriority||priority===bestPriority&&score>bestScore)){
+        minDeferred=deferred
+        bestPriority=priority;bestScore=score;best=pick.slice()
+      }
       return
     }
     for(const row of ranked[i]){
       if(used.has(row.name))continue
       used.add(row.name)
       pick[i]=row.name
-      dfs(i+1,score+(row.score??0))
+      dfs(i+1,score+(row.score??0),priority+(mixed?Number(row===ranked[i][0]):row.priority??0),deferred+Number(!!row.deferred))
       used.delete(row.name)
     }
   }
-  dfs(0,0)
+  dfs(0,0,0,0)
   if(!best)return null
   return ranked.map((rows,i)=>{
     const names=rows.map(r=>r.name)
@@ -194,7 +200,7 @@ function selectReviewers(pool,health,route,job,authors,lastWaveAuthors){
 
 export async function workflow(job,save,pool,health,signal,context,call=invoke,route,stats,recover){
   let recoveryUsed=false
-  const options={signal,context,stats,retry:true,over:()=>over(job),recover:async()=>{
+  const options={signal,context,stats,fallback:job.fallback,retry:true,over:()=>over(job),recover:async()=>{
     if(!recover||recoveryUsed||signal?.aborted||over(job))return
     recoveryUsed=true
     return recover()
@@ -203,23 +209,29 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
   const trigger=shouldPlan(job)
   const paused=health?.snapshot?.()||{}
   const activePool=pool.filter(name=>!paused[name])
-  if(!trigger||activePool.length<2||job.parts||job.resuming){
+  if((!job.boardTasks&&(!trigger||activePool.length<2))||job.parts||job.resuming){
     if(trigger==='parallel')job.note='독립된 두 실행 환경을 사용할 수 없어 순차 실행합니다.'
     return run(trigger==='parallel'?Object.assign(job,{mode:'Auto'}):job,save,pool,call,health,options)
   }
   if(signal?.aborted)return '중단'
   if(over(job))return '예산 도달'
-  const first=route?.({...job,category:'architecture'}).find(r=>activePool.includes(r.name))?.name||activePool[0]
-  const choice=plan({...job,effort:'low'},first)
-  const planStep={...choice,name:first,role:'계획',status:'실행 중',started:Date.now()}
-  job.steps.push(planStep)
-  save()
-  const result=await call(first,PLAN_PROMPT+job.prompt,job.dir,choice,{signal})
-  Object.assign(planStep,{finished:Date.now(),model:result.model||choice.model,text:result.text,usage:result.usage,status:signal?.aborted?'중단':result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'})
-  health.record(first,result)
-  save()
-  if(signal?.aborted)return '중단'
-  const parsed=result.ok?parsePlan(result.text):{ok:false,reason:'invalid'}
+  let parsed
+  if(job.boardTasks){
+    parsed=parsePlan(JSON.stringify(job.boardTasks))
+    if(!parsed.ok){job.note='보드 작업의 중복과 의존성을 확인하세요.';return '통합 보류'}
+  }else{
+    const first=route?.({...job,category:'architecture'}).find(r=>activePool.includes(r.name))?.name||activePool[0]
+    const choice=plan({...job,effort:'low'},first)
+    const planStep={...choice,name:first,role:'계획',status:'실행 중',started:Date.now()}
+    job.steps.push(planStep)
+    save()
+    const result=await call(first,PLAN_PROMPT+job.prompt,job.dir,choice,{signal})
+    Object.assign(planStep,{finished:Date.now(),model:result.model||choice.model,text:result.text,usage:result.usage,status:signal?.aborted?'중단':result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'})
+    health.record(first,result)
+    save()
+    if(signal?.aborted)return '중단'
+    parsed=result.ok?parsePlan(result.text):{ok:false,reason:'invalid'}
+  }
   if(!parsed.ok){
     job.note=parsed.reason==='duplicate'?'계획에 중복 지시가 있어 원래 요청을 한 번만 실행합니다.':parsed.reason==='cycle'?'작업 의존성에 순환이 있어 순차 실행합니다.':'독립 작업으로 나누기 어려워 순차 실행합니다.'
     job.mode='Auto'
@@ -351,7 +363,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
     ].filter(Boolean).join('\n\n')
 
     job.review=true
-    const candidates=reviewers.slice(0,2)
+    const candidates=reviewers.slice(0,job.fallback===false?1:2)
     for(const reviewerName of candidates){
       if(signal?.aborted)return '중단'
       if(over(job)){
@@ -372,6 +384,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
       job.steps.push(reviewStep)
       save()
       const reviewResult=await call(reviewerName,reviewPrompt,job.dir,reviewChoice,{signal})
+      if(reviewResult.denied)reviewStep.denied=true
       if(reviewResult.model)reviewStep.model=reviewResult.model
       if(reviewResult.usage)reviewStep.usage=reviewResult.usage
       reviewStep.finished=Date.now()

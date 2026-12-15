@@ -282,3 +282,31 @@
     text-align: center;
   }
 }
+
+.design-card, #designConnections, #designConnections > div > div, .design-card label {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:10px;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+#designRequest .design-card { margin-top:14px }
+#designConnections > div, .design-title, .design-pick {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:10px;
+}
+#designConnections > div {
+  padding:12px 0;
+  border-top:1px solid var(--x-border,#829a9d55);
+}
+#designConnections > div > div { flex:1 1 150px;gap:4px }
+.design-card small, .design-card p { margin:0;line-height:1.55;font-size:13px }
+.design-card small { color:var(--x-muted,inherit) }
+.design-card .design-ok { color:var(--x-accent,inherit);font-weight:600 }
+.design-card code { font-size:12px;user-select:all }
+.design-card select, .design-card textarea { min-width:0;max-width:100%;width:100%;box-sizing:border-box }
+.design-pick select { flex:1 1 140px }
+#designResult a { display:block; padding:8px 0 }

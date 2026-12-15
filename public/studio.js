@@ -1,3 +1,4 @@
+import {displayStatus} from './allocation.js'
 const VIEW_STORAGE_KEY = 'anthias:studio:view';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const contexts = new WeakMap();
@@ -691,7 +692,7 @@ function renderCollabPanel(ctx, state, allJobs) {
     liveBadge.append(el('span', 'st-live-dot'), document.createTextNode(' 실시간 수신 중'));
     titleWrap.append(liveBadge);
   } else {
-    titleWrap.append(el('span', `st-pill ${statusClass(job.status)}`, job.status || '상태 미확인'));
+    titleWrap.append(el('span', `st-pill ${statusClass(job.status)}`, displayStatus(job) || '상태 미확인'));
   }
 
   head.append(titleWrap);
@@ -704,7 +705,7 @@ function renderCollabPanel(ctx, state, allJobs) {
       const short = promptText.length > 26 ? `${promptText.slice(0, 25)}…` : promptText;
       const opt = document.createElement('option');
       opt.value = item.key;
-      opt.textContent = `[${item.job.status || '작업'}] ${short}`;
+      opt.textContent = `[${displayStatus(item.job) || '작업'}] ${short}`;
       if (item.key === selectedEntry.key) opt.selected = true;
       select.append(opt);
     }
@@ -1025,7 +1026,7 @@ function renderChatTimeline(ctx, state, visibleJobs) {
     const agentMeta = el('div', 'st-bubble-meta');
     agentMeta.append(
       el('span', '', agents.length ? agents.join(' · ') : 'Anthias 에이전트'),
-      el('span', `st-pill ${statusClass(job.status)}`, job.status || '상태 미확인')
+      el('span', `st-pill ${statusClass(job.status)}`, displayStatus(job) || '상태 미확인')
     );
     agentBubble.append(agentMeta);
 

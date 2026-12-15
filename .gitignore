@@ -2,3 +2,9 @@ node_modules/
 .env
 .env.*
 .DS_Store
+
+.stitch/
+.anthias/
+anthias-uploads/
+*.pem
+*.key

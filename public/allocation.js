@@ -1,0 +1,77 @@
+// Quota deltas are observations, not provider billing data. Only hold one
+// estimate per other running job, and never infer weekly use from a 5h delta.
+export function allowance(quota,jobs,exclude){
+  const result={}
+  for(const [name,q] of Object.entries(quota)){
+    const active=jobs.filter(j=>j.id!==exclude&&j.status==='실행 중'&&
+      j.steps.some(s=>s.name===name&&s.status==='실행 중')).length
+    result[name]={...q}
+    if(!active)continue
+    for(const [windowKey,field,held] of [['five','quotaUsed','held'],['week','weekUsed','weekHeld']]){
+      if(!Number.isFinite(q[windowKey]))continue
+      const samples=jobs.map(j=>j[field]?.[name]).filter(v=>Number.isFinite(v)&&v>0).slice(0,20)
+      if(samples.length<3)continue
+      const estimate=samples.sort((a,b)=>a-b)[Math.floor(samples.length*.75)]*active
+      result[name][held]=Math.min(q[windowKey],estimate)
+      result[name][windowKey]=Math.max(0,q[windowKey]-estimate)
+    }
+  }
+  return result
+}
+
+export function priority(rows,strategy,quota,reserve={}){
+  if(!rows.length)return []
+  const comparable=k=>rows.every(r=>Number.isFinite(r[k])&&r[k]>=0)
+  // Use one unit for every candidate. Favor measured tokens for subscriptions.
+  const unit=comparable('tokens')?'tokens':comparable('usd')?'usd':null
+  const best=Math.max(...rows.filter(r=>r.n>=5).map(r=>r.quality??0))
+  const mode=strategy||'balanced'
+  const list=rows.map(r=>{
+    const q=quota[r.name]||{}
+    const limits=[q.five,q.week].filter(Number.isFinite)
+    const headroom=limits.length?Math.max(0,Math.min(...limits)-(reserve[r.name]||0)):null
+    const base=r.score??0
+    let priority=0,reason='작업 적합도·잔여 한도·실행 부하'
+    if(mode==='economy'&&unit){
+      priority=-r[unit]
+      reason=unit==='tokens'?'유형별 평균 토큰 절약':'API 환산액 기준 절약'
+    }else if(mode==='quality'){
+      priority=r.quality??0
+      reason='작업 적합도·평가·재작업 이력'
+    }else if(mode==='quota'){
+      priority=headroom??-1
+      reason='보존분 제외 잔여량 우선'
+    }else if(mode==='economy')reason='비교 자료 부족 · 균형 배정'
+    else if(r.n>=5&&best-(r.quality??0)>.15)priority=-1
+    return {...r,priority,unit:mode==='economy'?unit:null,score:base,reason,headroom,held:q.held||0}
+  })
+  return list.sort((a,b)=>b.priority-a.priority||b.score-a.score)
+}
+
+export function decision(rows,manual){
+  if(manual||!rows.length)return
+  const {name,reason,headroom,held,n,unit}=rows[0]
+  return {name,reason,headroom,held,n,unit,previous:rows.reduce((a,b)=>a.score>=b.score?a:b).name}
+}
+
+export function displayStatus(job){
+  return job.status==='완료'&&job.outcome?job.outcome:job.status
+}
+
+// A denied tool is a local capability issue, not a model quality vote.
+// Defer only that role in this project. One success clears the deferral.
+export function deniedRecently(jobs,role,now=Date.now()){
+  const latest=new Map()
+  for(const job of jobs)for(const s of job.steps||[]){
+    if(s.role!==role||!Number.isFinite(s.finished)||now-s.finished>15*60000)continue
+    if(s.status!=='완료'&&!s.denied&&!/^CLI가 .*거부/.test(s.text||''))continue
+    if(!latest.has(s.name)||latest.get(s.name).finished<s.finished)latest.set(s.name,s)
+  }
+  return [...latest.values()].filter(s=>s.status!=='완료').map(s=>s.name)
+}
+export function deferDenied(rows,blocked){
+  const allowed=rows.filter(r=>!blocked.includes(r.name))
+  if(!allowed.length||allowed.length===rows.length)return rows
+  return [...allowed.map(r=>({...r,reason:r.reason+' · 최근 권한 거부 도구 후순위'})),
+    ...rows.filter(r=>blocked.includes(r.name)).map(r=>({...r,deferred:true}))]
+}

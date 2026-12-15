@@ -5,6 +5,8 @@
   <p><a href="README.md">한국어</a> · <strong>English</strong></p>
 </div>
 
+[Routing · Design · Webhooks](docs/public-release.md) · [Apache-2.0](LICENSE) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+
 ## Start here
 
 Try Anthias with a practice document before opening your own files. You need one AI account. No coding experience is required.
@@ -26,6 +28,8 @@ Try Anthias with a practice document before opening your own files. You need one
 
 ![Anthias chat with usage and task details](docs/chat.png)
 
+[Task board, live preview and integrations](docs/guide-en.md#project-workspace) · [Mobile sign-in](docs/guide-en.md#work-from-your-own-phone)
+
 ## What you can do
 
 - Connect Codex, Gemini, Claude Code or Grok. One connected tool is enough.
@@ -42,6 +46,7 @@ With Node.js 24+, Git and one signed-in CLI, run these commands in the repositor
 
 ```sh
 node setup.mjs
+npm ci --omit=dev
 npm start
 ```
 

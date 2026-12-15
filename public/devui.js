@@ -1,3 +1,4 @@
+import {authorized} from './auth.js'
 let currentState = null;
 let lastProjectId = null;
 let fileHash = '';
@@ -46,7 +47,7 @@ async function postDev(body) {
   if (!currentState || !currentState.projectId) {
     throw new Error('선택된 프로젝트가 없습니다.');
   }
-  const res = await globalThis.fetch('/dev', {
+  const res = await authorized('/dev', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ projectId: currentState.projectId, ...body }),
@@ -134,7 +135,8 @@ function createPanel() {
       previewInfo.append(document.createTextNode('실행 중 '));
       const url = safeUrl(res.url, true);
       if (url) {
-        previewInfo.append(el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: url }));
+        if(currentState?.device)previewInfo.append('프로젝트의 화면 검토에서 PC와 모바일 화면을 확인하세요.')
+        else previewInfo.append(el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: url }));
       }
     } else {
       previewInfo.textContent = '미리보기 중지됨';

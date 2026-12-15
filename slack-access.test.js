@@ -19,7 +19,7 @@ async function setup(t){
   assert.equal(statSync(file).mode&0o777,0o600)
   assert(!JSON.stringify(s.status()).includes(url))
   assert.equal(new SlackAccess(file,send).status().mode,'request')
-  return {s,messages,tick:n=>time+=n}
+  return {s,messages,tick:n=>time+=n,restart:()=>new SlackAccess(file,send,()=>time)}
 }
 test('일회용 코드 요청을 브라우저에 묶고 재사용 차단, 세션 만료',async t=>{
   const {s,messages,tick}=await setup(t)
@@ -40,7 +40,11 @@ test('실패 5회, 5분 만료, 회수와 중복 경고 제한',async t=>{
   const {s,messages,tick}=await setup(t)
   const [,{id}]=await s.issue()
   const code=messages.at(-1).match(/\d{8}/)[0]
-  for(let i=0;i<5;i++)assert.equal(s.verify({id,code:'invalid'})[0],401)
+  for(let i=0;i<4;i++)assert.equal(s.verify({id,code:'invalid'})[0],401)
+  assert.equal(s.verify({id,code:'invalid'})[0],429)
+  assert.equal((await s.issue())[1].retryAfter,86400)
+  assert.equal(s.verify({id,code})[0],429)
+  tick(86400000)
   assert.equal(s.verify({id,code})[0],401)
   assert.equal(messages.filter(m=>m.includes('실패')).length,1)
   tick(61000)
@@ -54,4 +58,45 @@ test('실패 5회, 5분 만료, 회수와 중복 경고 제한',async t=>{
   assert.equal(s.session(secret).request,false)
   s.clear()
   assert(!s.session(secret))
+})
+test('같은 IP는 재발급 후에도 누적, 성공 시 초기화, 다른 IP와 분리',async t=>{
+  const {s,messages,tick}=await setup(t)
+  const a='192.0.2.1',b='192.0.2.2'
+  const issue=async ip=>{
+    const [status,{id}]=await s.issue(ip)
+    assert.equal(status,200)
+    return {id,code:messages.at(-1).match(/코드 (\d{8})/)[1]}
+  }
+  const bad=(item,ip)=>s.verify({...item,code:'bad'},ip)[0]
+  const one=await issue(a)
+  for(let i=0;i<4;i++)assert.equal(bad(one,a),401)
+  assert.equal(s.verify(one,a)[0],200)
+  tick(61000)
+  const two=await issue(a)
+  for(let i=0;i<4;i++)assert.equal(bad(two,a),401)
+  tick(23*3600000)
+  const three=await issue(a)
+  assert.equal(bad(three,a),429)
+  assert.equal(s.verify(three,a)[0],429)
+  tick(61000)
+  assert.equal((await s.issue(a))[0],429)
+  assert.equal(s.verify(await issue(b),b)[0],200)
+  assert.equal(messages.filter(m=>m.includes(a)&&m.includes('차단')).length,1)
+  tick(86400000-61000)
+  assert.equal(s.verify(await issue(a),a)[0],200)
+})
+
+test('24시간 차단은 재시작 후에도 유지되고 만료 시각에 해제된다',async t=>{
+  const {s,tick,restart,messages}=await setup(t)
+  const ip='192.0.2.4'
+  const [,{id}]=await s.issue(ip)
+  for(let i=0;i<5;i++)s.verify({id,code:'bad'},ip)
+  tick(300000)
+  const next=restart()
+  assert.equal((await next.issue(ip))[1].retryAfter,86100)
+  assert.match(messages.at(-1),/24시간 차단/)
+  tick(86100000-1)
+  assert.equal(next.verify({id,code:'bad'},ip)[1].retryAfter,1)
+  tick(1)
+  assert.equal((await next.issue(ip))[0],200)
 })

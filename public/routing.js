@@ -45,7 +45,7 @@ export function learn(jobs){
   for(const job of Array.isArray(jobs)?jobs:[]){
     const steps=Array.isArray(job?.steps)?job.steps:[]
     const seenSame=new Set()
-    const failedValidation=job?.validation?.ok===false
+    const failedValidation=job?.validation?.ok===false||job?.noPatch===true||Boolean(job?.undone&&!job?.applied)
     let markedValidation=false
     for(let i=steps.length-1;i>=0;i--){
       const step=steps[i]

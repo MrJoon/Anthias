@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -38,10 +38,26 @@ test('원격 요청 권한, 승인, 사전 승인 한도와 회수', async t=>{
     await request('/grant',null,{action})
     return (await state()).grant?.secret
   }
-  const task={prompt:'test',mode:'Auto'}
   const {key,available}=await state()
+  await request('/design',key,{action:'save',name:'stitch'},403)
+  await request('/design',null,{action:'save',name:'other'},400)
+  await request('/design',null,{action:'save',name:'stitch'})
+  assert.equal((await state()).design.name,'stitch')
+  assert.equal((await request('/state',key)).design,undefined)
+  await request('/design',null,{projectId:'default',action:'generate',name:'claude',brief:'test',device:'MOBILE'},409)
+  await request('/design',null,{action:'save',name:''})
+  const task={prompt:'test',mode:'Auto'}
   assert.deepEqual(available,['Codex'])
   assert.equal((await state()).providers.find(p=>p.name==='Claude').status,'로그인 필요')
+  const routing={auto:false,fallback:false,excluded:[]}
+  await request('/routing',key,routing,403)
+  await request('/routing',null,routing)
+  assert.deepEqual((await state()).order,[])
+  await request('/jobs',null,task,409)
+  await request('/routing',null,{...routing,auto:true,excluded:['Codex']})
+  assert.deepEqual((await state()).order,[])
+  await request('/routing',null,{auto:true,fallback:true,excluded:[]})
+  assert.deepEqual((await state()).order,['Codex'])
   await request('/providers',key,{action:'toggle',name:'Codex',enabled:false},403)
   await request('/providers',null,{action:'toggle',name:'Codex',enabled:false})
   assert.deepEqual((await state()).available,[])
@@ -66,7 +82,10 @@ test('원격 요청 권한, 승인, 사전 승인 한도와 회수', async t=>{
   assert.deepEqual((await state()).order,[])
   await request('/jobs',null,task,409)
   await request('/providers',null,{action:'reserve',name:'Codex',percent:0})
-  const queuedLocal=await request('/jobs',null,{...task,queue:true,when:Date.now()+60000},202)
+  const scheduled={...task,queue:true,when:Date.now()+60000,requestId:'abcdef01-0000-4000-8000-000000000000'}
+  const queuedLocal=await request('/jobs',null,scheduled,202)
+  assert.equal((await request('/jobs',null,scheduled,202)).id,queuedLocal.id)
+  assert.equal((await state()).jobs.filter(j=>j.status==='대기열').length,1)
   assert.equal(queuedLocal.status,'대기열')
   await request('/queue/cancel',null,{id:queuedLocal.id})
   assert.equal((await state()).jobs[0].status,'취소됨')
@@ -169,6 +188,82 @@ test('원격 요청 권한, 승인, 사전 승인 한도와 회수', async t=>{
   await request('/project',null,{id:'default'})
   assert.equal((await state()).jobs[0].id,dialog.id)
   assert((await state()).jobs.some(job=>job.id===started.id))
+  const manage=(action,values={},code=200)=>request('/manage',null,{projectId:'default',action,...values},code)
+  const {id}=await manage('create',{path:cwd+'/new'})
+  await manage('rename',{id,name:'sample'})
+  await manage('favorite',{id})
+  assert((await state()).projects.find(p=>p.id===id).favorite)
+  await manage('remove',{id})
+  await manage('remove',{id:'default'},409)
+  await manage('restore',{backup:await manage('export')})
+  const policy={listed:true,allowRemote:false,preferred:'Codex',tokens:5000,usd:1,rules:'규칙'}
+  await manage('policy',{id:'default',policy})
+  const blocked=await grant('away')
+  await request('/jobs',blocked,task,403)
+  await request('/manage',blocked,{action:'export'},403)
+  const result=await request('/jobs',null,{...task,tokens:9000,usd:0.5,session:'tmp'},202)
+  await finish()
+  const latest=(await state()).jobs.find(j=>j.id===result.id)
+  assert.equal(latest.tokens,5000)
+  assert.equal(latest.usd,0.5)
+  await manage('thread',{thread:{session:'tmp',action:'delete'}})
+  assert(!(await state()).jobs.some(j=>j.session==='tmp'))
+  await request('/project',null,{path:cwd+'/new'})
+  const access=await grant('away')
+  const remoteView=await request('/state',access)
+  assert.deepEqual(remoteView.choices,[{id:'default',name:remoteView.choices[0].name}])
+  assert(!remoteView.projects&&!remoteView.allMetrics)
+  await request('/switch-request',access,{projectId:id,id:'default'},202)
+  assert.equal((await state()).switchRequest,'default')
+  assert.equal((await state()).projectId,id)
+  await request('/project',null,{id:'default'})
+  await request('/state',access,undefined,401)
+  const requester=await grant('request')
+  const create=(name,code,extra={})=>request('/project-create',requester,{name,projectId:'default',...extra},code)
+  await create('차단',403)
+  await manage('policy',{id:'default',policy:{...policy,allowRemote:true}})
+  await request('/project-create',(await state()).key,{name:'readonly',projectId:'default'},403)
+  await create('test',403,{path:cwd})
+  for(const name of ['../escape','C:\\root','CON','test.','a/b'])await create(name,400)
+  assert.equal((await request('/state',requester)).creationMode,'direct')
+  await create('기본 생성',201)
+  const createdId=(await request('/state',requester)).creationResult.id
+  assert.equal((await state()).creationRequest,undefined)
+  const file={projectId:'default',createdId,name:'문서 1.pdf',data:Buffer.from([0,1,255]).toString('base64')}
+  await request('/upload',(await state()).key,file,403)
+  await request('/upload',requester,{...file,createdId:'default'},409)
+  await request('/upload',requester,{...file,name:'../escape'},400)
+  await request('/upload',requester,file,201)
+  await request('/upload',requester,file,409)
+  const folder=cwd+'/Anthias-Projects/기본 생성'
+  assert.deepEqual(readFileSync(folder+'/anthias-uploads/문서 1.pdf'),Buffer.from([0,1,255]))
+  assert.equal(git('-C',folder,'status','--porcelain').length,0)
+  await manage('dismiss')
+  await manage('creationPolicy',{mode:'ask'})
+  await create('첫 프로젝트',202)
+  const pending=(await state()).creationRequest
+  assert.equal(pending.name,'첫 프로젝트')
+  assert(!(await state()).projects.some(p=>p.name===pending.name))
+  await manage('creationDecision',{id:pending.id,approve:false})
+  assert.equal((await request('/state',requester)).creationResult.status,'denied')
+  await create('첫 프로젝트',202)
+  await manage('creationDecision',{id:pending.id,approve:true},409)
+  await manage('creationDecision',{id:(await state()).creationRequest.id,approve:true})
+  assert((await state()).projects.some(p=>p.name==='첫 프로젝트'))
+  await manage('dismiss')
+  await manage('creationPolicy',{mode:'off'})
+  await create('차단',403)
+  await manage('creationPolicy',{mode:'direct',root:cwd})
+  await create('모바일',201)
+  const resultState=await request('/state',requester)
+  assert.equal(resultState.creationResult.status,'created')
+  assert(!resultState.creationFolder)
+  assert.equal((await state()).projectId,'default')
+  assert.equal(git('-C',cwd+'/모바일','branch','--show-current').toString().trim(),'main')
+  await manage('dismiss')
+  await create('모바일',409)
+  await manage('create',{name:'로컬 프로젝트'})
+  assert((await state()).projects.some(p=>p.name==='로컬 프로젝트'))
 })
 
 test('중단된 로컬 작업은 명시한 경우만 재시작 후 한 번 재개', async t=>{
@@ -181,15 +276,23 @@ test('중단된 로컬 작업은 명시한 경우만 재시작 후 한 번 재�
   git('init','-q')
   git('-c','user.name=Test','-c','user.email=test@localhost','-c','commit.gpgsign=false','commit','--allow-empty','-qm','test')
   const job={id:'recover',mode:'Auto',status:'실행 중',recover:true,steps:[],prompt:'work',baseCommit:git('rev-parse','HEAD')}
-  writeFileSync(base+'/jobs.json',JSON.stringify([job,{...job,id:'skip',recover:false}]))
+  const {cpSync}=await import('node:fs')
+  cpSync(base+'/recover',base+'/second',{recursive:true})
+  writeFileSync(base+'/projects.json',JSON.stringify({selected:'default',items:[
+    {id:'default',name:'primary',root:cwd},{id:'other',name:'other',root:base+'/second'}]}))
+  writeFileSync(base+'/jobs.json',JSON.stringify([job,{...job,id:'skip',recover:false},
+    {...job,id:'second',projectId:'other'},{...job,id:'attached',projectId:'other',hasAttachment:true}]))
   const proc=spawn(process.execPath,[fileURLToPath(new URL('./server.js',import.meta.url))],{
     cwd,env:{HOME:cwd,PATH:cwd+':/bin:/usr/bin',PORT:String(41000+Math.floor(Math.random()*9000))}
   })
   t.after(()=>{proc.kill();rmSync(cwd,{recursive:true,force:true})})
   await once(proc.stdout,'data')
   for(let i=0;i<100;i++){
-    const [auto,skip]=JSON.parse(readFileSync(base+'/jobs.json'))
-    if(auto.status==='완료'){
+    const [auto,skip,second,attached]=JSON.parse(readFileSync(base+'/jobs.json'))
+    if(auto.status==='완료'&&second.status==='완료'){
+      assert(second.recovered)
+      assert.equal(second.steps.length,1)
+      assert.equal(attached.status,'중단')
       assert(auto.recovered)
       assert.equal(auto.steps.length,1)
       assert.equal(skip.status,'중단')
