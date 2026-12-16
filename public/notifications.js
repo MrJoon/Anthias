@@ -1,3 +1,4 @@
+import {sessionHeaders} from './auth.js'
 const mounted=new WeakMap()
 const eventNames={
   complete:['작업 완료','Completed jobs'],
@@ -62,7 +63,7 @@ function ensure(panel){
     try{
       const r=await fetch('/slack',{
         method:'POST',redirect:'error',
-        headers:{'Content-Type':'application/json'},
+        headers:{'Content-Type':'application/json',...sessionHeaders()},
         body:JSON.stringify(body)
       })
       if(projectId!==ctrl.projectId)return

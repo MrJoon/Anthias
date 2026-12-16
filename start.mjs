@@ -5,6 +5,7 @@ import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {git} from './workspace.js'
+import {localLink,openBrowser} from './local-auth.js'
 
 export async function practice(home){
   const base=join(home,'.anthias')
@@ -38,10 +39,11 @@ async function start(){
     output=null
     console.log('Keep this window open. Stop with Ctrl+C. / 창을 열어 두세요. 종료는 Ctrl+C')
     if(process.argv.includes('--no-open'))return
-    const [cmd,...args]=process.platform==='win32'?['rundll32.exe','url.dll,FileProtocolHandler',url]:[process.platform==='darwin'?'open':'xdg-open',url]
-    spawn(cmd,args,{stdio:'ignore'}).on('error',()=>console.log(url)).unref()
+    void localLink(url).catch(()=>url).then(openBrowser)
   })
   child.on('exit',code=>{
+    // Already running: open that server signed in instead of only reporting the conflict.
+    if(code&&!process.argv.includes('--no-open'))void localLink(url).then(openBrowser,()=>{})
     if(code)console.error('Check if Anthias is already running. / 이미 실행 중인지 확인하세요.',url)
     process.exitCode=code??0
   })

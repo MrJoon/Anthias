@@ -9,6 +9,7 @@ import {prepare,changes,destination,reviewDiff} from './workspace.js'
 import {createSessionMemory,extract,issueId} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
 import {recentDialogue} from './runner.js'
+import {hasIndependentReview,needsReview,publishBlock,riskyPrompt} from './public/planner.js'
 
 const tempDir=t=>{
   const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'anthias-gate-')))
@@ -150,7 +151,7 @@ else printf '{"type":"result","subtype":"success","is_error":false,"result":"%s"
 `,{mode:0o700})
   const port=60300+Math.floor(Math.random()*1000)
   const base=`http://127.0.0.1:${port}`,ext=`http://127.0.0.1:${port+1}`
-  const proc=cp.spawn(process.execPath,[path.resolve('server.js')],{cwd:repo,env:{PATH:`${dir}:/usr/bin:/bin`,HOME:dir,PORT:String(port)},stdio:'ignore'})
+  const proc=cp.spawn(process.execPath,[path.resolve('server.js')],{cwd:repo,env:{PATH:`${dir}:/usr/bin:/bin`,HOME:dir,ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)},stdio:'ignore'})
   t.after(()=>proc.kill())
   const pause=ms=>new Promise(r=>setTimeout(r,ms))
   const get=async(origin,url,key)=>(await fetch(origin+url,{headers:key?{authorization:'Bearer '+key}:{}})).json()
@@ -213,4 +214,141 @@ else printf '{"type":"result","subtype":"success","is_error":false,"result":"%s"
   await work({session:'대화',chat:true,prompt:'캐시 방식을 비교해 줘'})
   await work({session:'대화',chat:true,prompt:'왜?'})
   assert.match(fs.readFileSync(seen,'utf8'),/CORE-CONCLUSION/)
+})
+
+test('위험 작업 판정과 공용 푸시 차단 규칙: 독립 검토·미충족·미검증을 구분한다',()=>{
+  assert.equal(riskyPrompt('인증 미들웨어 수정해 줘'),true)
+  assert.equal(riskyPrompt('버튼 색상 수정해 줘'),false)
+  assert.equal(needsReview({mode:'Auto',prompt:'결제 로직 수정해 줘'}),true)
+  assert.equal(needsReview({mode:'Auto',crossReview:false,prompt:'결제 로직 수정해 줘'}),false)
+
+  const dev={role:'개발',name:'Codex',status:'완료'}
+  const sameReview={role:'검토',name:'Codex',status:'완료'}
+  const failedReview={role:'검토',name:'Claude',status:'실패'}
+  const indieReview={role:'검토',name:'Claude',status:'완료'}
+  const fix={role:'수정',name:'Codex',status:'완료'}
+  const reReview={role:'재검토',name:'Claude',status:'완료'}
+
+  assert.equal(hasIndependentReview({steps:[dev]}),false)
+  assert.equal(hasIndependentReview({steps:[dev,sameReview]}),false)
+  assert.equal(hasIndependentReview({steps:[dev,failedReview]}),false)
+  assert.equal(hasIndependentReview({steps:[dev,indieReview]}),true)
+  assert.equal(hasIndependentReview({steps:[dev,indieReview,fix]}),false)
+  assert.equal(hasIndependentReview({steps:[dev,indieReview,fix,reReview]}),true)
+
+  assert.equal(publishBlock({risky:true,steps:[dev]})?.code,'risky_unreviewed')
+  assert.equal(publishBlock({risky:true,steps:[dev,sameReview]})?.code,'risky_unreviewed')
+  assert.equal(publishBlock({risky:true,steps:[dev,indieReview],quality:{evidence:{verdicts:[{status:'미충족',reason:'누락'}]}}})?.code,'unmet_verdict')
+  assert.equal(publishBlock({risky:true,steps:[dev,indieReview]}),null)
+  assert.equal(publishBlock({risky:true,steps:[dev,indieReview,fix,reReview]}),null)
+
+  const unverifiedJob={steps:[dev],validation:{ok:true,unverified:true}}
+  assert.equal(publishBlock(unverifiedJob)?.code,'unverified')
+  assert.equal(publishBlock(unverifiedJob,{acceptUnverified:true}),null)
+  // Risky unreviewed stays blocked even if acceptUnverified is true.
+  assert.equal(publishBlock({...unverifiedJob,risky:true},{acceptUnverified:true})?.code,'risky_unreviewed')
+})
+
+test('서버 통합: 위험 작업 자동 검토·푸시 차단·원본 반영 허용 및 미검증 푸시 확인',{skip:process.platform==='win32'},async t=>{
+  const dir=tempDir(t),repo=path.join(dir,'repo'),bare=path.join(dir,'remote.git')
+  const g=initRepo(repo)
+  cp.execFileSync('git',['init','-q','--bare',bare])
+  g('remote','add','origin',bare);g('push','-q','-u','origin','HEAD')
+  for(const name of ['claude','codex'])fs.writeFileSync(path.join(dir,name),`#!/bin/sh
+[ "$1" = --version ] && { echo 2.1.347; exit 0; }
+[ "$1" = auth ] && { echo '{"loggedIn":true,"subscriptionType":"team"}'; exit 0; }
+[ "$1" = login ] && { echo "Logged in using ChatGPT"; exit 0; }
+[ "$1" = app-server ] && exit 1
+case "$*" in
+ *"발췌 자료와 개발자 요약만으로"*) T='[충족] 요구사항 확인';;
+ *"보안 인증 구조를 설명해 줘"*) T='보안 구조 설명';;
+ *"문서를 업데이트해 줘"*) echo 'doc update' > notes.txt; T='문서 수정함';;
+ *"결제"*) echo 'export const x = 3' > app.js; T='결제 수정함';;
+ *) echo 'export const x = 2' > app.js; T='수정함';;
+esac
+if [ "$(basename "$0")" = codex ]; then
+printf '{"type":"item.completed","item":{"type":"agent_message","text":"%s"}}\\n{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":2}}\\n' "$T"
+else printf '{"type":"result","subtype":"success","is_error":false,"result":"%s","usage":{"input_tokens":4,"output_tokens":1}}\\n' "$T"; fi
+`,{mode:0o700})
+  const port=61500+Math.floor(Math.random()*1000)
+  const base=`http://127.0.0.1:${port}`
+  const proc=cp.spawn(process.execPath,[path.resolve('server.js')],{cwd:repo,env:{PATH:`${dir}:/usr/bin:/bin`,HOME:dir,ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)},stdio:'ignore'})
+  t.after(()=>proc.kill())
+  const pause=ms=>new Promise(r=>setTimeout(r,ms))
+  const get=async url=>(await fetch(base+url)).json()
+  const post=async(url,body)=>{
+    const r=await fetch(base+url,{method:'POST',headers:{'content-type':'application/json',origin:base},body:JSON.stringify(body)})
+    return {status:r.status,body:await r.json().catch(()=>({}))}
+  }
+  let state
+  for(let i=0;i<150;i++){
+    try{state=await get('/state');if(state.available.length===2)break}catch{}
+    await pause(80)
+  }
+  assert.equal(state?.available.length,2)
+  assert.equal(state.routingPolicy.crossReview,false)
+  const work=async body=>{
+    const {status,body:{id}}=await post('/jobs',{projectId:state.projectId,...body})
+    assert.equal(status,202)
+    for(let i=0;i<150;i++){
+      const job=(await get('/state')).jobs.find(j=>j.id===id)
+      if(job&&!['실행 중','대기열'].includes(job.status))return job
+      await pause(80)
+    }
+    assert.fail('작업 시간 초과')
+  }
+
+  // 1) 미검증 변경(비-JS/JSON 파일)은 acceptUnverified 없이 푸시 409, 확인 후 200
+  const unverifiedJob=await work({session:'unverified',mode:'Auto',prompt:'notes.txt 문서를 업데이트해 줘'})
+  assert.equal(unverifiedJob.status,'완료')
+  assert.equal(unverifiedJob.validation.ok,true)
+  assert.equal(unverifiedJob.validation.checked,0)
+  assert.equal(unverifiedJob.validation.unverified,true)
+  assert.match(unverifiedJob.validation.summary,/^미검증/)
+  const uHash=changes(unverifiedJob).hash
+  const uBlocked=await post('/control',{projectId:state.projectId,id:unverifiedJob.id,action:'publish',hash:uHash,target:destination(repo),message:'docs'})
+  assert.equal(uBlocked.status,409)
+  assert.equal(uBlocked.body.error,'unverified')
+  const uAllowed=await post('/control',{projectId:state.projectId,id:unverifiedJob.id,action:'publish',hash:uHash,target:destination(repo),message:'docs',acceptUnverified:true})
+  assert.equal(uAllowed.status,200)
+
+  // 2) 설명 전용 위험어 요청은 검토와 위험 표시에서 제외
+  const explainJob=await work({session:'explain',mode:'Auto',prompt:'보안 인증 구조를 설명해 줘'})
+  assert.equal(explainJob.status,'완료')
+  assert.ok(!explainJob.risky)
+  assert.equal(explainJob.steps.some(s=>s.role==='검토'),false)
+
+  // 3) crossReview=false여도 Auto 위험 작업은 자동 독립 검토 후 푸시 허용
+  const riskyAuto=await work({session:'risky-auto',mode:'Auto',prompt:'인증 로직 app.js를 수정해 줘'})
+  assert.equal(riskyAuto.status,'완료')
+  assert.equal(riskyAuto.risky,true)
+  const devStep=riskyAuto.steps.find(s=>s.role==='개발'&&s.status==='완료')
+  const revStep=riskyAuto.steps.find(s=>s.role==='검토'&&s.status==='완료')
+  assert.ok(devStep&&revStep&&devStep.name!==revStep.name)
+  const rAutoPub=await post('/control',{projectId:state.projectId,id:riskyAuto.id,action:'publish',hash:changes(riskyAuto).hash,target:destination(repo),message:'auth'})
+  assert.equal(rAutoPub.status,200)
+
+  // 4) 직접 지정 위험 작업은 자동 검토를 건너뛰되 risky=true로 푸시는 409, apply는 200
+  const riskyManual=await work({session:'risky-manual',mode:'Claude',prompt:'결제 로직을 수정해 줘'})
+  assert.equal(riskyManual.status,'완료')
+  assert.equal(riskyManual.risky,true)
+  assert.equal(riskyManual.steps.length,1)
+  const mHash=changes(riskyManual).hash
+  const mPub=await post('/control',{projectId:state.projectId,id:riskyManual.id,action:'publish',hash:mHash,target:destination(repo),message:'pay'})
+  assert.equal(mPub.status,409)
+  assert.equal(mPub.body.error,'risky_unreviewed')
+  assert.equal((await post('/control',{projectId:state.projectId,id:riskyManual.id,action:'apply',hash:mHash})).status,200)
+  assert.equal((await post('/control',{projectId:state.projectId,id:riskyManual.id,action:'undo'})).status,200)
+
+  // 5) 검토할 다른 AI가 없는 단일 AI Auto 위험 작업도 risky=true 유지, 푸시 409, apply 200
+  assert.equal((await post('/providers',{action:'toggle',name:'Codex',enabled:false})).status,200)
+  const riskySingle=await work({session:'risky-single',mode:'Auto',prompt:'결제 처리를 수정해 줘'})
+  assert.equal(riskySingle.status,'완료')
+  assert.equal(riskySingle.risky,true)
+  assert.equal(riskySingle.steps.some(s=>s.role==='검토'),false)
+  const sHash=changes(riskySingle).hash
+  const sPub=await post('/control',{projectId:state.projectId,id:riskySingle.id,action:'publish',hash:sHash,target:destination(repo),message:'pay'})
+  assert.equal(sPub.status,409)
+  assert.equal(sPub.body.error,'risky_unreviewed')
+  assert.equal((await post('/control',{projectId:state.projectId,id:riskySingle.id,action:'apply',hash:sHash})).status,200)
 })

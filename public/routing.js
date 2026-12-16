@@ -1,4 +1,4 @@
-import {plan,estimate,models,forecast} from './planner.js'
+import {plan,estimate,models,forecast,readOnlyRequest} from './planner.js'
 export {forecast}
 
 export const categories={
@@ -98,7 +98,7 @@ export function learn(jobs){
   for(const job of Array.isArray(jobs)?jobs:[]){
     const steps=Array.isArray(job?.steps)?job.steps:[]
     const seenSame=new Set()
-    const failedValidation=job?.validation?.ok===false||job?.noPatch===true||Boolean(job?.undone&&!job?.applied)
+    const failedValidation=job?.validation?.ok===false||(job?.noPatch===true&&!readOnlyRequest(job?.prompt))||Boolean(job?.undone&&!job?.applied)
     let markedValidation=false
     learnOpinions(job||{},stats)
     // Terminal work is reported by the agent that did it, so it counts half.

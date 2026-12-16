@@ -30,8 +30,9 @@ import {prepare,changes,reviewDiff,apply,publish,destination,project as register
 import {metrics,isSynced} from './metrics.js'
 import {discover,verify} from './providers.js'
 import {categories,learn,recommend,classify} from './public/routing.js'
-import { AgentHealth, agents, run, recentDialogue } from './runner.js'
-import {efforts,models,smallTalk,explainOnly,plan} from './public/planner.js'
+import { AgentHealth, agents, run, recentDialogue, REVIEW_LIMIT } from './runner.js'
+import {efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock} from './public/planner.js'
+import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
 import {createQueue} from './queue.js'
@@ -261,6 +262,9 @@ function history(remote,includeChat=false){
   }))
 }
 const port=Number(process.env.PORT||4317)
+// Only automated tests turn this off. Workers cannot change the server's own environment.
+const localKey=process.env.ANTHIAS_LOCAL_AUTH==='off'?'':ensureLocalKey()
+const loginCodes=localCodes()
 const tunnel=createTunnel({remotePort:port+1})
 
 async function runVerify(job){
@@ -321,8 +325,12 @@ async function start(job,controller,ticket){
     }
     const ranked=rank(job)
     const manual=available.includes(job.mode)
+    const nonEdit=job.chat||job.mode==='Discuss'||smallTalk(job.prompt)||explainOnly(job.prompt)
+    const risky=!nonEdit&&riskyPrompt(job.prompt)
+    if(risky)job.risky=true
     job.fallback=settings.routing.auto&&settings.routing.fallback
-    job.crossReview=job.mode==='Review'||(!manual&&settings.routing.crossReview&&ranked.length>1&&!smallTalk(job.prompt)&&!explainOnly(job.prompt))
+    const canReview=!manual&&ranked.length>1&&!nonEdit
+    job.crossReview=job.mode==='Review'||(canReview&&(settings.routing.crossReview||Boolean(job.risky)))
     job.category=classify(job.prompt)
     const experiment=center.get(project.id).experiment
     if(experiment?.active&&ticket===measurement&&!job.trial){
@@ -404,7 +412,7 @@ async function start(job,controller,ticket){
           job.steps.push(step)
           save()
           let diff={text:'',truncated:false}
-          try{diff=reviewDiff(job)}catch{diff.truncated=true}
+          try{diff=reviewDiff(job,REVIEW_LIMIT)}catch{diff.truncated=true}
           const summary=job.steps.findLast(s=>s.role==='수정'&&s.status==='완료')?.text||''
           const result=await call(reviewer,[
             '도구나 명령을 실행하지 마세요. 이전 교차 검토의 모든 항목을 현재 변경 기준으로 다시 판정하세요. 수정 때문에 기존 [충족]이 깨졌는지도 확인하세요.',
@@ -598,6 +606,20 @@ function handler(external){
     }
     const auth=req.headers.authorization
     const secret=auth?.startsWith('Bearer ')?auth.slice(7):''
+    if(!external&&localKey){
+      const known=sameKey(secret,localKey)
+      if(req.url==='/local-auth'&&req.method==='POST'){
+        if(req.headers['content-type']!=='application/json'||req.headers.origin!=='http://'+req.headers.host)return reply(403)
+        try{
+          let raw=''
+          for await(const data of req){raw+=data;if(raw.length>512)return reply(413)}
+          const input=JSON.parse(raw)
+          if(input?.action==='code')return known?reply(200,{code:loginCodes.issue()}):reply(401)
+          return input?.action==='redeem'&&loginCodes.redeem(input.code)?reply(200,{secret:localKey}):reply(401)
+        }catch{return reply(400)}
+      }
+      if(!known)return reply(401,{local:true})
+    }
     const findDevice=()=>accessList.get(secret,config.selected)||mobile.find(secret)
     const device=external&&findDevice()
     if(external&&req.url==='/auth/passkey'&&req.method==='POST'){
@@ -1166,7 +1188,8 @@ function handler(external){
       if(active()||!job.baseCommit||job.applied)return reply(409)
       if(job.chat)return reply(409)
       if(body.action==='publish'){
-        if(job.quality?.evidence?.verdicts?.some(v=>v.status==='미충족'))return reply(409)
+        const blocked=publishBlock(job,{acceptUnverified:body.acceptUnverified===true})
+        if(blocked)return reply(409,{error:blocked.code,reason:blocked.reason})
         try{publish(job,current().root,body);save();return reply(200)}
         catch{save();return reply(409,{applied:!!job.applied,committed:!!job.commit})}
       }

@@ -269,6 +269,23 @@ describe('evaluateQuality deterministic evidence (ROADMAP 1.7)', () => {
 
     const emptyJob = { status: '중단', steps: [] };
     assert.equal(evaluateQuality(emptyJob).score, 0);
+
+    const unverifiedJob = {
+      status: '완료',
+      steps: [{ name: 'Codex', role: '개발', status: '완료' }],
+      validation: {
+        ok: true,
+        unverified: true,
+        checked: 0,
+        syntaxOk: true,
+        tests: { ran: false, skipped: true, ok: null, reason: 'not_enabled' },
+      },
+    };
+    const qUnverified = evaluateQuality(unverifiedJob);
+    assert.equal(qUnverified.score, 40);
+    assert.equal(qUnverified.evidence.unverified, true);
+    assert.equal(qUnverified.checks.find((c) => c.name === '구문·패치 검증').status, 'skipped');
+    assert.match(qUnverified.summary, /미검증/);
   });
 });
 

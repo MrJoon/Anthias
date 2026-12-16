@@ -183,4 +183,24 @@ describe('verifyChanges', () => {
       await repo.cleanup();
     }
   });
+
+  test('검사 대상이 아닌 파일만 변경되고 테스트가 미실행이면 ok=true와 unverified=true를 반환한다', async () => {
+    const repo = await createTempRepo();
+    try {
+      const clean = await verifyChanges(repo.dir, repo.baseCommit);
+      assert.equal(clean.ok, true);
+      assert.equal(clean.checked, 0);
+      assert.equal(clean.unverified, undefined);
+      assert.match(clean.summary, /^검증 통과/);
+
+      await writeFile(path.join(repo.dir, 'notes.md'), '# Updated\n', 'utf8');
+      const unverified = await verifyChanges(repo.dir, repo.baseCommit);
+      assert.equal(unverified.ok, true);
+      assert.equal(unverified.checked, 0);
+      assert.equal(unverified.unverified, true);
+      assert.match(unverified.summary, /^미검증/);
+    } finally {
+      await repo.cleanup();
+    }
+  });
 });

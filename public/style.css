@@ -197,3 +197,4 @@ dialog::backdrop{background:#102d3399}
 #schedule input:disabled{opacity:.5}
 .validation{white-space:pre-wrap;overflow-wrap:anywhere}
 .validation.fail{color:#b74a32}
+.validation.warn{color:#9a5b13}

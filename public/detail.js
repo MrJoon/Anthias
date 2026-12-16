@@ -1,6 +1,7 @@
 import {renderReply} from './prose.js'
 import {displayStatus} from './allocation.js'
 import {english,label as tr} from './language.js'
+import {publishBlock} from './planner.js'
 
 // The task detail page reads conclusion first, then evidence, then technical data.
 const EVIDENCE=['계획','검토','재검토']
@@ -65,12 +66,16 @@ export function renderSummary(card,job,{tokens}={}){
   if(tokens)facts.push(tokens)
   facts.push(new Date(job.date).toLocaleString(english()?'en':'ko',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))
   if(job.remote)facts.push(tr('원격'))
+  if(job.risky)facts.push(tr('위험 작업'))
   for(const f of facts)add(head,'span','',f)
 
   const verdicts=verdictsOf(job),open=verdicts.filter(v=>v.status==='미충족')
   const failed=job.validation&&!job.validation.ok
-  if(open.length||job.note||failed){
-    const alert=add(card,'section','detail-alert'+(open.length||failed?' is-bad':''))
+  const unverified=Boolean(job.validation?.ok&&job.validation.unverified)
+  const blocked=publishBlock(job,{acceptUnverified:true})
+  const riskyBlocked=blocked?.code==='risky_unreviewed'
+  if(open.length||job.note||failed||unverified||riskyBlocked){
+    const alert=add(card,'section','detail-alert'+(open.length||failed||riskyBlocked?' is-bad':''))
     if(open.length){
       add(alert,'b','',english()?'Push blocked · '+open.length+' unmet':'푸시 차단 · 미충족 '+open.length+'건')
       const list=add(alert,'ul')
@@ -82,7 +87,15 @@ export function renderSummary(card,job,{tokens}={}){
       }
       if(!job.remote)add(alert,'p','',tr('이어서 작업으로 보완을 요청한 뒤 다시 검토하세요.'))
     }
+    if(riskyBlocked&&!open.length){
+      add(alert,'b','',tr('푸시 차단 · 독립 검토 필요'))
+      add(alert,'p','',tr(blocked.reason))
+    }
     if(failed)add(alert,'b','',tr('검증 실패')+(job.validation.summary?' · '+job.validation.summary.replace(/^검증 실패[:：]\s*/,''):''))
+    if(unverified){
+      const detail=job.validation.summary?.replace(/^미검증[:：]\s*/,'')
+      add(alert,'b','',tr('미검증')+(detail?' · '+tr(detail):''))
+    }
     // With open items listed, the generic push-block note would only repeat the heading.
     if(job.note&&!(open.length&&/푸시를 차단/.test(job.note)))add(alert,'p','',tr(job.note))
   }

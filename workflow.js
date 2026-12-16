@@ -1,5 +1,5 @@
-import {run,invoke} from './runner.js'
-import {git,branch,combine,assertSafeConfig} from './workspace.js'
+import {run,invoke,REVIEW_LIMIT} from './runner.js'
+import {git,branch,combine,assertSafeConfig,reviewDiff} from './workspace.js'
 import {classify} from './public/routing.js'
 import {plan,needsReview} from './public/planner.js'
 
@@ -187,7 +187,7 @@ function summarize(lane){
 function integratedDiffContext(dir,baseCommit){
   try{
     const files=git(dir,['status','--short']).slice(0,1000)
-    const diff=git(dir,['diff','--no-ext-diff',baseCommit]).slice(0,5000)
+    const diff=reviewDiff({dir,baseCommit},REVIEW_LIMIT).text
     return [files,diff].filter(Boolean).join('\n')
   }catch{return ''}
 }

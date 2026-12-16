@@ -65,6 +65,30 @@ test('변경 없는 수정 요청은 검토하고 질문과 추가 지시는 완
     assert.equal(job.status,prompt.endsWith('해줘')&&!prompt.includes('설명')?'검토 필요':'완료')
   }
 })
+test('읽기 전용·수정 금지 요청은 noPatch로 오판하지 않고 부분 수정 지시는 변경 요청으로 유지한다',()=>{
+  for(const prompt of [
+    '읽기 전용, 파일 수정·셸 금지. 보안 위험을 평가해 줘',
+    '수정 금지. 현재 구조만 검토해 줘',
+    '파일은 수정하지 마. 원인만 분석해 줘',
+    '수정·셸 금지, 아키텍처를 평가해 줘',
+    '코드는 변경하지 마세요',
+    'Do not modify any files. Audit server.js.'
+  ]){
+    const job={status:'완료',steps:[{role:'개발',status:'완료'}],prompt}
+    conclude(job,false)
+    assert.equal(job.status,'완료',prompt)
+    assert.notEqual(job.noPatch,true,prompt)
+  }
+  for(const prompt of [
+    'README를 수정하고 다른 파일은 수정하지 마',
+    'Update README.md and do not modify other files'
+  ]){
+    const job={status:'완료',steps:[{role:'개발',status:'완료'}],prompt}
+    conclude(job,false)
+    assert.equal(job.status,'검토 필요',prompt)
+    assert.equal(job.noPatch,true,prompt)
+  }
+})
 test('주간 잔량은 주간 기록만 차감하며 창이 바뀌면 해당 샘플을 제외한다',()=>{
   const q=allowance({AI:{week:34,five:75}},[
     {id:1,status:'실행 중',steps:[{name:'AI',status:'실행 중'}]},

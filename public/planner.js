@@ -90,8 +90,51 @@ export function plan(job,name,reviewer=false,options={}){
   const model=job?.model && models[name]?.includes(job.model)?job.model:models[name]?.[tier]
   return {model,effort}
 }
+const RISKY=/보안|인증|결제|마이그레이션|security|migration|payment|billing|\b(?:auth|oauth|jwt)\b/i
+export const riskyPrompt=prompt=>RISKY.test(String(prompt||''))
 export function needsReview(job){
-  return job?.mode==='Review'||(job?.mode==='Auto'&&(job.crossReview??/보안|인증|결제|마이그레이션|security|migration/i.test(job?.prompt||'')))
+  return job?.mode==='Review'||(job?.mode==='Auto'&&(job.crossReview??riskyPrompt(job?.prompt)))
+}
+export function hasIndependentReview(job){
+  const steps=Array.isArray(job?.steps)?job.steps:[]
+  const devSteps=steps.filter(s=>s&&s.status==='완료'&&(s.role==='개발'||s.role==='수정'))
+  if(!devSteps.length||devSteps.some(s=>!s.name))return false
+  const authors=new Set(devSteps.map(s=>s.name))
+  const lastDev=steps.lastIndexOf(devSteps.at(-1))
+  return steps.some((s,i)=>i>lastDev&&s&&s.status==='완료'&&(s.role==='검토'||s.role==='재검토')&&s.independent!==false&&Boolean(s.name)&&!authors.has(s.name))
+}
+export function publishBlock(job,options={}){
+  const steps=Array.isArray(job?.steps)?job.steps:[]
+  const latestReview=steps.findLast(s=>s&&s.status==='완료'&&(s.role==='검토'||s.role==='재검토'))
+  const verdicts=Array.isArray(job?.quality?.evidence?.verdicts)?job.quality.evidence.verdicts
+    :Array.isArray(latestReview?.verdicts)?latestReview.verdicts:[]
+  if(verdicts.some(v=>v?.status==='미충족')){
+    return {code:'unmet_verdict',reason:'미충족 검토 항목이 있어 푸시할 수 없습니다.'}
+  }
+  // A review that could confirm nothing is not a review.
+  const hollow=verdicts.length>0&&verdicts.every(v=>v?.status==='미확인')
+  if(job?.risky&&(hollow||!hasIndependentReview(job))){
+    return {code:'risky_unreviewed',reason:'위험 작업은 다른 AI의 독립 검토 완료 후 푸시할 수 있습니다.'}
+  }
+  if(job?.validation?.unverified===true&&options?.acceptUnverified!==true){
+    return {code:'unverified',reason:'구문 검사·테스트가 실행되지 않은 미검증 변경입니다.'}
+  }
+  return null
+}
+const GLOBAL_READ_ONLY=/읽기\s*전용|\bread[- ]?only\b|계획만|설명만|분석만|계획을?\s*세워|어떻게[^.!?\n]*[?？]\s*$|\bplan\s+only\b|\bexplain\s+(?:only|how|why|what)\b|^\s*explain\b/i
+const PROHIBITED_EDIT=/(?:수정|변경|편집|삭제|작성|생성|추가|커밋|푸시|바꾸|고치|건드리)(?:(?:[\s·,/ㆍ]|및|이나|나|또는|과|와|하거나)+(?:수정|변경|편집|삭제|작성|생성|추가|커밋|푸시|셸|명령|실행|도구))*(?:[은는도을를])?(?:\s*(?:금지|불가|없이|안\s*함|하지\s*(?:마(?:세요|라|시오)?|말고|말아|않(?:고|도록|음|습니다)))|하지\s*(?:마(?:세요|라|시오)?|말고|말아|않(?:고|도록|음|습니다))|지\s*(?:마(?:세요|라|시오)?|말고|말아|않(?:고|도록|음|습니다)))|\b(?:do\s+not|don['’]?t|never|without)\s+(?:modify|modifying|edit|editing|change|changing|touch|touching|alter|altering|update|updating|write|writing|delete|deleting|remove|removing|create|creating|fix|fixing|refactor|refactoring)(?:\s+(?:or|and|\/)\s+(?:modify|modifying|edit|editing|change|changing|touch|touching|alter|altering|update|updating|write|writing|delete|deleting|remove|removing|create|creating|fix|fixing|refactor|refactoring|run|running|execute|executing))*\b|\bno\s+(?:(?:file|code)\s+)?(?:modifications?|edits?|changes?)\b/gi
+const POSITIVE_EDIT=/수정|추가(?!\s*(?:지시|질문|설명))|생성|구현|바꿔|고쳐|변경|삭제|리팩|만들|업데이트|적용해|\b(?:fix|implement|add|update|remove|create|refactor|change|edit|modify)\b/i
+export function readOnlyRequest(prompt){
+  const text=String(prompt||'').trim()
+  if(!text)return false
+  if(smallTalk(text)||explainOnly(text)||GLOBAL_READ_ONLY.test(text))return true
+  const stripped=text.replace(PROHIBITED_EDIT,' ')
+  return stripped!==text&&!POSITIVE_EDIT.test(stripped)
+}
+export function expectsPatch(prompt){
+  const text=String(prompt||'').trim()
+  if(!text||readOnlyRequest(text))return false
+  return POSITIVE_EDIT.test(text.replace(PROHIBITED_EDIT,' '))
 }
 
 function priceTokens(model,input,output){

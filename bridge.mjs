@@ -4,6 +4,7 @@
 import {realpathSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
+import {localLink,openBrowser,readLocalKey} from './local-auth.js'
 
 const USAGE=`사용법: node bridge.mjs <명령> [옵션]
   pull   [--url <주소>] [--session <이름>] [--json]
@@ -13,6 +14,7 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
   ask    [--url <주소>] [--session <이름>] [--mode Discuss|Auto|Review|Chat] [--timeout <초>] [--json] <요청...>
   diff   <작업 ID>   작업이 만든 변경과 검증 결과 보기
   apply  <작업 ID>   확인한 변경을 원본에 반영 (커밋하지 않음)
+  open   이 PC의 브라우저를 로그인된 상태로 열기
   memory [--url <주소>] [--session <이름>] [--goal <텍스트>] [--summary <텍스트>] [--clear] [--json]
 환경 변수: ANTHIAS_URL (원격 HTTPS 또는 로컬), ANTHIAS_KEY (원격 Bearer 키), ANTHIAS_PORT 또는 PORT (기본 4317)`
 
@@ -65,7 +67,7 @@ const compactJob=job=>({id:job.id,date:job.date,mode:job.mode,status:job.status,
   note:job.note||'',reply:finalStep(job)?.text||'',agents:[...new Set((job.steps||[]).map(s=>s.name).filter(Boolean))]})
 
 export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=defaultBase(),apiKey=process.env.ANTHIAS_KEY||'',stdout=process.stdout,stderr=process.stderr,
-  stdin=process.stdin,sleep=ms=>new Promise(r=>setTimeout(r,ms)),pollMs=2000,now=Date.now,worker=!!process.env.ANTHIAS_WORKER}={}){
+  stdin=process.stdin,sleep=ms=>new Promise(r=>setTimeout(r,ms)),pollMs=2000,now=Date.now,localKey=readLocalKey(),open=openBrowser,worker=!!process.env.ANTHIAS_WORKER}={}){
   const print=text=>stdout.write(text.endsWith('\n')?text:text+'\n')
   const fail=(text,code=1)=>{stderr.write(text+'\n');return code}
   let args
@@ -73,7 +75,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   const [command,...rest]=args._
   if(!command||args.help)return command||args.help?(print(USAGE),0):fail(USAGE,2)
 
-  if(worker&&['ask','apply'].includes(command))return fail('Anthias가 실행한 작업 안에서는 새 작업을 맡기거나 반영할 수 없습니다. 직접 처리하세요.',2)
+  if(worker&&['ask','apply','open'].includes(command))return fail('Anthias가 실행한 작업 안에서는 새 작업을 맡기거나 반영할 수 없습니다. 직접 처리하세요.',2)
 
   const targetUrl=args.url||baseUrl
   let origin,isLoopback=false
@@ -91,7 +93,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   let cachedProjectId=''
   async function request(path,body){
     let res
-    const headers=apiKey?{authorization:'Bearer '+apiKey}:{}
+    const headers=apiKey?{authorization:'Bearer '+apiKey}:isLoopback&&localKey?{authorization:'Bearer '+localKey}:{}
     if(body!==undefined&&apiKey){
       if(!cachedProjectId){
         const st=await request('/state')
@@ -106,6 +108,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     }catch{throw Error('Anthias 서버에 연결할 수 없습니다 ('+origin+')')}
     let data={}
     try{data=await res.json()}catch{}
+    if(res.status===401&&data.local)throw Error('로컬 인증 키가 맞지 않습니다. 서버를 실행한 사용자 계정에서 다시 실행하세요.')
     if(!res.ok)throw Error('요청 실패 '+path+' ('+res.status+')')
     return data
   }
@@ -115,6 +118,13 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   const memoryPath='/sessions/memory?session='+encodeURIComponent(session)
 
   try{
+    if(command==='open'){
+      if(!isLoopback)return fail('이 PC의 주소만 열 수 있습니다.',2)
+      open(await localLink(origin,localKey,fetchImpl))
+      print('브라우저를 열었습니다.')
+      return 0
+    }
+
     if(command==='pull'){
       const [memory,state]=await Promise.all([request(memoryPath),request('/state')])
       const messages=(state.jobs||[]).filter(j=>j.projectId===state.projectId&&j.session===session).slice(0,5).reverse().map(compactJob)

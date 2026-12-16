@@ -19,7 +19,7 @@ async function fixture(t){
   `)
   writeFileSync(cwd+'/codex','#!/bin/sh\nif [ "$1" = login ]; then echo "Logged in using ChatGPT"; exit 0; fi\nexit 1\n',{mode:0o700})
   const child=spawn(process.execPath,['--import',cwd+'/mock.mjs',fileURLToPath(new URL('./server.js',import.meta.url))],{
-    cwd,env:{HOME:cwd,PATH:cwd+':/bin:/usr/bin',PORT:String(port)}
+    cwd,env:{HOME:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}
   })
   t.after(()=>{child.kill();rmSync(cwd,{recursive:true,force:true})})
   await once(child.stdout,'data')

@@ -60,6 +60,9 @@ test('translate()는 동적 상태 문구와 복합 구분자 문구를 정확�
   assert.equal(translate('Claude 계정 로그인 필요'),'Claude sign-in required')
   assert.equal(translate('임시 HTTPS 주소 사용 중'),'Temporary HTTPS address active')
   assert.equal(translate('오류 · cloudflared를 설치한 뒤 다시 확인하세요.'),'Error · Install cloudflared and check again.')
+  assert.equal(translate('미검증'),'Unverified')
+  assert.equal(translate('위험 작업'),'Risky task')
+  assert.equal(translate('푸시 차단 · 독립 검토 필요'),'Push blocked · Independent review required')
 })
 
 test('Accept-Language 기반 data-auto-lang="en"은 저장 설정이 없을 때 자동으로 영문을 적용하고 수동 ko 선택이 우선한다',t=>{

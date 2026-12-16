@@ -50,7 +50,7 @@ npm ci --omit=dev
 npm start
 ```
 
-Open [Anthias locally](http://127.0.0.1:4317). This starts in your checkout. The practice launcher uses a separate folder and history. Press Ctrl+C to stop.
+Run `node bridge.mjs open` to open Anthias signed in. After that, the same browser can use [the local address](http://127.0.0.1:4317). This starts in your checkout. The practice launcher uses a separate folder and history. Press Ctrl+C to stop.
 
 For development, install the test dependencies and run the suite.
 

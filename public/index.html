@@ -18,7 +18,8 @@
 <input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required placeholder="숫자 8자리" aria-label="Slack 인증 코드">
 <button id="verifyCode">인증하고 연결</button></form>
 <p>또는 접속 키로 연결하세요.</p></section>
-<p>서버의 설정 → 외부 접속에서 키를 복사하세요.</p>
+<section id="localLogin" hidden><p>이 PC에서 처음 여는 브라우저입니다. Anthias 폴더에서 아래 명령을 실행하면 자동으로 연결됩니다.</p><p><code>node bridge.mjs open</code></p></section>
+<p id="remoteHelp">서버의 설정 → 외부 접속에서 키를 복사하세요.</p>
 <button id="passkeyLogin" type="button" hidden>패스키로 로그인</button><form id="unlock"><input type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="접속 키" aria-label="접속 키"><button>연결</button></form>
 </section>
 <section id="room" hidden>
@@ -173,4 +174,4 @@
 <h1>실행 상세</h1><div id="jobs"></div><details id="jobTrace"><summary>실행 흐름과 로그</summary><div id="jobGraph"></div></details></section>
 <select hidden id="filter" aria-label="세션 필터"></select>
 </div></section>
-<p id="error" role="alert"></p></main><dialog id="review"><form method="dialog"><div class="strip"><b>변경 비교</b><button>닫기</button></div></form><pre id="patch"></pre><button id="apply">검토한 변경 반영</button><button id="publish" hidden>반영 · 커밋 · 푸시</button></dialog></body></html>
+<p id="error" role="alert"></p></main><dialog id="review"><form method="dialog"><div class="strip"><b>변경 비교</b><button>닫기</button></div></form><pre id="patch"></pre><button id="apply">검토한 변경 반영</button><button id="publish" hidden>반영 · 커밋 · 푸시</button><p id="publishReason" class="detail-note" hidden></p></dialog></body></html>

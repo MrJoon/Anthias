@@ -167,7 +167,7 @@ printf '{"type":"result","subtype":"success","is_error":false,"result":"%s","usa
   const port = 58200 + Math.floor(Math.random() * 1000)
   const proc = cp.spawn(process.execPath, [path.resolve('server.js')], {
     cwd: repo,
-    env: {PATH: `${dir}:/usr/bin:/bin`, HOME: dir, PORT: String(port)}
+    env: {PATH: `${dir}:/usr/bin:/bin`, HOME: dir, ANTHIAS_LOCAL_AUTH:'off',PORT: String(port)}
   })
   t.after(() => proc.kill())
   await once(proc.stdout, 'data')

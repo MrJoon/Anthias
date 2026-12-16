@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process';
-import { constants as fsConstants } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { constants as fsConstants, realpathSync } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -412,6 +412,23 @@ async function readPackageTestScript(rootRealPath) {
   }
 }
 
+// Project tests may contain code an AI just wrote. On macOS, keep them away from the local
+// control port and its key. Other systems rely on the key alone (see SECURITY.md).
+let sandboxWorks;
+export function isolatedCommand(command, { port = Number(process.env.PORT) || 4317, home = process.env.HOME } = {}) {
+  if (process.platform !== 'darwin' || !home) return command;
+  const tool = '/usr/bin/sandbox-exec';
+  // A sandbox cannot be nested; when already inside one, its limits still apply.
+  sandboxWorks ??= spawnSync(tool, ['-p', '(version 1)(allow default)', '/usr/bin/true'], { timeout: 5000 }).status === 0;
+  if (!sandboxWorks) return command;
+  let root = home;
+  try { root = realpathSync(home); } catch { /* use the given path */ }
+  const quote = (value) => JSON.stringify(String(value));
+  const profile = `(version 1)(allow default)(deny file-read* file-write* (literal ${quote(path.join(root, '.anthias', 'local-key'))}))` +
+    `(deny network-outbound (remote ip ${quote(`localhost:${port}`)}))`;
+  return [tool, '-p', profile, ...command];
+}
+
 async function runProjectTests(rootRealPath, { timeoutMs, signal }) {
   if (signal?.aborted) {
     return {
@@ -426,7 +443,8 @@ async function runProjectTests(rootRealPath, { timeoutMs, signal }) {
   }
   const startedAt = Date.now();
   const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  const res = await runCommand(npmCmd, ['test'], {
+  const [testCmd, ...testArgs] = isolatedCommand([npmCmd, 'test']);
+  const res = await runCommand(testCmd, testArgs, {
     cwd: rootRealPath,
     timeoutMs,
     signal,
@@ -669,6 +687,37 @@ export async function verifyChanges(dir, baseCommit, signal, options = {}) {
     return { ok: false, summary: '검증 실패: 추적되지 않은 파일 목록을 조회할 수 없습니다.', checked: 0 };
   }
 
+  let hasChangedFiles = candidateSet.size > 0;
+  if (!hasChangedFiles) {
+    const deletedArgs = resolvedBase
+      ? ['diff', '--name-only', '--relative', '-z', '--diff-filter=D', resolvedBase, '--', '.']
+      : ['diff', '--name-only', '--relative', '-z', '--diff-filter=D', '--', '.'];
+    const deletedRes = await runGit(deletedArgs, {
+      cwd: rootRealPath,
+      timeoutMs: Math.min(CMD_TIMEOUT_MS, Math.max(1, getRemainingMs())),
+      signal,
+    });
+    if (deletedRes.aborted) {
+      return { ok: false, summary: '검증 중단: 요청이 취소되었습니다.', checked: 0 };
+    }
+    if (!deletedRes.error && !deletedRes.timedOut && deletedRes.code === 0 && deletedRes.stdout.split('\0').some(Boolean)) {
+      hasChangedFiles = true;
+    }
+    if (!hasChangedFiles && !resolvedBase) {
+      const cachedDel = await runGit(['diff', '--cached', '--name-only', '--relative', '-z', '--diff-filter=D', '--', '.'], {
+        cwd: rootRealPath,
+        timeoutMs: Math.min(CMD_TIMEOUT_MS, Math.max(1, getRemainingMs())),
+        signal,
+      });
+      if (cachedDel.aborted) {
+        return { ok: false, summary: '검증 중단: 요청이 취소되었습니다.', checked: 0 };
+      }
+      if (!cachedDel.error && !cachedDel.timedOut && cachedDel.code === 0 && cachedDel.stdout.split('\0').some(Boolean)) {
+        hasChangedFiles = true;
+      }
+    }
+  }
+
   const skips = {
     symlink: 0,
     secret: 0,
@@ -757,12 +806,15 @@ export async function verifyChanges(dir, baseCommit, signal, options = {}) {
       checked === 0
         ? `검증 통과: 검사 대상 변경 파일이 없으며 git diff --check를 통과했습니다.${skipNotes}`
         : `검증 통과: 총 ${checked}개 파일의 구문 검사 및 git diff --check를 통과했습니다.${skipNotes}`;
+    const unverifiedSummary = `미검증: 변경 파일이 있지만 구문 검사 대상(JS/JSON)이 없고 프로젝트 테스트도 실행되지 않았습니다.${skipNotes}`;
 
     if (!runTests) {
       const tests = makeSkippedTests('not_enabled', '프로젝트 테스트 미실행(선택 기능 비활성화)');
+      const unverified = checked === 0 && hasChangedFiles;
       return {
         ok: true,
-        summary: truncateText(baseSummary, MAX_SUMMARY_CHARS),
+        ...(unverified ? { unverified: true } : {}),
+        summary: truncateText(unverified ? unverifiedSummary : baseSummary, MAX_SUMMARY_CHARS),
         checked,
         syntaxOk: true,
         tests,
@@ -790,10 +842,12 @@ export async function verifyChanges(dir, baseCommit, signal, options = {}) {
         tests,
       };
     }
+    const unverified = checked === 0 && !tests.ran && hasChangedFiles;
     const suffix = tests.ran ? ` ${tests.summary}` : ` (${tests.summary})`;
     return {
       ok: true,
-      summary: truncateText(`${baseSummary}${suffix}`, MAX_SUMMARY_CHARS),
+      ...(unverified ? { unverified: true } : {}),
+      summary: truncateText(`${unverified ? unverifiedSummary : baseSummary}${suffix}`, MAX_SUMMARY_CHARS),
       checked,
       syntaxOk: true,
       tests,
@@ -883,6 +937,7 @@ export function evaluateQuality(job) {
   const reviewIndependent = completedReviewSteps.some((s) => s.independent === true);
 
   const checkedFiles = Number.isInteger(validation?.checked) ? validation.checked : 0;
+  const unverified = validation?.unverified === true;
   const syntaxOk = validation
     ? typeof validation.syntaxOk === 'boolean'
       ? validation.syntaxOk
@@ -920,7 +975,13 @@ export function evaluateQuality(job) {
     });
   }
 
-  if (syntaxOk === true) {
+  if (unverified) {
+    checks.push({
+      name: '구문·패치 검증',
+      status: 'skipped',
+      detail: '미검증(검사 대상 없음)',
+    });
+  } else if (syntaxOk === true) {
     score += 25;
     checks.push({
       name: '구문·패치 검증',
@@ -998,8 +1059,8 @@ export function evaluateQuality(job) {
   if (repaired) {
     checks.push({
       name: '자동 수정',
-      status: validation?.ok === true ? 'pass' : 'fail',
-      detail: validation?.ok === true ? '수정 후 재검증 통과' : '수정 후 재검증 실패',
+      status: validation?.ok === true && !unverified ? 'pass' : unverified ? 'partial' : 'fail',
+      detail: validation?.ok === true && !unverified ? '수정 후 재검증 통과' : unverified ? '수정 후 미검증' : '수정 후 재검증 실패',
     });
   }
 
@@ -1030,6 +1091,7 @@ export function evaluateQuality(job) {
     evidence: {
       status,
       checkedFiles,
+      unverified,
       syntaxOk,
       testsRan,
       testsOk,

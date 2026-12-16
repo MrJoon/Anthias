@@ -310,3 +310,15 @@ test('수동 평가가 없으면 반영 결과를 쓰고 터미널 보고는 절
   assert.equal(bucket({synced:true,validation:{ok:true}}).weightSum,.5)
   assert.equal(bucket({synced:true,validation:{ok:false}}).reworkRate,1)
 })
+
+test('learn은 이미 저장된 읽기 전용 작업의 noPatch를 실패로 세지 않고 부분 수정 요청은 실패로 유지한다',()=>{
+  const readOnlyStats=learn([
+    {prompt:'읽기 전용, 파일 수정·셸 금지. 버그 원인을 평가해 줘',noPatch:true,steps:[{name:'Claude',role:'개발',status:'완료'}]}
+  ])
+  assert.equal(readOnlyStats.debug.Claude.reworkRate,0)
+
+  const partialEditStats=learn([
+    {prompt:'README를 수정하고 다른 파일은 수정하지 마',noPatch:true,steps:[{name:'Claude',role:'개발',status:'완료'}]}
+  ])
+  assert.equal(partialEditStats.docs.Claude.reworkRate,1)
+})

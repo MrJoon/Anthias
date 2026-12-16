@@ -16,7 +16,7 @@ if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>
 import {classify,categories,recommend,balance} from './routing.js'
 import {mountManagement} from './manage.js'
 import {dashboard,usageView} from './dashboard.js'
-import {estimate,models,plan,needsReview} from './planner.js'
+import {estimate,models,plan,needsReview,publishBlock} from './planner.js'
 import {mountExtras} from './extras.js'
 import {showBrowser} from './browser.js'
 const $=s=>document.querySelector(s)
@@ -37,11 +37,13 @@ function setting(area,name,initial=''){
   }
 }
 const accessKey=setting('sessionStorage','anthias.access')
+const localAccess=setting('localStorage','anthias.local')
+let localMode=false
 const pendingSubmission=pendingRequest(setting('sessionStorage','anthias.pending'),window.crypto)
 const alerts=setting('localStorage','alerts')
 const validKey=value=>/^[A-Za-z0-9_-]{32}$/.test(value)
 function headers(){
-  const value=accessKey.get()
+  const value=accessKey.get()||localAccess.get()
   return validKey(value)?{Authorization:'Bearer '+value}:{}
 }
 
@@ -140,7 +142,7 @@ const specification=s=>[s.model,s.effort].filter(Boolean).join(' · ')
 let context
 function preview(){
   if(!context)return
-  const job={...selection(),prompt:$('#compose textarea').value,crossReview:context.routingPolicy?.crossReview===true&&context.order.length>1}
+  const job={...selection(),prompt:$('#compose textarea').value,crossReview:context.order.length>1?(context.routingPolicy?.crossReview||undefined):false}
   const discuss=job.mode==='Discuss'
   const auto=['Auto','Review','Parallel','Discuss'].includes(job.mode)
   const parallel=job.mode==='Parallel'||job.mode==='Auto'&&/병렬|동시에|in parallel/i.test(job.prompt)
@@ -442,8 +444,10 @@ function controls(card,job,data,running){
     const checked=typeof v.checked==='number'?v.checked+'개 파일'
       :Array.isArray(v.checked)?v.checked.join(', ')
       :v.checked?String(v.checked):''
-    const info=element(card,'p',[v.ok?'✓ 검증 통과':'✕ 검증 실패',v.summary?.replace(/^검증 (?:통과|실패)[:：]\s*/,''),v.summary?null:checked].filter(Boolean).join(' · '))
-    info.className=v.ok?'validation ok':'validation fail'
+    const label=v.unverified?uiLabel('미검증'):uiLabel('검증 통과')
+    const detail=v.summary?.replace(/^(?:검증 (?:통과|실패)|미검증)[:：]\s*/,'')
+    const info=element(card,'p',[(v.unverified?'! ':'✓ ')+label,detail?uiLabel(detail):null,v.summary?null:checked].filter(Boolean).join(' · '))
+    info.className=v.unverified?'validation warn':'validation ok'
   }
   if(job.parts)for(const [i,p] of job.parts.entries()){
     element(card,'p','작업 '+(i+1)+' · '+p.prompt)
@@ -473,12 +477,25 @@ function controls(card,job,data,running){
         await post('/control',{id:job.id,action:'apply',hash})
       }
     }
-    $('#publish').hidden=job.quality?.evidence?.verdicts?.some(v=>v.status==='미충족')||!target||!job.validation?.ok||$('#apply').hidden
+    const blocked=publishBlock(job,{acceptUnverified:true})
+    const needsUnverifiedConfirm=publishBlock(job)?.code==='unverified'
+    $('#publish').hidden=Boolean(blocked)||!target||!job.validation?.ok||$('#apply').hidden
+    let reasonEl=$('#publishReason')
+    if(!reasonEl){
+      reasonEl=document.createElement('p')
+      reasonEl.id='publishReason'
+      reasonEl.className='detail-note'
+      $('#publish').after(reasonEl)
+    }
+    reasonEl.textContent=blocked&&!$('#apply').hidden?uiLabel(blocked.reason):''
+    reasonEl.hidden=!reasonEl.textContent
     $('#publish').onclick=async()=>{
+      if(needsUnverifiedConfirm&&!confirm(uiLabel('구문 검사·테스트가 실행되지 않은 미검증 변경입니다. 그래도 푸시할까요?')))return
       const message=prompt('검토한 변경을 현재 브랜치에 커밋할 메시지')
       if(!message?.trim()||!confirm('원본에 반영하고 origin/'+target.branch+' 브랜치로 푸시할까요?'))return
       $('#review').close()
-      if(!await post('/control',{id:job.id,action:'publish',hash,target,message}))alert('반영, 커밋 또는 푸시가 중단됐습니다. Git 상태에서 마지막 완료 단계를 확인하세요.')
+      const payload={id:job.id,action:'publish',hash,target,message,...(needsUnverifiedConfirm?{acceptUnverified:true}:{})}
+      if(!await post('/control',payload))alert('반영, 커밋 또는 푸시가 중단됐습니다. Git 상태에서 마지막 완료 단계를 확인하세요.')
     }
     $('#review').showModal()
   }
@@ -846,13 +863,27 @@ function logout(){
   accessKey.set('')
 }
 
+// `bridge.mjs open` passes a one-time code in the fragment, which is never sent to a server log.
+async function redeemLocal(){
+  const code=/^#local=([A-Za-z0-9_-]{32})$/.exec(window.location.hash)?.[1]
+  if(!code)return
+  window.history.replaceState(null,'',window.location.pathname+window.location.search)
+  try{
+    const r=await fetch('/local-auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'redeem',code})})
+    const value=r.ok?(await r.json()).secret:''
+    if(validKey(value)){accessKey.set('');localAccess.set(value)}
+  }catch{}
+}
 function requireKey(){
   pendingSubmission.reset()
   detach()
   $('#slackLogin').hidden=!slackEnabled
   $('#codeForm').hidden=true
-  const expired=!!accessKey.get()
+  const expired=!!(accessKey.get()||localAccess.get())
   accessKey.set('')
+  localAccess.set('')
+  $('#localLogin').hidden=!localMode
+  $('#remoteHelp').hidden=localMode
   if(context?.device){window.location.reload();return}
   awaitingKey=true
   last=''
@@ -891,7 +922,9 @@ async function refresh(){
     const r=await fetch('/state',{headers:auth,cache:'no-store',signal:controller.signal})
     loginAttempt=false
     if(r.status===401){
-      slackEnabled=!!(await r.json()).slack
+      const denied=await r.json()
+      slackEnabled=!!denied.slack
+      localMode=denied.local===true
       return requireKey()
     }
     if(!r.ok){
@@ -1029,7 +1062,8 @@ function init(){
       return
     }
     awaitingKey=false
-    accessKey.set(value)
+    if(localMode)localAccess.set(value)
+    else accessKey.set(value)
     loginAttempt=true
     field.value=''
     $('#error').textContent=''
@@ -1109,7 +1143,8 @@ function init(){
     preview()
     if(context&&!context.remote)refresh()
   })
-  refresh()
+  if(window.location.hash.startsWith('#local='))void redeemLocal().then(refresh)
+  else refresh()
   window.addEventListener('online',refresh)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
   setInterval(()=>{if(!document.hidden)refresh()},2000)

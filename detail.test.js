@@ -82,3 +82,26 @@ test('판정 태그는 줄마다 라벨이 되고 로컬 파일 링크는 이름
   assert.match(root.querySelector('pre').textContent,/\[충족\] 코드/)
   assert.equal(root.lastElementChild.textContent,'a.js [링크](https://example.com)')
 })
+
+test('미검증 변경과 독립 검토 없는 위험 작업은 통과와 구분해 표시하고 영문도 번역한다',t=>{
+  const card=dom(t)
+  const unverified={...job,validation:{ok:true,unverified:true,checked:0,summary:'미검증: 변경 파일이 있지만 구문 검사 대상(JS/JSON)이 없고 프로젝트 테스트도 실행되지 않았습니다.'}}
+  renderSummary(card,unverified)
+  assert.match(card.querySelector('.detail-alert').textContent,/미검증/)
+  assert(!card.querySelector('.detail-alert').textContent.includes('검증 통과'))
+
+  card.replaceChildren()
+  const risky={id:'r',date:1,mode:'Auto',status:'완료',risky:true,prompt:'결제 수정',steps:[{role:'개발',name:'Codex',status:'완료',text:'ok'}]}
+  renderSummary(card,risky)
+  assert.match(card.querySelector('.detail-head').textContent,/위험 작업/)
+  assert.match(card.querySelector('.detail-alert').textContent,/독립 검토/)
+
+  document.documentElement.lang='en'
+  card.replaceChildren()
+  renderSummary(card,unverified)
+  assert.match(card.querySelector('.detail-alert').textContent,/Unverified/)
+  card.replaceChildren()
+  renderSummary(card,risky)
+  assert.match(card.querySelector('.detail-head').textContent,/Risky task/)
+  assert.match(card.querySelector('.detail-alert').textContent,/Independent review required/)
+})

@@ -94,6 +94,17 @@ group('작업 폴더 화면 검토|최종 답변|합의 결과|검토 판정|충
 export const english=()=>globalThis.document?.documentElement?.lang==='en'
 export const label=text=>english()?translate(text):text
 group('디자인 작업|기존 디자인 유지 · 직접 요청|필요한 경우 시안 제안|개발 전 시안 먼저 제안|시안 생성 개수|시안 선택 후 개발 시작|웹훅 즉시 실행 세션 모두에 현재 프로젝트의 시안 조회·생성·교체 허용|로컬 시안 지우기','Design workflow|Keep existing design · manual|Suggest designs when relevant|Offer a design before development|Number of proposals|Start development on selection|Allow all direct webhook sessions to view, create and replace this project’s designs|Clear local designs')
+Object.assign(en,{
+  '이 PC에서 처음 여는 브라우저입니다. Anthias 폴더에서 아래 명령을 실행하면 자동으로 연결됩니다.':'This browser is new on this computer. Run the command below in the Anthias folder to connect.',
+  '미검증':'Unverified',
+  '위험 작업':'Risky task',
+  '푸시 차단 · 독립 검토 필요':'Push blocked · Independent review required',
+  '위험 작업은 다른 AI의 독립 검토 완료 후 푸시할 수 있습니다.':'Risky tasks require an independent review by another AI before pushing.',
+  '미충족 검토 항목이 있어 푸시할 수 없습니다.':'Cannot push while review items remain unmet.',
+  '구문 검사·테스트가 실행되지 않은 미검증 변경입니다.':'Unverified changes: no syntax checks or tests were run.',
+  '구문 검사·테스트가 실행되지 않은 미검증 변경입니다. 그래도 푸시할까요?':'These changes are unverified (no syntax checks or tests ran). Push anyway?',
+  '변경 파일이 있지만 구문 검사 대상(JS/JSON)이 없고 프로젝트 테스트도 실행되지 않았습니다.':'Files changed, but no syntax-checked files (JS/JSON) and no project tests ran.'
+})
 export function translate(value){
   if(typeof value!=='string')return value
   if(Object.hasOwn(en,value))return en[value]
@@ -147,6 +158,7 @@ export function translate(value){
   if((m=/^남은 글자 수: ([\d,]+)자$/.exec(value)))return 'Remaining characters: '+m[1]
   if((m=/^(\S+) 계정 로그인 필요$/.exec(value)))return m[1]+' sign-in required'
   if((m=/^(\d+)턴 · 결정 (\d+)$/.exec(value)))return m[1]+' turns · '+m[2]+' decisions'
+  if((m=/^변경 파일이 있지만 구문 검사 대상\(JS\/JSON\)이 없고 프로젝트 테스트도 실행되지 않았습니다\.(.+)$/.exec(value)))return 'Files changed, but no syntax-checked files (JS/JSON) and no project tests ran.'+m[1]
   if(value.includes(' · ')){
     const parts=value.split(' · ').map(part=>translate(part))
     const joined=parts.join(' · ')

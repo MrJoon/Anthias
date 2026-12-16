@@ -1,4 +1,5 @@
 import {priority} from './public/allocation.js'
+import {expectsPatch} from './public/planner.js'
 import {over} from './workflow.js'
 
 export const policies=['balanced','quality','economy','quota','custom']
@@ -54,9 +55,7 @@ export function projection(samples,name,reset){
 export function conclude(job,hasPatch){
   if(job.status!=='완료')return
   const edits=job.steps.some(s=>s.role==='개발'&&s.status==='완료')
-  const intent=job.prompt||''
-  const question=/변경 없이|수정하지|수정 없이|계획만|설명만|분석만|계획을? 세워|어떻게.*[?？]$|\b(?:explain|read.only|plan only)\b/i.test(intent)
-  const requested=!question&&/수정|추가(?!\s*(지시|질문|설명))|생성|구현|바꿔|고쳐|변경|삭제|리팩|만들|업데이트|적용해|\b(?:fix|implement|add|update|remove|create|refactor|change)\b/i.test(intent)
+  const requested=expectsPatch(job.prompt)
   if(!job.chat&&edits&&requested&&hasPatch!==true){
     job.noPatch=hasPatch===false
     job.status='검토 필요'
