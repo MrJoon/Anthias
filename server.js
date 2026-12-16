@@ -27,12 +27,12 @@ import { homedir } from 'node:os'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import {workflow,over} from './workflow.js'
 import {prepare,changes,reviewDiff,apply,publish,destination,project as register} from './workspace.js'
-import {metrics} from './metrics.js'
+import {metrics,isSynced} from './metrics.js'
 import {discover,verify} from './providers.js'
 import {categories,learn,recommend,classify} from './public/routing.js'
 import { AgentHealth, agents, run, recentDialogue } from './runner.js'
 import {efforts,models,smallTalk,explainOnly,plan} from './public/planner.js'
-import {createSessionMemory} from './session-memory.js'
+import {createSessionMemory,agentLabel} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
 import {createQueue} from './queue.js'
 import {browse,repoInfo} from './explorer.js'
@@ -86,6 +86,11 @@ const ready=scan()
 setInterval(scan,300000).unref()
 const file=base+'/jobs.json'
 const jobs=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):[]
+for(const job of jobs)if(isSynced(job)){
+  job.synced=true
+  job.mode=agentLabel(job.mode)
+  for(const step of job.steps)step.name=agentLabel(step.name)
+}
 const sessionMemory=createSessionMemory(base+'/session-memory.json')
 const registry=base+'/projects.json'
 const config=fs.existsSync(registry)?JSON.parse(fs.readFileSync(registry)):{items:[{id:'default',name:basename(process.cwd()),root:process.cwd()}],selected:'default'}
@@ -545,7 +550,7 @@ function shutdown(){
 process.on('SIGTERM',shutdown)
 process.on('SIGINT',shutdown)
 const assets={
-  ...Object.fromEntries(['language.js','design-ui.js','design-flow.js','hub-ui.js','auth.js','station.js','manage.js','conversation.js','conversation.css','prose.js','studio.js','conductor.js','devui.js','images.js','notifications.js','sw.js','studio.css','conductor.css','devui.css'].map(p=>['/'+p,['/'+p,p.endsWith('.css')?'text/css':'text/javascript']])),
+  ...Object.fromEntries(['language.js','design-ui.js','design-flow.js','hub-ui.js','auth.js','station.js','manage.js','conversation.js','conversation.css','prose.js','detail.js','studio.js','conductor.js','devui.js','images.js','notifications.js','sw.js','studio.css','conductor.css','devui.css'].map(p=>['/'+p,['/'+p,p.endsWith('.css')?'text/css':'text/javascript']])),
   '/manifest.webmanifest':['/manifest.webmanifest','application/manifest+json'],
   ...Object.fromEntries([180,192,512].map(size=>['/icon-'+size+'.png',['/icon-'+size+'.png','image/png']])),
   '/icon.svg':['/icon.svg','image/svg+xml'],
@@ -1003,18 +1008,22 @@ function handler(external){
           return reply(200,{ok:true,sessions:sessionMemory.list(pid,memRemote)})
         }
         if(!remote&&body.action==='sync'){
-          const {prompt='',reply:text='',agent='Orca',goal='',addToTimeline=true}=body
+          const {prompt='',reply:text='',agent='Orca',goal='',addToTimeline=true,work,result,model=''}=body
           const decisions=list(body.decisions,20),openIssues=list(body.openIssues,20),resolved=list(body.resolved,20)
           if(typeof prompt!=='string'||prompt.length>2000||typeof text!=='string'||text.length>8000||
              typeof agent!=='string'||!/^[\p{L}\p{N} ._-]{1,40}$/u.test(agent.trim())||typeof goal!=='string'||goal.length>240||
              typeof addToTimeline!=='boolean'||!decisions||!openIssues||!resolved)return reply(400)
+          // Direct terminal work: a category and a verified outcome make it usable for routing.
+          if(work!==undefined&&(!Object.hasOwn(categories,work)||!['pass','fail'].includes(result)||!addToTimeline||
+             !Object.hasOwn(agents,agentLabel(agent))||typeof model!=='string'||!/^[\w.:-]{0,60}$/.test(model)))return reply(400)
           if(!text.trim()&&!decisions.length&&!openIssues.length&&!resolved.length)return reply(400)
-          const name=agent.trim()
+          const name=agentLabel(agent)
           const entry=sessionMemory.recordTurn({projectId:pid,session,remote:false,source:'orca',prompt:prompt.trim(),reply:text.trim(),agents:[name],mode:'Sync',decisions,openIssues,resolved,goal})
           if(addToTimeline&&(prompt.trim()||text.trim())){
             const now=Date.now()
-            jobs.unshift({id:randomUUID(),projectId:pid,session,chat:true,source:'orca',prompt:prompt.trim()||'[Orca 동기화]',mode:name,effort:'auto',model:'',remote:false,
-              date:now,started:now,finished:now,status:'완료',steps:[{name,role:'대화',status:'완료',started:now,finished:now,text:text.trim()||prompt.trim()}]})
+            jobs.unshift({id:randomUUID(),projectId:pid,session,chat:true,source:'orca',synced:true,prompt:prompt.trim()||'[Orca 동기화]',mode:name,effort:'auto',model:'',remote:false,
+              date:now,started:now,finished:now,status:'완료',...(work?{category:work,validation:{ok:result==='pass',reported:true}}:{}),
+              steps:[{name,role:work?'개발':'대화',...(work?{category:work,...(model?{model}:{})}:{}),status:'완료',started:now,finished:now,text:text.trim()||prompt.trim()}]})
             save()
           }
           return reply(200,{ok:true,entry,sessions:sessionMemory.list(pid,false)})

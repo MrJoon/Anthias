@@ -13,7 +13,7 @@ import {apply,prepare,changes,git} from './workspace.js'
 import {undo,deployments} from './delivery.js'
 function temp(t){
   const dir=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'station-')))
-  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  t.after(()=>{try{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5})}catch{/* the server may still be writing; it must still be stopped */}})
   return dir
 }
 test('기기 권한 저장·확인·회수와 프로젝트별 접근 범위',t=>{

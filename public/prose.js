@@ -8,6 +8,24 @@ const LABELS = {
 
 const MAX_QUOTE_DEPTH = 6;
 
+// Review and discussion tags at the start of a line become labels and always start a new paragraph.
+const TAG = /^(?:\*\*)?\[(충족|미충족|미확인|결정|쟁점|해결)\](?:\*\*)?\s*/;
+
+// Local file links from CLIs point at a temporary workspace; only the name is useful.
+const FILE_LINK = /\[([^\]`\n]+)\]\(file:\/\/[^)\s]*\)/g;
+
+function appendTagged(el, source, doc) {
+  const text = source.replace(FILE_LINK, '`$1`');
+  const tag = text.match(TAG);
+  if (tag) {
+    const mark = doc.createElement('span');
+    mark.className = `verdict is-${tag[1]}`;
+    appendText(mark, tag[1], doc);
+    el.append(mark, ' ');
+  }
+  appendInline(el, tag ? text.slice(tag[0].length) : text, doc);
+}
+
 function appendText(el, str, doc) {
   if (str) el.appendChild(doc.createTextNode(str));
 }
@@ -136,7 +154,7 @@ function renderBlocks(parent, lines, doc, depth = 0) {
       const parse = isUl ? parseUnordered : parseOrdered;
       for (; i < lines.length && parse(lines[i]) !== null; i++) {
         const li = doc.createElement('li');
-        appendInline(li, parse(lines[i]), doc);
+        appendTagged(li, parse(lines[i]), doc);
         list.appendChild(li);
       }
       parent.appendChild(list);
@@ -144,12 +162,12 @@ function renderBlocks(parent, lines, doc, depth = 0) {
     }
     const para = [];
     while (
-      i < lines.length && lines[i].trim() && !lines[i].trim().startsWith('```') &&
+      i < lines.length && lines[i].trim() && !(para.length && TAG.test(lines[i].trim())) && !lines[i].trim().startsWith('```') &&
       !(depth < MAX_QUOTE_DEPTH && parseQuote(lines[i]) !== null) &&
       !parseHeading(lines[i].trim()) && parseUnordered(lines[i]) === null && parseOrdered(lines[i]) === null
     ) para.push(lines[i++].trim());
     const p = doc.createElement('p');
-    appendInline(p, para.join(' '), doc);
+    appendTagged(p, para.join(' '), doc);
     parent.appendChild(p);
   }
 }

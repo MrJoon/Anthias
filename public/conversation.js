@@ -2,6 +2,7 @@ import {displayStatus} from './allocation.js'
 import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
 import {renderReply} from './prose.js'
+import {finalStep} from './detail.js'
 import {mountGraph} from './studio.js'
 import {models,efforts} from './planner.js'
 import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange} from './conductor.js'
@@ -348,7 +349,7 @@ function timeline(rows){
     const head=add(reply,'div','author')
     head.hidden=displayStatus(j)==='완료'
     if(!head.hidden)add(head,'span','phase',displayStatus(j))
-    const last=j.steps.findLast(s=>s.role==='합의'&&s.text)||j.steps.findLast(s=>s.text&&!['계획','검토','재검토'].includes(s.role))||j.steps.findLast(s=>s.text)
+    const last=finalStep(j)
     const running=j.steps.filter(s=>s.status==='실행 중').map(s=>s.name+' · '+s.role)
     const body=add(reply,'div','prose')
     if(running.length)body.textContent=running.join(' / ')+' 진행 중…'
@@ -434,11 +435,14 @@ function paint(){
     if(graph.parentElement!==parent)parent.append(graph)
     mountGraph(data,selected)
     if(selected){
+      // Follow a running task, then leave the choice to the user until the state changes.
+      const trace=$('#jobTrace'),live=selected.id+':'+(selected.status==='실행 중')
+      if(trace.dataset.live!==live){trace.dataset.live=live;trace.open=selected.status==='실행 중'}
       const i=data.jobs.indexOf(selected)
       Array.from($('#jobs').children).forEach((card,k)=>card.hidden=i!==k)
       const card=$('#jobs').children[i]
       if(card&&selected.quotaUsed&&Object.keys(selected.quotaUsed).length&&!card.querySelector('.quota-note'))
-        add(card,'p','quota-note','%는 실행 전후 5시간 잔여율 차이입니다. 같은 계정의 다른 활동도 포함될 수 있습니다.')
+        add(card.querySelector('.detail-tech')||card,'p','quota-note','%는 실행 전후 5시간 잔여율 차이입니다. 같은 계정의 다른 활동도 포함될 수 있습니다.')
     }
   }
   updateMode()

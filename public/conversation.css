@@ -591,3 +591,69 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 .session-memory-hint{font-size:11px;color:var(--quiet);line-height:1.45}
 .session-memory-actions{display:flex;gap:8px;flex-wrap:wrap}
 .session-memory-status{margin:0;font-size:12px;color:var(--quiet)}
+
+/* Task detail: conclusion, then evidence, then technical data */
+.verdict{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.6;white-space:nowrap;background:var(--pill);color:var(--ink)}
+.verdict.is-충족,.verdict.is-해결{background:#1d8a4a24;color:#14703a}
+.verdict.is-미충족,.verdict.is-쟁점{background:#d1433324;color:#b02a1c}
+.verdict.is-결정{background:#0065d51f;color:var(--brand)}
+:root[data-theme=dark] :is(.verdict.is-충족,.verdict.is-해결){color:#6fdc9a}
+:root[data-theme=dark] :is(.verdict.is-미충족,.verdict.is-쟁점){color:#ff9d90}
+#surface #jobs article{font-size:15px;line-height:1.6}
+#jobs article>:first-child{margin-top:0}
+#jobs h2{font-size:13px;font-weight:600;letter-spacing:0;color:var(--quiet);margin:22px 0 6px}
+#jobs .detail-phase{font-size:13px;font-weight:600;letter-spacing:0;color:var(--ink);margin:14px 0 2px}
+#jobs small{font-size:13px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--quiet)}
+#jobs p,#jobs summary{font-size:14px;color:var(--quiet)}
+#jobs .detail-head{display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:4px 12px;font-size:13px;color:var(--quiet);font-variant-numeric:tabular-nums}
+#jobs .detail-status{padding:2px 10px;border-radius:999px;background:var(--pill);color:var(--ink)}
+#jobs .detail-status.is-ok{background:#1d8a4a24;color:#14703a}
+#jobs .detail-status.is-live{background:#0065d51f;color:var(--brand)}
+#jobs .detail-status.is-bad{background:#d1433324;color:#b02a1c}
+:root[data-theme=dark] #jobs .detail-status.is-ok{color:#6fdc9a}
+:root[data-theme=dark] #jobs .detail-status.is-bad{color:#ff9d90}
+#jobs .detail-alert{margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--mist)}
+#jobs .detail-alert.is-bad{background:#d143331a}
+#jobs .detail-alert b{font-size:15px;letter-spacing:0;color:var(--ink)}
+#jobs .detail-alert ul{margin:6px 0;padding-left:1.2em}
+#jobs .detail-alert li{font-size:14px;margin:6px 0}
+#jobs .detail-alert li b{display:block;font-size:14px}
+#jobs .detail-alert p{margin:6px 0 0;color:var(--ink)}
+#jobs .detail-prompt{margin:0;font-size:15px;color:var(--ink);white-space:pre-wrap}
+#jobs .detail-prompt.is-clamped{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#jobs .detail-answer .prose.is-clamped{max-height:320px;overflow:hidden}
+#jobs .detail-answer .prose.is-clamped.is-cut{-webkit-mask-image:linear-gradient(#000 75%,transparent);mask-image:linear-gradient(#000 75%,transparent)}
+#jobs .prose,#jobs .prose>div{display:block}
+#jobs .prose{font-size:15px;line-height:1.65}
+#jobs .prose :is(p,li){font-size:inherit;color:var(--ink)}
+#jobs .prose :is(h1,h2,h3,h4,h5,h6){font-size:16px;color:var(--ink);margin:16px 0 6px}
+#jobs .prose>:first-child{margin-top:0}
+#jobs .prose strong{display:inline;margin:0}
+#jobs .prose code{display:inline;font:.9em ui-monospace,monospace;background:var(--mist);color:inherit;border-radius:5px;padding:2px 4px}
+#jobs .prose pre,#jobs .prose pre code{display:block;background:none;color:inherit;padding:0;margin:0;white-space:pre;overflow:auto}
+#jobs .detail-more{border:0;background:none;color:var(--brand);padding:6px 0;font-size:14px;min-height:32px}
+#jobs .detail-actions{margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#jobs .detail-actions>p,#jobs .detail-actions>code{flex-basis:100%;margin:0 0 4px}
+#jobs .detail-actions .actions{display:contents}
+#jobs .detail-actions button{margin:0;min-height:40px;font-size:14px;padding:8px 14px}
+#jobs .detail-step{border-top:1px solid var(--line)}
+#jobs .detail-step>summary{padding:10px 0;color:var(--ink)}
+#jobs .detail-step>summary>span:not(.badge){min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
+#jobs .detail-step b{font-size:15px;letter-spacing:0;font-weight:600}
+#jobs .detail-step i{font-style:normal;font-size:12px;font-weight:600;color:var(--brand)}
+#jobs .detail-step em{flex:none;font-weight:400;color:var(--quiet);white-space:nowrap}
+#jobs .detail-step em.is-bad{color:#b02a1c}
+:root[data-theme=dark] #jobs .detail-step em.is-bad{color:#ff9d90}
+#jobs .detail-step[open]{padding-bottom:12px}
+#jobs .detail-note,#jobs .detail-events p{font-size:13px;margin:8px 0;color:var(--quiet)}
+#jobs .detail-raw pre{white-space:pre-wrap;font-size:13px}
+#jobs .detail-verdicts{margin-top:16px}
+#jobs .detail-verdicts>summary .verdict{margin-left:8px}
+#jobs .detail-verdicts ul{list-style:none;padding:0;margin:8px 0 0}
+#jobs .detail-verdicts li{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+#jobs .detail-tech{border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+#jobs .detail-tech p{font-size:13px;margin:6px 0}
+#jobTrace{margin-top:14px}
+#jobTrace>summary{padding:8px 4px;font-size:14px;color:var(--quiet)}
+/* The card above already shows these */
+#jobGraph :is(.st-collab-summary,.st-collab-prompt,.st-quality,.st-log-output){display:none}

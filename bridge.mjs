@@ -8,12 +8,15 @@ import {pathToFileURL} from 'node:url'
 const USAGE=`사용법: node bridge.mjs <명령> [옵션]
   pull   [--url <주소>] [--session <이름>] [--json]
   sync   [--url <주소>] [--session <이름>] [--agent <이름>] [--prompt <텍스트>] [--reply <텍스트|->] [--goal <텍스트>]
+         [--work <유형> --result pass|fail [--model <모델>]] (직접 한 작업의 결과를 배정 학습에 기록)
          [--decision <텍스트>]... [--issue <텍스트>]... [--resolve <#ID|텍스트>]... [--no-timeline] [--json]
   ask    [--url <주소>] [--session <이름>] [--mode Discuss|Auto|Review|Chat] [--timeout <초>] [--json] <요청...>
+  diff   <작업 ID>   작업이 만든 변경과 검증 결과 보기
+  apply  <작업 ID>   확인한 변경을 원본에 반영 (커밋하지 않음)
   memory [--url <주소>] [--session <이름>] [--goal <텍스트>] [--summary <텍스트>] [--clear] [--json]
 환경 변수: ANTHIAS_URL (원격 HTTPS 또는 로컬), ANTHIAS_KEY (원격 Bearer 키), ANTHIAS_PORT 또는 PORT (기본 4317)`
 
-const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary'])
+const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model'])
 const MULTI_FLAGS=new Set(['decision','issue','resolve'])
 const BOOL_FLAGS=new Set(['json','no-timeline','clear','help'])
 const MODES=['Discuss','Auto','Review','Chat']
@@ -62,13 +65,15 @@ const compactJob=job=>({id:job.id,date:job.date,mode:job.mode,status:job.status,
   note:job.note||'',reply:finalStep(job)?.text||'',agents:[...new Set((job.steps||[]).map(s=>s.name).filter(Boolean))]})
 
 export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=defaultBase(),apiKey=process.env.ANTHIAS_KEY||'',stdout=process.stdout,stderr=process.stderr,
-  stdin=process.stdin,sleep=ms=>new Promise(r=>setTimeout(r,ms)),pollMs=2000,now=Date.now}={}){
+  stdin=process.stdin,sleep=ms=>new Promise(r=>setTimeout(r,ms)),pollMs=2000,now=Date.now,worker=!!process.env.ANTHIAS_WORKER}={}){
   const print=text=>stdout.write(text.endsWith('\n')?text:text+'\n')
   const fail=(text,code=1)=>{stderr.write(text+'\n');return code}
   let args
   try{args=parseArgs(argv)}catch(e){return fail(e.message+'\n'+USAGE,2)}
   const [command,...rest]=args._
   if(!command||args.help)return command||args.help?(print(USAGE),0):fail(USAGE,2)
+
+  if(worker&&['ask','apply'].includes(command))return fail('Anthias가 실행한 작업 안에서는 새 작업을 맡기거나 반영할 수 없습니다. 직접 처리하세요.',2)
 
   const targetUrl=args.url||baseUrl
   let origin,isLoopback=false
@@ -133,6 +138,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       if(args.prompt!==undefined)body.prompt=args.prompt
       if(reply!==undefined)body.reply=reply
       if(args.goal!==undefined)body.goal=args.goal
+      for(const key of ['work','result','model'])if(args[key]!==undefined)body[key]=args[key]
       if(args.decision.length)body.decisions=args.decision
       if(args.issue.length)body.openIssues=args.issue
       if(args.resolve.length)body.resolved=args.resolve
@@ -141,6 +147,28 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       if(args.json){print(JSON.stringify(result,null,2));return 0}
       const e=result.entry||{}
       print(`동기화 완료 · 세션 ${session} · 결정 ${e.decisions?.length||0} · 쟁점 ${e.openIssues?.length||0} · 기록 ${e.turns?.length||0}`)
+      return 0
+    }
+
+    if(command==='diff'||command==='apply'){
+      const id=rest[0]
+      if(!/^[a-f0-9-]{36}$/i.test(id||''))return fail('작업 ID가 필요합니다.\n'+USAGE,2)
+      const job=((await request('/state')).jobs||[]).find(j=>j.id===id)
+      if(!job)return fail('작업을 찾을 수 없습니다. ('+id+')')
+      const change=await request('/diff/'+id)
+      const open=(job.quality?.evidence?.verdicts||[]).filter(v=>v.status==='미충족')
+      if(command==='diff'){
+        if(args.json){print(JSON.stringify({id,status:job.status,validation:job.validation,open,hash:change.hash,diff:change.diff},null,2));return 0}
+        print(`[${job.status}] 검증 ${job.validation?job.validation.ok?'통과':'실패':'없음'} · 미충족 ${open.length}건${job.applied?' · 반영됨':''}`)
+        for(const v of open)print('- [미충족] '+(v.item||v.reason))
+        print(change.diff||'변경된 파일이 없습니다.')
+        return 0
+      }
+      if(!change.diff)return fail('반영할 변경이 없습니다.')
+      if(job.validation?.ok===false||open.length)return fail('검증 실패 또는 미충족 항목이 있어 반영하지 않았습니다. diff로 확인하세요.')
+      try{await request('/control',{action:'apply',id,hash:change.hash})}
+      catch(e){return fail(/\(409\)/.test(e.message)?'반영할 수 없습니다. 원본에 미커밋 변경이 있거나, 작업 이후 커밋이 바뀌었거나, 다른 작업이 실행 중입니다.':e.message)}
+      print('원본에 반영했습니다(커밋 안 함) · '+id)
       return 0
     }
 
@@ -167,7 +195,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       if(args.json){print(JSON.stringify({...compactJob(job),steps:(job.steps||[]).map(({name,role,status,text,model})=>({name,role,status,model,text}))},null,2))}
       else{
         const agents=[...new Set((job.steps||[]).map(s=>s.name).filter(Boolean))]
-        print(`[${job.status}] ${job.mode} · ${agents.join(', ')||'-'}`)
+        print(`[${job.status}] ${job.mode} · ${agents.join(', ')||'-'} · ${id}`)
         if(job.note)print('참고: '+job.note)
         const final=finalStep(job)
         for(const s of job.steps||[])if(s!==final)print(`- ${s.name} ${s.role||''} · ${s.status}${s.status==='완료'&&s.text?' · '+clip(s.text.replace(/\s+/g,' '),160):''}`)

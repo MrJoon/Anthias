@@ -7,6 +7,8 @@ import {homedir} from 'node:os'
 // rendered on demand into a fixed-budget Markdown block for prompts.
 const LIMIT={goal:240,firstGoal:180,summary:900,manual:900,item:240,decisions:12,openIssues:8,turns:24,prompt:320,reply:700,session:60,source:24,agent:40,mode:40}
 const DEFAULT_SESSION='기본'
+// Claude Code is the CLI behind the Claude provider, so both share one name.
+export const agentLabel=name=>/^claude[ _-]?code$/i.test(String(name).trim())?'Claude':String(name).trim()
 
 const DECISION_TAG=/^(?:\[(?:결정|합의)\]|(?:결정|합의|decision)\s*[:：])\s*(.+)$/i
 const ISSUE_TAG=/^(?:\[(?:미충족|쟁점|미해결|남은\s*일|리스크)\]|(?:미해결(?:\s*(?:쟁점|사항|과제))?|남은\s*일|리스크|risk|open issue)\s*[:：])\s*(.+)$/i
@@ -71,7 +73,7 @@ function cleanEntry(raw){
   entry.openIssues=cleanItems(raw.openIssues,LIMIT.openIssues)
   entry.turns=(Array.isArray(raw.turns)?raw.turns:[]).filter(t=>t&&typeof t==='object').slice(-LIMIT.turns).map(t=>({
     at:Number.isFinite(t.at)?t.at:0,source:clip(t.source,LIMIT.source),prompt:clip(t.prompt,LIMIT.prompt),reply:clip(t.reply,LIMIT.reply),
-    agents:(Array.isArray(t.agents)?t.agents:[]).filter(isText).slice(0,6).map(a=>clip(a,LIMIT.agent)),mode:clip(t.mode,LIMIT.mode)
+    agents:(Array.isArray(t.agents)?t.agents:[]).filter(isText).slice(0,6).map(a=>clip(agentLabel(a),LIMIT.agent)),mode:clip(t.mode,LIMIT.mode)
   }))
   entry.totalTurns=Number.isSafeInteger(raw.totalTurns)&&raw.totalTurns>=entry.turns.length?raw.totalTurns:entry.turns.length
   entry.updatedAt=Number.isFinite(raw.updatedAt)?raw.updatedAt:0
@@ -205,7 +207,7 @@ export function createSessionMemory(filePath){
     else if(!entry.goal&&isText(prompt)&&prompt.trim())entry.goal=clip(prompt,LIMIT.firstGoal)
     if((isText(prompt)&&prompt.trim())||(isText(reply)&&reply.trim())){
       entry.turns.push({at,source:src,prompt:clip(prompt,LIMIT.prompt),reply:clip(reply,LIMIT.reply),
-        agents:[...new Set((Array.isArray(agents)?agents:[]).filter(a=>isText(a)&&a.trim()))].slice(0,6).map(a=>clip(a,LIMIT.agent)),mode:clip(mode,LIMIT.mode)})
+        agents:[...new Set((Array.isArray(agents)?agents:[]).filter(a=>isText(a)&&a.trim()).map(agentLabel))].slice(0,6).map(a=>clip(a,LIMIT.agent)),mode:clip(mode,LIMIT.mode)})
       entry.turns=entry.turns.slice(-LIMIT.turns)
       entry.totalTurns=(entry.totalTurns||0)+1
     }

@@ -12,7 +12,7 @@ import {recentDialogue} from './runner.js'
 
 const tempDir=t=>{
   const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'anthias-gate-')))
-  t.after(()=>fs.rmSync(d,{recursive:true,force:true,maxRetries:3}))
+  t.after(()=>{try{fs.rmSync(d,{recursive:true,force:true,maxRetries:5})}catch{/* the server may still be writing; it must still be stopped */}})
   return d
 }
 const initRepo=dir=>{

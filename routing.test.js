@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {classify,learn,recommend,balance,forecast as routingForecast} from './public/routing.js'
+import {classify,learn,recommend,balance,peerScores,forecast as routingForecast} from './public/routing.js'
 import {plan,forecast} from './public/planner.js'
 
 test('모델별 재작업률과 실패 이력을 학습해 품질 점수에 반영',()=>{
@@ -266,4 +266,47 @@ test('대화 모드에서 기본 LLM이 한도 도달일 때만 사용 가능한
   },new AgentHealth(),{fallbackOnLimit:true})
   assert.equal(failStatus,'중단')
   assert.deepEqual(failCalls,['Codex'])
+})
+
+test('환경 문제는 모델 실력에서 제외하고 실제 실패는 남긴다',()=>{
+  const fail=text=>({prompt:'버그 수정',steps:[{name:'Gemini',role:'개발',status:'실패',text}]})
+  for(const text of ['CLI가 파일 읽기 권한을 거부했습니다.','CLI가 요청한 작업 1건을 거부했습니다.','Failed to authenticate: OAuth session expired',
+    "error: unexpected argument '--json' found",'getaddrinfo ENOTFOUND api.example.com'])assert.deepEqual(learn([fail(text)]),{},text)
+  assert.equal(learn([fail('요구사항을 구현하지 못했습니다.')]).debug.Gemini.reworkRate,1)
+  // A completed answer that merely mentions a network error is still a success.
+  assert.equal(learn([{prompt:'버그 수정',steps:[{name:'Codex',role:'개발',status:'완료',text:'network error 처리 추가'}]}]).debug.Codex.n,1)
+})
+
+test('논의는 실적이 아닌 상호 평가로만 반영하고 참여만으로는 이득이 없다',()=>{
+  const council=(scores,category='debug')=>({mode:'Discuss',category,prompt:'x',steps:[
+    ...Object.keys(scores).map(name=>({name,role:'의견',status:'완료'})),
+    ...Object.entries(scores).map(([name,s])=>({name,role:'반박·보완',status:'완료',scores:s})),
+    {name:'Claude',role:'합의',status:'완료'}]})
+  const even=learn([council({Claude:{Gemini:4},Gemini:{Claude:4}})]).debug
+  assert.deepEqual([even.Claude.n,even.Claude.opinion,even.Gemini.opinion],[0,0,0])
+  // Grok rates everyone low, but relative order is what counts.
+  const s=learn([council({Claude:{Gemini:3,Grok:2},Gemini:{Claude:5,Grok:3},Grok:{Claude:2,Gemini:1}})])
+  assert(s.debug.Claude.opinion>s.debug.Gemini.opinion&&s.debug.Gemini.opinion>s.debug.Grok.opinion)
+  const rows=recommend(['Grok','Gemini','Claude'],s,{},{category:'debug',prompt:'x'})
+  assert(rows.find(r=>r.name==='Claude').quality>rows.find(r=>r.name==='Grok').quality)
+  // Self-ratings and a single ballot carry no comparison.
+  assert.deepEqual(learn([council({Claude:{Claude:5,Gemini:1}})]),{})
+})
+
+test('상호 평가 줄을 읽어 본문에서 제거하고 잘못된 점수는 남긴다',()=>{
+  const r=peerScores('반박 내용\n[평가] gemini: 4\n- **[평가]** Claude: 5/5\n[평가] Grok: 9\n[평가] 없는이름: 3',['Claude','Gemini','Grok'],'Claude')
+  assert.deepEqual(r.scores,{Gemini:4})
+  assert.equal(r.text,'반박 내용\n[평가] Grok: 9')
+})
+
+test('수동 평가가 없으면 반영 결과를 쓰고 터미널 보고는 절반만 센다',()=>{
+  const job=extra=>({prompt:'버그 수정',steps:[{name:'Codex',role:'개발',status:'완료'}],...extra})
+  const bucket=extra=>learn([job(extra)]).debug.Codex
+  const tested={ok:true,tests:{ran:true,ok:true}}
+  assert.deepEqual([bucket({applied:1,validation:tested}).signal,bucket({applied:1}).signal,bucket({validation:tested}).signal],[.5,.25,.25])
+  assert.equal(bucket({undone:1}).signal,-.5)
+  assert.equal(bucket({validation:{ok:true}}).signal,0)
+  assert.equal(learn([{...job({applied:1}),steps:[{name:'Codex',role:'개발',status:'완료',rating:-1}]}]).debug.Codex.signal,-1)
+  assert.equal(bucket({synced:true,validation:{ok:true}}).weightSum,.5)
+  assert.equal(bucket({synced:true,validation:{ok:false}}).reworkRate,1)
 })

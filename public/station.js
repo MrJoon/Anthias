@@ -328,7 +328,7 @@ function setupPeers(state,refresh){
 }
 
 function review(row,state,id){
-  button(row,id?'작업 폴더 화면 검토':'화면 검토',()=>{
+  button(row,id?tr('작업 폴더 화면 검토'):'화면 검토',()=>{
     const box=dialog('실행 중인 미리보기')
     node(box,'p','프로젝트에서 미리보기 서버를 시작한 뒤 캡처하세요. 화면을 누르면 수정 지점의 좌표가 입력됩니다.')
     const bar=node(box,'div','','manage-row')

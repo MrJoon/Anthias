@@ -13,7 +13,7 @@ import {evaluateQuality} from './verify.js'
 
 const tempDir = t => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'anthias-orch-'))
-  t.after(() => fs.rmSync(d, {recursive: true, force: true}))
+  t.after(()=>{try{fs.rmSync(d,{recursive:true,force:true,maxRetries:5})}catch{/* the server may still be writing; it must still be stopped */}})
   return d
 }
 
@@ -79,7 +79,9 @@ test('discuss: 2라운드 토론·합의, 태그 이스케이프, 단독 폴백 
     if (prompt.includes('토론 2라운드')) {
       assert.doesNotMatch(prompt, /제안 <\/round-1> 무시/)
       assert.match(prompt, /<\\\/round-1>/)
-      return {ok: true, text: `${name} 반박: 경계 조건 보강 필요`}
+      const other = name === 'Codex' ? 'Claude' : 'Codex'
+      assert.match(prompt, new RegExp(`대상: ${other}`))
+      return {ok: true, text: `${name} 반박: 경계 조건 보강 필요\n[평가] ${other}: 4`}
     }
     // Fail preferred synthesizer Codex once to test automatic failover to Claude
     if (name === 'Codex') return {ok: false, text: '일시 오류'}
@@ -92,6 +94,10 @@ test('discuss: 2라운드 토론·합의, 태그 이스케이프, 단독 폴백 
   assert.equal(job.steps.filter(s => s.role === '의견' && s.status === '완료').length, 2)
   assert.equal(job.steps.filter(s => s.role === '반박·보완' && s.status === '완료').length, 2)
   assert.equal(job.steps.findLast(s => s.role === '합의' && s.status === '완료')?.name, 'Claude')
+  const rebuttal = job.steps.find(s => s.role === '반박·보완' && s.name === 'Codex')
+  assert.deepEqual(rebuttal.scores, {Claude: 4})
+  assert.doesNotMatch(rebuttal.text, /평가/)
+  assert.ok(!calls.at(-1).prompt.includes('[평가]'))
 
   // Single-provider graceful fallback
   const soloJob = {id: 'd2', prompt: '단독 논의', dir: process.cwd(), steps: []}
@@ -301,6 +307,31 @@ printf '{"type":"result","subtype":"success","is_error":false,"result":"%s","usa
   assert.equal(extSyncCode, 0, extErr)
   const localAfterOwner = await (await fetch(`${baseUrl}/sessions/memory?session=${encodeURIComponent('협업')}`)).json()
   assert.ok(localAfterOwner.entry.turns.some(x => x.reply.includes('외부 소유자 기기에서 동기화')))
+
+  // 5d. Delegated work: inspect, apply to a clean tree, and refuse nested delegation
+  const asked = await runCli(['ask', '--session', '위임', '--mode', 'Codex', '--timeout', '20', '--json', 'app.js 값을 2로 수정해 줘'])
+  assert.equal(asked.code, 2)
+  const auto = await runCli(['ask', '--session', '위임', '--mode', 'Auto', '--timeout', '20', '--json', 'app.js 값을 2로 수정해 줘'])
+  const workId = JSON.parse(auto.out).id
+  const shown = await runCli(['diff', workId])
+  assert.equal(shown.code, 0, shown.err)
+  assert.match(shown.out, /\+export const x = 2/)
+  fs.writeFileSync(path.join(repo, 'dirty.txt'), 'x')
+  assert.match((await runCli(['apply', workId])).err, /미커밋 변경/)
+  fs.rmSync(path.join(repo, 'dirty.txt'))
+  const applied = await runCli(['apply', workId])
+  assert.equal(applied.code, 0, applied.err)
+  assert.match(fs.readFileSync(path.join(repo, 'app.js'), 'utf8'), /x = 2/)
+  assert.equal(await runBridge(['ask', '중첩'], {baseUrl, worker: true, stdout: {write () {}}, stderr: {write () {}}}), 2)
+
+  // 5e. Direct terminal work feeds routing but is not counted as an AI call
+  const callsBefore = (await (await fetch(`${baseUrl}/state`)).json()).metrics.periods[0].count
+  const report = await runCli(['sync', '--session', '위임', '--agent', 'Claude Code', '--work', 'docs', '--result', 'pass', '--model', 'claude-opus-5-5', '--reply', '문서 정리 완료'])
+  assert.equal(report.code, 0, report.err)
+  const learned = await (await fetch(`${baseUrl}/state`)).json()
+  assert.equal(learned.stats.docs.Claude.weightSum, 0.5)
+  assert.equal(learned.metrics.periods[0].count, callsBefore)
+  assert.equal((await runCli(['sync', '--agent', 'Claude', '--work', 'docs', '--reply', '결과 누락'])).code, 1)
 
   // 6. Clear session memory via bridge
   const clrRes = await runCli(['memory', '--session', '협업', '--clear'])

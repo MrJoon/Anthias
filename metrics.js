@@ -3,6 +3,9 @@ export const SKIP = new Set(['실행 중', '보류']);
 const num = v => (Number.isFinite(v) ? v : null);
 const ms = v => (Number.isFinite(v) ? v : typeof v === 'string' ? Date.parse(v) : NaN);
 const done = s => Boolean(s && !SKIP.has(s.status));
+// Bridge notes are work records, not AI calls. Older ones lack the flag but start and finish at the same instant.
+export const isSynced=job=>job?.synced===true||job?.source==='orca'&&job.chat===true&&job.steps?.length===1&&
+  Number.isFinite(job.steps[0]?.started)&&job.steps[0].started===job.steps[0].finished&&!job.steps[0].usage
 export function metrics(jobs, now = Date.now()) {
   const d = new Date(Number.isFinite(now) ? now : Date.now());
   const y = d.getFullYear(), mo = d.getMonth(), day = d.getDate(), dow = (d.getDay() + 6) % 7;
@@ -14,6 +17,7 @@ export function metrics(jobs, now = Date.now()) {
   ].map(p => ({ ...p, input:0,output:0,cached:0,measured:0,priced:0,completed:0,firstPass:0,review:0,handoffs:0,fullyMeasured:0,completedTokens:0,retryTokens:0,retryMissing:0,compared:0,changedPick:0,specialties:[],byAgent:{}, tokens: 0, usd: 0, missing: 0, count: 0 }));
   const byModel = new Map();
   for (const job of Array.isArray(jobs) ? jobs : []) {
+    if(isSynced(job))continue
     const dt = ms(job?.date);
     const active = Number.isFinite(dt) ? periods.filter(p => dt >= p.s && dt < p.e) : [];
     const calls=(job.steps||[]).filter(done)

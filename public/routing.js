@@ -21,16 +21,69 @@ export function classify(prompt){
 const FIVE_MS=5*3600*1000
 const WEEK_MS=7*24*3600*1000
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n))
-const blankBucket=()=>({n:0,pass:0,rework:0,reworkRate:0,weightSum:0,votes:0,signal:0,priced:0,cost:0,measured:0,tokens:0})
+const blankBucket=()=>({n:0,pass:0,rework:0,reworkRate:0,weightSum:0,votes:0,signal:0,opinions:0,opinion:0,priced:0,cost:0,measured:0,tokens:0})
 
-function recordBucket(a,step,reworked){
+// Login, permission, CLI option and network problems say nothing about the model itself.
+// Permission denials still defer the tool for a while (see deniedRecently).
+const ENVIRONMENT=/^CLI가 .{0,80}거부|permission that headless|failed to authenticate|oauth (?:session|token)|not logged in|unexpected argument|unknown option|\b(?:ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN)\b|network error|fetch failed|getaddrinfo|배정 권한이 없습니다/i
+export const environmentFailure=step=>Boolean(step?.denied)||
+  step?.status==='실패'&&ENVIRONMENT.test(String(step.text||'').trim().slice(0,400))
+
+// Discussion turns are opinions, not finished work, so they never count as successes.
+const COUNCIL=new Set(['의견','반박·보완','합의'])
+const PEER=/^\s*(?:[-*]\s*)?\**\[평가\]\**\s*([\p{L}\p{N} ._-]{1,40}?)\s*[:：]\s*([1-5])(?:\s*\/\s*5)?(?![\d.]).*$/u
+// Reads "[평가] 이름: 1~5" lines and removes them from the visible text. Self-ratings are dropped.
+export function peerScores(text,names,self){
+  const scores={},kept=[]
+  for(const line of String(text||'').split('\n')){
+    const m=PEER.exec(line)
+    if(!m){kept.push(line);continue}
+    const name=(names||[]).find(n=>n.toLowerCase()===m[1].trim().toLowerCase())
+    if(name&&name!==self)scores[name]=Number(m[2])
+  }
+  return {scores,text:kept.join('\n').trim()}
+}
+
+// Zero-sum per discussion, so joining a discussion is worth nothing by itself.
+// With two or more ratings per judge, a harsh or generous judge is also cancelled out.
+function learnOpinions(job,stats){
+  const ballots=(job.steps||[]).filter(s=>s?.role==='반박·보완'&&s.status==='완료'&&s.scores)
+    .map(s=>Object.entries(s.scores).filter(([name,v])=>name!==s.name&&Number.isFinite(v)&&v>=1&&v<=5)).filter(b=>b.length)
+  const all=ballots.flat()
+  if(new Set(all.map(([name])=>name)).size<2)return
+  const mean=list=>list.reduce((sum,[,v])=>sum+v,0)/list.length
+  const overall=mean(all),received={}
+  for(const ballot of ballots){
+    const solo=ballot.length<2,center=solo?overall:mean(ballot)
+    for(const [name,v] of ballot)(received[name]??=[]).push((v-center)/4*(solo?.5:1))
+  }
+  const key=job.category||classify(job.prompt)
+  for(const [name,values] of Object.entries(received)){
+    const a=(stats[key]??={})[name]??={...blankBucket(),models:{}}
+    if(a.opinions>=30)continue
+    a.opinions++
+    a.opinion+=values.reduce((x,y)=>x+y,0)/values.length
+  }
+}
+
+// People working alone rarely press a rating button. Use what happened to the change instead.
+function outcomeSignal(job){
+  if(job.undone&&!job.applied)return -1
+  if(job.quality?.evidence?.verdicts?.some(v=>v.status==='미충족'))return -.5
+  const tested=job.validation?.ok===true&&job.validation.tests?.ran===true&&job.validation.tests.ok===true
+  // Applied without a passing test run is weaker evidence than both together.
+  return job.applied||job.commit?(tested?1:.5):tested?.5:0
+}
+
+function recordBucket(a,step,reworked,signal=0,scale=1){
   if(a.n>=30)return
-  const weight=0.94**a.n++
+  const weight=0.94**a.n++*scale
   a.weightSum+=weight
   if(step.status==='완료')a.pass+=weight
   if(reworked)a.rework+=weight
   a.reworkRate=a.weightSum>0?Math.round((a.rework/a.weightSum)*10000)/10000:0
   if(step.rating){a.votes+=weight;a.signal+=weight*step.rating}
+  else if(signal){a.votes+=weight*.5;a.signal+=weight*.5*signal}
   if(step.status!=='완료'||!step.usage)return
   if(step.usage.usd!=null){a.priced++;a.cost+=step.usage.usd}
   if(Number.isFinite(step.usage.input)&&Number.isFinite(step.usage.output)){
@@ -47,9 +100,14 @@ export function learn(jobs){
     const seenSame=new Set()
     const failedValidation=job?.validation?.ok===false||job?.noPatch===true||Boolean(job?.undone&&!job?.applied)
     let markedValidation=false
+    learnOpinions(job||{},stats)
+    // Terminal work is reported by the agent that did it, so it counts half.
+    const scale=job?.synced?.5:1
+    const last=steps.findLast(s=>s?.status==='완료'&&['개발','수정'].includes(s.role))
+    const signal=job?.synced?0:outcomeSignal(job||{})
     for(let i=steps.length-1;i>=0;i--){
       const step=steps[i]
-      if(!step||step.denied||step.text?.startsWith?.('CLI가 요청한 작업 ')||step.role==='대화'||!['완료','실패','검증 실패'].includes(step.status)||step.role==='계획')continue
+      if(!step||environmentFailure(step)||COUNCIL.has(step.role)||step.role==='대화'||!['완료','실패','검증 실패'].includes(step.status)||step.role==='계획')continue
       const key=step.category||(step.role==='검토'?'review':job.category||classify(job.prompt))
       const roleKey=`${step.name||''}\0${step.role||''}\0${step.lane??''}`
       const repeatedSame=Boolean(step.role)&&seenSame.has(roleKey)
@@ -61,11 +119,11 @@ export function learn(jobs){
       }
       const group=stats[key]??={}
       const a=group[step.name]??={...blankBucket(),models:{}}
-      recordBucket(a,step,reworked)
+      recordBucket(a,step,reworked,step===last?signal:0,scale)
       const modelKey=typeof step.model==='string'?step.model.trim():''
       if(modelKey){
         const m=a.models[modelKey]??=blankBucket()
-        recordBucket(m,step,reworked)
+        recordBucket(m,step,reworked,step===last?signal:0,scale)
       }
     }
   }
@@ -105,11 +163,14 @@ export function recommend(pool,stats={},quota={},job={},preferences={}){
       if(m.tokens!=null)tokens=p.tokens!=null?p.tokens*(1-mw)+m.tokens*mw:m.tokens
     }
     const preferred=preferences?.[category]===name
-    const quality=fit*.42+feedback*.34+Number(preferred)*.19-reworkRate*.25
+    // Good arguments matter most where the work itself is judgement.
+    const opinions=history?.opinions||0
+    const opinion=(history?.opinion||0)/(opinions+3)
+    const quality=fit*.42+feedback*.34+Number(preferred)*.19-reworkRate*.25+opinion*(['review','architecture'].includes(category)?.3:.15)
     const sample=estimate(pick.model,{input:10000,output:1000})
     rows.push({
       name,category,quality,remaining,preferred,feedback,actual,sample,tokens,
-      n:p.n,reworkRate:Math.round(reworkRate*10000)/10000,model:pick.model||null,effort:pick.effort
+      n:p.n,opinions,opinion:Math.round(opinion*10000)/10000,reworkRate:Math.round(reworkRate*10000)/10000,model:pick.model||null,effort:pick.effort
     })
   }
   const comparable=rows.every(r=>r.actual!=null)

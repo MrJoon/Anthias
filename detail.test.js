@@ -1,0 +1,84 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {JSDOM} from 'jsdom'
+import {finalStep,rememberOpen,renderAnswer,renderStageText,renderSummary,renderVerdicts} from './public/detail.js'
+import {renderReply} from './public/prose.js'
+
+const dom=t=>{
+  const {window}=new JSDOM('<!doctype html><html lang="ko"><body><div id="jobs"></div></body></html>')
+  const saved={window:globalThis.window,document:globalThis.document}
+  Object.assign(globalThis,{window,document:window.document})
+  t.after(()=>{Object.assign(globalThis,saved);window.close()})
+  return window.document.querySelector('#jobs')
+}
+const job={id:'a',date:1,mode:'Review',status:'완료',prompt:'짧은 요청',steps:[
+  {role:'개발',name:'Gemini',status:'완료',text:'초안'},{role:'검토',name:'Claude',status:'완료',text:'[미충족] 문서'},
+  {role:'수정',name:'Gemini',status:'완료',text:'## 결과\n**완료**'},{role:'재검토',name:'Claude',status:'완료',text:'[미충족] #1 없음'}]}
+
+test('최종 답변은 검토가 아니라 마지막 작업 결과이며 논의는 합의를 쓴다',()=>{
+  assert.equal(finalStep(job).role,'수정')
+  assert.equal(finalStep({steps:[{role:'합의',text:'A'},{role:'반박·보완',text:'B'}]}).text,'A')
+  assert.equal(finalStep({steps:[]}),undefined)
+})
+
+test('차단 사유와 판정은 서버 평가만 쓰고 판정이 없으면 충족으로 표시하지 않는다',t=>{
+  const card=dom(t)
+  renderSummary(card,job)
+  assert.equal(card.querySelector('.detail-alert'),null)
+  assert.equal(renderVerdicts(card,job),undefined)
+  card.replaceChildren()
+  const judged={...job,note:'자동 수정 후에도 해결이 확인되지 않은 [미충족] 항목이 있어 푸시를 차단합니다.',
+    quality:{evidence:{verdicts:[{status:'충족',reason:'ok'},{status:'미충족',item:'README 예시: 이전 설명',reason:'아직 <b>없음</b>'}]}}}
+  renderSummary(card,judged)
+  const alert=card.querySelector('.detail-alert')
+  assert.match(alert.textContent,/푸시 차단 · 미충족 1건README 예시아직 <b>없음<\/b>/)
+  assert(!alert.textContent.includes('이전 설명'))
+  assert.match(renderVerdicts(card,judged).querySelector('summary').textContent,/충족 1미충족 1/)
+})
+
+test('최종 답변은 렌더링해 한 번만 보이고 긴 글은 접으며 단계 본문은 열 때 만든다',t=>{
+  const card=dom(t)
+  const final=renderAnswer(card,job)
+  assert.equal(card.querySelector('.detail-answer h2 + .prose h2').textContent,'결과')
+  assert.equal(card.querySelector('.detail-more'),null)
+  const row=document.createElement('details')
+  renderStageText(row,final,true)
+  assert.equal(row.querySelector('.prose'),null)
+  const other=document.createElement('details')
+  renderStageText(other,job.steps[0],false)
+  assert.equal(other.querySelector('.prose').textContent,'')
+  other.open=true;other.dispatchEvent(new window.Event('toggle'))
+  assert.equal(other.querySelector('.prose').textContent,'초안')
+  const long={...job,id:'b',steps:[{role:'개발',name:'Codex',status:'완료',text:'가'.repeat(900)}]}
+  renderAnswer(card,long)
+  const more=card.querySelector('.detail-more')
+  assert.equal(more.getAttribute('aria-expanded'),'false')
+  more.click()
+  assert.equal(more.textContent,'접기')
+  card.replaceChildren();renderAnswer(card,long)
+  assert.equal(card.querySelector('.detail-more').getAttribute('aria-expanded'),'true')
+  assert.equal(renderAnswer(card,{...job,status:'실행 중'}),undefined)
+})
+
+test('펼침 상태는 갱신 후에도 유지되고 새로 실행된 단계만 한 번 자동으로 펼친다',t=>{
+  const list=dom(t)
+  const paint=live=>{
+    const keep=rememberOpen(list);list.replaceChildren()
+    const d=document.createElement('details');d.id='s';list.append(d);keep(d,live);return d
+  }
+  assert.equal(paint(false).open,false)
+  const started=paint(true)
+  assert.equal(started.open,true)
+  started.open=false
+  assert.equal(paint(true).open,false)
+  const opened=paint(false);opened.open=true
+  assert.equal(paint(false).open,true)
+})
+
+test('판정 태그는 줄마다 라벨이 되고 로컬 파일 링크는 이름만 남는다',t=>{
+  const root=dom(t)
+  renderReply(root,'[충족] #1 확인\n**[미충족]** 문서\n- [결정] 유지\n본문 [충족] 언급\n```\n[충족] 코드\n```\n[a.js](file:///tmp/x/a.js) [링크](https://example.com)')
+  assert.deepEqual([...root.querySelectorAll('.verdict')].map(n=>n.textContent),['충족','미충족','결정'])
+  assert.match(root.querySelector('pre').textContent,/\[충족\] 코드/)
+  assert.equal(root.lastElementChild.textContent,'a.js [링크](https://example.com)')
+})

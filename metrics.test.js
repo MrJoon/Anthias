@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {metrics,rank} from './metrics.js'
+import {agentLabel} from './session-memory.js'
 import {parseGemini} from './quota.js'
 test('설치된 CLI별 실제 잔여량과 실행 기록으로 우선순위 계산',()=>{
   const Gemini=parseGemini('Gemini Models\tFive Hour Limit Remaining\t94%\tdate\nClaude and GPT models\tWeekly Limit Remaining\t99%\nGemini Models\tWeekly Limit Remaining\t95%')
@@ -26,4 +27,19 @@ test('기간별 입력·출력·캐시를 중복 합산하지 않고 미측정 �
  assert.deepEqual([p.tokens,p.input,p.output,p.cached,p.measured,p.priced,p.missing],[45,40,5,20,1,1,1])
  assert.equal(p.byAgent.Grok.calls,1)
  assert.equal(p.byAgent.Grok.measured,0)
+})
+
+test('브리지 동기화 기록은 AI 호출로 집계하지 않고 실제 브리지 요청은 센다',()=>{
+ const now=Date.now(),usage={input:10,output:5,usd:0.01}
+ const note={date:now,source:'orca',chat:true,status:'완료',steps:[{name:'Claude Code',role:'대화',status:'완료',started:now,finished:now}]}
+ const flagged={...note,synced:true,steps:[{...note.steps[0],name:'Claude'}]}
+ const asked={...note,steps:[{name:'Claude',role:'대화',status:'완료',started:now-900,finished:now,usage}]}
+ const m=metrics([note,flagged,asked]),p=m.periods[0]
+ assert.deepEqual(Object.keys(p.byAgent),['Claude'])
+ assert.deepEqual([p.count,p.completed,p.missing,p.byAgent.Claude.calls,p.tokens],[1,1,0,1,15])
+ assert.equal(m.models.length,1)
+})
+
+test('Claude Code는 Claude로 표시하고 다른 이름은 유지한다',()=>{
+ assert.deepEqual(['Claude Code','claude-code',' Claude ','Orca','Gemini'].map(agentLabel),['Claude','Claude','Claude','Orca','Gemini'])
 })

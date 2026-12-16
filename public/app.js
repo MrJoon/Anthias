@@ -7,6 +7,7 @@ import {displayStatus,priority,deferDenied} from './allocation.js'
 import {connectSession,authorized,pendingRequest} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution} from './station.js'
 import {mountConversation} from './conversation.js'
+import {elapsed,rememberOpen,renderAnswer,renderStageText,renderSummary,renderVerdicts} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm} from './conductor.js'
 import {mountImages,imagePayload} from './images.js'
 import {mountNotifications} from './notifications.js'
@@ -171,7 +172,8 @@ function preview(){
     }else {
       if(first.preferred)factors.push('선호 설정')
       if(first.preferredDefault)factors.push('기본 LLM 가중치')
-      if(first.feedback>0)factors.push('긍정 평가')
+      if(first.feedback>0)factors.push('좋은 결과 이력')
+      if(first.opinion>.02)factors.push('논의 평가 우수')
       if(first.usd!=null&&rows.some(r=>r.usd!=null&&r.usd>first.usd))factors.push('낮은 예상 비용')
       if(first.n)factors.push('가중 재작업률 '+Math.round(first.reworkRate*100)+'%')
       if(first.n)factors.push('같은 유형 '+first.n+'건 참고')
@@ -435,8 +437,7 @@ function preferences(data){
   $('#alerts').textContent=alerts.get()==='yes'?'알림 끄기':'완료 알림 켜기'
 }
 function controls(card,job,data,running){
-  if(job.note)element(card,'p',job.note)
-  if(job.validation){
+  if(job.validation?.ok){
     const v=job.validation
     const checked=typeof v.checked==='number'?v.checked+'개 파일'
       :Array.isArray(v.checked)?v.checked.join(', ')
@@ -448,24 +449,19 @@ function controls(card,job,data,running){
     element(card,'p','작업 '+(i+1)+' · '+p.prompt)
     if(!job.merged&&p.dir)element(card,'code',p.dir)
   }
-  if(job.turns?.length){
-    const history=element(card,'details','')
-    history.id='turns'+job.id
-    element(history,'summary','이전 요청 '+job.turns.length+'건')
-    for(const prompt of job.turns) element(history,'p',prompt)
-  }
-  if(job.tokens||job.usd)element(card,'p','단계 예산 · '+[job.tokens?count(job.tokens)+' 토큰':'',job.usd?'$'+job.usd:''].filter(Boolean).join(' · '))
   if(data.remote||!job.baseCommit||job.chat&&job.status!=='실행 중')return
-  stationControls(card,job,context,post)
+  const council=job.mode==='Discuss'&&job.status!=='실행 중'
+  if(!council)stationControls(card,job,context,post)
   if(job.applied)return element(card,'p',job.pushed?'✓ 푸시 완료 '+job.commit.slice(0,8):job.commit?'커밋 완료 · 푸시 확인 필요':'✓ 원본에 반영됨')
   const actions=element(card,'section','')
   actions.className='actions tools'
   if(job.status==='실행 중'){
-    element(actions,'button','중지').onclick=()=>post('/control',{id:job.id,action:'stop'})
+    element(actions,'button',uiLabel('중지')).onclick=()=>post('/control',{id:job.id,action:'stop'})
     return
   }
   if(running||job.parts&&!job.merged)return
-  element(actions,'button','변경 비교').onclick=async()=>{
+  // A council is read-only, so there is no diff to compare.
+  if(!council)element(actions,'button',uiLabel('변경 비교')).onclick=async()=>{
     const response=await authorized('/diff/'+job.id)
     if(!response.ok)return alert('비교할 수 없습니다. 작업 폴더와 변경 파일 크기를 확인해 주세요.')
     const {hash,diff,target}=await response.json()
@@ -486,7 +482,7 @@ function controls(card,job,data,running){
     }
     $('#review').showModal()
   }
-  const resume=element(actions,'button','이어서 작업')
+  const resume=element(actions,'button',uiLabel('이어서 작업'))
   resume.className='light'
   resume.onclick=()=>{
     if((job.status==='예산 도달'||job.status==='중단')&&(job.tokens||job.usd)&&!confirm('재개하면 설정한 예산을 새로 배정합니다. 계속할까요?'))return
@@ -589,33 +585,20 @@ function draw(data){
     :policy+(pending?' · 관리자 승인 후 실행됩니다.':' · 요청 즉시 실행됩니다.')
   if(data.sessionExpires)$('#hint').textContent+=inEnglish()?' · Webhook session expires '+new Date(data.sessionExpires).toLocaleString('en'):' · 웹훅 인증 연결 만료 '+new Date(data.sessionExpires).toLocaleString('ko')
   const list=$('#jobs')
-  const open=[...list.querySelectorAll('details[open]')].map(n=>n.id)
+  const keep=rememberOpen(list)
   list.replaceChildren()
   if(!visible.length) element(list,'div','아직 실행한 작업이 없습니다.').className='empty'
   for(const j of visible){
     const card=element(list,'article','')
-    const head=element(card,'div',(j.remote?'원격 · ':'')+(j.session||'기본')+' · '+j.mode+' · '+new Date(j.date).toLocaleString('ko'))
-    element(head,'em',displayStatus(j))
-    if(j.trial)element(card,'small','구독 한도 비교 · '+(j.trial.arm==='auto'?'최적화 Auto':'기준 배정'))
-    if(j.meter?.reason)element(card,'small','한도 실측 · '+j.meter.reason)
-    for(const name of j.meter?.used||[]){
-      const readings=j.meter.rows?.[name]
-      if(!readings)continue
-      const show=r=>r?r.reason||r.start+'% → '+r.end+'%':'미측정'
-      element(card,'small',readings.plan
-        ?name+' · 요금제 '+show(readings.plan)
-        :name+' · 5시간 '+show(readings.five)+' · 주간 '+show(readings.week))
-    }
-    if(j.routing)element(card,'small','최초 추천 '+j.routing.name+' · '+j.routing.reason+
-      (j.routing.held?' · 다른 작업 예상 사용량 '+j.routing.held.toFixed(1)+'%p 반영':''))
-    for(const step of j.steps)if(step.handoff)element(card,'small',step.handoff.from+' · '+step.handoff.reason+' → '+step.name)
-    element(card,'strong',j.prompt)
-    totals(card,j.steps)
+    const known=j.steps.filter(s=>s.usage)
+    const priced=known.filter(s=>s.usage.usd!=null)
+    renderSummary(card,j,{tokens:known.length&&count(known.reduce((sum,s)=>sum+s.usage.input+s.usage.output,0))+' '+uiLabel('토큰')+
+      (priced.length?' · '+money(priced.reduce((sum,s)=>sum+s.usage.usd,0)):'')+(priced.length<j.steps.length?' ('+uiLabel('일부만 집계')+')':'')})
     if(j.status==='승인 대기')element(card,'p',(j.model||'모델 자동')+' · '+(j.effort||'auto'))
     if(j.status==='승인 대기'&&!data.remote){
       const actions=element(card,'section','')
       actions.className='actions'
-      const approve=element(actions,'button','승인 및 실행')
+      const approve=element(actions,'button',uiLabel('승인 및 실행'))
       approve.disabled=running
       approve.onclick=()=>post('/decision',{id:j.id,action:'approve'})
       if(j.sessionApprovalUntil){
@@ -626,7 +609,7 @@ function draw(data){
           if(confirm('본인이 보낸 요청인지 확인하세요. 이 요청을 실행하고 '+until+'까지 같은 연결의 새 요청을 횟수 제한 없이 즉시 실행합니다. 다른 대기 요청은 유지됩니다. 허용할까요?'))post('/decision',{id:j.id,action:'approveSession'})
         }
       }
-      const reject=element(actions,'button','거절')
+      const reject=element(actions,'button',uiLabel('거절'))
       reject.className='light'
       reject.onclick=()=>post('/decision',{id:j.id,action:'reject'})
     }
@@ -634,41 +617,84 @@ function draw(data){
       if(j.when)element(card,'p','예약 시각 · '+new Date(j.when).toLocaleString('ko'))
       const actions=element(card,'section','')
       actions.className='actions'
-      const cancel=element(actions,'button','대기 취소')
+      const cancel=element(actions,'button',uiLabel('대기 취소'))
       cancel.className='light'
       cancel.onclick=()=>post('/queue/cancel',{id:j.id})
     }
+    const final=renderAnswer(card,j)
+    const verdicts=renderVerdicts(card,j)
+    if(verdicts)keep(verdicts)
+    const tools=element(card,'section','')
+    tools.className='detail-actions'
+    controls(tools,j,data,running)
+    if(!tools.childNodes.length)tools.remove()
+    if(j.steps.length)element(card,'h2',uiLabel('진행 과정'))
+    let phase
     j.steps.forEach((s,i)=>{
+      if(j.mode==='Discuss'&&s.role!==phase)element(card,'h3',uiLabel(phase=s.role)).className='detail-phase'
       const row=element(card,'details','')
       row.id='step'+j.date+'-'+i
-      row.open=open.includes(row.id)
+      row.className='detail-step'
+      keep(row,s.status==='실행 중')
       const summary=element(row,'summary','')
       badge(summary,s.name)
-      element(summary,'span',s.name+' · '+s.role+(specification(s)?' · '+specification(s):''))
-      element(summary,'em',s.status+(s.finished?' · '+duration(s.finished-s.started):''))
-      if(s.status==='실행 중')row.open=true
+      const title=element(summary,'span','')
+      element(title,'b',j.mode==='Discuss'?s.name:uiLabel(s.role)+' · '+s.name)
+      if(s===final)element(title,'i',uiLabel('최종'))
+      if(specification(s))element(title,'small',specification(s))
+      const state=element(summary,'em',uiLabel(s.status)+(s.finished?' · '+elapsed(s.finished-s.started):''))
+      if(!['완료','실행 중'].includes(s.status))state.className='is-bad'
+      if(s.handoff)element(row,'p',s.handoff.from+' · '+s.handoff.reason+' → '+s.name).className='detail-note'
+      if(!s.text&&!s.usage&&!s.events?.length) row.className+=' noText'
+      renderStageText(row,s,s===final)
       if(s.events?.length){
         const log=element(row,'section','')
+        log.className='detail-events'
         for(const item of s.events)element(log,'p',new Date(item.at).toLocaleTimeString('ko')+' · '+item.message)
       }
       if(s.usage){
         const u=s.usage
         const cache=u.cached==null&&u.write==null?'캐시 사용량 미제공':u.cached+u.write>u.input?'캐시 수치 불일치 · 비용 계산 제외':'캐시 읽기 '+count(u.cached)+', 쓰기 '+count(u.write)+' 포함'
         const info=element(row,'p','입력 '+count(u.input)+' ('+cache+') · 출력 '+count(u.output)+(u.reasoning!=null?' (추론 '+count(u.reasoning)+' 포함)':'')+' · '+money(u.usd))
-        info.className='breakdown'
-      }else if(s.status==='완료')element(row,'p','토큰 및 비용 정보 없음')
-      if(!s.text&&!s.usage&&!s.events?.length) row.className='noText'
-      if(s.text) element(row,'pre',s.text)
+        info.className='detail-note'
+      }else if(s.status==='완료')element(row,'p','토큰 및 비용 정보 없음').className='detail-note'
       if(!data.remote&&s.status==='완료'&&s.role!=='계획'&&j.status!=='실행 중')rate(row,j,s,i)
     })
-    controls(card,j,data,running)
-    if(j.dir){
-      const details=element(card,'details','')
-      details.id='dir'+j.date
-      details.open=open.includes(details.id)
-      element(details,'summary','작업 폴더')
-      element(details,'code',j.dir)
-    }
+    technical(card,j,keep)
+  }
+}
+function technical(card,j,keep){
+  const box=element(card,'details','')
+  box.id='tech'+j.date
+  box.className='detail-tech'
+  keep(box)
+  element(box,'summary',uiLabel('기술 정보'))
+  element(box,'p',uiLabel('세션')+' · '+(j.session||'기본')+' · '+j.mode)
+  if(j.trial)element(box,'p','구독 한도 비교 · '+(j.trial.arm==='auto'?'최적화 Auto':'기준 배정'))
+  if(j.routing)element(box,'p','최초 추천 '+j.routing.name+' · '+j.routing.reason+
+    (j.routing.held?' · 다른 작업 예상 사용량 '+j.routing.held.toFixed(1)+'%p 반영':''))
+  const rated=(j.steps||[]).filter(step=>step.scores)
+  if(rated.length)element(box,'p',uiLabel('논의 상호 평가')+' · '+rated.map(step=>step.name+' → '+Object.entries(step.scores).map(([name,v])=>name+' '+v+'/5').join(', ')).join(' · '))
+  if(j.meter?.reason)element(box,'p','한도 실측 · '+j.meter.reason)
+  for(const name of j.meter?.used||[]){
+    const readings=j.meter.rows?.[name]
+    if(!readings)continue
+    const show=r=>r?r.reason||r.start+'% → '+r.end+'%':'미측정'
+    element(box,'p',readings.plan
+      ?name+' · 요금제 '+show(readings.plan)
+      :name+' · 5시간 '+show(readings.five)+' · 주간 '+show(readings.week))
+  }
+  if(j.tokens||j.usd)element(box,'p','단계 예산 · '+[j.tokens?count(j.tokens)+' 토큰':'',j.usd?'$'+j.usd:''].filter(Boolean).join(' · '))
+  if(j.turns?.length){
+    const history=element(box,'details','')
+    history.id='turns'+j.id
+    keep(history)
+    element(history,'summary','이전 요청 '+j.turns.length+'건')
+    for(const prompt of j.turns) element(history,'p',prompt)
+  }
+  if(j.dir){
+    element(box,'p',uiLabel('작업 폴더'))
+    element(box,'code',j.dir)
   }
 }
 let awaitingKey=false

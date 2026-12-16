@@ -19,7 +19,8 @@ export function invoke(name, prompt, cwd, selection, options={}) {
   args.splice(adapter.flagIndex||0,0,...argumentsFor(name,selection))
   if(options.image)args.splice(1,0,...imageArgs(name,options.image))
   const reader=outputReader(name,selection.model,options.log,true)
-  const env = cliEnv()
+  // bridge.mjs refuses to start nested work when this is set.
+  const env = {...cliEnv(),ANTHIAS_WORKER:'1'}
   return new Promise(resolve => {
     const child = spawn(...cliCommand(cmd,[...args,prompt]), {cwd, env, windowsHide:true, detached:process.platform!=='win32', stdio:['ignore','pipe','pipe']})
     let err = '', expired = false
