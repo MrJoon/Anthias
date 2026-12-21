@@ -4,6 +4,8 @@
 
 ### Added
 
+- A follow-up request continues from the previous unapplied result by default, in a new copy that leaves the earlier result intact. **Start fresh** begins from the source instead.
+- When a result conflicts with newer source, an AI can resolve it and Anthias checks that nothing was left unmerged.
 - **Apply and commit** saves a reviewed change without pushing, and **Match latest source** moves a result onto newer commits, checks it again and asks for a fresh review.
 - Run two tasks in different conversations in one project, with up to three jobs across the server. Local and owner requests queue automatically at capacity. Each AI handles two calls at a time, and stopping a job also cancels its waiting calls.
 - Eligible tasks recover once per conversation after restart, within the same limits. You can review, apply, publish or undo a finished task while another runs. Existing push checks still apply.

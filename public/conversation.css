@@ -740,3 +740,6 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
   .compose-queue-hint{margin-left:0}
   .monitor-job{flex-wrap:wrap}
 }
+#continueChoice{display:flex;align-items:center;justify-content:center;gap:4px;color:var(--quiet)}
+#continueChoice button{min-width:44px;min-height:44px;max-width:100%;padding:4px 6px;font-size:13px;white-space:normal;overflow-wrap:anywhere;color:var(--quiet)}
+#continueChoice button[aria-pressed=true]{color:var(--brand);font-weight:700;text-decoration:underline;text-underline-offset:4px}

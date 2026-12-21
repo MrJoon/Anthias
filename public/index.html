@@ -34,7 +34,9 @@
 <div id="surface"><div id="approvalBox" hidden></div><div id="switchNotice" hidden></div>
 
 <section id="chatPage"><div id="messages" role="log" aria-label="대화 내용"></div>
-<div id="dock"><button type="button" class="light" id="sheetShade" hidden aria-label="옵션 닫기"></button><div id="quickOptions" aria-label="메시지 옵션" hidden></div><h2 hidden id="newTitle"></h2><p id="composeQueueHint" class="compose-queue-hint" role="status" aria-live="polite" hidden></p><form id="compose" hidden><button type="button" class="light" id="designChip" hidden></button>
+<div id="dock"><button type="button" class="light" id="sheetShade" hidden aria-label="옵션 닫기"></button><div id="quickOptions" aria-label="메시지 옵션" hidden></div><h2 hidden id="newTitle"></h2><p id="composeQueueHint" class="compose-queue-hint" role="status" aria-live="polite" hidden></p><div id="continueChoice" role="group" hidden>
+  <button type="button" class="light" id="useResult">앞 결과에서 이어서 작업</button><span aria-hidden="true">·</span><button type="button" class="light" id="startFresh">새로 시작</button>
+</div><form id="compose" hidden><button type="button" class="light" id="designChip" hidden></button>
 <label class="session">대화 세션<input maxlength="60" id="session" list="sessions" value="기본" required><datalist id="sessions"></datalist></label>
 <textarea required maxlength="4000" placeholder="무엇을 도와드릴까요?" aria-label="작업 요청"></textarea>
 <div class="choices"><label>실행 방식<select id="mode"><option value="Auto">자동 선택</option><option value="Review">개발 + 검토</option><option value="Parallel">병렬 개발</option><option value="Discuss">다중 논의</option></select></label>
@@ -176,9 +178,11 @@
 <p id="error" role="alert"></p></main>
 <dialog id="review">
   <form method="dialog"><div class="strip"><b>변경 비교</b><button>닫기</button></div></form>
+  <button type="button" class="light" id="reviewLatest" hidden>최신 결과 보기</button>
   <pre id="patch"></pre>
   <p id="reviewStatus" class="detail-note" role="status" hidden></p>
   <ul id="reviewConflicts" hidden></ul>
+  <button type="button" id="resolveConflict" hidden>AI에게 충돌 해결 맡기기</button>
   <div id="reviewUnmet" hidden>
     <b>미충족 검토 항목</b><ul></ul>
     <label><input id="acceptUnmet" type="checkbox"> <span>미충족 항목을 확인했고 변경을 반영합니다.</span></label>

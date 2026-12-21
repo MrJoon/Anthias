@@ -67,6 +67,7 @@ export function displayStatus(job){
 
 export function statusLabel(job){
   if(!job)return ''
+  if(job.supersededBy)return '다음 작업에 포함됨'
   if(job.status==='완료'){
     const verdicts=Array.isArray(job.quality?.evidence?.verdicts)?job.quality.evidence.verdicts:[]
     if(verdicts.some(v=>v?.status==='미충족'))return '보완 필요'

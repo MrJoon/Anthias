@@ -222,6 +222,7 @@ test('변경 비교에서 충돌을 안내하고 옮긴 변경의 미충족 항�
   const fetch=async (url,options)=>{
     if(url==='/diff/job')return Response.json({hash:attempts<2?'old':'new',diff:'patch',target:{branch:'main'},
       source:{clean:true,moved:attempts<2},unmet:[verdict],quality:{evidence:{verdicts:[verdict]}}})
+    if(url==='/jobs'){sent.push(JSON.parse(options.body));return Response.json({id:'resolve'})}
     if(url==='/control'){
       const body=JSON.parse(options.body)
       sent.push(body)
@@ -245,8 +246,15 @@ test('변경 비교에서 충돌을 안내하고 옮긴 변경의 미충족 항�
   assert.equal(el('#publish').hidden,true)
   assert.equal(el('#port').hidden,false)
   await el('#port').onclick()
-  assert.match(el('#reviewStatus').textContent,/이어서 작업으로 해결을 요청하세요/)
+  assert.match(el('#reviewStatus').textContent,/충돌했습니다/)
+  assert.equal(el('#resolveConflict').hidden,false)
   assert.equal(el('#reviewConflicts li').textContent,'app.js')
+  await el('#resolveConflict').onclick()
+  assert.equal(sent.at(-1).continueFrom,job.id)
+  assert.equal(sent.at(-1).resolve,true)
+  assert.equal(el('#review').open,false)
+  await compare.onclick()
+  assert.equal(el('#resolveConflict').hidden,true)
   await el('#port').onclick()
   assert.equal(el('#reviewConflicts').hidden,true)
   assert.equal(el('#port').hidden,true)

@@ -5,7 +5,7 @@ import {reviewDiff,stamp} from './workspace.js'
 import {openPrompt} from './verify.js'
 import { spawn, spawnSync } from 'node:child_process'
 
-import {plan,needsReview,smallTalk,explainOnly,followUp} from './public/planner.js'
+import {authorsOf,reviewRequest,plan,needsReview,smallTalk,explainOnly,followUp} from './public/planner.js'
 import {argumentsFor,outputReader} from './usage.js'
 
 import {invocation,adapters} from './providers/index.js'
@@ -191,8 +191,8 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     const name = queue.shift()
     const selection=plan(job,name,!!draft,{stats:options.stats})
     const files=!!job.attachments?.length
-    const talk=!draft&&(job.chat||(!review&&!files&&smallTalk(job.prompt)))
-    const explain=!talk&&!draft&&!review&&!job.resuming&&explainOnly(job.prompt)
+    const talk=!draft&&(job.chat||(!job.resolve&&!review&&!files&&smallTalk(job.prompt)))
+    const explain=!talk&&!draft&&!review&&!job.resolve&&!job.resuming&&explainOnly(job.prompt)
     const step = {...selection,name,category:draft?'review':job.category, started:Date.now(), role:talk?'대화':explain?'설명':draft?'검토':'개발', status:'실행 중'}
     if(handoff){step.handoff=handoff;handoff=null}
     job.steps.push(step)
@@ -216,7 +216,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     }
     const suffix=talk||explain?'':' 한국어로 결과와 검증 여부를 간단히 보고하세요.'
     const before=step.role==='개발'?stamp(job.dir):undefined
-    const result = await call(name, instruction+context+suffix+'\n요청\n'+job.prompt, job.dir, selection,{signal:options.signal,log,chat:talk||explain||!!draft,explain})
+    const result = await call(name, instruction+context+suffix+'\n요청\n'+(draft?reviewRequest(job):job.prompt), job.dir, selection,{signal:options.signal,log,chat:talk||explain||!!draft,explain})
     if(result.denied)step.denied=true
     if(result.model) step.model=result.model
     if(result.usage) step.usage=result.usage
@@ -261,11 +261,12 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     draft = result.text
     // The review phase gets its own single generic retry.
     retry=false
-    if(options.reviewers){
-      const preferred=options.reviewers()
+    if(options.reviewers||job.parentAuthors){
+      const authors=authorsOf(job.steps,job.parentAuthors)
+      const preferred=options.reviewers?.()||[]
       // Providers missing from the preference list go last, not first.
       const rank=n=>{const i=preferred.indexOf(n);return i===-1?preferred.length:i}
-      queue.sort((a,b)=>rank(a)-rank(b))
+      queue.sort((a,b)=>Number(authors.has(a))-Number(authors.has(b))||rank(a)-rank(b))
     }
   }
   return draft?'검토 미완료':'중단'

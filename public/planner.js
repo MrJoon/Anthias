@@ -107,13 +107,20 @@ export function riskyPrompt(prompt){
 export function needsReview(job){
   return job?.mode==='Review'||(job?.mode==='Auto'&&(job.crossReview??riskyPrompt(job?.prompt)))
 }
+export function canContinue(job,{projectId,session,remote}){
+  return Boolean(job&&job.projectId===projectId&&(job.session||'기본')===session&&(!remote||job.remote)&&
+    job.status==='완료'&&job.baseCommit&&!job.chat&&!job.synced&&job.mode!=='Discuss'&&
+    !job.commit&&!job.undone&&(!job.parts||job.merged)&&job.changed!==false&&!job.noPatch)
+}
+export const reviewRequest=job=>job.parentPrompt?'[앞 작업 요청]\n'+job.parentPrompt+'\n[새 요청]\n'+job.prompt:job.prompt
+
 // Anyone whose edits are still in the change is an author, even when their call failed afterwards.
-export const authorsOf=steps=>new Set(steps.filter(s=>s&&s.name&&['개발','수정'].includes(s.role)&&(s.status==='완료'||s.touched)).map(s=>s.name))
+export const authorsOf=(steps,inherited=[])=>new Set([...inherited,...steps.filter(s=>s&&s.name&&['개발','수정'].includes(s.role)&&(s.status==='완료'||s.touched)).map(s=>s.name)])
 export function hasIndependentReview(job){
   const steps=Array.isArray(job?.steps)?job.steps:[]
   const devSteps=steps.filter(s=>s&&s.status==='완료'&&(s.role==='개발'||s.role==='수정'))
   if(!devSteps.length||devSteps.some(s=>!s.name))return false
-  const authors=authorsOf(steps)
+  const authors=authorsOf(steps,job.parentAuthors)
   const lastDev=steps.lastIndexOf(devSteps.at(-1))
   return steps.some((s,i)=>i>lastDev&&s&&s.status==='완료'&&(s.role==='검토'||s.role==='재검토')&&s.independent!==false&&Boolean(s.name)&&!authors.has(s.name))
 }

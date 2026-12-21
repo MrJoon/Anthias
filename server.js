@@ -21,15 +21,15 @@ import {SlackAccess} from './slack-access.js'
 import {isIP} from 'node:net'
 import http from 'node:http'
 import fs from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import {workflow,over} from './workflow.js'
-import {prepare,changes,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,WorkspaceError,project as register} from './workspace.js'
+import {prepare,prepareContinuation,readPatch,settle,unresolved,changes,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,WorkspaceError,project as register} from './workspace.js'
 import {metrics,isSynced} from './metrics.js'
 import {discover,verify} from './providers.js'
 import {categories,learn,recommend,classify} from './public/routing.js'
 import {AgentHealth,agents,run,recentDialogue,REVIEW_LIMIT,invoke,stepLog} from './runner.js'
-import {efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock} from './public/planner.js'
+import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock} from './public/planner.js'
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
@@ -276,7 +276,7 @@ function history(remote,includeChat=false){
     const owner=job.status===pending&&approvableSession(job)
     return owner?{...job,sessionApprovalUntil:owner.expires}:job
   })
-  return recent.map(({dir,steps,parts,ports,receipt,routing,meter,trial,...j})=>({
+  return recent.map(({dir,steps,parts,ports,receipt,routing,meter,trial,parentPrompt,conflictFiles,...j})=>({
     ...j,steps:steps.map(({rating,...s})=>({...s,text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))
   }))
 }
@@ -298,11 +298,46 @@ function integrationError(error,reason){
   return {error:'git_failed',reason}
 }
 
+const invalidParent={error:'invalid_parent',reason:'이 대화에서 이어갈 수 있는 완료된 개발 작업을 선택하세요.'}
+function continuationSource(job,root,preflight=false){
+  const parent=jobs.find(j=>j.id===job.continueFrom)
+  if(!canContinue(parent,job)||!parent.dir||porting.has(parent.id)||!parent.steps.some(s=>s.role==='개발'&&s.status==='완료'))
+    throw new WorkspaceError(invalidParent.error,invalidParent.reason)
+  const diff=readPatch(parent)
+  if(!diff.length)throw new WorkspaceError('empty')
+  if(preflight&&job.resolve){
+    if(git(root,['rev-parse','HEAD']).trim()===parent.baseCommit)throw new WorkspaceError('no_conflict')
+    // A queued or approval-bound request cannot reuse a checkout inspected at submission.
+    const folder=fs.mkdtempSync(tmpdir()+'/anthias-conflict-')
+    try{prepareContinuation({dir:folder+'/repo',resolve:true},root,parent,diff)}
+    finally{fs.rmSync(folder,{recursive:true,force:true})}
+  }
+  return {parent,diff}
+}
+function continueJob(job,root){
+  const {parent,diff}=continuationSource(job,root)
+  prepareContinuation(job,root,parent,diff)
+  job.parentId=parent.id
+  job.parentAuthors=[...authorsOf(parent.steps,parent.parentAuthors)]
+  const prompts=[parent.parentPrompt,...(parent.turns||[]),parent.prompt,...(parent.directives||[])].filter(Boolean).join('\n')
+  job.parentPrompt=prompts.length<=8000?prompts:prompts.slice(0,4000)+'\n…\n'+prompts.slice(-4000)
+  job.openVerdicts=unmetVerdicts(parent)
+  job.openFrom=0
+  if(parent.risky)job.risky=true
+}
+const conflictFailure={ok:false,summary:'충돌 표시 또는 병합되지 않은 파일이 남아 있습니다.',checked:0,syntaxOk:false}
+
 async function runVerify(job,signal=controllers.get(job.id)?.signal){
   const runTests=!job.remote&&job.repair===true
   try{
+    if(job.resolve){
+      const unsure=settle(job)
+      if(unresolved(job))return conflictFailure
+      if(unsure.length)job.note='한쪽 내용만 남은 충돌 파일이 있습니다. 반영하기 전에 확인하세요: '+unsure.join(', ').slice(0,400)
+    }
     const before=changes(job).hash
     let res=await verifyChanges(job.dir,job.baseCommit,signal,{runTests})
+    if(job.resolve&&unresolved(job))return conflictFailure
     // Tests can rewrite project files after the syntax check, so check the final content again.
     if(res?.ok&&changes(job).hash!==before){
       const again=await verifyChanges(job.dir,job.baseCommit,signal,{runTests:false})
@@ -326,7 +361,15 @@ async function start(job,controller,ticket){
     if(job.deadline&&Date.now()>=job.deadline){job.status='시간 종료';return}
     if(!supports(job.mode,job)){job.status='중단';job.note='사용 가능한 CLI를 확인하세요.';return}
     if(!job.baseCommit){
-      prepare(job,project.root)
+      if(job.continueFrom){
+        try{continueJob(job,project.root)}
+        catch(error){
+          job.status='중단'
+          job.note=integrationError(error,'앞 작업의 변경을 가져오지 못했습니다.').reason
+          return
+        }
+        save()
+      }else prepare(job,project.root)
       if(job.useUploads){
         try{includeUploads(project.root,job.dir)}
         catch{job.status='중단';job.note='업로드 폴더가 비어 있거나 안전하게 복사할 수 없습니다.';return}
@@ -365,12 +408,12 @@ async function start(job,controller,ticket){
     }
     const ranked=rank(job)
     const manual=available.includes(job.mode)
-    const nonEdit=job.chat||job.mode==='Discuss'||smallTalk(job.prompt)||explainOnly(job.prompt)
+    const nonEdit=job.chat||job.mode==='Discuss'||!job.resolve&&(smallTalk(job.prompt)||explainOnly(job.prompt))
     const risky=!nonEdit&&[job.prompt,...(job.directives||[]),...(job.boardTasks||[]).flatMap(t=>[t.title,t.prompt])].some(riskyPrompt)
     if(risky)job.risky=true
     job.fallback=settings.routing.auto&&settings.routing.fallback
     const canReview=!manual&&ranked.length>1&&!nonEdit
-    job.crossReview=job.mode==='Review'||(canReview&&(settings.routing.crossReview||Boolean(job.risky)))
+    job.crossReview=job.mode==='Review'||(canReview&&(settings.routing.crossReview||Boolean(job.risky||job.parentId&&job.openVerdicts?.length)))
     job.category=classify(job.prompt)
     const experiment=center.get(project.id).experiment
     if(experiment?.active&&ticket===measurement&&!job.trial){
@@ -410,6 +453,7 @@ async function start(job,controller,ticket){
     const call=async(name,prompt,dir,selection,options)=>{
       // One lane of a split task cannot tell whether the whole goal is met.
       if(job.rounds>1&&dir===job.dir&&!options?.chat)prompt+='\n요구사항을 모두 충족한 경우에만 마지막 줄에 [목표 완료]를 쓰세요. 자동 커밋·푸시·배포는 금지합니다.'
+      if(job.resolve&&!options?.chat)prompt+='\n[충돌 파일] '+JSON.stringify(job.conflictFiles)+'\n양쪽 의도를 모두 살리고 충돌 표시를 남기지 마라. 해결한 내용을 파일에 직접 저장하세요. Git 명령은 필요 없으며 병합 완료 처리는 Anthias가 합니다.'
       let images
       if(job.useUploads&&dir!==job.dir)share(null,job.dir,dir)
       if(job.attachments){
@@ -463,7 +507,7 @@ async function start(job,controller,ticket){
         '도구나 명령을 실행하지 마세요. 이전 교차 검토의 모든 항목을 현재 변경 기준으로 다시 판정하세요. 수정 때문에 기존 [충족]이 깨졌는지도 확인하세요.',
         '번호마다 한 줄씩 "[충족] #번호 근거" 형식으로 쓰고 [충족], [미충족], [미확인] 중 하나를 고르세요. 번호를 바꾸거나 합치거나 빠뜨리지 마세요. 새로 발견한 문제는 번호 없이 [미충족]으로 쓰고, 없으면 아무것도 쓰지 마세요.',
         diff.truncated?'현재 변경의 일부가 생략되었습니다. 생략된 부분에 근거가 필요한 항목은 [충족]이 아니라 [미확인]으로 쓰세요.':'',
-        '[이전 판정]\n'+judged.map((v,i)=>'#'+(i+1)+' ['+v.status+'] '+v.reason).join('\n'),'[수정 요약]\n'+summary.slice(-1500),diff.text?'[현재 변경]\n'+diff.text:'','[원래 요청]\n'+job.prompt
+        '[이전 판정]\n'+judged.map((v,i)=>'#'+(i+1)+' ['+v.status+'] '+v.reason).join('\n'),'[수정 요약]\n'+summary.slice(-1500),diff.text?'[현재 변경]\n'+diff.text:'','[원래 요청]\n'+reviewRequest(job)
       ].filter(Boolean).join('\n\n'),job.dir,choice,{signal:controller.signal,chat:true,log:stepLog(step,save)})
       step.finished=Date.now()
       if(result.model)step.model=result.model
@@ -563,6 +607,13 @@ async function start(job,controller,ticket){
     if(!job.chat)job.quality=evaluateQuality(job)
     if(!job.note&&job.steps.some(s=>s.role==='수정')&&job.quality?.evidence?.verdicts?.some(v=>v.status==='미충족'))
       job.note='자동 수정 후에도 해결이 확인되지 않은 [미충족] 항목이 있어 푸시를 차단합니다.'
+    if(job.needsPort&&!job.note?.includes('최신 원본에 맞추기가 필요합니다'))
+      job.note=[job.note,'최신 원본에 맞추기가 필요합니다'].filter(Boolean).join(' · ')
+    if(job.parentId&&job.status==='완료'&&hasPatch){
+      const parent=jobs.find(j=>j.id===job.parentId&&j.projectId===job.projectId)
+      // An applied change is already in the source; only pending results are replaced.
+      if(parent&&!parent.applied)parent.supersededBy=job.id
+    }
     job.finished=Date.now()
     if(job.status==='완료'||job.mode==='Discuss'){
       try{
@@ -1297,6 +1348,10 @@ function handler(external){
           copy=portChanges(job,root,workRoot)
           const next={...job,...copy,portedFrom:job.steps.length,
             ports:[...(job.ports||[]),{from:job.baseCommit,to:copy.baseCommit,at:Date.now(),dir:job.dir}]}
+          if(next.needsPort){
+            next.needsPort=false
+            next.note=next.note?.replace(/(?: · )?최신 원본에 맞추기가 필요합니다$/,'')
+          }
           next.validation=await runVerify(next)
           if(!changes(next).diff)throw new WorkspaceError('empty')
           next.quality=evaluateQuality(next)
@@ -1364,8 +1419,8 @@ function handler(external){
     // Recheck after reading the body in case the key was revoked during upload.
     if(remote && !device && (slackSession?slack.session(secret)!==slackSession:currentGrant()!==access)) return reply(401,{slack:slack.mode!=='off'})
     if(slackSession?.away&&access!==slackSession&&currentGrant()!==access)return reply(409)
-    if(body.projectId && body.projectId!==config.selected)return reply(409)
-    if(locked())return reply(409)
+    if(body.projectId && body.projectId!==config.selected)return reply(409,body.continueFrom?invalidParent:{})
+    if(locked())return reply(409,integrationBusy)
     if(remote&&current().policy?.allowRemote===false)return reply(403)
     // A lost response must not enqueue work twice. Store only a digest,
     // scoped to this session and project, including the full original payload.
@@ -1375,6 +1430,13 @@ function handler(external){
       receipt=createHash('sha256').update(JSON.stringify([external?secret:'local',config.selected,body])).digest('hex')
       const existing=scoped().find(j=>j.receipt===receipt)
       if(existing)return reply(202,{id:existing.id,status:existing.status})
+    }
+    if(body.resolve!==undefined&&typeof body.resolve!=='boolean')return reply(400,invalidParent)
+    if(body.continueFrom!==undefined||body.resolve){
+      if(typeof body.continueFrom!=='string'||!body.continueFrom||body.chat===true||body.mode==='Discuss')return reply(400,invalidParent)
+      body.mode??='Auto'
+      if(body.resolve&&(body.prompt==null||typeof body.prompt==='string'&&!body.prompt.trim()))
+        body.prompt='최신 원본과 앞 작업의 충돌을 해결하세요.'
     }
     const chat=!remote&&body.chat===true
     let chatFallbackFrom=''
@@ -1393,13 +1455,19 @@ function handler(external){
     }
     const {prompt,mode,effort='auto',model='',defaultLlm='',tokens=0,usd=0,session='기본'}=body
     if(!Number.isSafeInteger(tokens)||tokens<0||!Number.isFinite(usd)||usd<0||
-       typeof session!=='string'||!session.trim()||session.length>60)return reply(400)
+       typeof session!=='string'||!session.trim()||session.length>60)return reply(400,body.continueFrom?invalidParent:{})
     if(typeof defaultLlm!=='string'||(defaultLlm&&!available.includes(defaultLlm)))return reply(400)
     if(!efforts.includes(effort)||typeof model!=='string'||(model && !models[mode]?.includes?.(model))) return reply(400)
     if(typeof prompt!=='string'|| !prompt.trim()||prompt.length>4000||!available.length||
        !['Auto','Review','Parallel','Discuss',...available].includes(mode)) return reply(400)
     if(!available.includes(mode)&&!settings.routing.auto)return reply(409)
     const job={chat,recover:!remote&&body.recover===true,repair:!remote&&body.repair===true,id:randomUUID(),projectId:config.selected,tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),remote,date:Date.now(),steps:[],status:pending}
+    if(body.continueFrom){
+      job.continueFrom=body.continueFrom
+      if(body.resolve)job.resolve=true
+      try{continuationSource(job,current().root,true)}
+      catch(error){return reply(409,integrationError(error,'앞 작업의 변경을 가져오지 못했습니다.'))}
+    }
     const reason=waiting(jobs,job)
     const queued=localOrOwner&&(body.queue===true||!!reason)
     const when=body.queue===true?body.when||0:0

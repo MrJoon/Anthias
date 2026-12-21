@@ -6,7 +6,7 @@ import {smallTalk,explainOnly} from './planner.js'
 import {statusLabel,priority,deferDenied} from './allocation.js'
 import {connectSession,authorized,pendingRequest} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution} from './station.js'
-import {mountConversation} from './conversation.js'
+import {mountConversation,continuationId} from './conversation.js'
 import {elapsed,rememberOpen,renderAnswer,renderStageText,renderSummary,renderVerdicts} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
@@ -468,7 +468,27 @@ function preferences(data){
     ' · 사용 가능 '+data.available.length+'개'
   $('#alerts').textContent=alerts.get()==='yes'?'알림 끄기':'완료 알림 켜기'
 }
-function controls(card,job,data,running){
+function latestResult(job,byId){
+  const seen=new Set()
+  while(job.supersededBy&&!seen.has(job.id)){
+    seen.add(job.id)
+    const next=byId.get(job.supersededBy)
+    if(!next)break
+    job=next
+  }
+  return job.id
+}
+function openResult(id){
+  window.dispatchEvent(new window.CustomEvent('anthias:detail',{detail:id}))
+}
+function controls(card,job,data,running,byId){
+  const latest=job.supersededBy&&latestResult(job,byId)
+  for(const [id,label] of [[job.parentId,'앞 작업 보기'],[latest,'최신 결과 보기']]){
+    if(!id||id===job.id||!byId.has(id))continue
+    const link=element(card,'button',uiLabel(label))
+    link.className='light'
+    link.onclick=()=>openResult(id)
+  }
   if(job.validation?.ok){
     const v=job.validation
     const checked=typeof v.checked==='number'?v.checked+'개 파일'
@@ -498,6 +518,9 @@ function controls(card,job,data,running){
   // A council is read-only, so there is no diff to compare.
   if(!council)element(actions,'button',uiLabel('변경 비교')).onclick=async()=>{
     const review=$('#review'),patch=$('#patch'),status=$('#reviewStatus'),conflicts=$('#reviewConflicts')
+    const resolve=$('#resolveConflict'),jump=$('#reviewLatest')
+    jump.hidden=!latest||latest===job.id
+    jump.onclick=()=>{review.close();openResult(latest)}
     const apply=$('#apply'),commit=$('#commit'),publish=$('#publish'),port=$('#port')
     const accept=$('#acceptUnmet'),message=$('#commitMessage'),publishReason=$('#publishReason')
     const statusText=(...messages)=>{
@@ -535,7 +558,7 @@ function controls(card,job,data,running){
       for(const {item,reason} of unmet)element(list,'li',item&&item!==reason?item+' — '+reason:item||reason)
       accept.checked=false
       conflicts.replaceChildren()
-      conflicts.hidden=true
+      conflicts.hidden=resolve.hidden=true
       statusText(moved&&'작업 이후 원본의 커밋이 바뀌었습니다.',
         dirty&&'원본에 커밋하지 않은 변경이 있습니다.',
         validation?.ok===false&&'변경 검증에 실패했습니다. 검증 결과를 확인하세요.',
@@ -547,7 +570,7 @@ function controls(card,job,data,running){
         apply.disabled=commit.disabled=disabled||needsAcceptance
         publish.disabled=disabled
         port.hidden=!moved||!ready||Boolean(job.applied)
-        port.disabled=busy
+        port.disabled=resolve.disabled=busy
       }
       accept.onchange=updateActions
       updateActions()
@@ -566,8 +589,8 @@ function controls(card,job,data,running){
             conflicts.replaceChildren()
             for(const file of error.files||[])element(conflicts,'li',file)
             conflicts.hidden=!conflicts.childElementCount
-            statusText(error.reason||'요청을 처리하지 못했습니다.',
-              error.error==='conflict'&&'이어서 작업으로 해결을 요청하세요.')
+            resolve.hidden=error.error!=='conflict'
+            statusText(error.reason||'요청을 처리하지 못했습니다.')
           })
           if(!ok||!review.open||port.onclick!==submitPort)return
           if(action==='port'){
@@ -594,6 +617,17 @@ function controls(card,job,data,running){
         if(needsUnverifiedConfirm&&!confirm(uiLabel('구문 검사·테스트가 실행되지 않은 미검증 변경입니다. 그래도 푸시할까요?')))return
         if(confirm(uiLabel('원본에 반영하고 다음 브랜치로 푸시할까요?')+' origin/'+target.branch))
           return send('publish',{hash,target,message:message.value,...(needsUnverifiedConfirm?{acceptUnverified:true}:{})})
+      }
+      resolve.onclick=async()=>{
+        if(busy)return
+        busy=true
+        updateActions()
+        try{
+          const mode=data.routingPolicy?.auto===false?selection().mode:'Auto'
+          const ok=await post('/jobs',{projectId:data.projectId,session:job.session||'기본',mode,continueFrom:job.id,resolve:true},
+            error=>statusText(error.reason||'요청을 처리하지 못했습니다.'))
+          if(ok&&port.onclick===submitPort)review.close()
+        }finally{busy=false;if(port.onclick===submitPort)updateActions()}
       }
       const submitPort=()=>send('port',{})
       port.onclick=submitPort
@@ -711,6 +745,7 @@ function draw(data){
   const keep=rememberOpen(list)
   list.replaceChildren()
   if(!visible.length) element(list,'div','아직 실행한 작업이 없습니다.').className='empty'
+  const byId=new Map(data.jobs.map(j=>[j.id,j]))
   for(const j of visible){
     const card=element(list,'article','')
     const known=j.steps.filter(s=>s.usage)
@@ -765,7 +800,7 @@ function draw(data){
     if(verdicts)keep(verdicts)
     const tools=element(card,'section','')
     tools.className='detail-actions'
-    controls(tools,j,data,running)
+    controls(tools,j,data,running,byId)
     if(!tools.childNodes.length)tools.remove()
     if(j.steps.length)element(card,'h2',uiLabel('진행 과정'))
     let phase
@@ -1108,6 +1143,10 @@ async function post(path,body,onError){
     if(r.status===401){requireKey();return false}
     if(!r.ok){
       if(onError){onError(await r.json().catch(()=>({})));return false}
+      if(path==='/jobs'&&body.continueFrom){
+        const error=await r.json().catch(()=>({}))
+        if(error.reason){showErrorToast(uiLabel(error.reason));return false}
+      }
       showErrorToast(path==='/slack'?'웹훅 종류와 주소, 선택한 프로젝트를 확인하세요.':({428:'소유자 확인을 취소했습니다.',403:'권한 또는 확인 암호를 확인하세요.',422:'연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.',409:'작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.',429:'승인 대기 요청은 최대 5건입니다.',401:'키가 만료되었습니다.'})[r.status]||'요청을 처리하지 못했습니다.')
       return false
     }
@@ -1211,6 +1250,7 @@ function init(){
     const chat=intent?.value==='yes'
     if(intent)intent.value=''
     const picked=selection()
+    const continueFrom=$('#useResult').getAttribute('aria-pressed')==='true'&&continuationId(targetContext,targetSession,picked.mode,chat)
     const remoteDef=targetContext.remote?readRemoteDefaultLlm():null
     const defaultLlm=targetContext.remote&&remoteDef?.name&&targetContext.available.includes(remoteDef.name)?remoteDef.name:''
     if(defaultLlm&&picked.mode===defaultLlm&&!picked.model&&remoteDef.model&&models[defaultLlm]?.includes(remoteDef.model))picked.model=remoteDef.model
@@ -1226,7 +1266,7 @@ function init(){
     try{attachments=await attachmentIds(targetSession)}finally{preparing=false}
     if(!attachments)return
     if(!chat&&!attachments.length&&intercept(targetContext,prompt))return
-    if(prompt && await post('/jobs',{...execution,chat,...(attachments.length?{attachments}:{}),prompt,designId,...picked,...(defaultLlm?{defaultLlm}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair})){
+    if(prompt && await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...(defaultLlm?{defaultLlm}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair})){
       const currentSession=$('#session').value.trim()||'기본'
       if(currentSession===targetSession&&context?.projectId===targetProject){
         $('#compose textarea').value=''

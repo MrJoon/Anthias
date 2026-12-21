@@ -91,7 +91,7 @@ export function renderSummary(card,job,{tokens}={}){
       add(alert,'b','',tr('푸시 차단 · 독립 검토 필요'))
       add(alert,'p','',tr(blocked.reason))
     }
-    if(failed)add(alert,'b','',tr('검증 실패')+(job.validation.summary?' · '+job.validation.summary.replace(/^검증 실패[:：]\s*/,''):''))
+    if(failed)add(alert,'b','',tr('검증 실패')+(job.validation.summary?' · '+tr(job.validation.summary.replace(/^검증 실패[:：]\s*/,'')):''))
     if(unverified){
       const detail=job.validation.summary?.replace(/^미검증[:：]\s*/,'')
       add(alert,'b','',tr('미검증')+(detail?' · '+tr(detail):''))

@@ -29,6 +29,11 @@ test('모바일 터치 영역과 입력 행 높이를 유지하는 스타일을 
   for(const selector of ['#menuToggle','#newThread','.lang-pill','#dock footer #activeModel','#messages .footnote button','.st-ios-guide-btn']){
     assert.equal(style(selector,rules)['min-height'],'44px',selector)
   }
+  const choice=style('#continueChoice button')
+  assert.equal(choice['min-height'],'44px')
+  assert.equal(choice['min-width'],'44px')
+  assert.equal(choice['max-width'],'100%')
+  assert.equal(choice['overflow-wrap'],'anywhere')
   const input=style('#dock textarea',rules)
   const send=style('#dock footer :is(#cd-chat-submit,#startWork)',rules)
   assert.equal(send.width,'44px')

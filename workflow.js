@@ -2,7 +2,7 @@ import {openPrompt} from './verify.js'
 import {run,invoke,REVIEW_LIMIT,stepLog} from './runner.js'
 import {git,branch,combine,assertSafeConfig,reviewDiff} from './workspace.js'
 import {classify} from './public/routing.js'
-import {authorsOf,plan,needsReview} from './public/planner.js'
+import {authorsOf,reviewRequest,plan,needsReview} from './public/planner.js'
 
 const PLAN_PROMPT=`도구와 파일을 사용하지 마세요. 다음 요청을 2~5개의 작업 DAG로 나눌 수 있으면 JSON 배열만 반환하세요.
 형식: [{"title":"짧은 제목","prompt":"구체적 지시 및 담당 파일","dependsOn":[0]}]
@@ -214,7 +214,9 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
     return recover()
   }}
   if(route)options.reviewers=()=>route({...job,category:'review'}).map(r=>r.name)
-  const trigger=shouldPlan(job)
+  // Conflict stages are only available in this working tree, not parallel lanes.
+  if(job.resolve&&job.mode==='Parallel')job.mode='Auto'
+  const trigger=!job.resolve&&shouldPlan(job)
   const paused=health?.snapshot?.()||{}
   const activePool=pool.filter(name=>!paused[name])
   if((!job.boardTasks&&(!trigger||activePool.length<2))||job.parts||job.resuming){
@@ -277,7 +279,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
       if(w>0)job.note='예산에 도달해 남은 작업을 중단했습니다.'
       return '예산 도달'
     }
-    if(w>0){
+    if(w>0||job.parentId){
       try{checkpoint=snapshot(job.dir,checkpoint)}
       catch{job.note='중간 상태 저장에 실패해 작업 폴더를 보존했습니다.';return '통합 보류'}
     }
@@ -342,7 +344,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
   job.merged=true
   save()
 
-  const authors=authorsOf(job.steps)
+  const authors=authorsOf(job.steps,job.parentAuthors)
   const lastWave=waves.at(-1)||[]
   const lastWaveAuthors=new Set(lastWave.flatMap(idx=>(lanes[idx]?.steps||[]).filter(s=>s.role==='개발'&&s.status==='완료').map(s=>s.name)))
   const reviewers=selectReviewers(pool,health,route,job,authors,lastWaveAuthors)
@@ -371,7 +373,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
       context?context.trim():'',
       openPrompt(job.openVerdicts),
       '[원래 요청]',
-      job.prompt
+      reviewRequest(job)
     ].filter(Boolean).join('\n\n')
 
     job.review=true

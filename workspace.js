@@ -77,11 +77,11 @@ export function branch(job){
   git(job.dir,['worktree','add','--detach',dir,job.baseCommit])
   return dir
 }
-function patch(dir,base,options={},extra=[]){
+function patch(dir,base,options={},extra=['--binary']){
   // Only disposable copies are staged. Include new files but respect .gitignore.
   assertSafeConfig(dir)
   git(dir,['add','-A','--','.'],undefined,options)
-  return git(dir,['diff','--cached','--no-ext-diff','--no-textconv','--binary',...extra,base,'--'],undefined,options)
+  return git(dir,['diff','--cached','--no-ext-diff','--no-textconv',...extra,base,'--'],undefined,options)
 }
 export function combine(job){
   assertSafeConfig(job.dir)
@@ -100,7 +100,7 @@ export function combine(job){
 }
 function currentPatch(job){
   if(!job.baseCommit||!existsSync(job.dir)||!statSync(job.dir).isDirectory())throw Error('작업 폴더 없음')
-  const diff=patch(job.dir,job.baseCommit,{encoding:'buffer'})
+  const diff=job.resolve&&unmerged(job.dir).length?readPatch(job,['--binary']):patch(job.dir,job.baseCommit,{encoding:'buffer'})
   const digest=createHash('sha256')
   // A port needs a new confirmation even when its patch text is identical.
   if(job.ports?.length)digest.update(job.baseCommit+':'+job.ports.length+'\0')
@@ -118,9 +118,7 @@ export function stamp(dir){
 // Reviewer-facing diff: includes new files, shares a fixed budget between files and marks every cut.
 export function reviewDiff(job,limit=12000){
   if(!job.baseCommit||!existsSync(job.dir))return {text:'',truncated:false}
-  assertSafeConfig(job.dir)
-  git(job.dir,['add','-A','--','.'])
-  const diff=git(job.dir,['diff','--cached','--no-ext-diff','--no-textconv',job.baseCommit,'--'])
+  const diff=readPatch(job,[]).toString('utf8')
   const files=diff.split(/^(?=diff --git )/m).filter(Boolean)
   const order=files.map((text,i)=>({text,i})).sort((a,b)=>a.text.length-b.text.length)
   const out=[],omitted=[]
@@ -144,6 +142,7 @@ const reasons={
   history:'옮기는 데 필요한 이전 Git 개체가 없습니다.',
   empty:'최신 원본에 옮길 변경이 없습니다.',
   conflict:'최신 원본에 옮기는 중 충돌했습니다.',
+  no_conflict:'충돌이 없습니다. 최신 원본에 맞추기를 사용하세요.',
 }
 export class WorkspaceError extends Error{
   constructor(code,reason=reasons[code]){
@@ -183,18 +182,105 @@ function temporaryIndex(dir,run){
   }finally{rmSync(temp,{recursive:true,force:true})}
 }
 
-export function port(job,root,workRoot=dirname(job.dir)){
-  if(job.status!=='완료'||job.applied||job.commit||!job.baseCommit)throw new WorkspaceError('unavailable')
-  const baseCommit=head(root)
-  if(baseCommit===job.baseCommit)throw new WorkspaceError('unavailable')
+// No writes to the source checkout, including its index and object database.
+export function readPatch(job,extra=['--binary','--full-index']){
   assertSafeConfig(job.dir)
-  const diff=temporaryIndex(job.dir,temporary=>{
+  return temporaryIndex(job.dir,temporary=>{
     const options={...temporary,encoding:'buffer'}
     const entries=git(job.dir,['ls-files','--stage','-z'],undefined,{encoding:'buffer'})
     // Rebuild the index without stat data and keep new objects outside the old copy.
     git(job.dir,['update-index','-z','--index-info'],entries,options)
-    return patch(job.dir,job.baseCommit,options,['--full-index'])
+    return patch(job.dir,job.baseCommit,options,extra)
   })
+}
+function unmerged(dir){
+  assertSafeConfig(dir)
+  return git(dir,['diff','--name-only','--diff-filter=U','-z']).split('\0').filter(Boolean)
+}
+
+// The AI only edits files, so stage what it resolved. Returns files that kept one side unchanged,
+// where nothing in the file itself shows whether that was a decision.
+export function settle(job){
+  const unsure=[]
+  for(const file of unmerged(job.dir)){
+    const path=join(job.dir,file),stages=git(job.dir,['ls-files','--unmerged','-z','--',file]).split('\0').filter(Boolean).map(line=>line.split(/[\s]/))
+    const present=existsSync(path)&&lstatSync(path).isFile()
+    if(present&&/^(?:<{7}|>{7}|\|{7})(?:\s|$)/m.test(readFileSync(path,'latin1')))continue
+    const ours=stages.find(row=>row[2]==='2')?.[1],theirs=stages.find(row=>row[2]==='3')?.[1]
+    const now=present?git(job.dir,['hash-object','--',file]).trim():undefined
+    if(now===ours||now===theirs)unsure.push(file)
+    git(job.dir,['add','-A','--',file])
+  }
+  return unsure
+}
+
+export function unresolved(job){
+  // Check before any normal staging (including validation) can clear stages 1–3.
+  return unmerged(job.dir).length>0||/^\+(?:<{7,}|={7,}|>{7,}|\|{7,})(?:\s|$)/m.test(readPatch(job,['-U0']).toString('utf8'))
+}
+
+function transfer(dir,baseCommit,diff){
+  try{
+    git(dir,['apply','--reverse','--check','--index','-'],diff)
+    return false
+  }catch{}
+  try{git(dir,['apply','--3way','--index','-'],diff)}
+  catch(error){
+    const files=unmerged(dir)
+    if(!files.length&&/lacks the necessary blob|missing blob|unable to read .*blob/i.test(String(error.stderr)))throw new WorkspaceError('history')
+    const conflict=new WorkspaceError('conflict')
+    conflict.files=files.length?files:git(dir,['apply','--numstat','-z','-'],diff).split('\0').filter(Boolean).map(line=>line.replace(/^[\d-]+\t[\d-]+\t/,''))
+    throw conflict
+  }
+  return Boolean(git(dir,['diff','--cached','--name-only',baseCommit,'--']))
+}
+
+// A modify/delete conflict can stop git apply before it writes any index stages.
+// Merge the two trees in the new clone so the resolver still gets both versions.
+function mergeTrees(dir,base,diff){
+  git(dir,['read-tree',base])
+  git(dir,['apply','--cached','-'],diff)
+  const tree=git(dir,['write-tree']).trim()
+  git(dir,['read-tree','--reset','-u','HEAD'])
+  try{git(dir,['merge-recursive',base,'--','HEAD',tree])}
+  catch(error){if(error.status!==1)throw error}
+  return unmerged(dir)
+}
+
+export function prepareContinuation(job,root,parent,diff=readPatch(parent)){
+  if(!diff.length)throw new WorkspaceError('empty')
+  const copy={dir:job.dir}
+  prepare(copy,root)
+  if(copy.baseCommit===parent.baseCommit){
+    if(job.resolve)throw new WorkspaceError('no_conflict')
+    git(copy.dir,['apply','--index','-'],diff)
+  }else{
+    try{transfer(copy.dir,copy.baseCommit,diff)}
+    catch(error){
+      if(error.code!=='conflict')throw error
+      if(job.resolve){
+        let files=unmerged(copy.dir)
+        if(!files.length)files=mergeTrees(copy.dir,parent.baseCommit,diff)
+        if(files.length)copy.conflictFiles=files
+      }else{
+        // Only the freshly cloned worktree is reset. Never check out the parent.
+        git(copy.dir,['checkout','--force','--detach',parent.baseCommit])
+        git(copy.dir,['apply','--index','-'],diff)
+        copy.baseCommit=parent.baseCommit
+        copy.needsPort=true
+        copy.note='최신 원본에 맞추기가 필요합니다'
+      }
+    }
+    if(job.resolve&&!copy.conflictFiles)throw new WorkspaceError('no_conflict')
+  }
+  Object.assign(job,copy)
+}
+
+export function port(job,root,workRoot=dirname(job.dir)){
+  if(job.status!=='완료'||job.applied||job.commit||!job.baseCommit)throw new WorkspaceError('unavailable')
+  const baseCommit=head(root)
+  if(baseCommit===job.baseCommit)throw new WorkspaceError('unavailable')
+  const diff=readPatch(job)
   if(!diff.length)throw new WorkspaceError('empty')
   const folder=mkdtempSync(join(workRoot,'w-'))
   const dir=join(folder,'repo')
@@ -206,19 +292,7 @@ export function port(job,root,workRoot=dirname(job.dir)){
       catch{git(dir,['fetch','--no-tags','--',root,baseCommit])}
       git(dir,['checkout','--detach',baseCommit])
     }
-    try{
-      git(dir,['apply','--reverse','--check','--index','-'],diff)
-    }catch{
-      try{git(dir,['apply','--3way','--index','-'],diff)}
-      catch(error){
-        const files=git(dir,['diff','--name-only','--diff-filter=U','-z']).split('\0').filter(Boolean)
-        if(!files.length&&/lacks the necessary blob|missing blob|unable to read .*blob/i.test(String(error.stderr)))throw new WorkspaceError('history')
-        const conflict=new WorkspaceError('conflict')
-        conflict.files=files.length?files:git(dir,['apply','--numstat','-z','-'],diff).split('\0').filter(Boolean).map(line=>line.replace(/^[\d-]+\t[\d-]+\t/,''))
-        throw conflict
-      }
-      if(git(dir,['diff','--cached','--name-only',baseCommit,'--']))return {dir,baseCommit}
-    }
+    if(transfer(dir,baseCommit,diff))return {dir,baseCommit}
     throw new WorkspaceError('empty')
   }catch(error){
     rmSync(folder,{recursive:true,force:true})

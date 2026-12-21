@@ -318,3 +318,52 @@ test('대시보드 실험 배지 표시 및 설정 고급 접기 배치', async 
   assert(!adv.contains(el('#appearance')))
   assert(!adv.contains(el('#tunnelPanel')))
 })
+
+test('앞 결과 선택은 대화마다 유지되고 새로 시작하면 continueFrom을 보내지 않는다',async t=>{
+  const jobs=['a','b','old'].map((id,i)=>({id,session:id==='b'?'다른 대화':'기본',projectId:'p',changed:true,
+    status:'완료',date:100-i,mode:'Codex',baseCommit:'base',prompt:id,steps:[{role:'개발',name:'Codex',status:'완료',text:id}]}))
+  jobs[0].parentId='old'
+  jobs[2].supersededBy='a'
+  assert.equal(threadState([jobs[2]]).attention,false)
+  const state={jobs,remote:false,available:['Codex','Gemini'],order:['Codex','Gemini'],mainChat:{name:'Codex'},
+    quota:{},projectId:'p',project:'demo',projects:[],providers:[],preferred:{},stats:{},slack:{}}
+  const sent=[]
+  const {window,el}=bootDom(t,state,async (url,options)=>{
+    if(url==='/jobs'){sent.push(JSON.parse(options.body));return Response.json({id:'new'})}
+    return Response.json(state)
+  })
+  await import('./public/app.js?continue')
+  await new Promise(r=>setImmediate(r))
+  const choose=name=>el('#threadList [data-name="'+name+'"]').click()
+  choose('기본')
+  el('#talkIntent').click()
+  assert(el('#continueChoice').hidden)
+  el('#workIntent').click()
+  assert(!el('#continueChoice').hidden)
+  assert.equal(el('#useResult').getAttribute('aria-pressed'),'true')
+  el('#startFresh').click()
+  choose('다른 대화')
+  assert.equal(el('#useResult').getAttribute('aria-pressed'),'true')
+  const send=async()=>{
+    el('#compose textarea').value='수정 요청'
+    await el('#compose').onsubmit({preventDefault(){}})
+    await new Promise(r=>setImmediate(r))
+    return sent.at(-1)
+  }
+  assert.equal((await send()).continueFrom,'b')
+  choose('기본')
+  assert.equal(el('#startFresh').getAttribute('aria-pressed'),'true')
+  assert(!('continueFrom' in await send()))
+  el('#useResult').click()
+  assert.equal((await send()).continueFrom,'a')
+  el('#mode').value='Discuss'
+  el('#mode').dispatchEvent(new window.Event('change'))
+  assert(el('#continueChoice').hidden)
+  assert.match(el('#messages').textContent,/다음 작업에 포함됨/)
+  const cards=[...document.querySelectorAll('#jobs article')]
+  const link=(i,label)=>[...cards[i].querySelectorAll('button')].find(b=>b.textContent===label)
+  link(0,'앞 작업 보기').click()
+  assert(!cards[2].hidden)
+  link(2,'최신 결과 보기').click()
+  assert(!cards[0].hidden)
+})

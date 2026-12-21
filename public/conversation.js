@@ -1,3 +1,4 @@
+import {canContinue} from './planner.js'
 import {statusLabel} from './allocation.js'
 import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
@@ -42,8 +43,9 @@ export function threadState(threadJobs,limits){
   const en=english()
   const recent=list[0]
   const approvals=list.filter(j=>j.status==='승인 대기')
-  // Only the newest result needs a decision; older ones were superseded in the same conversation.
-  const result=list.find(j=>!j.chat&&!j.synced&&j.mode!=='Discuss'&&!['승인 대기','대기열','실행 중','거절','취소됨'].includes(j.status))
+  // A stopped continuation leaves the earlier result available to apply.
+  const result=list.find(j=>!j.supersededBy&&(!j.continueFrom||j.status==='완료')&&!j.chat&&!j.synced&&
+    j.mode!=='Discuss'&&!['승인 대기','대기열','실행 중','거절','취소됨'].includes(j.status))
   const open=result&&!result.applied&&!result.undone&&!result.archived?result:null
   const flag=open&&['보완 필요','검토 필요','미검증'].find(s=>s===statusLabel(open))
   const hasFlag=Boolean(flag&&flag!=='미검증')
@@ -266,6 +268,35 @@ async function saveQuickDefault(next){
     if(feedback)syncQuickDefault(feedback)
   }
 }
+const freshThreads=new Map()
+export function continuationId(state,name,mode,chat){
+  if(chat||mode==='Discuss'||state.remote&&(!state.grant||state.requestsBlocked))return
+  const target={projectId:state.projectId,session:name,remote:state.remote}
+  const result=state.jobs.find(j=>!j.supersededBy&&j.changed&&canContinue(j,target))
+  return result?.id
+}
+function updateContinuation(mode){
+  const box=$('#continueChoice'),name=thread||'기본'
+  const id=continuationId(data,name,mode,asChat)
+  box.hidden=!id
+  if(!id)return
+  const key='anthias.fresh.'+JSON.stringify([data.projectId,name])
+  if(!freshThreads.has(key)){
+    try{freshThreads.set(key,window.sessionStorage.getItem(key)==='yes')}catch{}
+  }
+  const paintChoice=fresh=>{
+    $('#useResult').setAttribute('aria-pressed',String(!fresh))
+    $('#startFresh').setAttribute('aria-pressed',String(fresh))
+  }
+  const select=fresh=>{
+    freshThreads.set(key,fresh)
+    try{if(fresh)window.sessionStorage.setItem(key,'yes');else window.sessionStorage.removeItem(key)}catch{}
+    paintChoice(fresh)
+  }
+  $('#useResult').onclick=()=>select(false)
+  $('#startFresh').onclick=()=>select(true)
+  paintChoice(!!freshThreads.get(key))
+}
 function updateMode(){
   const chat=$('#cd-chat-submit')
   $('#dock').dataset.policy=!data.remote?'':!data.grant?'조회 전용':!(data.grant.direct||data.grant.remaining)?'승인 후 실행':'바로 실행'
@@ -283,6 +314,7 @@ function updateMode(){
   const q=def?.name?quotaInfo(data.quota,def.name):null
   const defUnavail=Boolean(def?.name&&!data.available.includes(def.name))
   const modeVal=$('#mode').value
+  updateContinuation(modeVal)
   const modeText=$('#mode').selectedOptions[0]?.textContent||'자동 선택'
   const name=asChat?data.mainChat.name:modeText
   $('#dock').classList.toggle('talking',asChat)
@@ -392,7 +424,7 @@ function timeline(rows){
     const head=add(reply,'div','author')
     const status=statusLabel(j)
     head.hidden=status==='완료'
-    if(!head.hidden)add(head,'span','phase',status)
+    if(!head.hidden)add(head,'span','phase',tr(status))
     const last=finalStep(j)
     const running=j.steps.filter(s=>s.status==='실행 중').map(s=>s.name+' · '+s.role)
     const body=add(reply,'div','prose')
