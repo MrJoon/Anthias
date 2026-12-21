@@ -19,6 +19,9 @@
 
 ### Changed
 
+- The conversation list shows what each conversation is doing, and **Needs attention** gathers approvals, open findings and results waiting to be applied.
+- You can send from any conversation while others run. Queued requests explain the wait and can be cancelled, and drafts and attachments stay with their conversation.
+- Settings start with AI tools, phone and screen; less common options moved under **Advanced**.
 - Applying a change with unmet review items now needs an explicit confirmation in the browser, and every refusal explains why.
 - A single AI call can run for up to 30 minutes instead of 10.
 - Review findings are recognized in more formats, survive a resumed task and can no longer be cut off by a long review. A review without a readable verdict counts as unconfirmed.

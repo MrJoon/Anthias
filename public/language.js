@@ -145,7 +145,27 @@ Object.assign(en,{
   '잔량은 남아 있지만 한도 응답을 받아 일시 배정하지 않습니다.':'Quota remains, but a rate-limit response temporarily paused assignment.',
   '한도 응답을 받아 일시 배정하지 않습니다.':'Temporarily paused after a rate-limit response.',
   '인증이 필요해 일시 배정하지 않습니다.':'Sign-in required; assignment temporarily paused.',
-  '일시적으로 배정하지 않습니다.':'Temporarily paused.'
+  '일시적으로 배정하지 않습니다.':'Temporarily paused.',
+  '한도 비교 실험':'Quota comparison experiment',
+  '실험 중':'Experiment active',
+  'AI 도구':'AI tools',
+  '휴대폰 연결 · 알림':'Phone access & alerts',
+  '고급':'Advanced',
+  '다른 PC · 저장한 PC':'Other computers · Saved computers',
+  '로컬 모델 · MCP · 플러그인과 배포 워크플로는 프로젝트 화면에서 관리할 수 있습니다.':'Manage local models, MCP, plugins and deployment workflows on the Projects screen.',
+  '프로젝트 도구 열기':'Open project tools',
+  '반영 대기':'Ready to apply',
+  '설정에서 변경 ›':'Change in Settings ›',
+  '기본 LLM은 설정에서 바꿀 수 있으며, 이 기기의 자동 작업에 반영됩니다.':'Change the default LLM in Settings. Applied to Auto tasks on this device.',
+  '기본 LLM은 설정에서 바꿀 수 있으며, 대화와 자동 작업 가중치에 반영됩니다.':'Change the default LLM in Settings. Applied to chat and Auto task weighting.',
+  '이 대화의 앞 작업':'Earlier task in this chat',
+  '예약 시각 대기':'Scheduled time',
+  '순서 대기':'Waiting in queue',
+  '이 대화의 앞 작업이 있어 대기열에 추가됩니다.':'Added to queue behind an earlier task in this chat.',
+  '이 대화의 앞 작업이 끝난 뒤 보낼 수 있습니다.':'Wait for the earlier task in this chat to finish.',
+  '이 대화의 앞 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.':'An earlier task in this chat is running. You can approve once it finishes.',
+  '대기열에 추가 ↗':'Add to queue ↗',
+  '승인 요청 ↗':'Request approval ↗'
 })
 export function translate(value){
   if(typeof value!=='string')return value
@@ -210,6 +230,19 @@ export function translate(value){
   if((m=/^인증이 필요해 (\d{2}:\d{2})까지 배정하지 않습니다\.$/.exec(value)))return 'Sign-in required; assignment paused until '+m[1]+'.'
   if((m=/^(\d{2}:\d{2})까지 배정하지 않습니다\.$/.exec(value)))return 'Paused until '+m[1]+'.'
   if((m=/^변경 파일이 있지만 구문 검사 대상\(JS\/JSON\)이 없고 프로젝트 테스트도 실행되지 않았습니다\.(.+)$/.exec(value)))return 'Files changed, but no syntax-checked files (JS/JSON) and no project tests ran.'+m[1]
+  if((m=/^확인 필요 (\d+)$/.exec(value)))return 'Needs attention '+m[1]
+  if((m=/^대화 목록, 확인 필요 (\d+)건$/.exec(value)))return 'Chat list, '+m[1]+' needing attention'
+  if((m=/^대기열에 추가 · (\S+)$/.exec(value)))return 'Add to queue · '+m[1]
+  if((m=/^프로젝트 (\d+)개 실행 중$/.exec(value)))return m[1]+' running in project'
+  if((m=/^전체 (\d+)개 실행 중$/.exec(value)))return m[1]+' running on server'
+  if((m=/^프로젝트 (\d+)개 실행 중이어서 대기열에 추가됩니다\.$/.exec(value)))return 'Added to queue ('+m[1]+' running in project).'
+  if((m=/^전체 (\d+)개 실행 중이어서 대기열에 추가됩니다\.$/.exec(value)))return 'Added to queue ('+m[1]+' running on server).'
+  if((m=/^프로젝트 (\d+)개 실행 중이라 끝난 뒤 보낼 수 있습니다\.$/.exec(value)))return m[1]+' tasks are running in this project. Wait for one to finish.'
+  if((m=/^전체 (\d+)개 실행 중이라 끝난 뒤 보낼 수 있습니다\.$/.exec(value)))return m[1]+' tasks are running on the server. Wait for one to finish.'
+  if((m=/^프로젝트에서 (\d+)개 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다\.$/.exec(value)))return m[1]+' tasks are running in this project. You can approve once one finishes.'
+  if((m=/^전체 (\d+)개 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다\.$/.exec(value)))return m[1]+' tasks are running on the server. You can approve once one finishes.'
+  if((m=/^실시간 작업 · (\d+)건 실행 중$/.exec(value)))return 'Live tasks · '+m[1]+' running'
+  if((m=/^(\d+)개 작업 동시 실행 중$/.exec(value)))return m[1]+' tasks running concurrently'
   if(value.includes(' · ')){
     const parts=value.split(' · ').map(part=>translate(part))
     const joined=parts.join(' · ')
@@ -238,7 +271,7 @@ export function mountLanguage(){
   }
   document.documentElement.lang='en'
   document.title='Anthias · Workspace'
-  const controls='#fresh>span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b,#review p,#review label span'
+  const controls='#fresh>span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b,#review p,#review label span,#composeQueueHint'
   const skip='[translate=no],[data-language],.quota-tasks,#messages .question,#messages .prose,#messages .usageItem,#threads,#threadList,#jobs,#timeline,#intro,pre,code,textarea,.prose,#repo,#quickRepo'
   function convert(node){
     if(node.nodeType===3){

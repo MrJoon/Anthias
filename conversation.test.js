@@ -214,8 +214,12 @@ test('원격 웹에서도 설정과 채팅 옵션에서 기본 LLM을 바꾸고 
  assert.equal(el('#conductor').hidden,true)
  el('[data-screen=chat]').click()
  el('#activeModel').click()
- el('#quickDefaultProvider').value='Gemini'
- el('#quickDefaultProvider').dispatchEvent(new window.Event('change',{bubbles:true}))
+ assert.equal(el('#quickDefaultProvider'),null)
+ el('#quickDefaultLink').click()
+ assert.equal(el('#prefsPage').hidden,false)
+ el('#cd-remote-provider').value='Gemini'
+ el('#cd-remote-provider').dispatchEvent(new window.Event('change',{bubbles:true}))
+ el('[data-screen=chat]').click()
  assert.match(el('#activeModel').textContent,/자동 · Gemini\(98%\)/)
  el('#compose textarea').value='프로젝트 구조 설명해 줘'
  await el('#compose').onsubmit({preventDefault(){}})
@@ -402,7 +406,7 @@ test('승인 대기 상세는 승인 안내를 표시하고 다른 작업 실행
  assert.equal(approveBtn.disabled,true)
  assert.equal(approveBtn.getAttribute('aria-describedby'),'approve-reason-wait1')
  assert.match(waitCard.textContent,/승인하면 별도 작업 복사본에서 AI가 실행합니다\. 원본 코드는 변경 비교 후 직접 반영할 때만 바뀝니다\./)
- assert.equal(waitCard.querySelector('#approve-reason-wait1').textContent,'다른 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.')
+ assert.equal(waitCard.querySelector('#approve-reason-wait1').textContent,'이 대화의 앞 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.')
 
  state.jobs[0]={...state.jobs[0],status:'완료',steps:[{name:'Codex',role:'개발',status:'완료',text:'완료'}]}
  window.dispatchEvent(new window.Event('online'))
@@ -415,4 +419,78 @@ test('승인 대기 상세는 승인 안내를 표시하고 다른 작업 실행
  assert.equal(approveBtnAfter.getAttribute('aria-describedby'),null)
  assert.match(waitCardAfter.textContent,/승인하면 별도 작업 복사본에서 AI가 실행합니다\. 원본 코드는 변경 비교 후 직접 반영할 때만 바뀝니다\./)
  assert.equal(waitCardAfter.querySelector('.detail-reason'),null)
+})
+
+test('전송 중 대화를 바꿔도 처음 고른 대화로만 전송되고 바꾼 대화의 초안은 유지된다',async t=>{
+ const requests=[]
+ const uploadStarted=Promise.withResolvers()
+ const uploadGate=Promise.withResolvers()
+ const state={
+   jobs:[
+     {id:'a1',prompt:'A 이전 질문',status:'완료',mode:'Auto',date:200,session:'대화 A',steps:[{name:'Codex',role:'개발',status:'완료',text:'A 답변'}]},
+     {id:'b1',prompt:'B 이전 질문',status:'완료',mode:'Auto',date:100,session:'대화 B',steps:[{name:'Codex',role:'개발',status:'완료',text:'B 답변'}]}
+   ],
+   remote:false,available:['Codex'],order:['Codex'],quota:{},
+   projectId:'p-submit-switch',project:'test',projects:[],providers:[],preferred:{},stats:{},slack:{}
+ }
+ const {window}=new JSDOM(readFileSync('public/index.html','utf8'),{url:'http://localhost:4317'})
+ window.localStorage.setItem('anthias.intro.v1','done')
+ const saved={}
+ const fetch=async(url,init)=>{
+   if(init?.method==='POST'){
+     const body=JSON.parse(init.body)
+     requests.push({url,body})
+     if(url==='/upload'){
+       uploadStarted.resolve()
+       return uploadGate.promise
+     }
+     return Response.json({id:'j-new',status:'실행 중'},{status:202})
+   }
+   return Response.json(state)
+ }
+ for(const [keyName,value] of Object.entries({window,document:window.document,Option:window.Option,setInterval:()=>0,fetch})){
+   saved[keyName]=globalThis[keyName];globalThis[keyName]=value
+ }
+ t.after(()=>{Object.assign(globalThis,saved);window.close()})
+ await import('./public/app.js?submit-switch')
+ await new Promise(r=>setImmediate(r))
+
+ const el=s=>document.querySelector(s)
+ const ta=el('#compose textarea')
+ assert.equal(el('#session').value,'대화 A')
+
+ const pasteEvent=new window.Event('paste',{bubbles:true,cancelable:true})
+ pasteEvent.clipboardData={
+   files:[new window.File(['hello'],'a.txt',{type:'text/plain'})],
+   getData:()=>''
+ }
+ ta.dispatchEvent(pasteEvent)
+ await uploadStarted.promise
+
+ ta.value='대화 A 요청'
+ ta.dispatchEvent(new window.Event('input',{bubbles:true}))
+ const submitDone=el('#compose').onsubmit({preventDefault(){}})
+
+ const threadB=[...document.querySelectorAll('#threadList button')].find(b=>b.dataset.name==='대화 B')
+ assert(threadB)
+ threadB.click()
+ assert.equal(el('#session').value,'대화 B')
+ ta.value='대화 B 초안'
+ ta.dispatchEvent(new window.Event('input',{bubbles:true}))
+
+ uploadGate.resolve(Response.json({id:'att-a',name:'a.txt',size:5},{status:201}))
+ await submitDone
+
+ const jobReq=requests.find(r=>r.url==='/jobs')
+ assert(jobReq)
+ assert.equal(jobReq.body.session,'대화 A')
+ assert.equal(jobReq.body.prompt,'대화 A 요청')
+ assert.deepEqual(jobReq.body.attachments,['att-a'])
+ assert.equal(el('#session').value,'대화 B')
+ assert.equal(ta.value,'대화 B 초안')
+
+ const threadA=[...document.querySelectorAll('#threadList button')].find(b=>b.dataset.name==='대화 A')
+ threadA.click()
+ assert.equal(ta.value,'')
+ assert.equal(el('#attachTray').hidden,true)
 })

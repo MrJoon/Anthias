@@ -6,7 +6,7 @@
 <title>Anthias · 작업실</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/extras.css"><link rel="stylesheet" href="/browser.css">
 <script type="module" src="/app.js"></script><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/conductor.css"><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/devui.css"><link rel="stylesheet" href="/conversation.css"></head>
-<body><header><div><button class="light" id="menuToggle" aria-label="대화 목록" aria-controls="rail" hidden><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M15 5l-7 7 7 7"/></svg></button><b><img src="/icon.svg" width="32" height="32" alt="">Anthias</b><div id="topline"><span id="pageName"></span><small id="project"></small></div>
+<body><header><div><button class="light" id="menuToggle" aria-label="대화 목록" aria-controls="rail" hidden><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M15 5l-7 7 7 7"/></svg><span id="menuBadge" class="menu-badge" aria-hidden="true" hidden></span></button><b><img src="/icon.svg" width="32" height="32" alt="">Anthias</b><div id="topline"><span id="pageName"></span><small id="project"></small></div>
 <span class="head-right"><button type="button" class="light lang-pill" data-language aria-label="언어 전환">EN</button><button hidden id="newThread" class="light" aria-label="새 대화"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M12 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-6M18 3l3 3-10 10-4 1 1-4z"/></svg></button><span id="connection">연결 중</span></span></div></header>
 <main>
 <button hidden id="retry" class="light">다시 연결</button>
@@ -29,12 +29,12 @@
 <button class="light" data-screen="dash"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 19V12m8 7V4m8 15V8"/></svg>대시보드</button>
 <button class="light" data-screen="tools"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg>프로젝트</button>
 <button class="light" data-screen="prefs"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 7h4m4 0h8M4 17h8m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M16 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>설정</button>
-</div><select id="quickRepo" aria-label="프로젝트 전환" hidden></select><div id="findThread"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" placeholder="대화 검색" aria-label="대화 검색" id="searchThread"></div><div class="thread-tools"><h3>최근 대화</h3><button class="light" id="threadManage">관리</button></div><div id="threadList"></div><p id="noThreads" hidden>검색 결과가 없어요.</p>
+</div><select id="quickRepo" aria-label="프로젝트 전환" hidden></select><div id="findThread"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" placeholder="대화 검색" aria-label="대화 검색" id="searchThread"></div><div class="thread-tools"><h3>최근 대화</h3><button class="light" id="threadManage">관리</button></div><button type="button" class="light attention-filter" id="attentionFilter" aria-pressed="false" hidden>확인 필요 0</button><div id="threadList"></div><p id="noThreads" hidden>검색 결과가 없어요.</p>
 </nav><button hidden id="scrim" aria-label="메뉴 닫기"></button>
 <div id="surface"><div id="approvalBox" hidden></div><div id="switchNotice" hidden></div>
 
 <section id="chatPage"><div id="messages" role="log" aria-label="대화 내용"></div>
-<div id="dock"><button type="button" class="light" id="sheetShade" hidden aria-label="옵션 닫기"></button><div id="quickOptions" aria-label="메시지 옵션" hidden></div><h2 hidden id="newTitle"></h2><form id="compose" hidden><button type="button" class="light" id="designChip" hidden></button>
+<div id="dock"><button type="button" class="light" id="sheetShade" hidden aria-label="옵션 닫기"></button><div id="quickOptions" aria-label="메시지 옵션" hidden></div><h2 hidden id="newTitle"></h2><p id="composeQueueHint" class="compose-queue-hint" role="status" aria-live="polite" hidden></p><form id="compose" hidden><button type="button" class="light" id="designChip" hidden></button>
 <label class="session">대화 세션<input maxlength="60" id="session" list="sessions" value="기본" required><datalist id="sessions"></datalist></label>
 <textarea required maxlength="4000" placeholder="무엇을 도와드릴까요?" aria-label="작업 요청"></textarea>
 <div class="choices"><label>실행 방식<select id="mode"><option value="Auto">자동 선택</option><option value="Review">개발 + 검토</option><option value="Parallel">병렬 개발</option><option value="Discuss">다중 논의</option></select></label>
@@ -50,14 +50,10 @@
 <footer><button type="button" class="light" id="attachFile" aria-label="파일 또는 사진 첨부" title="파일 또는 사진 첨부">＋</button><span id="intentSwitch" role="group" aria-label="입력 모드"><button class="light" type="button" id="talkIntent">대화</button><button class="light" type="button" id="workIntent">작업</button></span><button type="button" class="light" id="activeModel" aria-expanded="false" aria-controls="quickOptions"></button><button type="submit" id="startWork">작업 시작 ↗</button></footer>
 </form>
 </div></section>
-<section id="dashPage" hidden><h1>대시보드</h1><div id="meters"></div><div class="strip"><span id="limits"></span><button class="light" id="alerts">완료 알림 켜기</button></div><div id="savings"></div><div id="usageView"></div><div id="quotaChart"></div><section id="monitor" aria-label="작업 현황">
-<svg class="orbit" width="280" height="160" viewBox="0 0 280 160" aria-hidden="true">
-<g fill="none" stroke="#82eacc" stroke-width="1" transform="rotate(-25 150 80)">
-<ellipse cx="150" cy="80" rx="142" ry="56"/><ellipse cx="150" cy="80" rx="112" ry="43"/><ellipse cx="150" cy="80" rx="81" ry="30"/>
-<circle cx="69" cy="80" r="6" fill="#82eacc"/><circle cx="150" cy="37" r="4" fill="#82eacc"/><circle cx="250" cy="120" r="5" fill="#82eacc"/></g></svg>
+<section id="dashPage" hidden><h1>대시보드</h1><div id="meters"></div><div class="strip"><span id="limits"></span><button class="light" id="alerts">완료 알림 켜기</button></div><section id="monitor" aria-label="작업 현황">
 <div id="signal" aria-live="polite"></div>
 <ol id="timeline"></ol>
-</section>
+</section><div id="usageView"></div><div id="quotaChart"></div><details id="savingsDetails" class="panel"><summary><span>한도 비교 실험</span><span id="experimentBadge" class="cd-badge" hidden>실험 중</span></summary><div id="savings"></div></details>
 
 
 <details class="panel"><summary>현재 프로젝트 · 기간별 및 모델별 통계</summary><div id="dashboard"></div><p>API 환산액 기준 · 성공률은 CLI 정상 완료 비율입니다. 기간별 통계는 최초 요청일 기준입니다.</p></details>
@@ -75,7 +71,7 @@
 <button type="button" class="light" id="designClear" hidden>로컬 시안 지우기</button>
 </div></details><div id="delivery"></div><div id="workspaceHub"></div>
 </section>
-<section id="prefsPage" hidden><h1>설정</h1><h2>화면 및 설치</h2><div id="appearance"></div><h2 id="permissionTitle">접속 권한</h2><div id="permissions"><p id="hint"></p><button id="leave" class="light" hidden>연결 끊기</button><button id="changeKey" class="light" hidden>키 변경</button></div><h2 id="modelSection">모델과 도구</h2><details class="panel" id="providers" hidden>
+<section id="prefsPage" hidden><h1>설정</h1><h2 id="modelSection">AI 도구</h2><details class="panel" id="providers" hidden>
 <summary>에이전트 연결 및 자동 선택</summary>
 <div class="strip"><b>이 컴퓨터의 CLI</b><span id="saving" role="status"></span><button class="light" id="rescan">다시 확인</button></div>
 <div id="routingOptions" class="panel">
@@ -107,16 +103,7 @@
 <small>Claude 연결 확인은 짧은 모델 요청 1회를 사용합니다. Stitch는 프로젝트 목록 접근만 확인합니다. 시안은 생성하지 않습니다.</small>
 <div id="designStatus" role="status"></div>
 </div></section>
-<div id="creationSettings"></div><div id="settingsBackup"></div><h2>다른 PC</h2>
-<details class="panel" id="pcPanel"><summary>저장한 PC</summary>
-<p>이 브라우저의 현재 사이트에 이름과 HTTPS 주소만 저장합니다. PC마다 별도로 로그인하세요. 목록에서 삭제해도 열린 세션은 유지됩니다.</p>
-<form id="pcForm" autocomplete="off">
-<label>PC 이름<input name="pcName" maxlength="40" required placeholder="작업실"></label>
-<label>Anthias 주소<input name="pcUrl" type="url" required placeholder="https://pc.example.com"></label>
-<button>등록</button></form>
-<div role="status" id="pcNotice"></div><div id="pcList"></div><div id="peerTasks"></div>
-</details>
-<h2 id="externalSection">외부 연결</h2><section id="tunnelPanel" class="panel" hidden>
+<h2 id="externalSection">휴대폰 연결 · 알림</h2><section id="tunnelPanel" class="panel" hidden>
 <div class="remote-head"><h3>Cloudflare HTTPS</h3>
 <div class="actions"><button type="button" id="startTunnel">외부 접속 켜기</button><button type="button" id="stopTunnel" class="light" hidden>외부 접속 끄기</button></div></div>
 <p id="tunnelStatus"></p>
@@ -167,6 +154,19 @@
 </details>
 <details id="advancedDevices" class="panel"><summary>고급 설정 · 기기 권한과 패스키</summary>
 <div id="phoneTools"></div><div id="teamSettings"></div>
+</details>
+<h2>화면 및 설치</h2><div id="appearance"></div><h2 id="permissionTitle">접속 권한</h2><div id="permissions"><p id="hint"></p><button id="leave" class="light" hidden>연결 끊기</button><button id="changeKey" class="light" hidden>키 변경</button></div>
+<details id="advancedSettings" class="panel"><summary>고급</summary>
+<details class="panel" id="pcPanel"><summary>다른 PC · 저장한 PC</summary>
+<p>이 브라우저의 현재 사이트에 이름과 HTTPS 주소만 저장합니다. PC마다 별도로 로그인하세요. 목록에서 삭제해도 열린 세션은 유지됩니다.</p>
+<form id="pcForm" autocomplete="off">
+<label>PC 이름<input name="pcName" maxlength="40" required placeholder="작업실"></label>
+<label>Anthias 주소<input name="pcUrl" type="url" required placeholder="https://pc.example.com"></label>
+<button>등록</button></form>
+<div role="status" id="pcNotice"></div><div id="pcList"></div><div id="peerTasks"></div>
+</details>
+<div id="creationSettings"></div><div id="settingsBackup"></div>
+<div id="advancedProjectLinks" class="advanced-links"><p>로컬 모델 · MCP · 플러그인과 배포 워크플로는 프로젝트 화면에서 관리할 수 있습니다.</p><button type="button" class="light" id="openProjectTools">프로젝트 도구 열기</button></div>
 </details>
 </section>
 <section id="detailPage" hidden><button class="light" id="goBack">‹ 대화</button>

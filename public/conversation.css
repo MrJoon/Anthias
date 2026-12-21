@@ -133,7 +133,6 @@ header b img{width:28px;height:28px}
 #hint{font-size:14px;color:var(--quiet);overflow-wrap:anywhere}
 #prefsPage h2{font-size:17px;letter-spacing:-.35px}
 #room #monitor{background:var(--mist);color:var(--ink);border-radius:18px;padding:22px}
-#room #monitor .orbit{display:none}
 #monitor #signal{max-width:100%}
 #monitor #signal h2{font-size:23px;letter-spacing:-.6px}
 #monitor #signal :is(div,p,small),#room #timeline span,#room #agents small{color:var(--quiet)}
@@ -701,3 +700,43 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
  .range-tabs{flex-wrap:wrap}
 }
 :where(:root[data-theme=dark]) p,:where(:root[data-theme=dark]) summary{color:var(--quiet)}
+
+/* Concurrency UI, thread states, attention filter, multi-job monitor, and advanced settings */
+#menuToggle{position:relative}
+.menu-badge{position:absolute;top:-3px;right:-3px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--brand);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;line-height:1;pointer-events:none}
+:root[data-theme=dark] .menu-badge{color:#000}
+#rail #attentionFilter{display:inline-flex;align-items:center;justify-content:center;width:auto;align-self:flex-start;min-height:36px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;color:var(--brand);background:var(--pill);margin:0 4px}
+#rail #attentionFilter[aria-pressed=true]{background:var(--bubble);color:#fff}
+.thread-status{text-transform:none;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;line-height:1.4}
+.thread-status.is-approval,.thread-status.is-apply{color:var(--brand)}
+.thread-status.is-running{color:#076b55}
+:root[data-theme=dark] .thread-status.is-running{color:#5cfdd0}
+.thread-status.is-queued{color:var(--quiet)}
+.thread-status.is-warn{color:var(--warn-text)}
+.thread-status.is-failed{color:#b02a1c}
+:root[data-theme=dark] .thread-status.is-failed{color:#ff9d90}
+.compose-queue-hint{margin:0 0 6px 56px;font-size:13px;color:var(--warn-text);line-height:1.4;overflow-wrap:anywhere}
+#messages .footnote .cancelQueue{color:#b02a1c;font-weight:600}
+:root[data-theme=dark] #messages .footnote .cancelQueue{color:#ff9d90}
+.default-llm-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.default-llm-summary{font-size:13px;color:var(--ink);font-weight:500;min-width:0;overflow-wrap:anywhere}
+.default-llm-link{padding:6px 10px;min-height:44px;font-size:13px;border-radius:9px;background:var(--paper);color:var(--brand);border:1px solid var(--line)}
+.monitor-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.monitor-job{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:var(--paper);border:1px solid var(--line);min-width:0}
+.monitor-job>div{min-width:0;flex:1}
+.monitor-meta{display:block;font-size:12px;color:var(--brand);font-weight:600;overflow-wrap:anywhere}
+.monitor-prompt{margin:2px 0 0;font-size:14px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.monitor-job button{flex:none;min-height:44px;padding:8px 12px;font-size:13px}
+#savingsDetails>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-height:44px}
+#savingsDetails #savings{margin-top:12px}
+#savingsDetails #savings .quota-report{border:0;padding:0;margin:0}
+#surface #prefsPage #advancedSettings{margin-top:18px;border-radius:16px;border:1px solid var(--line)}
+#surface #prefsPage #advancedSettings>summary{min-height:44px}
+#surface #prefsPage #advancedSettings #pcPanel{margin-top:10px;border-radius:12px;border:1px solid var(--line)}
+.advanced-links{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.advanced-links p{margin:0;font-size:13px;color:var(--quiet);flex:1 1 220px}
+@media(max-width:760px){
+  #rail #attentionFilter{min-height:44px;margin:4px 0}
+  .compose-queue-hint{margin-left:0}
+  .monitor-job{flex-wrap:wrap}
+}

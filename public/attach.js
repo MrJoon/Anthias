@@ -4,7 +4,14 @@ const MAX_FILES=10,MAX_BYTES=10*1024*1024
 const $=q=>document.querySelector(q)
 const en=()=>document.documentElement.lang==='en'
 const t=(ko,english)=>en()?english:ko
-let state,items=[],project,form,tray,input,status
+let state,project,form,tray,input,status
+const bySession=new Map()
+const currentSession=()=>$('#session')?.value?.trim()||'기본'
+function itemsOf(key=currentSession()){
+  let list=bySession.get(key)
+  if(!list){list=[];bySession.set(key,list)}
+  return list
+}
 
 const allowed=()=>state&&!state.requestsBlocked&&(!state.remote||!!state.grant?.direct)
 const size=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB'
@@ -26,6 +33,8 @@ function say(text=''){
   status.hidden=!text
 }
 function draw(){
+  if(!tray)return
+  const items=itemsOf(currentSession())
   tray.hidden=!items.length
   tray.replaceChildren(...items.map(item=>{
     const li=document.createElement('li')
@@ -47,19 +56,30 @@ function draw(){
     return li
   }))
 }
-function forget(item){
+function forget(item,sessionKey=currentSession()){
   if(item.preview)URL.revokeObjectURL?.(item.preview)
-  items=items.filter(i=>i!==item)
+  const list=bySession.get(sessionKey)
+  if(list)bySession.set(sessionKey,list.filter(i=>i!==item))
 }
 function drop(item){
-  forget(item)
+  const sessionKey=currentSession()
+  forget(item,sessionKey)
   say()
   draw()
   void item.done.then(()=>item.id&&send({discard:item.id})).catch(()=>{})
   form.querySelector('textarea').focus()
 }
-function clear(){
-  for(const item of [...items])forget(item)
+function clearSession(sessionKey=currentSession()){
+  const list=bySession.get(sessionKey)
+  if(list)for(const item of [...list])forget(item,sessionKey)
+  bySession.delete(sessionKey)
+  if(sessionKey===currentSession()){say();draw()}
+}
+function clearAll(){
+  for(const [key,list] of [...bySession.entries()]){
+    for(const item of [...list])forget(item,key)
+  }
+  bySession.clear()
   say()
   draw()
 }
@@ -78,12 +98,12 @@ async function upload(item,body){
   }catch(e){item.error=e.message||t('파일을 읽을 수 없습니다','Could not read the file')}
   draw()
 }
-function room(count){
+function room(count,sessionKey=currentSession()){
   if(!allowed()){
     say(t('현재 접속 권한으로는 파일을 첨부할 수 없습니다.','Your access does not allow attachments.'))
     return false
   }
-  if(items.length+count>MAX_FILES){
+  if(itemsOf(sessionKey).length+count>MAX_FILES){
     say(t('파일은 한 번에 10개까지 첨부할 수 있습니다.','You can attach up to 10 files.'))
     return false
   }
@@ -92,7 +112,9 @@ function room(count){
 }
 export function addFiles(files){
   const list=Array.from(files||[])
-  if(!list.length||!room(list.length))return
+  const sessionKey=currentSession()
+  if(!list.length||!room(list.length,sessionKey))return
+  const items=itemsOf(sessionKey)
   for(const file of list){
     const item={name:file.name||'image.png',size:file.size}
     if(/^image\/(png|jpeg|gif|webp)$/.test(file.type)&&URL.createObjectURL)item.preview=URL.createObjectURL(file)
@@ -106,6 +128,8 @@ export function addFiles(files){
 }
 // Only this PC can read a path. A folder or missing file stays in the message as plain text.
 async function addPaths(paths){
+  const sessionKey=currentSession()
+  const items=itemsOf(sessionKey)
   if(state.remote||state.device||items.length+paths.length>MAX_FILES)return
   await Promise.all(paths.map(async path=>{
     const target=project
@@ -113,14 +137,15 @@ async function addPaths(paths){
     if(r?.status!==201)return
     const row=await r.json()
     if(target!==project)return
-    items.push({...row,done:Promise.resolve()})
+    itemsOf(sessionKey).push({...row,done:Promise.resolve()})
   }))
   draw()
 }
-export async function attachmentIds(){
+export async function attachmentIds(targetSession=currentSession()){
+  const items=itemsOf(targetSession)
   await Promise.all(items.map(i=>i.done))
   if(items.some(i=>i.error)){
-    say(t('첨부하지 못한 파일을 제거한 뒤 보내세요.','Remove the files that failed before sending.'))
+    if(targetSession===currentSession())say(t('첨부하지 못한 파일을 제거한 뒤 보내세요.','Remove the files that failed before sending.'))
     return null
   }
   return items.map(i=>i.id)
@@ -143,7 +168,7 @@ function paste(event){
   if(field.maxLength>0&&text.length>left&&allowed()){
     event.preventDefault()
     addFiles([new window.File([text],t('붙여넣은 텍스트.txt','pasted-text.txt'),{type:'text/plain'})])
-    if(items.length)say(t('긴 텍스트를 파일로 첨부했습니다.','Long text was attached as a file.'))
+    if(itemsOf().length)say(t('긴 텍스트를 파일로 첨부했습니다.','Long text was attached as a file.'))
     return
   }
   const paths=pathsIn(text)
@@ -164,7 +189,8 @@ function setup(){
   button.onclick=()=>{if(room(1))input.click()}
   input.onchange=()=>{addFiles(input.files);input.value='';form.querySelector('textarea').focus()}
   form.querySelector('textarea').addEventListener('paste',paste)
-  form.addEventListener('anthias:submitted',clear)
+  form.addEventListener('anthias:submitted',e=>clearSession(e?.detail?.session||currentSession()))
+  $('#session')?.addEventListener('change',()=>{say();draw()})
   const page=$('#chatPage'),carries=e=>Array.from(e.dataTransfer?.types||[]).some(type=>type==='Files'||type==='text/uri-list')
   let depth=0
   const mark=on=>{if(!on)depth=0;page.classList.toggle('dropping',on)}
@@ -188,7 +214,7 @@ export function mountAttachments(next){
   if(typeof document==='undefined'||!$('#compose'))return
   if(form!==$('#compose'))setup()
   state=next
-  if(project!==next.projectId||!allowed())clear()
+  if(project!==next.projectId||!allowed())clearAll()
   project=next.projectId
   $('#attachFile').disabled=!allowed()
 }

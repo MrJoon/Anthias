@@ -75,6 +75,36 @@ function formatForecast(result) {
   return '측정 불가'
 }
 
+export function slotBlockReason(state, {session = '기본', chat = false, includeQueued = true} = {}) {
+  if (!state || !Array.isArray(state.jobs)) return null
+  const lim = {session: 1, project: 2, server: 3, provider: 2, ...(state.limits || {})}
+  const targetSession = (session || '기본').trim() || '기본'
+  let sessionCount = 0
+  let projectCount = 0
+  let serverCount = 0
+  for (const j of state.jobs) {
+    if (includeQueued && j.status === '대기열' && (j.session || '기본') === targetSession) return 'session'
+    if (j.status !== '실행 중') continue
+    serverCount++
+    if ((j.session || '기본') === targetSession) sessionCount++
+    if (!j.chat) projectCount++
+  }
+  if (sessionCount >= lim.session) return 'session'
+  if (!chat && projectCount >= lim.project) return 'project'
+  if (serverCount >= lim.server) return 'server'
+  return null
+}
+
+export function waitReasonText(reason, limits, job) {
+  const lim = {session: 1, project: 2, server: 3, ...(limits || {})}
+  const en = globalThis.document?.documentElement?.lang === 'en'
+  if (reason === 'session') return en ? 'Earlier task in this chat' : '이 대화의 앞 작업'
+  if (reason === 'project') return en ? `${lim.project} running in project` : `프로젝트 ${lim.project}개 실행 중`
+  if (reason === 'server') return en ? `${lim.server} running on server` : `전체 ${lim.server}개 실행 중`
+  if (job?.when && job.when > Date.now()) return en ? 'Scheduled time' : '예약 시각 대기'
+  return en ? 'Waiting in queue' : '순서 대기'
+}
+
 export function normalizeMainChat(mainChat) {
   if (!mainChat || typeof mainChat !== 'object' || !mainChat.name) return null
   const name = String(mainChat.name).trim()
@@ -478,14 +508,21 @@ function updateChatButton(state) {
   }
   ui.chatBtn.hidden = false
   const mainChat = normalizeMainChat(state.mainChat)
-  const running = Array.isArray(state.jobs) && state.jobs.some(j => j.chat && j.status === '실행 중')
+  const sessionName = document.getElementById('session')?.value?.trim() || '기본'
+  const reason = slotBlockReason(state, {session: sessionName, chat: true})
   const available = Array.isArray(state.available) ? state.available : []
   const mainExhausted = Array.isArray(state.providers) && state.providers.some(p => p?.name === mainChat?.name && p.status === '한도 소진')
   const hasAnyProvider = Boolean(mainChat?.name && (available.includes(mainChat.name) || (mainExhausted && state.routingPolicy?.auto!==false && state.routingPolicy?.fallback!==false && (state.order||available).length>0)))
-  ui.chatBtn.disabled = running || !hasAnyProvider
-  ui.chatBtn.textContent = mainChat
-    ? `대화 보내기 · ${mainChat.name}`
-    : '대화 보내기'
+  ui.chatBtn.disabled = !hasAnyProvider
+  if (reason) {
+    ui.chatBtn.textContent = mainChat ? `대기열에 추가 · ${mainChat.name}` : '대기열에 추가'
+    ui.chatBtn.setAttribute('aria-label', '대기열에 추가')
+  } else {
+    ui.chatBtn.textContent = mainChat
+      ? `대화 보내기 · ${mainChat.name}`
+      : '대화 보내기'
+    ui.chatBtn.setAttribute('aria-label', '메시지 보내기')
+  }
 }
 
 function handleChatClick() {
@@ -710,6 +747,9 @@ function ensureDom() {
     document.getElementById('mode')?.addEventListener('change', renderForecast)
     document.getElementById('model')?.addEventListener('change', renderForecast)
     document.getElementById('effort')?.addEventListener('change', renderForecast)
+    document.getElementById('session')?.addEventListener('change', () => {
+      if (ui.lastState) updateChatButton(ui.lastState)
+    })
   }
 
   providerSelect.addEventListener('change', () => {

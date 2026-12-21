@@ -490,29 +490,37 @@ function mountComposeTools() {
 
   if (sessionInput) {
     sessionInput.addEventListener('change', () => {
+      if (draftTimer !== null) {
+        window.clearTimeout(draftTimer);
+        draftTimer = null;
+      }
       saveDraftNow(currentSessionKey);
       currentSessionKey = getSessionKey();
       textarea.value = '';
+      textarea.style.height = '';
       restoreDraftFor(currentSessionKey, true);
       updateCounter();
     });
   }
 
-  compose.addEventListener('anthias:submitted', () => {
-    if (draftTimer !== null) {
+  compose.addEventListener('anthias:submitted', (event) => {
+    const submittedSession = event?.detail?.session || currentSessionKey;
+    if (draftTimer !== null && submittedSession === currentSessionKey) {
       window.clearTimeout(draftTimer);
       draftTimer = null;
     }
     const store = readDraftStore(memoryDraftStore);
-    delete store.drafts[currentSessionKey];
+    delete store.drafts[submittedSession];
     writeDraftStore(store, memoryDraftStore);
-    window.setTimeout(() => {
-      updateCounter();
-      if (textarea.value.length === 0) {
-        draftBadge.textContent = '탭 초안 자동 저장';
-        showStatus('', 'info');
-      }
-    }, 0);
+    if (submittedSession === currentSessionKey) {
+      window.setTimeout(() => {
+        updateCounter();
+        if (textarea.value.length === 0) {
+          draftBadge.textContent = '탭 초안 자동 저장';
+          showStatus('', 'info');
+        }
+      }, 0);
+    }
   });
 
   compose.addEventListener('reset', () => {

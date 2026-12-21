@@ -8,7 +8,7 @@ import {connectSession,authorized,pendingRequest} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution} from './station.js'
 import {mountConversation} from './conversation.js'
 import {elapsed,rememberOpen,renderAnswer,renderStageText,renderSummary,renderVerdicts} from './detail.js'
-import {mountConductor,readRemoteDefaultLlm} from './conductor.js'
+import {mountConductor,readRemoteDefaultLlm,slotBlockReason} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
 import {mountDevUI} from './devui.js'
@@ -90,7 +90,8 @@ function tick(){
 }
 setInterval(tick,1000)
 function monitor(data){
-  const active=data.jobs.find(j=>j.status==='실행 중')
+  const actives=data.jobs.filter(j=>j.status==='실행 중')
+  const active=actives[0]
   const pending=data.jobs.filter(j=>j.status==='승인 대기')
   const recent=data.jobs.find(j=>j.steps.length)
   const job=active||pending[0]||recent
@@ -100,8 +101,36 @@ function monitor(data){
   const timeline=$('#timeline')
   signal.replaceChildren()
   timeline.replaceChildren()
-  $('#monitor').classList.toggle('live',!!active)
+  $('#monitor').classList.toggle('live',actives.length>0)
   const en=inEnglish()
+  if(actives.length>1){
+    const line=element(signal,'div',en?`Live tasks · ${actives.length} running`:`실시간 작업 · ${actives.length}건 실행 중`)
+    started=Math.min(...actives.map(j=>j.started||Date.now()))
+    element(line,'time','').id='clock'
+    tick()
+    element(signal,'h2',en?`${actives.length} tasks running concurrently`:`${actives.length}개 작업 동시 실행 중`)
+    const list=element(signal,'ul','')
+    list.className='monitor-list'
+    for(const item of actives){
+      const li=element(list,'li','')
+      li.className='monitor-job'
+      const itemLive=(item.steps||[]).filter(s=>s.status==='실행 중')
+      const itemStep=itemLive[0]||item.steps?.at(-1)
+      const stage=itemLive.length>1
+        ?itemLive.map(s=>s.name).join(' + ')+(en?' · Parallel':' · 병렬')
+        :itemStep?(itemStep.name+' · '+uiLabel((itemStep.role||'개발')+' 중')):(en?'Preparing workspace':'작업 폴더 준비 중')
+      const info=element(li,'div','')
+      const meta=element(info,'small',((item.session||'기본')+' · '+stage))
+      meta.className='monitor-meta'
+      const text=element(info,'p',item.prompt)
+      text.className='monitor-prompt'
+      const open=element(li,'button',uiLabel('상세'))
+      open.type='button'
+      open.className='light'
+      open.onclick=()=>window.dispatchEvent(new window.CustomEvent('anthias:detail',{detail:item.id}))
+    }
+    return
+  }
   const line=element(signal,'div',en?(active?'Live task':pending.length?pending.length+' awaiting approval':'No running jobs'):active?'실시간 작업':pending.length?'승인 대기 '+pending.length+'건':'현재 실행 중인 작업 없음')
   started=active?.started
   element(line,'time',!active&&job?.finished?(en?'Last run · ':'최근 작업 · ')+duration(job.finished-job.started):'').id='clock'
@@ -588,11 +617,12 @@ function syncSubmit(){
   if(!context)return
   const grant=context.grant
   const pending=context.remote && grant && !grant.direct && !grant.remaining
-  const running=context.jobs.some(j=>j.status==='실행 중')
-  const queued=!context.remote && !!$('#queue')?.checked
+  const sessionName=$('#session')?.value?.trim()||'기본'
+  const reason=slotBlockReason(context,{session:sessionName,chat:false})
+  const queued=!context.remote && (!!$('#queue')?.checked || Boolean(reason))
   const button=$('#startWork')
-  button.disabled=!context.available.length||(!pending&&!queued&&running)
-  button.textContent=pending?'승인 요청 ↗':queued?'대기열에 추가 ↗':running?'실행 중':'작업 시작 ↗'
+  button.disabled=!context.available.length||(context.remote&&!pending&&Boolean(reason))
+  button.textContent=pending?'승인 요청 ↗':queued?'대기열에 추가 ↗':context.remote&&reason?'실행 중':'작업 시작 ↗'
 }
 
 function initSchedule(){
@@ -691,14 +721,17 @@ function draw(data){
     if(j.status==='승인 대기'&&!data.remote){
       const actions=element(card,'section','')
       actions.className='actions'
+      const blockReason=slotBlockReason(data,{session:j.session||'기본',chat:Boolean(j.chat),includeQueued:false})
+      const blockedNow=Boolean(blockReason)
+      const lim={session:1,project:2,server:3,...(data.limits||{})}
       const approve=element(actions,'button',uiLabel('승인 및 실행'))
-      approve.disabled=running
+      approve.disabled=blockedNow
       approve.onclick=()=>post('/decision',{id:j.id,action:'approve'})
-      const reasonId=running?'approve-reason-'+j.id:''
+      const reasonId=blockedNow?'approve-reason-'+j.id:''
       if(reasonId)approve.setAttribute('aria-describedby',reasonId)
       if(j.sessionApprovalUntil){
         const trust=element(actions,'button',uiLabel('실행 및 이 연결 허용'))
-        trust.disabled=running
+        trust.disabled=blockedNow
         if(reasonId)trust.setAttribute('aria-describedby',reasonId)
         trust.onclick=()=>{
           const until=new Date(j.sessionApprovalUntil).toLocaleString('ko')
@@ -710,8 +743,11 @@ function draw(data){
       reject.onclick=()=>post('/decision',{id:j.id,action:'reject'})
       const guide=element(card,'p',uiLabel('승인하면 별도 작업 복사본에서 AI가 실행합니다. 원본 코드는 변경 비교 후 직접 반영할 때만 바뀝니다.'))
       guide.className='detail-note'
-      if(running){
-        const reason=element(card,'p',uiLabel('다른 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.'))
+      if(blockedNow){
+        const reasonText=blockReason==='session'?'이 대화의 앞 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.'
+          :blockReason==='project'?`프로젝트에서 ${lim.project}개 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.`
+          :`전체 ${lim.server}개 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.`
+        const reason=element(card,'p',uiLabel(reasonText))
         reason.id=reasonId
         reason.className='detail-note detail-reason'
       }
@@ -1088,6 +1124,7 @@ function init(){
   $('#error').onclick=()=>showErrorToast('')
   $('#mode').onchange=chooseMode
   $('#model').onchange=$('#effort').onchange=$('#compose textarea').oninput=preview
+  $('#session')?.addEventListener('change',syncSubmit)
   $('#rescan').onclick=()=>configure({action:'refresh'})
   $('#alerts').onclick=async()=>{
     if(alerts.get()==='yes')alerts.set('')
@@ -1161,33 +1198,43 @@ function init(){
   }
   $('#compose').onsubmit=async e=>{
     e.preventDefault()
-    if(!context||context.requestsBlocked)return
+    if(!context||context.requestsBlocked||preparing)return
+    const targetContext=context
+    const targetSession=$('#session').value.trim()||'기본'
+    const targetProject=targetContext.projectId
     const prompt=$('#compose textarea').value.trim()
-    const queue=!context.remote&&!!$('#queue')?.checked
-    const whenValue=!context.remote&&$('#when')?.value?Date.parse($('#when').value):0
+    const queue=!targetContext.remote&&!!$('#queue')?.checked
+    const whenValue=!targetContext.remote&&$('#when')?.value?Date.parse($('#when').value):0
     const when=Number.isFinite(whenValue)?whenValue:0
-    const repair=!context.remote&&!!$('#repair')?.checked
+    const repair=!targetContext.remote&&!!$('#repair')?.checked
     const intent=$('#chatIntent')
     const chat=intent?.value==='yes'
     if(intent)intent.value=''
-    if(preparing)return
-    preparing=true
-    let attachments
-    try{attachments=await attachmentIds()}finally{preparing=false}
-    if(!attachments)return
     const picked=selection()
-    const remoteDef=context.remote?readRemoteDefaultLlm():null
-    const defaultLlm=context.remote&&remoteDef?.name&&context.available.includes(remoteDef.name)?remoteDef.name:''
+    const remoteDef=targetContext.remote?readRemoteDefaultLlm():null
+    const defaultLlm=targetContext.remote&&remoteDef?.name&&targetContext.available.includes(remoteDef.name)?remoteDef.name:''
     if(defaultLlm&&picked.mode===defaultLlm&&!picked.model&&remoteDef.model&&models[defaultLlm]?.includes(remoteDef.model))picked.model=remoteDef.model
     if(defaultLlm&&picked.effort==='auto'&&remoteDef.effort&&remoteDef.effort!=='auto')picked.effort=remoteDef.effort
-    const execution=chat||context.remote?{}:executionOptions()
+    const execution=chat||targetContext.remote?{}:executionOptions()
     if(!execution)return
-    if(!chat&&!attachments.length&&intercept(context,prompt))return
-    if(prompt && await post('/jobs',{...execution,chat,...(attachments.length?{attachments}:{}),prompt,designId:chat?undefined:attached(context.projectId),...picked,...(defaultLlm?{defaultLlm}:{}),projectId:context.projectId,session:$('#session').value,recover:chat?false:$('#recover').checked,tokens:chat?0:Number($('#tokens').value),usd:chat?0:Number($('#usd').value),queue,when,repair})){
-      $('#compose textarea').value=''
-      detach()
-      $('#compose').dispatchEvent(new window.Event('anthias:submitted'))
-      if($('#when'))$('#when').value=''
+    const designId=chat?undefined:attached(targetProject)
+    const recover=chat?false:$('#recover').checked
+    const tokens=chat?0:Number($('#tokens').value)
+    const usd=chat?0:Number($('#usd').value)
+    preparing=true
+    let attachments
+    try{attachments=await attachmentIds(targetSession)}finally{preparing=false}
+    if(!attachments)return
+    if(!chat&&!attachments.length&&intercept(targetContext,prompt))return
+    if(prompt && await post('/jobs',{...execution,chat,...(attachments.length?{attachments}:{}),prompt,designId,...picked,...(defaultLlm?{defaultLlm}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair})){
+      const currentSession=$('#session').value.trim()||'기본'
+      if(currentSession===targetSession&&context?.projectId===targetProject){
+        $('#compose textarea').value=''
+        if($('#when'))$('#when').value=''
+      }
+      if(designId)detach()
+      const EventCtor=window.CustomEvent||window.Event
+      $('#compose').dispatchEvent(new EventCtor('anthias:submitted',{detail:{session:targetSession,projectId:targetProject}}))
       preview()
     }
   }

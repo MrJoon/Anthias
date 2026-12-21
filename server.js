@@ -557,6 +557,7 @@ async function start(job,controller,ticket){
           git(job.dir,['ls-files','--others','--exclude-standard']))
       }catch{}
     }
+    if(hasPatch!==undefined)job.changed=hasPatch
     conclude(job,hasPatch)
     if(job.boardTasks&&job.status==='완료'&&hasPatch===false){job.status='검토 필요';job.note='묶음 작업의 변경 사항이 없습니다.'}
     if(!job.chat)job.quality=evaluateQuality(job)

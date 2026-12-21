@@ -232,9 +232,11 @@ export function renderMeters(parent, state) {
   parent.replaceChildren(head, grid)
   const tasks=state.jobs?.filter(j=>['실행 중','승인 대기','검토 필요'].includes(j.outcome||j.status))||[]
   if(parent.id==='meters'&&tasks.length){
+    const runningTasks=tasks.filter(j=>j.status==='실행 중')
+    const otherTasks=tasks.filter(j=>j.status!=='실행 중').slice(0,3)
     const jobs=meterElement(doc,'section','quota-tasks')
     jobs.append(meterElement(doc,'h2',null,en?'Work and review':'작업 및 검토'))
-    for(const task of tasks.slice(0,3)){
+    for(const task of [...runningTasks,...otherTasks]){
       const entry=meterElement(doc,'button','light')
       entry.type='button'
       entry.append(meterElement(doc,'b',null,t(statusLabel(task))),meterElement(doc,'span',null,task.prompt),meterElement(doc,'span',null,'↗'))
@@ -243,6 +245,11 @@ export function renderMeters(parent, state) {
     }
     parent.append(jobs)
   }
+  const exp=state?.remote?state?.remoteExperiment:state?.hub?.experiment
+  const expBadge=doc.getElementById('experimentBadge')
+  if(expBadge)expBadge.hidden=!exp?.active
+  const expBox=doc.getElementById('savingsDetails')
+  if(expBox)expBox.hidden=!state?.savings
 }
 
 let period=0, scopeId='project', lastProjectId
