@@ -66,7 +66,8 @@ function drop(item){
   forget(item,sessionKey)
   say()
   draw()
-  void item.done.then(()=>item.id&&send({discard:item.id})).catch(()=>{})
+  const target=project
+  void item.done.then(()=>item.id&&target===project&&send({discard:item.id})).catch(()=>{})
   form.querySelector('textarea').focus()
 }
 function clearSession(sessionKey=currentSession()){
@@ -91,8 +92,11 @@ const encode=file=>new Promise((resolve,reject)=>{
   reader.readAsDataURL(file)
 })
 async function upload(item,body){
+  const target=project
   try{
-    const r=await send(await body())
+    const payload=await body()
+    if(target!==project)return
+    const r=await send(payload)
     if(r.status!==201)throw Error(({401:t('다시 로그인하세요','Sign in again'),403:t('첨부 권한 없음','Not allowed'),409:t('프로젝트가 바뀌었습니다','Project changed'),413:t('10MB 초과','Over 10 MB')})[r.status]||t('첨부할 수 없는 파일','Cannot attach this file'))
     Object.assign(item,await r.json())
   }catch(e){item.error=e.message||t('파일을 읽을 수 없습니다','Could not read the file')}
@@ -189,7 +193,9 @@ function setup(){
   button.onclick=()=>{if(room(1))input.click()}
   input.onchange=()=>{addFiles(input.files);input.value='';form.querySelector('textarea').focus()}
   form.querySelector('textarea').addEventListener('paste',paste)
-  form.addEventListener('anthias:submitted',e=>clearSession(e?.detail?.session||currentSession()))
+  form.addEventListener('anthias:submitted',e=>{
+    if(!e.detail?.projectId||e.detail.projectId===project)clearSession(e.detail?.session||currentSession())
+  })
   $('#session')?.addEventListener('change',()=>{say();draw()})
   const page=$('#chatPage'),carries=e=>Array.from(e.dataTransfer?.types||[]).some(type=>type==='Files'||type==='text/uri-list')
   let depth=0

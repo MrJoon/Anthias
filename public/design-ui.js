@@ -75,8 +75,8 @@ export function mountDesign(data,refresh){
       const row=next.providers.find(p=>p.name===name)
       status.textContent=action==='save'?'기본 디자인 도구를 저장했습니다.':titles[name]+' · '+(row?.state==='verified'?'연결 확인 완료':labels[row?.state]||'확인 필요')
       data.design=next
-    }catch(e){status.textContent=e.message}
-    finally{working=false;if(project===data.projectId)mountDesign(data,refresh);await refresh()}
+    }catch(e){if(project===data.projectId)status.textContent=e.message}
+    finally{working=false;mountDesign(latest,refresh);await refresh()}
   }
   save.onclick=()=>configure('save',select.value)
   select.onchange=()=>{status.textContent=''}
@@ -146,8 +146,8 @@ export function mountDesign(data,refresh){
           },15000)
         }
       }
-    }catch(e){result.textContent=e.message}
-    finally{generating=false;controls();if(action!=='list'&&action!=='refresh')await refresh()}
+    }catch(e){if(project===data.projectId)result.textContent=e.message}
+    finally{generating=false;mountDesign(latest,refresh);if(action!=='list'&&action!=='refresh')await refresh()}
   }
   request.ontoggle=()=>{
     if(!request.open||request.hidden||generating)return

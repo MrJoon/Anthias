@@ -38,7 +38,7 @@ function field(root,label,value='',type='text'){
   return input
 }
 const sorted=items=>[...items].sort((a,b)=>Number(!!b.favorite)-Number(!!a.favorite)||a.name.localeCompare(b.name,'ko'))
-export function mountManagement(state,headers,refresh,post){
+export function mountManagement(state,headers,refresh,post,selectView){
   const {projectId,projects=[],remote}=state
   async function send(action,values={}){
     const r=await authorized('/manage',{method:'POST',headers:{'Content-Type':'application/json',...headers()},body:JSON.stringify({action,projectId,...values})})
@@ -50,7 +50,22 @@ export function mountManagement(state,headers,refresh,post){
   const change=async id=>{
     if(remote){
       if(await post('/switch-request',{projectId,id}))window.alert('PC에 전환을 요청했습니다. 승인 후 새 접속 키로 다시 연결하세요.')
-    }else if(id!==projectId&&(state.device||confirm('프로젝트를 전환하면 현재 외부 접속 키가 만료됩니다. 전환할까요?')))await post('/project',{id})
+    }else await selectView(id)
+  }
+  const designate=id=>{
+    if(window.confirm(tr('외부 접속에 사용할 프로젝트를 바꾸면 현재 외부 접속 키가 모두 만료됩니다. 변경할까요?')))
+      return post('/project',{action:'default',id})
+  }
+  const summary=new Map((state.projectSummary||[]).map(p=>[p.id,p]))
+  const projectLabel=p=>{
+    const {active=0,attention=0}=summary.get(p.id)||{}
+    const counts=[]
+    if(p.id!==projectId){
+      if(active)counts.push(english()?`${active} running`:`실행 중 ${active}`)
+      if(attention)counts.push(english()?`${attention} need attention`:`확인 필요 ${attention}`)
+    }
+    if(p.id===state.defaultProjectId)counts.push(tr('외부 접속 기본값'))
+    return [(p.favorite?'★ ':'')+p.name,...counts].join(' · ')
   }
   function uploadButton(parent,created){
     button(parent,created?created.name+'에 파일 업로드':'파일 업로드',()=>{
@@ -84,7 +99,7 @@ export function mountManagement(state,headers,refresh,post){
   }
   const quick=$('#quickRepo'), choices=remote?state.choices||[]:sorted(projects)
   quick.hidden=!choices.length
-  quick.replaceChildren(new Option((remote?'전환 요청 · ':'')+state.project,''),...choices.filter(p=>p.id!==projectId).map(p=>new Option((p.favorite?'★ ':'')+p.name,p.id)))
+  quick.replaceChildren(new Option(remote?'전환 요청 · '+state.project:projectLabel(projects.find(p=>p.id===projectId)||{id:projectId,name:state.project}),''),...choices.filter(p=>p.id!==projectId).map(p=>new Option(projectLabel(p),p.id)))
   quick.onchange=()=>{const id=quick.value;quick.value='';if(id)void change(id)}
   const manager=$('#projectManager'),backup=$('#settingsBackup'),notice=$('#switchNotice')
   const options=$('#creationSettings')
@@ -164,14 +179,15 @@ export function mountManagement(state,headers,refresh,post){
     notice.hidden=false
     notice.replaceChildren()
     add(notice,'strong','외부 전환 요청 · '+requested.name)
-    button(notice,'전환',()=>change(requested.id))
+    button(notice,'외부 접속에 사용할 프로젝트로 지정',()=>designate(requested.id))
     button(notice,'거절',()=>send('dismiss'))
   }
   const repo=$('#repo'), prev=repo.value
-  repo.replaceChildren(...sorted(projects).map(p=>new Option((p.favorite?'★ ':'')+p.name+(p.root?' · '+p.root:''),p.id)))
+  repo.replaceChildren(...sorted(projects).map(p=>new Option(projectLabel(p)+(p.root?' · '+p.root:''),p.id)))
   repo.value=projects.some(p=>p.id===prev)?prev:projectId
   manager.replaceChildren()
   const actions=add(manager,'div','','manage-row')
+  button(actions,'외부 접속에 사용할 프로젝트로 지정',()=>designate(projectId)).disabled=projectId===state.defaultProjectId
   function creation(clone){
     const box=dialog(clone?'GitHub에서 가져오기':'새 프로젝트')
     let slug
@@ -213,7 +229,7 @@ export function mountManagement(state,headers,refresh,post){
       const update=async(action,extra)=>{await send(action,{id:p.id,...extra});box.close()}
       button(row,p.favorite?'★ 해제':'☆ 즐겨찾기',()=>update('favorite'))
       button(row,'이름 변경',()=>{const name=prompt('표시 이름',p.name);if(name)return update('rename',{name})})
-      if(p!==current)button(row,'등록 해제',()=>{if(confirm('목록에서만 제거합니다. 폴더와 기록은 유지됩니다.'))return update('remove')})
+      if(p!==current&&p.id!==state.defaultProjectId)button(row,'등록 해제',()=>{if(confirm('목록에서만 제거합니다. 폴더와 기록은 유지됩니다.'))return update('remove')})
     }
   })
   if(!state.device)button(actions,'프로젝트 설정',()=>{

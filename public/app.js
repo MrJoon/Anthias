@@ -38,6 +38,9 @@ function setting(area,name,initial=''){
 }
 const accessKey=setting('sessionStorage','anthias.access')
 const localAccess=setting('localStorage','anthias.local')
+const lastView=setting('localStorage','anthias.view')
+const tabView=setting('sessionStorage','anthias.view',lastView.get())
+if(tabView.get())tabView.set(tabView.get())
 let localMode=false
 const pendingSubmission=pendingRequest(setting('sessionStorage','anthias.pending'),window.crypto)
 const alerts=setting('localStorage','alerts')
@@ -451,10 +454,7 @@ function preferences(data){
       $('#compose textarea').dispatchEvent(new window.Event('input',{bubbles:true}))
       $('#filter').value=''
     }
-    if(!data.remote){
-      $('#repo').replaceChildren(...data.projects.map(p=>new Option(p.name+' · '+p.root,p.id)))
-      $('#repo').value=data.projectId
-    }
+    if(!data.remote)$('#repo').value=data.projectId
   }
   const sessions=[...new Set(['기본',...data.jobs.map(j=>j.session||'기본')])]
   $('#sessions').replaceChildren(...sessions.map(s=>new Option(s,s)))
@@ -878,7 +878,7 @@ function slackSettings(data){
   if(data.remote||!data.slack)return
   const s=data.slack
   $('#slackStatus').textContent=s.registered?'웹훅 등록됨 · 웹훅 인증 연결 '+s.sessions+'개':'등록된 웹훅 없음'
-  const snapshot=JSON.stringify([data.projectId,s.registered,s.mode,s.alerts,data.webhooks?.kind,data.webhooks?.notifyKind,data.webhooks?.separate])
+  const snapshot=JSON.stringify([data.defaultProjectId,s.registered,s.mode,s.alerts,data.webhooks?.kind,data.webhooks?.notifyKind,data.webhooks?.separate])
   if(snapshot!==settingsView){
     settingsView=snapshot
     for(const id of ['hookKind','notifyKind']){
@@ -951,7 +951,7 @@ async function controlTunnel(action){
   }
 }
 async function setupSlack(action){
-  const body={action,projectId:context?.projectId}
+  const body={action,projectId:context?.defaultProjectId||context?.projectId}
   if(action==='save'||action==='test'){
     body.url=$('#hook').value.trim()
     body.kind=$('#hookKind').value
@@ -1067,16 +1067,50 @@ function requireKey(){
   $('#retry').hidden=true
   $('#error').textContent=expired?'키가 만료되었거나 올바르지 않습니다. 서버 설정에서 현재 키를 확인해 주세요.':''
 }
-async function refresh(){
-  if(busy||awaitingKey)return
+let refreshTask
+function refresh(){
+  if(awaitingKey)return
+  refreshTask??=refreshState().finally(()=>{refreshTask=null})
+  return refreshTask
+}
+async function selectView(id){
+  if(!id||context?.remote)return
+  lastView.set(id)
+  tabView.set(id)
+  await refreshTask
+  if(tabView.get()===id&&context?.projectId!==id)await refresh()
+}
+async function openJob(id){
+  if(!/^[a-f0-9-]{36}$/i.test(id||'')||!context)return
+  if(!context.jobs.some(job=>job.id===id)&&!context.remote){
+    try{
+      const response=await authorized('/jobs/project/'+id)
+      if(!response.ok)return
+      const {projectId}=await response.json()
+      await selectView(projectId)
+    }catch{return}
+  }
+  const job=context?.jobs.find(job=>job.id===id)
+  if(job)window.dispatchEvent(new window.CustomEvent('anthias:detail',{detail:{id,session:job.session||'기본'}}))
+}
+async function refreshState(){
   busy=true
   const controller=new AbortController()
   const timer=setTimeout(()=>controller.abort(),15000)
   let stage='network'
   try{
-    const auth=headers()
-    if(loginAttempt)auth['X-Anthias-Login']='1'
-    const r=await fetch('/state',{headers:auth,cache:'no-store',signal:controller.signal})
+    const requested=tabView.get()
+    const readState=id=>{
+      const auth=headers()
+      if(loginAttempt)auth['X-Anthias-Login']='1'
+      if(id)auth['X-Anthias-View']=id
+      return fetch('/state',{headers:auth,cache:'no-store',signal:controller.signal})
+    }
+    let r=await readState(requested)
+    if(tabView.get()!==requested)return
+    const missing=requested&&r.status===409&&(await r.json().catch(()=>({}))).error==='project'
+    if(missing)r=await readState('')
+    if(tabView.get()!==requested)return
     loginAttempt=false
     if(r.status===401){
       const denied=await r.json()
@@ -1091,20 +1125,33 @@ async function refresh(){
     }
     stage='response'
     const data=await r.json()
+    if(tabView.get()!==requested)return
     if(data.remote)slackEnabled=!!data.slackEnabled
+    else if(data.projectId&&data.projectId!==requested){
+      tabView.set(data.projectId)
+      if(missing){
+        try{if(window.localStorage.getItem('anthias.view')===requested)lastView.set(data.projectId)}catch{}
+      }
+    }
     stage='render'
     const snapshot=JSON.stringify(data)
     if(snapshot!==last){
       connectSession(headers,data)
       draw(data)
-      for(const mount of [mountConductor,mountAttachments,mountNotifications,mountDevUI,mountConversation]){
+      for(const mount of [mountConductor,mountAttachments,mountNotifications,mountDevUI]){
         try{mount(data)}catch(error){console.error(error)}
       }
-      mountManagement(data,headers,refresh,post)
+      try{mountConversation(data,selectView)}catch(error){console.error(error)}
+      mountManagement(data,headers,refresh,post,selectView)
       mountStation(data,post,refresh)
       mountHub(data,refresh)
       $('#monitor').hidden=!data.jobs.some(j=>['실행 중','승인 대기','대기열'].includes(j.status))
       last=snapshot
+    }
+    const jobLink=window.location.hash.match(/^#job-([0-9a-f-]+)$/i)?.[1]
+    if(jobLink){
+      window.history.replaceState(null,'',window.location.pathname+window.location.search)
+      void openJob(jobLink)
     }
     $('#connection').textContent='● 연결됨'
     $('#retry').hidden=true
@@ -1159,7 +1206,7 @@ async function post(path,body,onError){
 }
 
 function init(){
-  setupPasskey()
+  setupPasskey(openJob)
   $('#error').onclick=()=>showErrorToast('')
   $('#mode').onchange=chooseMode
   $('#model').onchange=$('#effort').onchange=$('#compose textarea').oninput=preview
@@ -1172,12 +1219,15 @@ function init(){
     preferences(context)
   }
   $('#filter').onchange=()=>{if($('#filter').value)$('#session').value=$('#filter').value;draw(context)}
-  $('#changeRepo').onclick=()=>{
-    if(confirm('프로젝트를 바꾸면 현재 외부 접속 키가 모두 만료됩니다. 전환할까요?'))post('/project',{id:$('#repo').value})
-  }
-  $('#addRepo').onclick=()=>{
-    const path=prompt('Git 프로젝트 절대 경로를 입력하세요. 전환하면 현재 접속 키가 만료됩니다.')
-    if(path)post('/project',{path:path.trim()})
+  $('#changeRepo').onclick=()=>selectView($('#repo').value)
+  $('#addRepo').onclick=async()=>{
+    const path=prompt(uiLabel('Git 프로젝트 절대 경로를 입력하세요.'))?.trim()
+    if(!path)return
+    try{
+      const r=await authorized('/project',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'register',path})})
+      if(!r.ok)throw Error()
+      await selectView((await r.json()).id)
+    }catch{showErrorToast(uiLabel('커밋이 있는 Git 저장소의 최상위 경로를 확인하세요.'))}
   }
   $('#saveSlack').onclick=()=>setupSlack('save')
   $('#testSlack').onclick=()=>setupSlack('test')
@@ -1264,7 +1314,7 @@ function init(){
     preparing=true
     let attachments
     try{attachments=await attachmentIds(targetSession)}finally{preparing=false}
-    if(!attachments)return
+    if(!attachments||context?.projectId!==targetProject)return
     if(!chat&&!attachments.length&&intercept(targetContext,prompt))return
     if(prompt && await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...(defaultLlm?{defaultLlm}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair})){
       const currentSession=$('#session').value.trim()||'기본'

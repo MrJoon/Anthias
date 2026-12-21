@@ -31,6 +31,7 @@ export function pendingRequest(storage,crypto,now=Date.now){
 }
 export async function authorized(path,options={}){
   const headers={...options.headers,...getHeaders()}
+  if(current&&!current.remote&&current.projectId)headers['X-Anthias-View']=current.projectId
   if(current?.device)headers['X-Anthias-Project']=current.projectId
   const run=()=>fetch(path,{...options,headers,redirect:'error'})
   let res=await run()

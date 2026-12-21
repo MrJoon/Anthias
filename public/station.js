@@ -119,14 +119,14 @@ function team(state,refresh){
   button(root,'기기 등록 · 접속 키 발급',()=>{
     const box=dialog('기기 등록')
     const name=input(box,'기기 또는 팀원 이름','text')
-    const role=select(box,'권한',[['guest','게스트 · 현재 프로젝트 조회'],['member','협업자 · 작업 요청 후 승인 대기'],['owner','소유자 · 모든 프로젝트와 개발 도구']])
+    const role=select(box,'권한',[['guest','게스트 · 외부 접속 기본 프로젝트 조회'],['member','협업자 · 작업 요청 후 승인 대기'],['owner','소유자 · 모든 프로젝트와 개발 도구']])
     const days=select(box,'유효 기간',[[1,'하루'],[7,'7일'],[30,'30일']])
     const pin=input(box,'소유자 확인 암호 (8자 이상)','password')
     pin.parentNode.hidden=true
     role.onchange=()=>pin.parentNode.hidden=role.value!=='owner'
     node(box,'p','소유자는 이 PC 권한으로 코드를 실행할 수 있습니다. 본인 기기에만 발급하세요. 외부에서는 HTTPS로 접속하세요.')
     const issue=button(box,'발급',async()=>{
-      const d=await api('/devices',{action:'issue',name:name.value,role:role.value,days:Number(days.value),pin:pin.value,projectId:state.projectId})
+      const d=await api('/devices',{action:'issue',name:name.value,role:role.value,days:Number(days.value),pin:pin.value,projectId:state.defaultProjectId||state.projectId})
       pin.value='';issue.remove()
       node(box,'p','휴대폰의 접속 키 입력란에 붙여 넣으세요. 이 창을 닫으면 키가 다시 표시되지 않습니다.')
       const code=input(box,'접속 키','password',d.secret)

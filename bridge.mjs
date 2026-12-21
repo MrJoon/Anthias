@@ -1,28 +1,36 @@
 #!/usr/bin/env node
-// Orca ↔ Anthias local bridge. Talks only to the loopback Anthias server and
-// never prints the local /state access key or grant.
+// Orca ↔ Anthias bridge. Never prints the /state access key or grant.
 import {realpathSync} from 'node:fs'
+import {dirname,resolve} from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
 import {localLink,openBrowser,readLocalKey} from './local-auth.js'
+import {canContinue} from './public/planner.js'
+import {statusLabel} from './public/allocation.js'
+import {evaluateQuality} from './verify.js'
 
 const USAGE=`사용법: node bridge.mjs <명령> [옵션]
   pull   [--url <주소>] [--session <이름>] [--json]
   sync   [--url <주소>] [--session <이름>] [--agent <이름>] [--prompt <텍스트>] [--reply <텍스트|->] [--goal <텍스트>]
          [--work <유형> --result pass|fail [--model <모델>]] (직접 한 작업의 결과를 배정 학습에 기록)
          [--decision <텍스트>]... [--issue <텍스트>]... [--resolve <#ID|텍스트>]... [--no-timeline] [--json]
-  ask    [--url <주소>] [--session <이름>] [--mode Discuss|Auto|Review|Chat] [--timeout <초>] [--json] <요청...>
+  ask    [--url <주소>] [--session <이름>] [--mode Discuss|Auto|Review|Chat] [--timeout <초>] [--continue [ID]] [--json] <요청...>
+  sessions           대화의 상태와 최근 작업 ID 보기
+  status <작업 ID>   담당 AI, 단계, 대기 이유 및 미충족 수 보기
+  wait   <작업 ID> [--timeout <초>] [--json]   작업이 끝날 때까지 기다리기
   diff   <작업 ID>   작업이 만든 변경과 검증 결과 보기
   apply  <작업 ID>   확인한 변경을 원본에 반영 (커밋하지 않음)
   open   이 PC의 브라우저를 로그인된 상태로 열기
   memory [--url <주소>] [--session <이름>] [--goal <텍스트>] [--summary <텍스트>] [--clear] [--json]
+프로젝트 옵션: --project <이름|ID|경로> (로컬에서는 현재 폴더로 자동 선택)
 환경 변수: ANTHIAS_URL (원격 HTTPS 또는 로컬), ANTHIAS_KEY (원격 Bearer 키), ANTHIAS_PORT 또는 PORT (기본 4317)`
 
-const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model'])
+const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project'])
 const MULTI_FLAGS=new Set(['decision','issue','resolve'])
 const BOOL_FLAGS=new Set(['json','no-timeline','clear','help'])
 const MODES=['Discuss','Auto','Review','Chat']
 const RUNNING=new Set(['실행 중','대기열','승인 대기','복구 대기'])
+const JOB_ID=/^[a-f0-9-]{36}$/i
 const LOOPBACK=new Set(['127.0.0.1','localhost','[::1]'])
 
 export function parseArgs(argv){
@@ -32,6 +40,10 @@ export function parseArgs(argv){
     if(arg==='--'){out._.push(...argv.slice(i+1));break}
     if(!arg.startsWith('--')){out._.push(arg);continue}
     let [name,value]=arg.slice(2).split(/=(.*)/s,2)
+    if(name==='continue'){
+      out.continue=value??(JOB_ID.test(argv[i+1]||'')?argv[++i]:true)
+      continue
+    }
     if(BOOL_FLAGS.has(name)){out[name]=true;continue}
     if(!VALUE_FLAGS.has(name))throw Error('알 수 없는 옵션: --'+name)
     if(value===undefined){
@@ -63,11 +75,56 @@ const finalStep=job=>{
   const done=(job?.steps||[]).filter(s=>s.status==='완료'&&s.text&&s.role!=='계획')
   return (job?.mode==='Discuss'&&done.findLast(s=>s.role==='합의'))||done.at(-1)
 }
+function rootPath(path){
+  try{return realpathSync(path)}catch{return undefined}
+}
+
+function projectAt(projects,path,parents=false){
+  const roots=new Map(projects.filter(p=>p.root).map(p=>[rootPath(p.root),p]))
+  for(let folder=rootPath(path);folder;folder=dirname(folder)){
+    if(roots.has(folder))return roots.get(folder)
+    if(!parents||dirname(folder)===folder)break
+  }
+}
+const lastJob=jobs=>jobs.reduce((recent,job)=>!recent||job.date>recent.date?job:recent,null)
+const waitingReason=job=>job.status==='승인 대기'?'approval':job.status==='복구 대기'?'recovery':
+  job.status==='대기열'?(job.when>Date.now()?'scheduled':job.waiting||'queue'):null
+const waitingLabel={approval:'승인 필요',recovery:'재시작 후 복구',scheduled:'예약 시간 대기',
+  session:'같은 대화의 작업',project:'프로젝트 실행 한도',server:'서버 실행 한도',queue:'순서 대기'}
+const unmetCount=job=>(job.quality?.evidence?.verdicts??evaluateQuality(job).evidence.verdicts).filter(v=>v.status==='미충족').length
+
+function jobStatus(job){
+  const steps=(job.steps||[]).filter(s=>s.status==='실행 중')
+  if(!steps.length&&job.steps?.length)steps.push(job.steps.at(-1))
+  return {id:job.id,projectId:job.projectId,session:job.session||'기본',status:job.status,label:statusLabel(job),mode:job.mode,
+    steps:steps.map(({name,role,status})=>({name,role,status})),waiting:waitingReason(job),unmet:unmetCount(job)}
+}
+
+function sessionList(state){
+  const groups=new Map()
+  for(const job of state.jobs||[]){
+    const name=job.session||'기본'
+    if(!groups.has(name))groups.set(name,[])
+    groups.get(name).push(job)
+  }
+  for(const session of Object.keys(state.sessionMemory||{}))if(!groups.has(session))groups.set(session,[])
+  return [...groups].map(([session,jobs])=>{
+    const result=jobs.find(job=>!job.supersededBy&&!job.applied&&!job.undone&&!job.archived&&!job.chat&&!job.synced&&
+      job.mode!=='Discuss'&&job.status==='완료'&&job.changed===true)
+    const states=[]
+    if(jobs.some(job=>job.status==='실행 중'))states.push('실행 중')
+    if(jobs.some(job=>['대기열','복구 대기'].includes(job.status)))states.push('대기')
+    if(jobs.some(job=>job.status==='승인 대기')||result&&['보완 필요','검토 필요'].includes(statusLabel(result))||
+       ['실패','검증 실패'].includes(lastJob(jobs)?.status))states.push('확인 필요')
+    if(result)states.push('반영 대기')
+    return {session,status:states[0]||lastJob(jobs)?.status||'기록 없음',states,recentId:lastJob(jobs)?.id??null}
+  })
+}
 const compactJob=job=>({id:job.id,date:job.date,mode:job.mode,status:job.status,source:job.source||'',prompt:job.prompt,
   note:job.note||'',reply:finalStep(job)?.text||'',agents:[...new Set((job.steps||[]).map(s=>s.name).filter(Boolean))]})
 
 export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=defaultBase(),apiKey=process.env.ANTHIAS_KEY||'',stdout=process.stdout,stderr=process.stderr,
-  stdin=process.stdin,sleep=ms=>new Promise(r=>setTimeout(r,ms)),pollMs=2000,now=Date.now,localKey=readLocalKey(),open=openBrowser,worker=!!process.env.ANTHIAS_WORKER}={}){
+  stdin=process.stdin,sleep=ms=>new Promise(r=>setTimeout(r,ms)),pollMs=2000,now=Date.now,localKey=readLocalKey(),open=openBrowser,worker=!!process.env.ANTHIAS_WORKER,cwd=process.cwd()}={}){
   const print=text=>stdout.write(text.endsWith('\n')?text:text+'\n')
   const fail=(text,code=1)=>{stderr.write(text+'\n');return code}
   let args
@@ -90,17 +147,12 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   }catch{return fail('로컬 주소(http://127.0.0.1:<포트>) 또는 외부 HTTPS 주소만 사용할 수 있습니다.',2)}
   if(!isLoopback&&!apiKey)return fail('외부 HTTPS 연결에는 ANTHIAS_KEY 환경 변수가 필요합니다.',2)
 
-  let cachedProjectId=''
-  async function request(path,body){
+  let selected
+  async function request(path,body,projectId=selected){
     let res
     const headers=apiKey?{authorization:'Bearer '+apiKey}:isLoopback&&localKey?{authorization:'Bearer '+localKey}:{}
-    if(body!==undefined&&apiKey){
-      if(!cachedProjectId){
-        const st=await request('/state')
-        if(st?.projectId)cachedProjectId=st.projectId
-      }
-      if(cachedProjectId)headers['x-anthias-project']=cachedProjectId
-    }
+    if(projectId)headers['x-anthias-view']=projectId
+    if(body!==undefined&&apiKey&&projectId)headers['x-anthias-project']=projectId
     try{
       res=await fetchImpl(origin+path,body===undefined?{method:'GET',headers}:{
         method:'POST',body:JSON.stringify(body),headers:{...headers,'content-type':'application/json',origin}
@@ -109,13 +161,84 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     let data={}
     try{data=await res.json()}catch{}
     if(res.status===401&&data.local)throw Error('로컬 인증 키가 맞지 않습니다. 서버를 실행한 사용자 계정에서 다시 실행하세요.')
-    if(!res.ok)throw Error(typeof data?.reason==='string'&&data.reason?data.reason:'요청 실패 '+path+' ('+res.status+')')
+    if(!res.ok)throw Object.assign(Error(typeof data?.reason==='string'&&data.reason?data.reason:'요청 실패 '+path+' ('+res.status+')'),{status:res.status})
     return data
+  }
+
+  function selectProject(state){
+    const projects=state.projects??[{id:state.projectId,name:state.project}]
+    if(args.project!==undefined){
+      const byId=projects.find(p=>p.id===args.project)
+      if(byId)return byId.id
+      const byName=projects.filter(p=>p.name===args.project)
+      if(byName.length>1)throw Error('프로젝트 이름이 중복됩니다. ID 또는 경로를 지정하세요.')
+      const match=byName[0]??(isLoopback?projectAt(projects,resolve(cwd,args.project)):undefined)
+      if(!match)throw Error('등록된 프로젝트를 찾을 수 없습니다. ('+args.project+')')
+      return match.id
+    }
+    if(isLoopback&&!state.remote&&projects.some(p=>p.root)){
+      const match=projectAt(projects,cwd,true)
+      if(match)return match.id
+      // A task ID already says which project it belongs to.
+      if(!idCommand)stderr.write('현재 폴더에 등록된 프로젝트가 없어 기본 프로젝트를 사용합니다. ('+state.project+')\n')
+    }
+    return state.projectId
+  }
+
+  async function findJob(id,state){
+    let job=state.jobs?.find(j=>j.id===id)
+    if(!job&&!state.remote){
+      let location
+      try{location=await request('/jobs/project/'+id)}catch(error){if(error.status!==404)throw error}
+      if(location){
+        selected=location.projectId
+        state=await request('/state')
+        job=state.jobs?.find(j=>j.id===id)
+      }
+    }
+    if(!job)throw Error('작업을 찾을 수 없습니다. ('+id+')')
+    return job
+  }
+
+  async function waitForJob(id,timeout,job){
+    const deadline=now()+timeout*1000
+    for(;;){
+      job??=(await request('/state')).jobs?.find(j=>j.id===id)
+      if(!job)throw Error('작업을 찾을 수 없습니다. ('+id+')')
+      if(!RUNNING.has(job.status))break
+      if(now()>=deadline)return fail('시간 초과 · 작업은 계속 실행 중입니다 ('+id+', '+job.status+')',3)
+      job=undefined
+      await sleep(Math.min(pollMs,Math.max(0,deadline-now())))
+    }
+    if(args.json){print(JSON.stringify({...compactJob(job),steps:(job.steps||[]).map(({name,role,status,text,model})=>({name,role,status,model,text}))},null,2))}
+    else{
+      const agents=[...new Set((job.steps||[]).map(s=>s.name).filter(Boolean))]
+      print(`[${job.status}] ${job.mode} · ${agents.join(', ')||'-'} · ${id}`)
+      if(job.note)print('참고: '+job.note)
+      const final=finalStep(job)
+      for(const s of job.steps||[])if(s!==final)print(`- ${s.name} ${s.role||''} · ${s.status}${s.status==='완료'&&s.text?' · '+clip(s.text.replace(/\s+/g,' '),160):''}`)
+      if(final)print(`\n--- ${final.role||'결과'} (${final.name}) ---\n${final.text.trim()}`)
+    }
+    return job.status==='완료'?0:1
   }
 
   const session=args.session===undefined?'기본':String(args.session).trim()
   if(!session||session.length>60)return fail('세션 이름은 1~60자여야 합니다.',2)
   const memoryPath='/sessions/memory?session='+encodeURIComponent(session)
+
+  const idCommand=['diff','apply','status','wait'].includes(command)
+  const timeout=args.timeout===undefined?180:Number(args.timeout)
+  if(idCommand&&!JOB_ID.test(rest[0]||''))return fail('작업 ID가 필요합니다.\n'+USAGE,2)
+  if(['ask','wait'].includes(command)&&(!Number.isFinite(timeout)||timeout<=0))return fail('--timeout은 양수(초)여야 합니다.',2)
+  if(args.continue!==undefined&&(command!=='ask'||args.continue!==true&&!JOB_ID.test(args.continue)))return fail('--continue는 ask에서 작업 ID와 함께 또는 단독으로 사용하세요.',2)
+  if(!['pull','sync','diff','apply','status','wait','sessions','ask','memory','open'].includes(command))return fail('알 수 없는 명령: '+command+'\n'+USAGE,2)
+  const prompt=rest.join(' ').trim()
+  const mode=args.mode||(args.continue?'Auto':'Discuss')
+  if(command==='ask'){
+    if(!prompt)return fail('요청 내용이 필요합니다.\n'+USAGE,2)
+    if(!MODES.includes(mode))return fail('--mode는 '+MODES.join('|')+' 중 하나여야 합니다.',2)
+    if(args.continue&&['Chat','Discuss'].includes(mode))return fail('--continue는 개발 작업에서 사용하세요.',2)
+  }
 
   try{
     if(command==='open'){
@@ -125,8 +248,19 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       return 0
     }
 
+    const initial=await request('/state')
+    selected=selectProject(initial)
+    const state=selected===initial.projectId?initial:await request('/state')
+
+    if(command==='sessions'){
+      const sessions=sessionList(state)
+      if(args.json)print(JSON.stringify(sessions,null,2))
+      else if(!sessions.length)print('저장된 대화가 없습니다.')
+      else for(const item of sessions)print(`${item.session} · ${item.states.join(' / ')||item.status} · ${item.recentId||'-'}`)
+      return 0
+    }
     if(command==='pull'){
-      const [memory,state]=await Promise.all([request(memoryPath),request('/state')])
+      const memory=await request(memoryPath)
       const messages=(state.jobs||[]).filter(j=>j.projectId===state.projectId&&j.session===session).slice(0,5).reverse().map(compactJob)
       if(args.json){print(JSON.stringify({project:state.project,projectId:state.projectId,session,memory,messages},null,2));return 0}
       print(memory.markdown||'[세션 장기 기억] (비어 있음)')
@@ -160,11 +294,20 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       return 0
     }
 
-    if(command==='diff'||command==='apply'){
+    if(idCommand){
       const id=rest[0]
-      if(!/^[a-f0-9-]{36}$/i.test(id||''))return fail('작업 ID가 필요합니다.\n'+USAGE,2)
-      const job=((await request('/state')).jobs||[]).find(j=>j.id===id)
-      if(!job)return fail('작업을 찾을 수 없습니다. ('+id+')')
+      const job=await findJob(id,state)
+      if(command==='wait')return await waitForJob(id,timeout,job)
+      if(command==='status'){
+        const status=jobStatus(job)
+        if(args.json)print(JSON.stringify(status,null,2))
+        else{
+          print(`[${status.label}] ${status.session} · ${status.mode||'-'} · ${id} · 미충족 ${status.unmet}건`)
+          for(const step of status.steps)print(`- ${step.name||'-'} · ${step.role||'-'} · ${step.status}`)
+          if(status.waiting)print('대기 이유 · '+(waitingLabel[status.waiting]||status.waiting))
+        }
+        return 0
+      }
       const change=await request('/diff/'+id)
       if(command==='diff'){
         const open=change.unmet??(job.quality?.evidence?.verdicts||[]).filter(v=>v.status==='미충족')
@@ -181,35 +324,30 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     }
 
     if(command==='ask'){
-      const prompt=rest.join(' ').trim()
-      if(!prompt)return fail('요청 내용이 필요합니다.\n'+USAGE,2)
-      const mode=args.mode||'Discuss'
-      if(!MODES.includes(mode))return fail('--mode는 '+MODES.join('|')+' 중 하나여야 합니다.',2)
-      const timeout=args.timeout===undefined?180:Number(args.timeout)
-      if(!Number.isFinite(timeout)||timeout<=0)return fail('--timeout은 양수(초)여야 합니다.',2)
-      const body={prompt,session,requestId:randomUUID(),source:'orca',...(mode==='Chat'?{chat:true}:{mode})}
+      const body={prompt,session,projectId:state.projectId,requestId:randomUUID(),source:'orca',...(mode==='Chat'?{chat:true}:{mode})}
+      if(args.continue){
+        const target={projectId:state.projectId,session,remote:state.remote}
+        const candidates=(state.jobs||[]).filter(job=>canContinue(job,target)&&job.steps?.some(s=>s.role==='개발'&&s.status==='완료'))
+        let parent
+        if(args.continue===true){
+          for(const candidate of candidates.filter(job=>!job.supersededBy).sort((a,b)=>(b.date??0)-(a.date??0))){
+            if(state.remote){
+              if(!candidate.changed)continue
+            }else{
+              try{if(!(await request('/diff/'+candidate.id)).diff)continue}
+              catch(error){if(error.status===409)continue;throw error}
+            }
+            parent=candidate
+            break
+          }
+        }else parent=candidates.find(job=>job.id===args.continue)
+        if(!parent)return fail('이 대화에서 이어갈 수 있는 완료된 작업이 없습니다.')
+        body.continueFrom=parent.id
+      }
       const {id}=await request('/jobs',body)
       if(!id)return fail('작업 ID를 받지 못했습니다.')
-      const deadline=now()+timeout*1000
-      let job
-      for(;;){
-        const state=await request('/state')
-        job=(state.jobs||[]).find(j=>j.id===id)
-        if(!job)return fail('작업을 찾을 수 없습니다. 선택된 프로젝트가 바뀌었는지 확인하세요. ('+id+')')
-        if(!RUNNING.has(job.status))break
-        if(now()>=deadline)return fail('시간 초과 · 작업은 계속 실행 중입니다 ('+id+', '+job.status+')',3)
-        await sleep(pollMs)
-      }
-      if(args.json){print(JSON.stringify({...compactJob(job),steps:(job.steps||[]).map(({name,role,status,text,model})=>({name,role,status,model,text}))},null,2))}
-      else{
-        const agents=[...new Set((job.steps||[]).map(s=>s.name).filter(Boolean))]
-        print(`[${job.status}] ${job.mode} · ${agents.join(', ')||'-'} · ${id}`)
-        if(job.note)print('참고: '+job.note)
-        const final=finalStep(job)
-        for(const s of job.steps||[])if(s!==final)print(`- ${s.name} ${s.role||''} · ${s.status}${s.status==='완료'&&s.text?' · '+clip(s.text.replace(/\s+/g,' '),160):''}`)
-        if(final)print(`\n--- ${final.role||'결과'} (${final.name}) ---\n${final.text.trim()}`)
-      }
-      return job.status==='완료'?0:1
+      stderr.write('작업 ID: '+id+'\n')
+      return await waitForJob(id,timeout)
     }
 
     if(command==='memory'){
@@ -234,7 +372,6 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       return 0
     }
   }catch(e){return fail(e.message)}
-  return fail('알 수 없는 명령: '+command+'\n'+USAGE,2)
 }
 
 function invokedDirectly(){

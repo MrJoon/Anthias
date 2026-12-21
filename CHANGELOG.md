@@ -4,6 +4,8 @@
 
 ### Added
 
+- Each browser tab and owner phone can view a different project. The project used for remote access is chosen separately, so switching no longer expires access keys.
+- The terminal bridge finds the project from the current folder and adds `sessions`, `status`, `wait`, `--project` and `ask --continue`.
 - A follow-up request continues from the previous unapplied result by default, in a new copy that leaves the earlier result intact. **Start fresh** begins from the source instead.
 - When a result conflicts with newer source, an AI can resolve it and Anthias checks that nothing was left unmerged.
 - **Apply and commit** saves a reviewed change without pushing, and **Match latest source** moves a result onto newer commits, checks it again and asks for a fresh review.

@@ -7,7 +7,7 @@ import {hub,github,githubDetail,environment,resource,localModel,connectorPort} f
 import {phone} from './phone.js'
 import {capture,closeScreens,undo,deployments,deploy} from './delivery.js'
 import {git} from './workspace.js'
-import {allowance,decision,deniedRecently,deferDenied} from './public/allocation.js'
+import {allowance,decision,deniedRecently,deferDenied,statusLabel} from './public/allocation.js'
 import {conclude,options as autonomyOptions,prioritize,canSpend,continuation,recordQuota,projection} from './autonomy.js'
 import {devices,ownerAction,needsPin} from './devices.js'
 import {basename,dirname} from 'node:path'
@@ -20,6 +20,7 @@ import {stage,discard,resolveAttachments,deliver,share,attachmentPrompt,imagePat
 import {SlackAccess} from './slack-access.js'
 import {isIP} from 'node:net'
 import http from 'node:http'
+import {AsyncLocalStorage} from 'node:async_hooks'
 import fs from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
@@ -40,6 +41,7 @@ import {contextFor} from './memory.js'
 import {verifyChanges,evaluateQuality,stepVerdicts,mergeVerdicts} from './verify.js'
 import {createTunnel} from './tunnel.js'
 
+const view=new AsyncLocalStorage()
 const health = new AgentHealth()
 const base = homedir()+'/.anthias/'+Buffer.from(process.cwd()).toString('base64url')
 fs.mkdirSync(base,{recursive:true,mode:0o700})
@@ -63,6 +65,9 @@ let catalog={models:{},versions:{}}
 const readingsPath=base+'/quota-history.json'
 let readings=fs.existsSync(readingsPath)?JSON.parse(fs.readFileSync(readingsPath,'utf8')):[]
 function scan(){
+  return view.exit(scanProviders)
+}
+function scanProviders(){
   if(!scanning)scanning=discover(settings.enabled,verified).then(result=>{
     ;({available,providers,quota,checkedAt}=result)
     for(const [name,q] of Object.entries(quota||{})){
@@ -94,10 +99,12 @@ for(const job of jobs)if(isSynced(job)){
 const sessionMemory=createSessionMemory(base+'/session-memory.json')
 const registry=base+'/projects.json'
 const config=fs.existsSync(registry)?JSON.parse(fs.readFileSync(registry)):{items:[{id:'default',name:basename(process.cwd()),root:process.cwd()}],selected:'default'}
-const current=()=>config.items.find(p=>p.id===config.selected)
-const slackForProject=()=>new SlackAccess(base+'/slack-'+config.selected+'.json',undefined,Date.now,base+'/otp-blocks.json')
-let slack=slackForProject()
-const scoped=()=>jobs.filter(j=>j.projectId===config.selected)
+const viewId=()=>view.getStore()??config.selected
+const current=()=>config.items.find(p=>p.id===viewId())
+const slackForProject=id=>new SlackAccess(base+'/slack-'+id+'.json',undefined,Date.now,base+'/otp-blocks.json')
+let slack=slackForProject(config.selected)
+const jobNotifier=job=>job.projectId===config.selected?slack:slackForProject(job.projectId)
+const scoped=()=>jobs.filter(j=>j.projectId===viewId())
 for(const j of jobs){
   j.projectId??='default'
   j.session??='기본'
@@ -160,8 +167,8 @@ const saveProjects=()=>{
   fs.writeFileSync(registry+'.tmp',JSON.stringify(config),{mode:0o600})
   fs.renameSync(registry+'.tmp',registry)
 }
-const locked=(id=config.selected)=>managing||[...recoveries.values()].some(job=>job.projectId===id)
-const active=(id=config.selected)=>locked(id)||jobs.some(job=>job.projectId===id&&(job.status==='실행 중'||porting.has(job.id)))
+const locked=(id=viewId())=>managing||[...recoveries.values()].some(job=>job.projectId===id)
+const active=(id=viewId())=>locked(id)||jobs.some(job=>job.projectId===id&&(job.status==='실행 중'||porting.has(job.id)))
 const currentGrant=()=>grant?.expires>Date.now()?grant:null
 // Constant-time bearer comparison; the length check keeps timingSafeEqual from throwing.
 function sameSecret(a,b){
@@ -193,7 +200,8 @@ function route(job,project=current()){
 function supports(mode,job={}){
   if(Object.hasOwn(agents,mode))return permitted(job,false).includes(mode)
   if(!['Auto','Review','Parallel','Discuss'].includes(mode))return false
-  const project=config.items.find(p=>p.id===job.projectId)||current()
+  const project=job.projectId===undefined?current():config.items.find(p=>p.id===job.projectId)
+  if(!project)return false
   return route({prompt:'',remote:job.remote,when:job.when,id:job.id},project).length>=(mode==='Review'?2:1)
 }
 
@@ -223,29 +231,33 @@ function launch(job){
   save()
   const ticket=++measurement
   const overlap=jobs.some(j=>j!==job&&j.status==='실행 중')
-  void start(job,handle,overlap||job.resuming?null:ticket)
+  view.exit(()=>void start(job,handle,overlap||job.resuming?null:ticket))
 }
 
 const queues=new Map()
 function queueFor(id){
-  if(!queues.has(id))queues.set(id,createQueue({jobs,currentId:()=>id,active:()=>locked(id),launch,save,supports}))
+  if(!queues.has(id))queues.set(id,view.exit(()=>createQueue({jobs,currentId:()=>id,active:()=>locked(id),launch,save,supports})))
   return queues.get(id)
 }
 queue={
-  enqueue:(job,when)=>queueFor(job.projectId).enqueue(job,when),
-  cancel:id=>scoped().some(j=>j.id===id)&&queueFor(config.selected).cancel(id),
-  pump(){
-    if(shuttingDown||managing)return
-    for(const [key,job] of recoveries){
-      if(blocked(jobs,job))continue
-      recoveries.delete(key)
-      job.resuming=true
-      job.recovered=true
-      launch(job)
-    }
-    for(const project of config.items)queueFor(project.id).pump()
+  enqueue:(job,when)=>view.exit(()=>queueFor(job.projectId).enqueue(job,when)),
+  cancel(id){
+    const job=scoped().find(j=>j.id===id)
+    return job&&view.exit(()=>queueFor(job.projectId).cancel(id))
   },
+  pump:()=>view.exit(pumpQueues),
   close:()=>{for(const q of queues.values())q.close()}
+}
+function pumpQueues(){
+  if(shuttingDown||managing)return
+  for(const [key,job] of recoveries){
+    if(blocked(jobs,job))continue
+    recoveries.delete(key)
+    job.resuming=true
+    job.recovered=true
+    launch(job)
+  }
+  for(const project of config.items)queueFor(project.id).pump()
 }
 for(const p of config.items)queueFor(p.id)
 
@@ -289,6 +301,20 @@ const integrationActions=new Set(['apply','commit','publish'])
 const integrationBusy={error:'busy',reason:'작업이 처리 중입니다. 잠시 후 다시 시도하세요.'}
 const integrationUnavailable={error:'unavailable',reason:'현재 작업 상태에서는 요청을 처리할 수 없습니다.'}
 const unmetVerdicts=job=>(job.quality?.evidence?.verdicts??evaluateQuality(job).evidence.verdicts).filter(v=>v.status==='미충족')
+// Same rule as the conversation list: approvals always count, results only while they are the newest.
+function attentionCount(rows){
+  const seen=new Set()
+  let count=0
+  for(const job of [...rows].sort((a,b)=>b.date-a.date)){
+    if(job.status===pending){count++;continue}
+    if(job.chat||job.synced||job.supersededBy||job.mode==='Discuss'||manage.busy(job)||['거절','취소됨'].includes(job.status)||
+      job.continueFrom&&job.status!=='완료'||seen.has(job.session))continue
+    seen.add(job.session)
+    if(job.applied||job.undone||job.archived)continue
+    if(['보완 필요','검토 필요','실패','검증 실패'].includes(statusLabel(job))||job.status==='완료'&&job.changed===true)count++
+  }
+  return count
+}
 function integrationBlock(job,acceptUnmet){
   if(job.validation?.ok===false)return {error:'validation_failed',reason:'변경 검증에 실패했습니다. 검증 결과를 확인하세요.'}
   if(!acceptUnmet&&unmetVerdicts(job).length)return {error:'unmet_verdict',reason:'미충족 검토 항목이 있습니다. 항목을 확인해 주세요.'}
@@ -352,7 +378,6 @@ async function runVerify(job,signal=controllers.get(job.id)?.signal){
 
 async function start(job,controller,ticket){
   const project=config.items.find(p=>p.id===job.projectId)
-  const notifier=project?.id===config.selected?slack:new SlackAccess(base+'/slack-'+job.projectId+'.json')
   const rank=request=>route({...request,remote:job.remote,when:job.when,id:job.id,floor:job.floor,strategy:job.strategy},project)
   const timer=job.deadline?setTimeout(()=>controller.abort(),Math.max(0,job.deadline-Date.now())):null
   let before
@@ -637,7 +662,7 @@ async function start(job,controller,ticket){
         if(ticket!==measurement){job.meter={reason:'동시 실행'};save();return}
         job.meter=observe(job,before,after)
         Object.assign(quota,after)
-        notifier.observeQuota(after)
+        jobNotifier(job).observeQuota(after)
         job.quotaUsed=quotaChange(before,after,job.steps)
         job.weekUsed=quotaChange(before,after,job.steps,'week')
         save()
@@ -645,7 +670,7 @@ async function start(job,controller,ticket){
       if(job.trial)await finish
     }
     void mobile.notify(job).catch(()=>{})
-    void notifier.notify(job).catch(()=>{})
+    void jobNotifier(job).notify(job).catch(()=>{})
     if(!shuttingDown)queue.pump()
   }
 }
@@ -774,6 +799,18 @@ function handler(external){
       return reply(401,{slack:slack.mode!=='off'})
     }
     if(remote&&req.url==='/state'&&req.headers['x-anthias-login']==='1'&&!slackSession)slack.alert('외부 키 인증 성공')
+    const id=localOrOwner?req.headers['x-anthias-view']??config.selected:config.selected
+    if(!config.items.some(p=>p.id===id))return reply(409,{error:'project'})
+    // The authorized project stays fixed while reading the body or awaiting tools.
+    return view.run(id,handleView,req,reply,{id,external,device,trusted,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,requester})
+  }
+
+  async function handleView(req,reply,{id,external,device,trusted,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,requester}){
+    if(!remote&&req.method==='GET'&&req.url.startsWith('/jobs/project/')){
+      const job=jobs.find(j=>j.id===req.url.slice('/jobs/project/'.length))
+      if(!job||!config.items.some(p=>p.id===job.projectId))return reply(404)
+      return reply(200,{projectId:job.projectId})
+    }
     if(!remote&&req.method==='GET'&&req.url.startsWith('/diff/')){
       const job=scoped().find(j=>j.id===req.url.slice(6))
       if(!job||job.status==='실행 중')return reply(409)
@@ -795,11 +832,12 @@ function handler(external){
       }catch{return reply(400)}
     }
     await ready
-    if(device&&!validDevice())return reply(401)
+    if((remote&&id!==config.selected)||(device&&!validDevice()))return reply(401)
+    if(!current())return reply(409,{error:'project'})
     if(remote&&!device&&(slackSession?slack.session(secret)!==slackSession:!sameSecret(secret,key)&&!sameSecret(secret,currentGrant()?.secret)))return reply(401,{slack:slack.mode!=='off'})
     if(req.method==='GET' && req.url==='/state'){
       const directShared=Boolean(shareDirectChat&&slackSession?.direct)
-      const data={routingPolicy:settings.routing,project:current().name,projectId:config.selected,remote,available:permitted({remote},false),quota,checkedAt,
+      const data={routingPolicy:settings.routing,project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
         order:route({prompt:'',remote}).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared)}
       if(remote){
         const {auto,crossReview,fallback,strategy}=settings.routing
@@ -811,37 +849,39 @@ function handler(external){
         data.creationMode=creationMode()
         data.creationResult=pendingCreation()?.owner===(slackSession||access)?{name:creationRequest.name,status:'pending'}:creationResults.get(slackSession||access)
       }
-      if(remote&&requester&&!device)data.choices=config.items.filter(p=>p.policy?.listed&&p.id!==config.selected).map(({id,name})=>({id,name}))
+      if(remote&&requester&&!device)data.choices=config.items.filter(p=>p.policy?.listed&&p.id!==viewId()).map(({id,name})=>({id,name}))
       if(remote&&current().policy?.allowRemote===false)data.requestsBlocked=true
       if(!remote){
+        data.defaultProjectId=config.selected
         data.limits=limits
         data.switchRequest=switchRequest
         data.creationFolder=current().creation?.root||homedir()+'/Anthias-Projects'
-        const pending=pendingCreation()
+        const pending=viewId()===config.selected&&pendingCreation()
         if(pending)data.creationRequest={name:pending.name,id:pending.id}
         data.allMetrics=metrics(jobs.filter(j=>config.items.some(p=>p.id===j.projectId)))
         data.projectSummary=config.items.map(p=>{
           const rows=jobs.filter(j=>j.projectId===p.id)
-          return {id:p.id,name:p.name,running:rows.filter(manage.busy).length,applied:rows.filter(j=>j.applied).length,periods:metrics(rows).periods,changes:rows.filter(j=>j.applied||j.commit).slice(0,10).map(({date,prompt,commit})=>({date,prompt:prompt.slice(0,70),commit}))}
+          return {id:p.id,name:p.name,running:rows.filter(manage.busy).length,
+            active:rows.filter(j=>j.status==='실행 중').length,attention:attentionCount(rows),applied:rows.filter(j=>j.applied).length,periods:metrics(rows).periods,changes:rows.filter(j=>j.applied||j.commit).slice(0,10).map(({date,prompt,commit})=>({date,prompt:prompt.slice(0,70),commit}))}
         })
       }
       if(remote&&slackSession?.direct){
-        const experiment=center.get(config.selected).experiment
+        const experiment=center.get(viewId()).experiment
         data.savings=report(scoped().filter(j=>j.directRequest),experiment?.baseline)
         data.remoteExperiment=experiment
       }
       if(remoteDesign())data.design=designState()
       if(remote){
         data.slackEnabled=slack.mode!=='off'
-        data.sessionMemory=sessionMemory.list(config.selected,!directShared)
+        data.sessionMemory=sessionMemory.list(viewId(),!directShared)
       }
       if(slackSession)data.sessionExpires=slackSession.expires
       if(!remote) Object.assign(data,{design:designState(),versions:catalog.versions,mainChat:settings.mainChat||null,tunnel:tunnel.status(),notifications:!!slack.notifications,slack:slack.status(),key,grant:access,projects:config.items,providers,preferred:settings.preferred,reserve:settings.reserve,recoveryFloor:settings.recoveryFloor,stats:learn(jobs)})
       if(!remote){
-        data.hub=center.get(config.selected)
+        data.hub=center.get(viewId())
         data.savings=report(scoped(),data.hub.experiment?.baseline)
         data.preferred={...data.preferred,...data.hub.roles}
-        data.sessionMemory=sessionMemory.list(config.selected,false)
+        data.sessionMemory=sessionMemory.list(viewId(),false)
         if(device)data.pushEnabled=mobile.enabled(device.id)
       }
       if(!remote){data.effectiveQuota=allowance(quota,jobs);data.deferred=deniedRecently(scoped(),'개발')}
@@ -861,10 +901,9 @@ function handler(external){
     if(req.method==='GET'&&(req.url==='/sessions/memory'||req.url.startsWith('/sessions/memory?'))){
       try{
         const url=new URL(req.url,'http://127.0.0.1')
-        const pid=remote?config.selected:(url.searchParams.get('projectId')||config.selected)
+        const pid=viewId()
         const session=(url.searchParams.get('session')||'기본').trim()
         const memRemote=remote&&!(shareDirectChat&&slackSession?.direct)
-        if(!config.items.some(p=>p.id===pid))return reply(409)
         if(!session||session.length>60)return reply(400)
         return reply(200,{entry:sessionMemory.get(pid,session,memRemote),markdown:sessionMemory.renderContext(pid,session,'',{remote:memRemote,maxChars:2400}),sessions:sessionMemory.list(pid,memRemote)})
       }catch{return reply(400)}
@@ -883,7 +922,8 @@ function handler(external){
     }catch{return reply(400)}
 
     // The body may arrive after the project or remote grant was changed.
-    if(device&&!validDevice())return reply(401)
+    if((remote&&id!==config.selected)||(device&&!validDevice()))return reply(401)
+    if(!current())return reply(409,{error:'project'})
     if(remote&&!device&&(slackSession?slack.session(secret)!==slackSession:!sameSecret(secret,currentGrant()?.secret)))return reply(401)
     if(!external&&req.url==='/devices'){
       if(body.action==='list')return reply(200,{devices:accessList.list()})
@@ -893,7 +933,7 @@ function handler(external){
     }
     if(trusted){
       if(!ownerAction(req.url,body.action))return reply(403)
-      if(req.headers['x-anthias-project']!==config.selected)return reply(409)
+      if(req.headers['x-anthias-project']!==viewId())return reply(409)
       if(req.url==='/project'&&(!config.items.some(p=>p.id===body.id)||body.path))return reply(403)
       if(req.url==='/manage'&&['create','clone'].includes(body.action)){
         if(body.parent||body.path)return reply(403)
@@ -946,7 +986,7 @@ function handler(external){
       }catch{return reply(422)}
     }
     if(req.url==='/upload'){
-      if(body.projectId!==config.selected)return reply(409)
+      if(body.projectId!==viewId())return reply(409)
       const created=creationResults.get(slackSession||access)
       if(body.createdId!==undefined&&(!remote||created?.status!=='created'||created.id!==body.createdId))return reply(409)
       const target=body.createdId===undefined?current():config.items.find(p=>p.id===created.id)
@@ -957,14 +997,14 @@ function handler(external){
         // Only this PC may name a path; a remote client could otherwise read any file.
         if(target!==current()||body.path!==undefined&&external)return reply(403)
         try{
-          if(body.discard!==undefined){discard(base,config.selected,body.discard);return reply(200)}
-          return reply(201,stage(base,config.selected,body,jobs.flatMap(j=>(j.attachments||[]).map(a=>a.id))))
+          if(body.discard!==undefined){discard(base,viewId(),body.discard);return reply(200)}
+          return reply(201,stage(base,viewId(),body,jobs.flatMap(j=>(j.attachments||[]).map(a=>a.id))))
         }catch{return reply(400)}
       }
       try{return reply(upload(target.root,body))}catch{return reply(400)}
     }
     if(remote&&req.url==='/project-create'){
-      if(body.projectId!==config.selected||creationMode()==='off'||Object.keys(body).some(k=>!['projectId','name'].includes(k)))return reply(403)
+      if(body.projectId!==viewId()||creationMode()==='off'||Object.keys(body).some(k=>!['projectId','name'].includes(k)))return reply(403)
       if(managing||pendingCreation()||switchRequest&&creationMode()==='ask')return reply(409)
       try{
         manage.checkCreationName(body.name)
@@ -979,12 +1019,12 @@ function handler(external){
     }
     if(remote&&req.url==='/switch-request'){
       if(pendingCreation()||switchRequest&&switchRequest!==body.id)return reply(409)
-      if(body.projectId!==config.selected||!requester||!config.items.some(p=>p.id===body.id&&p.policy?.listed&&p.id!==config.selected))return reply(403)
+      if(body.projectId!==viewId()||!requester||!config.items.some(p=>p.id===body.id&&p.policy?.listed&&p.id!==viewId()))return reply(403)
       switchRequest=body.id
       return reply(202)
     }
     if(!remote&&req.url==='/manage'){
-      if(body.projectId!==config.selected||managing)return reply(409)
+      if(body.projectId!==viewId()||managing)return reply(409)
       const {action}=body, rows=scoped(), item=config.items.find(p=>p.id===body.id)
       const protectedRoots=[...config.items,...(config.detached||[])].map(p=>p.root)
       try{
@@ -997,11 +1037,11 @@ function handler(external){
           if(!['off','ask','direct'].includes(body.mode))return reply(400)
           const root=body.mode==='off'?undefined:manage.creationFolder(body.root)
           current().creation={mode:body.mode,root}
-          creationRequest=null
+          if(viewId()===config.selected)creationRequest=null
           saveProjects()
         }else if(action==='creationDecision'){
           const req=pendingCreation()
-          if(!req||req.id!==body.id||creationMode()!=='ask')return reply(409)
+          if(viewId()!==config.selected||!req||req.id!==body.id||creationMode()!=='ask')return reply(409)
           if(body.approve===true){
             if(!await createFromName(req.name,req.owner))return reply(409)
           }else creationResults.set(req.owner,{name:req.name,status:'denied'})
@@ -1014,12 +1054,12 @@ function handler(external){
         }else if(action==='thread'){
           const from=body.thread?.session,renaming=body.thread?.action==='rename'
           // Never overwrite another session's memory, even one without visible tasks.
-          if(renaming&&typeof body.thread.name==='string'&&sessionMemory.exists(config.selected,body.thread.name.trim()))return reply(409)
+          if(renaming&&typeof body.thread.name==='string'&&sessionMemory.exists(viewId(),body.thread.name.trim()))return reply(409)
           const group=manage.manageThread(rows,body.thread)
-          if(renaming)sessionMemory.rename(config.selected,from,group[0].session)
+          if(renaming)sessionMemory.rename(viewId(),from,group[0].session)
           if(body.thread.action==='delete'){
             for(const job of group)jobs.splice(jobs.indexOf(job),1)
-            for(const remote of [false,true])sessionMemory.clear({projectId:config.selected,session:from,remote})
+            for(const remote of [false,true])sessionMemory.clear({projectId:viewId(),session:from,remote})
           }
           save()
         }else if(action==='storage')return reply(200,manage.storage(rows.filter(j=>!j.appliedHash),null,protectedRoots))
@@ -1048,12 +1088,14 @@ function handler(external){
           else if(action==='favorite')item.favorite=!item.favorite
           else if(action==='policy'&&item===current()){
             item.policy=manage.policy(body.policy)
-            if(!item.policy.allowRemote)creationRequest=null
+            if(item.id===config.selected&&!item.policy.allowRemote)creationRequest=null
           }
           else if(action==='remove'){
-            if(item===current()||jobs.some(j=>j.projectId===item.id&&manage.busy(j)))return reply(409)
+            if(item===current()||item.id===config.selected||active(item.id)||jobs.some(j=>j.projectId===item.id&&manage.busy(j)))return reply(409)
             config.items.splice(config.items.indexOf(item),1)
             ;(config.detached??=[]).push(item)
+            queues.get(item.id)?.close()
+            queues.delete(item.id)
           }else return reply(400)
           if(!item.policy?.listed||action==='remove')if(switchRequest===item.id)switchRequest=null
           saveProjects()
@@ -1062,7 +1104,7 @@ function handler(external){
       }catch{return reply(400)}
     }
     if(!remote&&req.url==='/capture'){
-      if(body.projectId!==config.selected)return reply(409)
+      if(body.projectId!==viewId())return reply(409)
       let root=current().root
       if(body.id!==undefined){
         const job=scoped().find(j=>j.id===body.id)
@@ -1076,7 +1118,7 @@ function handler(external){
       try{return reply(200,await capture(root,body.device,[port,port+1],body,device?.id||'local'))}catch{return reply(422)}
     }
     if(!remote&&req.url==='/deploy'){
-      if(body.projectId!==config.selected||active())return reply(409)
+      if(body.projectId!==viewId()||active())return reply(409)
       try{
         const root=current().root
         if(body.action==='list')return reply(200,{names:deployments(root),commit:git(root,['rev-parse','HEAD']).trim(),branch:git(root,['branch','--show-current']).trim()})
@@ -1097,7 +1139,7 @@ function handler(external){
     if(req.url==='/design'){
       const {action,name}=body
       if(!validDesign(name))return reply(400)
-      const allowed=()=>body.projectId===config.selected&&name&&settings.design===name&&
+      const allowed=()=>body.projectId===viewId()&&current()&&(!remote||viewId()===config.selected)&&name&&settings.design===name&&
         (!device||validDevice())&&(!remote||remoteDesign())&&settings.designOptions?.mode!=='off'
       if(['generate','refresh','list','clear'].includes(action)){
         if(remote&&(action==='clear'||action==='generate'&&body.count>settings.designOptions.count))return reply(403)
@@ -1115,11 +1157,12 @@ function handler(external){
       }else if(action==='check'&&name){
         if(!await design.check(name,true))return reply(409)
         if(device&&!validDevice())return reply(401)
+        if(!current())return reply(409,{error:'project'})
       }else if(action==='save'){
         try{
           const options=designOptions(body.options)
           if(external&&options.remote!==!!current().shareDesign)return reply(403)
-          if(body.projectId!==undefined&&body.projectId!==config.selected)return reply(409)
+          if(body.projectId!==undefined&&body.projectId!==viewId())return reply(409)
           if(options.remote&&!body.projectId)return reply(409)
           current().shareDesign=!!name&&options.mode!=='off'&&options.remote
           saveProjects()
@@ -1132,8 +1175,8 @@ function handler(external){
     }
     if(req.url==='/sessions/memory'){
       if(remote&&(!requester||current().policy?.allowRemote===false))return reply(403)
-      const pid=remote?config.selected:(body.projectId===undefined?config.selected:body.projectId)
-      if(typeof pid!=='string'||!config.items.some(p=>p.id===pid))return reply(409)
+      const pid=viewId()
+      if(!remote&&body.projectId!==undefined&&body.projectId!==pid)return reply(409,{error:'project'})
       const rawSession=body.session===undefined?'기본':body.session
       if(typeof rawSession!=='string'||!rawSession.trim()||rawSession.length>60)return reply(400)
       const session=rawSession.trim()
@@ -1185,7 +1228,7 @@ function handler(external){
       return reply(200)
     }
     if(!remote&&req.url==='/dev'){
-      if(body.projectId!==config.selected||active())return reply(409)
+      if(body.projectId!==viewId()||active())return reply(409)
       try{return reply(200,await devAction(current().root,(( {projectId,...args} )=>args)(body)))}
       catch(e){return reply(400,{error:e.message})}
     }
@@ -1260,9 +1303,14 @@ function handler(external){
     }
     if(!remote && req.url==='/project'){
       if(managing) return reply(409)
+      if(body.action!==undefined&&!['register','default'].includes(body.action))return reply(400)
       try{
         // Stage everything first; only mutate live state after the registry write succeeded.
         let selected=config.items.find(p=>p.id===body.id)
+        if(body.action==='default'){
+          if(!selected)return reply(409,{error:'project'})
+          if(selected.id===config.selected)return reply(200)
+        }
         let items=config.items, detached=config.detached
         if(!selected){
           const item=register(body.path)
@@ -1273,14 +1321,16 @@ function handler(external){
             items=[...items,selected]
           }
         }
-        const nextConfig={...config,items,selected:selected.id}
+        const registerOnly=body.action==='register'
+        const nextConfig={...config,items,selected:registerOnly?config.selected:selected.id}
         if(detached!==undefined)nextConfig.detached=detached
-        const nextSlack=new SlackAccess(base+'/slack-'+selected.id+'.json',undefined,Date.now,base+'/otp-blocks.json')
+        const nextSlack=registerOnly?null:slackForProject(selected.id)
         fs.writeFileSync(registry+'.tmp',JSON.stringify(nextConfig),{mode:0o600})
         fs.renameSync(registry+'.tmp',registry)
         const previous=slack
         config.items=items
         if(detached!==undefined)config.detached=detached
+        if(registerOnly)return reply(200,{id:selected.id})
         config.selected=selected.id
         slack=nextSlack
         switchRequest=null
@@ -1412,14 +1462,14 @@ function handler(external){
         }
         launch(job)
       }else return reply(400)
-      center.log(config.selected,device?.name||'PC',body.action,job.id)
+      center.log(viewId(),device?.name||'PC',body.action,job.id)
       return reply(200)
     }
     if(req.url!=='/jobs') return reply(404)
     // Recheck after reading the body in case the key was revoked during upload.
     if(remote && !device && (slackSession?slack.session(secret)!==slackSession:currentGrant()!==access)) return reply(401,{slack:slack.mode!=='off'})
     if(slackSession?.away&&access!==slackSession&&currentGrant()!==access)return reply(409)
-    if(body.projectId && body.projectId!==config.selected)return reply(409,body.continueFrom?invalidParent:{})
+    if(body.projectId && body.projectId!==viewId())return reply(409,body.continueFrom?invalidParent:{})
     if(locked())return reply(409,integrationBusy)
     if(remote&&current().policy?.allowRemote===false)return reply(403)
     // A lost response must not enqueue work twice. Store only a digest,
@@ -1427,7 +1477,7 @@ function handler(external){
     let receipt
     if(body.requestId!==undefined){
       if(typeof body.requestId!=='string'||!/^[a-f0-9-]{36}$/i.test(body.requestId))return reply(400)
-      receipt=createHash('sha256').update(JSON.stringify([external?secret:'local',config.selected,body])).digest('hex')
+      receipt=createHash('sha256').update(JSON.stringify([external?secret:'local',viewId(),body])).digest('hex')
       const existing=scoped().find(j=>j.receipt===receipt)
       if(existing)return reply(202,{id:existing.id,status:existing.status})
     }
@@ -1461,7 +1511,7 @@ function handler(external){
     if(typeof prompt!=='string'|| !prompt.trim()||prompt.length>4000||!available.length||
        !['Auto','Review','Parallel','Discuss',...available].includes(mode)) return reply(400)
     if(!available.includes(mode)&&!settings.routing.auto)return reply(409)
-    const job={chat,recover:!remote&&body.recover===true,repair:!remote&&body.repair===true,id:randomUUID(),projectId:config.selected,tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),remote,date:Date.now(),steps:[],status:pending}
+    const job={chat,recover:!remote&&body.recover===true,repair:!remote&&body.repair===true,id:randomUUID(),projectId:viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),remote,date:Date.now(),steps:[],status:pending}
     if(body.continueFrom){
       job.continueFrom=body.continueFrom
       if(body.resolve)job.resolve=true
@@ -1471,7 +1521,7 @@ function handler(external){
     const reason=waiting(jobs,job)
     const queued=localOrOwner&&(body.queue===true||!!reason)
     const when=body.queue===true?body.when||0:0
-    const scope=queued?{when}:{remote}
+    const scope=queued?{when,projectId:job.projectId}:{remote,projectId:job.projectId}
     if(available.includes(mode)?!permitted(scope,false).includes(mode):permitted(scope).length<(mode==='Review'?2:1))return reply(409)
     const wait=remote&&!access.direct&&access.remaining===0
     if(wait&&scoped().filter(j=>j.status===pending).length>=5)return reply(429)
@@ -1495,7 +1545,7 @@ function handler(external){
     }
     if(body.designId!==undefined){
       if(chat||typeof body.designId!=='string'||(remote&&!remoteDesign())||settings.designOptions?.mode==='off')return reply(403)
-      try{board.reference(config.selected,settings.design,body.designId)}catch{return reply(409)}
+      try{board.reference(viewId(),settings.design,body.designId)}catch{return reply(409)}
       job.designId=body.designId
     }
     if(receipt)job.receipt=receipt
@@ -1505,7 +1555,7 @@ function handler(external){
     if(body.attachments?.length){
       if(remote&&!access.direct)return reply(403)
       job.hasAttachment=true
-      try{job.attachments=resolveAttachments(base,config.selected,body.attachments)}catch{return reply(400)}
+      try{job.attachments=resolveAttachments(base,viewId(),body.attachments)}catch{return reply(400)}
     }
     if(queued){
       if(!queue.enqueue(job,when))return reply(400)
@@ -1515,8 +1565,13 @@ function handler(external){
     jobs.unshift(job)
     if(device)center.log(job.projectId,device.name,'request',job.id)
     if(wait && slackSession?.request && !slackSession.away)sessionOwners.set(job,slackSession)
-    if(wait){save();void mobile.notify(job).catch(()=>{});void slack.notify(job).catch(()=>{})}
-    else {
+    if(wait){
+      save()
+      view.exit(()=>{
+        void mobile.notify(job).catch(()=>{})
+        void jobNotifier(job).notify(job).catch(()=>{})
+      })
+    }else{
       if(remote&&!access.direct) access.remaining--
       launch(job)
     }

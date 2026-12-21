@@ -36,6 +36,7 @@ export function usageLine(job){
   }).join('  /  ')
 }
 const labels={chat:'대화',dash:'대시보드',tools:'프로젝트',prefs:'설정',detail:'실행 상세'}
+let selectView
 let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false
 const session=j=>j.session||'기본'
 export function threadState(threadJobs,limits){
@@ -600,11 +601,10 @@ const introLabels={
   "연결 검사 (토큰 사용)": "Test connection (uses tokens)",
   "연결 설정 열기 ›": "Connection settings ›",
   "다시 확인": "Check again",
-  "마지막 커밋으로 작업 복사본을 만듭니다. 프로젝트를 전환하면 기존 외부 연결은 만료됩니다.": "Anthias works on a copy of the last saved Git version. Switching projects ends existing remote connections.",
+  "마지막 커밋으로 작업 복사본을 만듭니다.": "Anthias works on a copy of the last saved Git version.",
   "작업할 프로젝트": "Project",
   "또는 새 Git 저장소의 절대 경로": "Optional full path to an existing Git project",
   "첫 작업 준비": "Preview first task",
-  "프로젝트를 전환하고 기존 외부 연결을 종료할까요?": "Switch projects and end existing remote connections?",
   "프로젝트의 구조와 주요 실행 흐름을 설명해 줘.": "Explain what this project contains and how it works.",
   " · 자동 선택 · 낮은 추론 강도": " · Auto · Low reasoning",
   "실행하면 선택된 제공자에게 요청과 프로젝트 정보가 전달되며 토큰이 사용됩니다.": "Running this task sends your request and project information to the selected AI provider and uses tokens.",
@@ -668,6 +668,7 @@ function wizard(dialog,dismiss,tr,toggle){
       const result=await r.json()
       if(!dialog.open||dialog.wizard!==render)return
       if(path==='/jobs')jobId=result.id
+      else if(path==='/project')await selectView?.(result.id)
       else {
         const response=await authorized('/state',{cache:'no-store'})
         if(!response.ok)throw Error(tr('상태를 다시 확인하세요.'))
@@ -723,7 +724,7 @@ function wizard(dialog,dismiss,tr,toggle){
       button(tr('다시 확인'),()=>send('/providers',{action:'refresh'},0))
       button(tr('프로젝트 선택'),()=>render(1),true).disabled=!data.available.length
     }else if(page===1){
-      add(dialog,'p','',tr('마지막 커밋으로 작업 복사본을 만듭니다. 프로젝트를 전환하면 기존 외부 연결은 만료됩니다.'))
+      add(dialog,'p','',tr('마지막 커밋으로 작업 복사본을 만듭니다.'))
       if(data.project==='Anthias-Practice')add(dialog,'p','',tr('연습 프로젝트를 그대로 선택하세요. 아래 경로는 비워 두세요.'))
       const pick=add(dialog,'select','')
       pick.setAttribute('aria-label',tr('작업할 프로젝트'))
@@ -735,8 +736,8 @@ function wizard(dialog,dismiss,tr,toggle){
       path.setAttribute('aria-label',path.placeholder)
       button(tr('첫 작업 준비'),()=>{
         if(!path.value.trim()&&pick.value===data.projectId)return render(2)
-        if(window.confirm(tr('프로젝트를 전환하고 기존 외부 연결을 종료할까요?')))
-          send('/project',path.value.trim()?{path:path.value.trim()}:{id:pick.value},2)
+        if(path.value.trim())return send('/project',{action:'register',path:path.value.trim()},2)
+        void selectView?.(pick.value).then(()=>render(2))
       },true)
     }else if(page===2){
       const prompt=tr('프로젝트의 구조와 주요 실행 흐름을 설명해 줘.')
@@ -919,7 +920,11 @@ function setup(){
   $('#sheetShade').onclick=()=>options(false)
   $('#activeModel').onclick=()=>options($('#quickOptions').hidden)
   window.addEventListener('anthias:detail',event=>{
-    if(data.jobs.some(j=>j.id===event.detail))show('detail',event.detail)
+    const target=event.detail
+    const id=typeof target==='string'?target:target?.id
+    if(!data.jobs.some(j=>j.id===id))return
+    if(target?.session)changeThread(target.session)
+    show('detail',id)
   })
   for(const b of document.querySelectorAll('[data-screen]'))b.onclick=()=>show(b.dataset.screen)
   $('#searchThread').oninput=filterThreads
@@ -1164,7 +1169,8 @@ function setup(){
   $('#newThread').onclick=()=>$('#fresh').click()
   mountGraph(data)
 }
-export function mountConversation(state){
+export function mountConversation(state,changeView){
+  selectView=changeView??selectView
   const switched=data?.projectId!==state.projectId||!$('#messages').children.length
   data=state
   $("#dock").classList.toggle("remote",state.remote)

@@ -90,8 +90,9 @@ export function mountNotifications(state){
   const ctrl=ensure(panel)
   ctrl.box.hidden=!state||!!state.remote||!!state.device
   if(ctrl.box.hidden)return
-  if(ctrl.projectId!==state.projectId)ctrl.box.querySelector('#slackJobNotifyResult').textContent=''
-  ctrl.projectId=state.projectId
+  const projectId=state.defaultProjectId||state.projectId
+  if(ctrl.projectId!==projectId)ctrl.box.querySelector('#slackJobNotifyResult').textContent=''
+  ctrl.projectId=projectId
   ctrl.registered=Boolean(state.slack?.registered)
   ctrl.enabled=Boolean(state.notifications)
   ctrl.events=state.webhooks?.events||defaults

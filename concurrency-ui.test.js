@@ -367,3 +367,63 @@ test('앞 결과 선택은 대화마다 유지되고 새로 시작하면 continu
   link(2,'최신 결과 보기').click()
   assert(!cards[0].hidden)
 })
+
+test('프로젝트 보기는 탭에 남고 외부 접속 프로젝트 지정에만 경고한다',async t=>{
+  const projects=[{id:'a',name:'First'},{id:'b',name:'Second'}]
+  const state={projects,jobs:[],remote:false,available:['Codex'],order:['Codex'],quota:{},
+    providers:[],preferred:{},stats:{},slack:{},projectSummary:[
+      {id:'a',name:'First',active:1,attention:2},{id:'b',name:'Second',active:0,attention:1},
+    ]}
+  let defaultProjectId='a'
+  const requests=[]
+  const {window,el}=bootDom(t,state,async (url,options)=>{
+    const view=options?.headers?.['X-Anthias-View']
+    requests.push({url,view,body:options?.body&&JSON.parse(options.body)})
+    if(url==='/project'){
+      defaultProjectId=JSON.parse(options.body).id
+      return Response.json({})
+    }
+    const project=projects.find(p=>p.id===(view||defaultProjectId))
+    return project?Response.json({...state,defaultProjectId,projectId:project.id,project:project.name}):
+      Response.json({error:'project'},{status:409})
+  })
+  window.localStorage.setItem('anthias.view','b')
+  const warnings=[]
+  window.confirm=message=>{warnings.push(message);return true}
+  await import('./public/app.js?project-view')
+  await new Promise(r=>setImmediate(r))
+  assert.equal(el('#project').textContent,'Second')
+  assert.match(el('#quickRepo option[value="a"]').textContent,/실행 중 1.*확인 필요 2/)
+  el('#repo').value='a'
+  await el('#changeRepo').onclick()
+  assert.equal(el('#project').textContent,'First')
+  assert.equal(window.sessionStorage.getItem('anthias.view'),'a')
+  assert.equal(window.localStorage.getItem('anthias.view'),'a')
+  assert.deepEqual(warnings,[])
+  assert(requests.every(r=>r.url==='/state'))
+
+  // Another tab updates the shared last selection. This tab keeps its own view.
+  window.localStorage.setItem('anthias.view','b')
+  window.dispatchEvent(new window.Event('online'))
+  await new Promise(r=>setImmediate(r))
+  assert.equal(requests.at(-1).view,'a')
+  assert.equal(el('#project').textContent,'First')
+
+  el('#repo').value='b'
+  await el('#changeRepo').onclick()
+  const designate=[...el('#projectManager').querySelectorAll('button')].find(b=>b.textContent==='외부 접속에 사용할 프로젝트로 지정')
+  await designate.onclick()
+  assert.equal(warnings.length,1)
+  assert.match(warnings[0],/외부 접속 키가 모두 만료/)
+  assert.deepEqual(requests.find(r=>r.url==='/project'),{url:'/project',view:'b',body:{action:'default',id:'b'}})
+  await new Promise(r=>setImmediate(r))
+
+  el('#repo').value='a'
+  await el('#changeRepo').onclick()
+  projects.shift()
+  window.dispatchEvent(new window.Event('online'))
+  await new Promise(r=>setImmediate(r))
+  assert.equal(el('#project').textContent,'Second')
+  assert.equal(window.sessionStorage.getItem('anthias.view'),'b')
+  assert.equal(requests.at(-1).view,undefined)
+})

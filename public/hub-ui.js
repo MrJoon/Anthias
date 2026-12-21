@@ -25,7 +25,7 @@ async function passkey(enroll){
   const response=enroll?await navigator.credentials.create({publicKey}):await navigator.credentials.get({publicKey})
   return api(path,{action:'finish',id,response:response.toJSON()})
 }
-export function setupPasskey(){
+export function setupPasskey(openJob){
   const b=$('#passkeyLogin')
   if(!b)return
   b.hidden=window.location.protocol!=='https:'||!window.PublicKeyCredential?.parseRequestOptionsFromJSON
@@ -39,7 +39,7 @@ export function setupPasskey(){
     finally{b.disabled=false}
   }
   navigator.serviceWorker?.addEventListener('message',e=>{
-    if(e.data?.type==='open-job')detail(e.data.id)
+    if(e.data?.type==='open-job')void openJob(e.data.id)
   })
 }
 function phone(root,state,refresh){
@@ -74,8 +74,6 @@ export function mountHub(state,refresh){
   renderSavings(state,refresh)
   if(state.remote||!state.hub)return
   phone(tools,state,refresh)
-  const id=window.location.hash?.match(/^#job-([0-9a-f-]+)$/i)?.[1]
-  if(id&&state.jobs.some(j=>j.id===id)){window.history.replaceState(null,'',window.location.pathname);detail(id)}
   const p=state.hub
   const send=(action,data={})=>api('/hub',{projectId:state.projectId,action,...data})
   const change=async(box,action,data)=>{
