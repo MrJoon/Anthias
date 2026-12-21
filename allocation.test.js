@@ -94,7 +94,7 @@ test('주간 잔량은 주간 기록만 차감하며 창이 바뀌면 해당 샘
     {id:1,status:'실행 중',steps:[{name:'AI',status:'실행 중'}]},
     ...[1,2,4].map(v=>({weekUsed:{AI:v}}))])
   assert.equal(q.AI.week,30)
-  assert.equal(q.AI.five,75)
+  assert.equal(q.AI.five,73)
   assert.deepEqual(quotaChange({AI:{week:55,weekResetAt:4}},{AI:{week:25,weekResetAt:5}},[{name:'AI'}],'week'),{})
 })
 
@@ -125,4 +125,19 @@ test('statusLabel은 보완 필요·미검증 우선순위를 적용하고 displ
   assert.equal(statusLabel(running),'실행 중')
   assert.equal(displayStatus(running),'실행 중')
   assert.equal(statusLabel(null),'')
+})
+
+test('단계 생성 전부터 작업마다 5시간 2%p, 주간 1%p를 예약한다',()=>{
+  const raw={Codex:{five:20,week:10},Gemini:{five:1}}
+  const jobs=[
+    {id:1,status:'실행 중',mode:'Auto',selection:'Codex',steps:[]},
+    {id:2,status:'실행 중',mode:'Codex',selection:'직접 지정',steps:[]},
+    {id:3,status:'대기열',mode:'Codex',steps:[]},
+    {id:4,status:'실행 중',selection:'Codex',steps:[{name:'Gemini',status:'실행 중'}]},
+    ...[6,7].map(v=>({quotaUsed:{Codex:v},weekUsed:{Codex:v}}))
+  ]
+  assert.deepEqual(allowance(raw,jobs),{
+    Codex:{five:16,week:8,held:4,weekHeld:2},Gemini:{five:0,held:1}
+  })
+  assert.equal(allowance(raw,jobs,2).Codex.held,2)
 })

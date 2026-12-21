@@ -13,7 +13,7 @@ function createHarness(options = {}) {
   const queue = createQueue({
     jobs,
     currentId: () => project,
-    active: () => jobs.some((j) => j.status === STATUS.RUNNING),
+    active: () => options.locked ?? false,
     launch: (job) => {
       job.status = STATUS.RUNNING;
       launched.push(job.id);
@@ -95,7 +95,7 @@ test('enqueue validates when, local authorized only, duplicate id, and max 20', 
   assert.equal(h.queue.enqueue({ id: 'j21', mode: 'build' }, future), true);
 });
 
-test('pump launches due jobs in FIFO order and respects active()', (t) => {
+test('pump keeps FIFO order within one session', (t) => {
   const h = createHarness();
   t.after(() => h.queue.close());
 
@@ -120,7 +120,7 @@ test('pump checks supports(mode) and does not launch unsupported modes', (t) => 
   const h = createHarness({ modes: ['build'] });
   t.after(() => h.queue.close());
 
-  h.queue.enqueue({ id: 'deploy-1', mode: 'deploy' }, 0);
+  h.queue.enqueue({ id: 'deploy-1', session: 'deploy', mode: 'deploy' }, 0);
   h.queue.enqueue({ id: 'build-1', mode: 'build' }, 0);
 
   assert.equal(h.queue.pump(), true);
@@ -210,3 +210,25 @@ test('persisted queue runs scheduled and due tasks after restart', async (t) => 
   assert.deepEqual(h2.launched, ['after-restart']);
   assert.equal(restoredJobs[0].status, '실행 중');
 });
+
+test('다른 대화는 한 번에 시작하고 예약된 대화의 순서를 지킨다',t=>{
+  const options={locked:true}
+  const h=createHarness(options)
+  t.after(()=>h.queue.close())
+  const add=(id,session,when=0,chat=false)=>h.queue.enqueue({id,session,mode:'build',chat},when)
+  add('future','A',Date.now()+60000)
+  add('later','A')
+  add('first','B')
+  add('second','B')
+  add('next','C')
+  add('full','D')
+  add('chat','E',0,true)
+  assert.equal(h.queue.pump(),false)
+  options.locked=false
+  assert.equal(h.queue.pump(),true)
+  assert.deepEqual(h.launched,['first','next','chat'])
+  h.finishRunning()
+  h.queue.cancel('future')
+  h.queue.pump()
+  assert.deepEqual(h.launched,['first','next','chat','later','second'])
+})

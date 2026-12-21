@@ -4,6 +4,9 @@
 
 ### Added
 
+- Run two tasks in different conversations in one project, with up to three jobs across the server. Local and owner requests queue automatically at capacity. Each AI handles two calls at a time, and stopping a job also cancels its waiting calls.
+- Eligible tasks recover once per conversation after restart, within the same limits. You can review, apply, publish or undo a finished task while another runs. Existing push checks still apply.
+- Local `/state` reports concurrency limits and why queued requests are waiting. Quota estimates now reserve 2 percentage points of five-hour quota and 1 of weekly quota per running task until each window has three samples.
 - Attach files and photos from the message box with ＋, drag and drop or paste, for every AI. Pasting a local file path attaches that file.
 - Multi-LLM Discuss mode with independent opinions, rebuttals, peer ratings and a conclusion.
 - Session memory that carries goals, decisions and open issues between tasks and tools.

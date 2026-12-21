@@ -91,6 +91,18 @@ Routing learns from your ratings. If you do not rate, it uses whether you applie
 
 Each chat keeps a short **Session memory** of its goal, decisions and open issues and passes it to the next task. You can edit or clear it under **Attachments & options**.
 
+## Running tasks in different conversations
+
+The server runs up to **two tasks per project** in different conversations, **one per conversation** and **three across the server**. Chat counts toward the conversation and server limits only. Each AI handles up to **two calls** across all projects. Further calls wait in order. Stopping a task also cancels its waiting calls.
+
+- Requests from the host or an owner device queue automatically at capacity. The server holds up to 20 queued requests. You can cancel them while they wait.
+- Requests in a conversation start in submission order. A scheduled request holds up later requests in that conversation until it is due. Other conversations can start in the meantime.
+- Ordinary remote requests, approvals and resumes return HTTP 409 when full. The reason identifies the limit as `session`, `project` or `server`. Local `/state` reports `limits` and a `waiting` reason for queued jobs.
+- You can compare, apply, publish or undo a finished task through the server while another runs. Repository and push checks still apply. The current web interface may disable some start and approval buttons while work is running.
+- After a restart, each eligible conversation can resume its interrupted task once in the same working copy. Extra recoveries start as space opens. Manually stopped tasks, attachments, chat, split worktrees and ordinary remote requests are excluded.
+
+Routing reserves quota as soon as a running job has a known AI, even before its first step. The five-hour and weekly windows use separate histories. With fewer than three samples for a window, the estimate per job is 2 percentage points for five hours or 1 for the week. Overlapping runs are excluded from measured quota changes.
+
 ## Mobile workspace
 
 At viewport widths of 760 CSS pixels or less, workspace buttons, selects, disclosure headings and button-like links use touch targets of at least 44×44 CSS pixels. Task details show unconfirmed items more subtly than unmet warnings.

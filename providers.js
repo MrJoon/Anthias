@@ -4,7 +4,7 @@ import {promisify} from 'node:util'
 import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {cliEnv} from './runner.js'
+import {cliEnv,withProvider} from './runner.js'
 import {agents,adapters} from './providers/index.js'
 import {readQuota} from './quota.js'
 
@@ -51,7 +51,7 @@ export async function verify(name){
   try{
     const args=adapters[name]?.testArgs
     if(!args)return false
-    const result=await check(agents[name][0],[...args,'Use no tools. Return exactly OK.'],dir)
+    const result=await withProvider(name,{},()=>check(agents[name][0],[...args,'Use no tools. Return exactly OK.'],dir))
     return result==='OK'
   }finally{await rm(dir,{recursive:true,force:true})}
 }

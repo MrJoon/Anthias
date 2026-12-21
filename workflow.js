@@ -1,5 +1,5 @@
 import {openPrompt} from './verify.js'
-import {run,invoke,REVIEW_LIMIT} from './runner.js'
+import {run,invoke,REVIEW_LIMIT,stepLog} from './runner.js'
 import {git,branch,combine,assertSafeConfig,reviewDiff} from './workspace.js'
 import {classify} from './public/routing.js'
 import {authorsOf,plan,needsReview} from './public/planner.js'
@@ -233,7 +233,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
     const planStep={...choice,name:first,role:'계획',status:'실행 중',started:Date.now()}
     job.steps.push(planStep)
     save()
-    const result=await call(first,PLAN_PROMPT+job.prompt,job.dir,choice,{signal,chat:true})
+    const result=await call(first,PLAN_PROMPT+job.prompt,job.dir,choice,{signal,chat:true,log:stepLog(planStep,save)})
     Object.assign(planStep,{finished:Date.now(),model:result.model||choice.model,text:result.text,usage:result.usage,status:signal?.aborted?'중단':result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'})
     health.record(first,result)
     save()
@@ -395,7 +395,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
       }
       job.steps.push(reviewStep)
       save()
-      const reviewResult=await call(reviewerName,reviewPrompt,job.dir,reviewChoice,{signal,chat:true})
+      const reviewResult=await call(reviewerName,reviewPrompt,job.dir,reviewChoice,{signal,chat:true,log:stepLog(reviewStep,save)})
       if(reviewResult.denied)reviewStep.denied=true
       if(reviewResult.model)reviewStep.model=reviewResult.model
       if(reviewResult.usage)reviewStep.usage=reviewResult.usage

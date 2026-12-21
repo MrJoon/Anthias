@@ -1,4 +1,5 @@
 import {command as cliCommand} from './platform.js'
+import {limits} from './slots.js'
 import {imageArgs} from './attachments.js'
 import {reviewDiff,stamp} from './workspace.js'
 import {openPrompt} from './verify.js'
@@ -14,9 +15,62 @@ export function cliEnv(){
   return Object.fromEntries(['HOME','PATH','LANG','USER','TMPDIR','SHELL',...(process.platform==='win32'?['USERPROFILE','APPDATA','LOCALAPPDATA','SystemRoot','TEMP','TMP','ComSpec','PATHEXT','USERNAME']:[])].map(k => [k,process.env[k]]))
 }
 
+const providers=new Map()
+const interrupted=()=>({ok:false,text:'작업 중단'})
+
+function waitTurn(queue,signal){
+  return new Promise(resolve=>{
+    const cancel=()=>{
+      queue.splice(queue.indexOf(admit),1)
+      resolve(false)
+    }
+    const admit=()=>{
+      signal?.removeEventListener('abort',cancel)
+      resolve(true)
+    }
+    queue.push(admit)
+    signal?.addEventListener('abort',cancel,{once:true})
+  })
+}
+
+export async function withProvider(name,{signal,log},call){
+  if(signal?.aborted)return interrupted()
+  if(!providers.has(name))providers.set(name,{running:0,queue:[]})
+  const slots=providers.get(name)
+  if(slots.running<limits.provider)slots.running++
+  else{
+    log?.(name+' 사용 순서 대기')
+    if(signal?.aborted||!await waitTurn(slots.queue,signal))return interrupted()
+  }
+  try{
+    return signal?.aborted?interrupted():await call()
+  }finally{
+    // Hand the occupied slot directly to the oldest live waiter.
+    const next=slots.queue.shift()
+    if(next)next()
+    else slots.running--
+  }
+}
+
+export function stepLog(step,save){
+  return message=>{
+    step.events=[...(step.events||[]).slice(-14),{at:Date.now(),message}]
+    save()
+  }
+}
+
 // Large tasks regularly need more than ten minutes. Stop and deadlines still end a call early.
 const CALL_LIMIT=1830000
 export function invoke(name, prompt, cwd, selection, options={}) {
+  return withProvider(name,options,()=>execute(name,prompt,cwd,selection,options))
+}
+
+async function execute(name,prompt,cwd,selection,options){
+  if(options.authorize){
+    const denied=await options.authorize(name)
+    if(denied)return denied
+    if(options.signal?.aborted)return interrupted()
+  }
   const [cmd, ...args] = invocation(name,options)
   const adapter=adapters[name]
   if(adapter.prompt)prompt=adapter.prompt(prompt,cwd,options)
@@ -25,9 +79,9 @@ export function invoke(name, prompt, cwd, selection, options={}) {
   const reader=outputReader(name,selection.model,options.log,true)
   // bridge.mjs refuses to start nested work when this is set.
   const env = {...cliEnv(),ANTHIAS_WORKER:'1'}
-  return new Promise(resolve => {
+  let err = '', expired = false
+  const code=await new Promise(resolve => {
     const child = spawn(...cliCommand(cmd,[...args,prompt]), {cwd, env, windowsHide:true, detached:process.platform!=='win32', stdio:['ignore','pipe','pipe']})
-    let err = '', expired = false
     child.stdout.setEncoding('utf8').on('data',reader.push)
     child.stderr.setEncoding('utf8').on('data',b=>err=(err+b).slice(-4000))
     const stop=()=>{
@@ -47,16 +101,17 @@ export function invoke(name, prompt, cwd, selection, options={}) {
     child.on('close', code => {
       clearTimeout(timer)
       options.signal?.removeEventListener('abort',stop)
-      const {text:out,usage,model,failed,denied}=reader.finish()
-      const grokDenied=name==='Grok'&&(code!==0||failed)&&/permission required:|headless run cannot ask for approval/i.test(out+' '+err)
-      const error=code!==0||failed||grokDenied
-      const permission=denied||grokDenied||Boolean(error&&name==='Gemini'&&/permission that headless mode cannot prompt/i.test(err+' '+out))
-      const limited = /rate.limit exceeded|usage limit|quota exceeded|resource_exhausted|too many requests|hit your limit|out of credits|rate_limit_error|insufficient_quota|exhausted your|사용량 한도/i.test(err+' '+out)
-      const auth = error && /failed to authenticate|oauth session expired|not logged in|please log in|authentication_error|invalid api key|please run .?login/i.test(out+" "+err)
-      resolve({auth,usage,model,denied:permission,ok:!error && !!out.trim(), limited:limited && error,
-        text:expired ? '시간 초과' : out.trim() || err.slice(-500) || '응답 없음'})
+      resolve(code)
     })
   })
+  const {text:out,usage,model,failed,denied}=reader.finish()
+  const grokDenied=name==='Grok'&&(code!==0||failed)&&/permission required:|headless run cannot ask for approval/i.test(out+' '+err)
+  const error=code!==0||failed||grokDenied
+  const permission=denied||grokDenied||Boolean(error&&name==='Gemini'&&/permission that headless mode cannot prompt/i.test(err+' '+out))
+  const limited = /rate.limit exceeded|usage limit|quota exceeded|resource_exhausted|too many requests|hit your limit|out of credits|rate_limit_error|insufficient_quota|exhausted your|사용량 한도/i.test(err+' '+out)
+  const auth = error && /failed to authenticate|oauth session expired|not logged in|please log in|authentication_error|invalid api key|please run .?login/i.test(out+" "+err)
+  return {auth,usage,model,denied:permission,ok:!error && !!out.trim(), limited:limited && error,
+    text:expired ? '시간 초과' : out.trim() || err.slice(-500) || '응답 없음'}
 }
 
 // Windows limits a whole command line to about 32,000 characters.
@@ -147,7 +202,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
       : explain?'파일 읽기 도구만 사용해 질문에 답하세요. 터미널 명령이나 파일 변경은 금지합니다.'
       : name==='Gemini'?'이 작업 폴더 안에서 파일 읽기와 편집 도구로만 작업하세요. 터미널 명령은 실행하지 마세요. 검증은 호스트에서 별도로 수행합니다. 명령이 필요한 경우 미실행 사항을 명시하세요.'
       : '현재 작업 폴더에서만 개발하세요. 기존 변경을 먼저 확인하고 이어서 진행하세요. 커밋, 푸시, 배포는 금지합니다.'
-    const log=message=>{step.events=[...(step.events||[]).slice(-14),{at:Date.now(),message}]; save()}
+    const log=stepLog(step,save)
     log(name+' '+step.role+' 시작')
     let context=talk&&!job.chat&&!followUp(job.prompt)?'':options.context||''
     if(step.handoff&&!talk&&!draft){

@@ -1,166 +1,92 @@
-const MAX_QUEUE_SIZE = 20;
-const MAX_TIMEOUT_MS = 2_147_483_647;
+import {blocked} from './slots.js'
 
-export const STATUS = Object.freeze({
-  QUEUED: '대기열',
-  RUNNING: '실행 중',
-  CANCELLED: '취소됨',
-});
+const MAX_QUEUE_SIZE=20
+const MAX_TIMEOUT_MS=2_147_483_647
 
-function isLocalAuthorized(job) {
-  if (!job || typeof job !== 'object') return false;
-  if (job.local === false || job.remote === true) return false;
-  if (job.authorized === false) return false;
-  return true;
+export const STATUS=Object.freeze({
+  QUEUED:'대기열',
+  RUNNING:'실행 중',
+  CANCELLED:'취소됨'
+})
+
+function isLocalAuthorized(job){
+  return job&&typeof job==='object'&&job.local!==false&&!job.remote&&job.authorized!==false
 }
 
-function isValidWhen(when) {
-  return typeof when === 'number' && Number.isSafeInteger(when) && when >= 0;
+const isValidWhen=when=>Number.isSafeInteger(when)&&when>=0
+const queued=job=>job?.status===STATUS.QUEUED&&isLocalAuthorized(job)
+
+// New requests must also wait behind an older reservation in their session.
+export function waiting(jobs,job){
+  for(let i=jobs.length-1;i>=0;i--){
+    const earlier=jobs[i]
+    if(earlier===job)break
+    if(queued(earlier)&&earlier.projectId===job.projectId&&earlier.session===job.session)return 'session'
+  }
+  return blocked(jobs,job)
 }
 
-export function createQueue({ jobs, currentId, active, launch, save, supports }) {
-  let timer = null;
-  let closed = false;
+export function createQueue({jobs,currentId,active,launch,save,supports}){
+  let timer,closed=false
 
-  function clearTimer() {
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
-    }
+  function schedule(delay){
+    clearTimeout(timer)
+    if(closed||!Number.isFinite(delay))return
+    timer=setTimeout(pump,Math.min(delay,MAX_TIMEOUT_MS))
+    timer.unref()
   }
 
-  function armTimer(allowImmediate) {
-    clearTimer();
-    if (closed) return;
+  function enqueue(job,when=0){
+    if(closed||!isLocalAuthorized(job)||job.id==null||job.id===''||!isValidWhen(when))return false
+    const projectId=job.projectId??currentId()
+    if(projectId==null||projectId==='')return false
+    const pending=jobs.filter(j=>j?.status===STATUS.QUEUED)
+    if(pending.length>=MAX_QUEUE_SIZE||pending.some(j=>j.id===job.id))return false
+    Object.assign(job,{status:STATUS.QUEUED,when,projectId})
+    jobs.unshift(job)
+    save()
+    schedule(0)
+    return true
+  }
 
-    const now = Date.now();
-    const projectId = currentId();
-    const isBusy = Boolean(active());
-    let nextDelay = null;
+  function cancel(id){
+    const job=jobs.find(j=>j?.id===id&&j.status===STATUS.QUEUED)
+    if(closed||!job)return false
+    job.status=STATUS.CANCELLED
+    save()
+    schedule(0)
+    return true
+  }
 
-    for (let i = jobs.length - 1; i >= 0; i--) {
-      const job = jobs[i];
-      if (!job || job.status !== STATUS.QUEUED) continue;
-      if (!isLocalAuthorized(job)) continue;
-
-      const dueAt = isValidWhen(job.when) ? job.when : 0;
-      if (dueAt <= now) {
-        if (
-          allowImmediate &&
-          !isBusy &&
-          projectId != null &&
-          job.projectId === projectId &&
-          supports(job.mode,job)
-        ) {
-          nextDelay = 0;
-          break;
-        }
-        continue;
+  function pump(){
+    clearTimeout(timer)
+    if(closed||active())return false
+    const projectId=currentId()
+    if(projectId==null||projectId==='')return false
+    const seen=new Set()
+    let started=false,next=Infinity
+    for(let i=jobs.length-1;i>=0;i--){
+      const job=jobs[i]
+      if(!queued(job)||job.projectId!==projectId||seen.has(job.session))continue
+      seen.add(job.session)
+      if(isValidWhen(job.when)&&job.when>Date.now()){
+        next=Math.min(next,job.when)
+        continue
       }
-
-      const delay = dueAt - now;
-      if (nextDelay === null || delay < nextDelay) {
-        nextDelay = delay;
-      }
+      if(blocked(jobs,job)||!supports(job.mode,job))continue
+      launch(job)
+      started=true
     }
-
-    if (nextDelay !== null) {
-      timer = setTimeout(() => {
-        timer = null;
-        pump();
-      }, Math.min(nextDelay, MAX_TIMEOUT_MS));
-      if (typeof timer.unref === 'function') {
-        timer.unref();
-      }
-    }
+    if(started)save()
+    schedule(next-Date.now())
+    return started
   }
 
-  function enqueue(job, when = 0) {
-    if (closed) return false;
-    if (!isLocalAuthorized(job)) return false;
-    if (job.id == null || job.id === '') return false;
-    if (!isValidWhen(when)) return false;
-
-    const projectId = job.projectId ?? currentId();
-    if (projectId == null || projectId === '') return false;
-
-    let queuedCount = 0;
-    for (let i = 0; i < jobs.length; i++) {
-      const existing = jobs[i];
-      if (!existing || existing.status !== STATUS.QUEUED) continue;
-      if (existing.id === job.id) return false;
-      queuedCount++;
-    }
-    if (queuedCount >= MAX_QUEUE_SIZE) return false;
-
-    job.status = STATUS.QUEUED;
-    job.when = when;
-    if (job.projectId == null) {
-      job.projectId = projectId;
-    }
-
-    jobs.unshift(job);
-    save();
-    armTimer(true);
-    return true;
+  function close(){
+    closed=true
+    clearTimeout(timer)
   }
 
-  function cancel(id) {
-    if (closed) return false;
-    for (let i = 0; i < jobs.length; i++) {
-      const job = jobs[i];
-      if (job && job.id === id && job.status === STATUS.QUEUED) {
-        job.status = STATUS.CANCELLED;
-        save();
-        armTimer(false);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function pump() {
-    clearTimer();
-    if (closed) return false;
-
-    if (active()) {
-      armTimer(false);
-      return false;
-    }
-
-    const projectId = currentId();
-    if (projectId == null || projectId === '') {
-      armTimer(false);
-      return false;
-    }
-
-    const now = Date.now();
-    for (let i = jobs.length - 1; i >= 0; i--) {
-      const job = jobs[i];
-      if (!job || job.status !== STATUS.QUEUED) continue;
-      if (!isLocalAuthorized(job)) continue;
-      if (job.projectId !== projectId) continue;
-
-      const dueAt = isValidWhen(job.when) ? job.when : 0;
-      if (dueAt > now) continue;
-      if (!supports(job.mode,job)) continue;
-
-      launch(job);
-      save();
-      armTimer(false);
-      return true;
-    }
-
-    armTimer(false);
-    return false;
-  }
-
-  function close() {
-    closed = true;
-    clearTimer();
-  }
-
-  armTimer(true);
-
-  return { enqueue, cancel, pump, close };
+  schedule(0)
+  return {enqueue,cancel,pump,close}
 }

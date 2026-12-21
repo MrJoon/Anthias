@@ -4,15 +4,18 @@ import {publishBlock} from './planner.js'
 export function allowance(quota,jobs,exclude){
   const result={}
   for(const [name,q] of Object.entries(quota)){
-    const active=jobs.filter(j=>j.id!==exclude&&j.status==='실행 중'&&
-      j.steps.some(s=>s.name===name&&s.status==='실행 중')).length
+    const active=jobs.filter(j=>{
+      if(j.status!=='실행 중'||(exclude!==undefined&&j.id===exclude))return false
+      if(!j.steps?.length)return j.selection===name||j.mode===name
+      return j.steps.some(s=>s.name===name&&s.status==='실행 중')
+    }).length
     result[name]={...q}
     if(!active)continue
-    for(const [windowKey,field,held] of [['five','quotaUsed','held'],['week','weekUsed','weekHeld']]){
+    for(const [windowKey,field,held,fallback] of [['five','quotaUsed','held',2],['week','weekUsed','weekHeld',1]]){
       if(!Number.isFinite(q[windowKey]))continue
       const samples=jobs.map(j=>j[field]?.[name]).filter(v=>Number.isFinite(v)&&v>0).slice(0,20)
-      if(samples.length<3)continue
-      const estimate=samples.sort((a,b)=>a-b)[Math.floor(samples.length*.75)]*active
+      const perJob=samples.length<3?fallback:samples.sort((a,b)=>a-b)[Math.floor(samples.length*.75)]
+      const estimate=perJob*active
       result[name][held]=Math.min(q[windowKey],estimate)
       result[name][windowKey]=Math.max(0,q[windowKey]-estimate)
     }

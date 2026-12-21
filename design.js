@@ -4,7 +4,7 @@ import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {command} from './platform.js'
-import {cliEnv} from './runner.js'
+import {cliEnv,withProvider} from './runner.js'
 
 const exec=promisify(execFile)
 const providers=['claude','stitch']
@@ -19,7 +19,8 @@ async function invoke(name,args,cwd,timeout=12000){
   if(name==='stitch'){
     for(const k of ['STITCH_ACCESS_TOKEN','STITCH_API_KEY'])if(process.env[k])env[k]=process.env[k]
   }
-  const {stdout}=await exec(...command(name,args),{cwd,env,timeout,maxBuffer:4*1024*1024,windowsHide:true})
+  const run=()=>exec(...command(name,args),{cwd,env,timeout,maxBuffer:4*1024*1024,windowsHide:true})
+  const {stdout}=await (name==='claude'&&args.includes('-p')?withProvider('Claude',{},run):run())
   return stdout
 }
 

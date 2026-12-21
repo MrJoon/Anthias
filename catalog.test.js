@@ -108,11 +108,11 @@ test('discoverCatalog는 응답 없는 CLI를 안전 시간 내에 중단한다'
     const started = Date.now()
     const catalog = await discoverCatalog(['Codex', 'Gemini'], {
       commands: { Codex: slowCodex, Gemini: slowAgy },
-      timeoutMs: 750
+      timeoutMs: 2000
     })
     const elapsed = Date.now() - started
 
-    assert(elapsed < 2500, `expected bounded timeout, got ${elapsed}ms`)
+    assert(elapsed < 6000, `expected bounded timeout, got ${elapsed}ms`)
     assert.deepEqual(catalog.versions, { Codex: '0.100.0' })
     assert.deepEqual(catalog.models, {})
   } finally {

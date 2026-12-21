@@ -17,7 +17,6 @@ import {balance,recoveryCandidates} from './public/routing.js'
 import {devAction,stopAllPreviews} from './devtools.js'
 import {discoverCatalog,adapt} from './catalog.js'
 import {stage,discard,resolveAttachments,deliver,share,attachmentPrompt,imagePaths} from './attachments.js'
-import {invoke} from './runner.js'
 import {SlackAccess} from './slack-access.js'
 import {isIP} from 'node:net'
 import http from 'node:http'
@@ -29,12 +28,13 @@ import {prepare,changes,reviewDiff,apply,publish,destination,project as register
 import {metrics,isSynced} from './metrics.js'
 import {discover,verify} from './providers.js'
 import {categories,learn,recommend,classify} from './public/routing.js'
-import { AgentHealth, agents, run, recentDialogue, REVIEW_LIMIT } from './runner.js'
+import {AgentHealth,agents,run,recentDialogue,REVIEW_LIMIT,invoke,stepLog} from './runner.js'
 import {efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock} from './public/planner.js'
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
-import {createQueue} from './queue.js'
+import {createQueue,waiting} from './queue.js'
+import {blocked,limits} from './slots.js'
 import {browse,repoInfo} from './explorer.js'
 import {contextFor} from './memory.js'
 import {verifyChanges,evaluateQuality,stepVerdicts,mergeVerdicts} from './verify.js'
@@ -98,7 +98,11 @@ const current=()=>config.items.find(p=>p.id===config.selected)
 const slackForProject=()=>new SlackAccess(base+'/slack-'+config.selected+'.json',undefined,Date.now,base+'/otp-blocks.json')
 let slack=slackForProject()
 const scoped=()=>jobs.filter(j=>j.projectId===config.selected)
-for(const j of jobs){j.projectId??='default';j.id??=randomUUID()}
+for(const j of jobs){
+  j.projectId??='default'
+  j.session??='기본'
+  j.id??=randomUUID()
+}
 const controllers=new Map()
 function save(){
   fs.writeFileSync(file+'.tmp',JSON.stringify(jobs),{mode:0o600})
@@ -106,11 +110,13 @@ function save(){
 }
 const recoveries=new Map()
 for(const job of jobs) if(job.status==='실행 중'||job.status==='복구 대기'){
-  if(job.recover&&!job.remote&&!job.chat&&!job.hasAttachment&&!job.recovered&&!job.parts&&job.baseCommit&&
-     !recoveries.has(job.projectId)&&config.items.some(p=>p.id===job.projectId)){
-    recoveries.set(job.projectId,job)
-  }
+  const key=JSON.stringify([job.projectId,job.session])
   job.status='중단'
+  if(job.recover&&!job.remote&&!job.chat&&!job.hasAttachment&&!job.recovered&&!job.parts&&job.baseCommit&&
+     !recoveries.has(key)&&config.items.some(p=>p.id===job.projectId)){
+    job.status='복구 대기'
+    recoveries.set(key,job)
+  }
   for(const step of job.steps) if(step.status==='실행 중') step.status='중단'
 }
 save()
@@ -152,7 +158,8 @@ const saveProjects=()=>{
   fs.writeFileSync(registry+'.tmp',JSON.stringify(config),{mode:0o600})
   fs.renameSync(registry+'.tmp',registry)
 }
-const active=(id=config.selected)=>managing||recoveries.has(id)||jobs.some(job=>job.projectId===id&&job.status==='실행 중')
+const locked=(id=config.selected)=>managing||[...recoveries.values()].some(job=>job.projectId===id)
+const active=(id=config.selected)=>locked(id)||jobs.some(job=>job.projectId===id&&job.status==='실행 중')
 const currentGrant=()=>grant?.expires>Date.now()?grant:null
 // Constant-time bearer comparison; the length check keeps timingSafeEqual from throwing.
 function sameSecret(a,b){
@@ -185,7 +192,7 @@ function supports(mode,job={}){
   if(Object.hasOwn(agents,mode))return permitted(job,false).includes(mode)
   if(!['Auto','Review','Parallel','Discuss'].includes(mode))return false
   const project=config.items.find(p=>p.id===job.projectId)||current()
-  return route({prompt:'',remote:job.remote,when:job.when},project).length>=(mode==='Review'?2:1)
+  return route({prompt:'',remote:job.remote,when:job.when,id:job.id},project).length>=(mode==='Review'?2:1)
 }
 
 let measurement=0
@@ -219,13 +226,23 @@ function launch(job){
 
 const queues=new Map()
 function queueFor(id){
-  if(!queues.has(id))queues.set(id,createQueue({jobs,currentId:()=>id,active:()=>active(id),launch,save,supports}))
+  if(!queues.has(id))queues.set(id,createQueue({jobs,currentId:()=>id,active:()=>locked(id),launch,save,supports}))
   return queues.get(id)
 }
 queue={
   enqueue:(job,when)=>queueFor(job.projectId).enqueue(job,when),
   cancel:id=>scoped().some(j=>j.id===id)&&queueFor(config.selected).cancel(id),
-  pump:()=>{for(const project of config.items)queueFor(project.id).pump()},
+  pump(){
+    if(shuttingDown||managing)return
+    for(const [key,job] of recoveries){
+      if(blocked(jobs,job))continue
+      recoveries.delete(key)
+      job.resuming=true
+      job.recovered=true
+      launch(job)
+    }
+    for(const project of config.items)queueFor(project.id).pump()
+  },
   close:()=>{for(const q of queues.values())q.close()}
 }
 for(const p of config.items)queueFor(p.id)
@@ -253,6 +270,7 @@ function history(remote,includeChat=false){
   const rest=jobs.filter(j=>!visible.includes(j))
   const recent=remote?[...visible,...rest].slice(0,30):[...visible,...rest]
   if(!remote) return recent.map(job=>{
+    if(job.status==='대기열')return {...job,waiting:waiting(jobs,job)}
     const owner=job.status===pending&&approvableSession(job)
     return owner?{...job,sessionApprovalUntil:owner.expires}:job
   })
@@ -361,7 +379,8 @@ async function start(job,controller,ticket){
     if(!manual&&job.strategy==='quality'&&job.effort==='auto')job.effort='high'
     if(!manual&&job.strategy==='economy'&&job.effort==='auto')job.effort='low'
     let reserveFallback
-    const call=async(name,prompt,dir,selection,options)=>{
+    // Check budgets and charge unmetered calls only when the CLI can start.
+    const authorize=async name=>{
       if(!permittedFor(job,name))return {ok:false,policy:true,text:'배정 권한이 없습니다.'}
       if(controller.signal.aborted||over(job))return {ok:false,policy:true,text:"작업 중단 또는 예산 도달"}
       const floor=Math.max(job.floor||0,manual?0:name===reserveFallback?settings.recoveryFloor?.[name]||0:settings.reserve[name]||0)
@@ -374,6 +393,8 @@ async function start(job,controller,ticket){
       if(!manual&&center.get(project.id).unknownLimit&&!Number.isFinite(quota[name]?.five)&&!Number.isFinite(quota[name]?.week)&&!Number.isFinite(quota[name]?.planRemaining)){
         if(!center.charge(project.id))return {ok:false,policy:true,limited:true,text:'오늘 미측정 AI 호출 상한 도달'}
       }
+    }
+    const call=async(name,prompt,dir,selection,options)=>{
       // One lane of a split task cannot tell whether the whole goal is met.
       if(job.rounds>1&&dir===job.dir&&!options?.chat)prompt+='\n요구사항을 모두 충족한 경우에만 마지막 줄에 [목표 완료]를 쓰세요. 자동 커밋·푸시·배포는 금지합니다.'
       let images
@@ -385,7 +406,7 @@ async function start(job,controller,ticket){
       }
       const next=manual?null:adapt(job,name,catalog,false,selection)
       const adjusted=next?.model?{...selection,model:next.model}:selection
-      return invoke(name,prompt,dir,adjusted,{...options,images}).then(result=>({...result,model:result.model||adjusted.model}))
+      return invoke(name,prompt,dir,adjusted,{...options,images,authorize}).then(result=>({...result,model:result.model||adjusted.model}))
     }
     if(job.mode==='Discuss'){
       // Read-only council: no worktree diff, verification, or continuation rounds.
@@ -430,7 +451,7 @@ async function start(job,controller,ticket){
         '번호마다 한 줄씩 "[충족] #번호 근거" 형식으로 쓰고 [충족], [미충족], [미확인] 중 하나를 고르세요. 번호를 바꾸거나 합치거나 빠뜨리지 마세요. 새로 발견한 문제는 번호 없이 [미충족]으로 쓰고, 없으면 아무것도 쓰지 마세요.',
         diff.truncated?'현재 변경의 일부가 생략되었습니다. 생략된 부분에 근거가 필요한 항목은 [충족]이 아니라 [미확인]으로 쓰세요.':'',
         '[이전 판정]\n'+judged.map((v,i)=>'#'+(i+1)+' ['+v.status+'] '+v.reason).join('\n'),'[수정 요약]\n'+summary.slice(-1500),diff.text?'[현재 변경]\n'+diff.text:'','[원래 요청]\n'+job.prompt
-      ].filter(Boolean).join('\n\n'),job.dir,choice,{signal:controller.signal,chat:true})
+      ].filter(Boolean).join('\n\n'),job.dir,choice,{signal:controller.signal,chat:true,log:stepLog(step,save)})
       step.finished=Date.now()
       if(result.model)step.model=result.model
       if(result.usage)step.usage=result.usage
@@ -652,7 +673,8 @@ function handler(external){
       }catch{return reply(401)}
     }
     const trusted=device?.role==='owner'
-    const remote=external&&!trusted
+    const localOrOwner=!external||trusted
+    const remote=!localOrOwner
     const validDevice=()=>device&&findDevice()?.id===device.id
     if(device&&req.url==='/auth/logout'&&req.method==='POST'){mobile.logout(secret);return reply(200)}
     const slackSession=remote&&!device&&slack.session(secret)
@@ -720,6 +742,7 @@ function handler(external){
       if(remote&&requester&&!device)data.choices=config.items.filter(p=>p.policy?.listed&&p.id!==config.selected).map(({id,name})=>({id,name}))
       if(remote&&current().policy?.allowRemote===false)data.requestsBlocked=true
       if(!remote){
+        data.limits=limits
         data.switchRequest=switchRequest
         data.creationFolder=current().creation?.root||homedir()+'/Anthias-Projects'
         const pending=pendingCreation()
@@ -1211,10 +1234,16 @@ function handler(external){
         controllers.get(job.id)?.abort()
         return reply(200)
       }
-      if(body.action==='undo'&&!active()){
+      if(locked())return reply(409)
+      if(body.action==='resume'){
+        const reason=blocked(jobs,job)
+        if(reason)return reply(409,{error:'busy',reason})
+      }
+      if(job.status==='실행 중')return reply(409)
+      if(body.action==='undo'){
         try{undo(job,current().root);save();return reply(200)}catch{return reply(409)}
       }
-      if(active()||!job.baseCommit||job.applied)return reply(409)
+      if(!job.baseCommit||job.applied)return reply(409)
       if(job.chat)return reply(409)
       if(body.action==='publish'){
         const blocked=publishBlock(job,{acceptUnverified:body.acceptUnverified===true})
@@ -1257,12 +1286,15 @@ function handler(external){
     }
     if(!remote && req.url==='/decision'){
       const job=scoped().find(j=>j.id && j.id===body.id)
-      if(!job || job.status!==pending || (!supports(job.mode,job)&&body.action!=='reject')) return reply(409)
+      if(!job||job.status!==pending)return reply(409)
       if(body.action==='reject'){
         job.status='거절'
         save()
       }else if(body.action==='approve'||body.action==='approveSession'){
-        if(active()) return reply(409)
+        if(locked())return reply(409)
+        const reason=blocked(jobs,job)
+        if(reason)return reply(409,{error:'busy',reason})
+        if(!supports(job.mode,job))return reply(409)
         if(body.action==='approveSession'){
           const owner=approvableSession(job)
           if(!owner)return reply(409)
@@ -1278,7 +1310,7 @@ function handler(external){
     if(remote && !device && (slackSession?slack.session(secret)!==slackSession:currentGrant()!==access)) return reply(401,{slack:slack.mode!=='off'})
     if(slackSession?.away&&access!==slackSession&&currentGrant()!==access)return reply(409)
     if(body.projectId && body.projectId!==config.selected)return reply(409)
-    if(managing)return reply(409)
+    if(locked())return reply(409)
     if(remote&&current().policy?.allowRemote===false)return reply(403)
     // A lost response must not enqueue work twice. Store only a digest,
     // scoped to this session and project, including the full original payload.
@@ -1312,13 +1344,17 @@ function handler(external){
     if(typeof prompt!=='string'|| !prompt.trim()||prompt.length>4000||!available.length||
        !['Auto','Review','Parallel','Discuss',...available].includes(mode)) return reply(400)
     if(!available.includes(mode)&&!settings.routing.auto)return reply(409)
-    const queued=!remote && body.queue===true
-    const scope=queued?{when:body.when||0}:{remote}
-    if(available.includes(mode)?!permitted(scope,false).includes(mode):permitted(scope).length<(mode==='Review'?2:1))return reply(409)
-    const wait=remote && !access.direct && access.remaining===0
-    if(wait && scoped().filter(j=>j.status===pending).length>=5) return reply(429)
-    if(!queued && !wait && ((chat?scoped().some(j=>j.chat&&j.status==='실행 중'):active()) || !supports(mode,scope))) return reply(409)
     const job={chat,recover:!remote&&body.recover===true,repair:!remote&&body.repair===true,id:randomUUID(),projectId:config.selected,tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),remote,date:Date.now(),steps:[],status:pending}
+    const reason=waiting(jobs,job)
+    const queued=localOrOwner&&(body.queue===true||!!reason)
+    const when=body.queue===true?body.when||0:0
+    const scope=queued?{when}:{remote}
+    if(available.includes(mode)?!permitted(scope,false).includes(mode):permitted(scope).length<(mode==='Review'?2:1))return reply(409)
+    const wait=remote&&!access.direct&&access.remaining===0
+    if(wait&&scoped().filter(j=>j.status===pending).length>=5)return reply(429)
+    // A request that still needs approval may be filed at any time.
+    if(!localOrOwner&&!wait&&reason)return reply(409,{error:'busy',reason})
+    if(!queued&&!wait&&!supports(mode,scope))return reply(409)
     for(const key of ['tokens','usd']){
       const limit=current().policy?.[key]
       if(limit)job[key]=Math.min(limit,job[key]||limit)
@@ -1349,7 +1385,8 @@ function handler(external){
       try{job.attachments=resolveAttachments(base,config.selected,body.attachments)}catch{return reply(400)}
     }
     if(queued){
-      if(!queue.enqueue(job,body.when||0)) return reply(400)
+      if(!queue.enqueue(job,when))return reply(400)
+      if(device)center.log(job.projectId,device.name,'request',job.id)
       return reply(202,{id:job.id,status:job.status})
     }
     jobs.unshift(job)
@@ -1366,12 +1403,7 @@ function handler(external){
 await Promise.all([false,true].map(remote=>new Promise((resolve,reject)=>{
   http.createServer(handler(remote)).once('error',reject).listen(port+Number(remote),'127.0.0.1',resolve)
 })))
-for(const recovery of recoveries.values()){
-  recoveries.delete(recovery.projectId)
-  recovery.resuming=true
-  recovery.recovered=true
-  launch(recovery)
-}
+queue.pump()
 setInterval(tickSchedules,30000).unref()
 tickSchedules()
 console.log('Anthias http://127.0.0.1:'+port)
