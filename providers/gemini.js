@@ -1,6 +1,6 @@
 export default {
   cmd:'agy',
-  args:readOnly=>['--sandbox','--mode',readOnly?'plan':'accept-edits','--print-timeout','600s','-p'],
+  args:readOnly=>['--sandbox','--mode',readOnly?'plan':'accept-edits','--print-timeout','1800s','-p'],
   flags:({model,effort})=>['--output-format','stream-json','--effort',effort,'--model',model+'-'+effort],
   testArgs:['--sandbox','--mode','plan','--print-timeout','8s','-p'],
   prompt(prompt,cwd,options){

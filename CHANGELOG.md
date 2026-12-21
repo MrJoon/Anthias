@@ -15,6 +15,7 @@
 
 ### Changed
 
+- A single AI call can run for up to 30 minutes instead of 10.
 - Review findings are recognized in more formats, survive a resumed task and can no longer be cut off by a long review. A review without a readable verdict counts as unconfirmed.
 - Risk detection covers sign-in, password and permission changes, including instructions added while a task runs.
 - Changes with code files that have no syntax check, or more than 100 files, show as unverified unless project tests ran.

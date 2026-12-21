@@ -14,6 +14,8 @@ export function cliEnv(){
   return Object.fromEntries(['HOME','PATH','LANG','USER','TMPDIR','SHELL',...(process.platform==='win32'?['USERPROFILE','APPDATA','LOCALAPPDATA','SystemRoot','TEMP','TMP','ComSpec','PATHEXT','USERNAME']:[])].map(k => [k,process.env[k]]))
 }
 
+// Large tasks regularly need more than ten minutes. Stop and deadlines still end a call early.
+const CALL_LIMIT=1830000
 export function invoke(name, prompt, cwd, selection, options={}) {
   const [cmd, ...args] = invocation(name,options)
   const adapter=adapters[name]
@@ -40,7 +42,7 @@ export function invoke(name, prompt, cwd, selection, options={}) {
     const timer = setTimeout(() => {
       expired = true
       stop()
-    }, 610000)
+    }, CALL_LIMIT)
     child.on('error', e => err = e.message)
     child.on('close', code => {
       clearTimeout(timer)
