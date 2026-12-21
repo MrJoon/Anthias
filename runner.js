@@ -1,5 +1,5 @@
 import {command as cliCommand} from './platform.js'
-import {imageArgs} from './images.js'
+import {imageArgs} from './attachments.js'
 import {reviewDiff} from './workspace.js'
 import { spawn, spawnSync } from 'node:child_process'
 
@@ -18,7 +18,7 @@ export function invoke(name, prompt, cwd, selection, options={}) {
   const adapter=adapters[name]
   if(adapter.prompt)prompt=adapter.prompt(prompt,cwd,options)
   args.splice(adapter.flagIndex||0,0,...argumentsFor(name,selection))
-  if(options.image)args.splice(1,0,...imageArgs(name,options.image))
+  if(options.images?.length)args.splice(1,0,...imageArgs(name,options.images))
   const reader=outputReader(name,selection.model,options.log,true)
   // bridge.mjs refuses to start nested work when this is set.
   const env = {...cliEnv(),ANTHIAS_WORKER:'1'}
@@ -132,13 +132,14 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     if(options.over?.())return '예산 도달'
     const name = queue.shift()
     const selection=plan(job,name,!!draft,{stats:options.stats})
-    const talk=!draft&&(job.chat||(!review&&smallTalk(job.prompt)))
+    const files=!!job.attachments?.length
+    const talk=!draft&&(job.chat||(!review&&!files&&smallTalk(job.prompt)))
     const explain=!talk&&!draft&&!review&&!job.resuming&&explainOnly(job.prompt)
     const step = {...selection,name,category:draft?'review':job.category, started:Date.now(), role:talk?'대화':explain?'설명':draft?'검토':'개발', status:'실행 중'}
     if(handoff){step.handoff=handoff;handoff=null}
     job.steps.push(step)
     save()
-    const instruction = talk?'대화만 하세요. 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':draft ? '도구나 명령을 실행하지 마세요. 아래 발췌 자료와 개발자 요약만으로 검토하세요. 원래 요청의 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 근거를 쓰세요. 자료가 부족하면 미확인으로 표시하세요.\n'+reviewContext(job.dir,job.baseCommit)+'\n개발자 요약 '+draft.slice(-1800)
+    const instruction = talk?files?'대화만 하세요. 첨부 파일을 읽는 것 외에는 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':'대화만 하세요. 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':draft ? '도구나 명령을 실행하지 마세요. 아래 발췌 자료와 개발자 요약만으로 검토하세요. 원래 요청의 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 근거를 쓰세요. 자료가 부족하면 미확인으로 표시하세요.\n'+reviewContext(job.dir,job.baseCommit)+'\n개발자 요약 '+draft.slice(-1800)
       : explain&&name==='Codex'?'읽기 전용으로 파일 목록과 필요한 문서를 확인해 답하세요. 변경과 프로젝트 스크립트 실행은 금지합니다.'
       : explain?'파일 읽기 도구만 사용해 질문에 답하세요. 터미널 명령이나 파일 변경은 금지합니다.'
       : name==='Gemini'?'이 작업 폴더 안에서 파일 읽기와 편집 도구로만 작업하세요. 터미널 명령은 실행하지 마세요. 검증은 호스트에서 별도로 수행합니다. 명령이 필요한 경우 미실행 사항을 명시하세요.'

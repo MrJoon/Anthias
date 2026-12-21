@@ -97,10 +97,10 @@ header b img{width:28px;height:28px}
 #dock footer #activeModel.is-low{color:#b45309;font-weight:600}
 :root[data-theme=dark] #dock footer #activeModel.is-low{color:#fbbf24}
 #activeModel::after{content:" ⌄"}
-#dock footer #optionsBtn,#menuToggle,#newThread,#rail #fresh,#rail #dismissLibrary{
+#dock footer #attachFile,#menuToggle,#newThread,#rail #fresh,#rail #dismissLibrary{
  background:var(--glass);box-shadow:var(--rim);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:0;color:var(--ink)
 }
-#dock footer #optionsBtn{position:absolute;left:0;bottom:max(21px,calc(var(--bottom) + 1px));width:46px;height:46px;border-radius:50%;font-size:28px;line-height:1;font-weight:350}
+#dock footer #attachFile{position:absolute;left:0;bottom:max(21px,calc(var(--bottom) + 1px));width:46px;height:46px;border-radius:50%;font-size:28px;line-height:1;font-weight:350}
 #dock footer :is(#startWork,#cd-chat-submit){grid-area:1/2;position:relative;width:34px;height:34px;margin:7px;border-radius:50%;font-size:0;min-width:34px;display:grid;place-items:center;background:var(--bubble);color:white}
 #dock footer :is(#startWork,#cd-chat-submit)::before{content:"↑";font:600 21px/1 system-ui}
 #sheetShade{position:fixed;inset:0;width:100%;height:100%;background:#0004;border-radius:0;z-index:39}
@@ -241,7 +241,7 @@ body:has(#login:not([hidden])) header{visibility:hidden}
  #dock #compose{padding-left:52px;row-gap:6px}
  #dock textarea{grid-area:2/1/3/3;height:46px;min-height:46px;padding:12px 48px 12px 16px;font-size:16px;border-radius:23px}
  #dock footer :is(#cd-chat-submit,#startWork){grid-area:2/2/3/3;margin:6px}
- #dock footer #optionsBtn{width:44px;height:44px;bottom:calc(var(--bottom) + 1px)}
+ #dock footer #attachFile{width:44px;height:44px;bottom:calc(var(--bottom) + 1px)}
  #dock footer #activeModel{display:inline-flex;align-items:center;grid-area:1/1/2/3;justify-self:start;margin:0;min-height:28px;padding:3px 10px;border-radius:999px;background:var(--mist);font-size:12px;max-width:100%}
  #quickOptions{position:fixed;bottom:0;left:0;width:100%;max-height:80%;padding:0 18px var(--bottom);border-radius:28px 28px 0 0}
  #quickOptions .option-title{touch-action:none;user-select:none;height:66px;padding-top:9px}
@@ -275,7 +275,7 @@ body:has(#login:not([hidden])) header{visibility:hidden}
 #quickOptions .x-tool-btn{color:var(--brand);background:var(--mist);border:0}
 #quickOptions .x-meter{accent-color:var(--brand)}
 @media(max-width:760px){
- #compose:has(#quickOptions:not([hidden])) :is(#optionsBtn,#activeModel){visibility:hidden}
+ #compose:has(#quickOptions:not([hidden])) :is(#attachFile,#activeModel){visibility:hidden}
  #quickOptions .x-meta-row{justify-content:flex-end}
  #rail .thread{min-height:66px}
 }
@@ -657,3 +657,20 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #jobTrace>summary{padding:8px 4px;font-size:14px;color:var(--quiet)}
 /* The card above already shows these */
 #jobGraph :is(.st-collab-summary,.st-collab-prompt,.st-quality,.st-log-output){display:none}
+
+#attachTray{list-style:none;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0;padding:0 0 8px 56px}
+.attach-chip{flex:none;display:flex;align-items:center;gap:8px;max-width:240px;min-height:48px;padding:4px 2px 4px 12px;border-radius:14px;background:var(--paper);box-shadow:inset 0 0 0 1px var(--line)}
+.attach-chip:has(img){padding-left:5px}
+.attach-chip img{width:40px;height:40px;object-fit:cover;border-radius:10px}
+.attach-chip span{display:grid;min-width:0;letter-spacing:0}
+.attach-chip b{font-size:13px;font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.attach-chip small{font-size:12px;letter-spacing:0;color:var(--quiet)}
+.attach-chip.failed{box-shadow:inset 0 0 0 1px #c4314b}
+.attach-chip.failed small{color:#b3263f}
+:root[data-theme=dark] .attach-chip.failed small{color:#ff9aac}
+#dock .attach-chip button{flex:none;width:44px;height:44px;min-height:44px;padding:0;border:0;background:transparent;box-shadow:none;font-size:20px;font-weight:400;color:var(--quiet)}
+#attachStatus{margin:0 0 8px 56px;font-size:13px;color:var(--quiet)}
+#chatPage.dropping #dock textarea{outline:2px dashed var(--brand);outline-offset:2px}
+.sent-files{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;padding:0}
+.sent-files li{font-size:13px;padding:3px 10px;border-radius:999px;background:var(--pill);max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:760px){#attachTray{padding-left:0}#attachStatus{margin-left:0}}

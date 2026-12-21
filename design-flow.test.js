@@ -77,12 +77,14 @@ test('generating designs preserves existing project board rows across tools',asy
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
   const path=join(dir,'board.json')
   let id=0
+  const prompts=[]
   const tools=designTools(async(name,args)=>{
     if(args[0]==='--version')return name==='claude'?'2.1.265':'0.14.1'
     if(name==='claude'){
       if(args[0]==='auth')return '{"loggedIn":true,"authMethod":"claude.ai"}'
-      if(args.includes('Return exactly OK. No tools.'))return '{"type":"system","subtype":"init","slash_commands":["design"]}\n{"type":"result","subtype":"success","is_error":false,"result":"OK"}'
-      return '{"type":"result","subtype":"success","is_error":false,"result":"<svg xmlns=\\"http://www.w3.org/2000/svg\\" width=\\"100\\" height=\\"100\\"></svg>"}'
+      if(args.includes('Return exactly OK. No tools.'))return '{"type":"system","subtype":"init","slash_commands":[]}\n{"type":"result","subtype":"success","is_error":false,"result":"OK"}'
+      prompts.push(args.at(-1))
+      return JSON.stringify({result:'<main class="p-4" onclick="x">Usage<script>steal()</script></main>'})
     }
     if(args[0]==='status')return '{"authenticated":true}'
     if(args[1]==='projects')return '{}'
@@ -94,9 +96,17 @@ test('generating designs preserves existing project board rows across tools',asy
   await tools.check('claude',true)
   const board=designBoard(path,tools,async()=> 'data:image/png;base64,AA==')
   const first=await board.update('p','stitch',{action:'generate',device:'MOBILE',brief:'one',count:1})
-  const second=await board.update('p','claude',{action:'generate',device:'MOBILE',brief:'two',count:1,staticPreview:true})
+  const second=await board.update('p','claude',{action:'generate',device:'MOBILE',brief:'two',count:1})
   assert.equal(first.length,1)
   assert.equal(second.length,1)
   assert.equal(board.list('p','stitch').length,1)
   assert.equal(board.list('p','claude').length,1)
+  assert(second[0].image&&second[0].ready&&!second[0].pending&&!second[0].reference)
+  assert.match(board.reference('p','claude',second[0].id),/Usage/)
+  assert.doesNotMatch(board.reference('p','claude',second[0].id),/steal|onclick/)
+  await board.update('p','claude',{action:'generate',id:second[0].id,device:'MOBILE',brief:'compact'})
+  assert.match(prompts.at(-1),/Revise[\s\S]*Usage[\s\S]*Changes: compact/)
+  const broken=designBoard(path,tools,async()=>{throw Error()})
+  const row=(await broken.update('p','claude',{action:'generate',device:'MOBILE',brief:'three',count:1}))[0]
+  assert(!row.image&&row.ready)
 })

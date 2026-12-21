@@ -9,7 +9,7 @@ import {mountStation,stationControls,executionOptions,setupExecution} from './st
 import {mountConversation} from './conversation.js'
 import {elapsed,rememberOpen,renderAnswer,renderStageText,renderSummary,renderVerdicts} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm} from './conductor.js'
-import {mountImages,imagePayload} from './images.js'
+import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
 import {mountDevUI} from './devui.js'
 if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>{})
@@ -940,7 +940,7 @@ async function refresh(){
     if(snapshot!==last){
       connectSession(headers,data)
       draw(data)
-      for(const mount of [mountConductor,mountImages,mountNotifications,mountDevUI,mountConversation]){
+      for(const mount of [mountConductor,mountAttachments,mountNotifications,mountDevUI,mountConversation]){
         try{mount(data)}catch(error){console.error(error)}
       }
       mountManagement(data,headers,refresh,post)
@@ -960,7 +960,7 @@ async function refresh(){
     busy=false
   }
 }
-let sending=false,errorTimer=null
+let sending=false,preparing=false,errorTimer=null
 function showErrorToast(msg){
   const el=$('#error')
   if(!el)return
@@ -1081,7 +1081,11 @@ function init(){
     const intent=$('#chatIntent')
     const chat=intent?.value==='yes'
     if(intent)intent.value=''
-    const image=context.remote?null:imagePayload()
+    if(preparing)return
+    preparing=true
+    let attachments
+    try{attachments=await attachmentIds()}finally{preparing=false}
+    if(!attachments)return
     const picked=selection()
     const remoteDef=context.remote?readRemoteDefaultLlm():null
     const defaultLlm=context.remote&&remoteDef?.name&&context.available.includes(remoteDef.name)?remoteDef.name:''
@@ -1089,8 +1093,8 @@ function init(){
     if(defaultLlm&&picked.effort==='auto'&&remoteDef.effort&&remoteDef.effort!=='auto')picked.effort=remoteDef.effort
     const execution=chat||context.remote?{}:executionOptions()
     if(!execution)return
-    if(!chat&&!image&&intercept(context,prompt))return
-    if(prompt && await post('/jobs',{...execution,chat,image,prompt,designId:chat?undefined:attached(context.projectId),...picked,...(defaultLlm?{defaultLlm}:{}),projectId:context.projectId,session:$('#session').value,recover:chat?false:$('#recover').checked,tokens:chat?0:Number($('#tokens').value),usd:chat?0:Number($('#usd').value),queue,when,repair})){
+    if(!chat&&!attachments.length&&intercept(context,prompt))return
+    if(prompt && await post('/jobs',{...execution,chat,...(attachments.length?{attachments}:{}),prompt,designId:chat?undefined:attached(context.projectId),...picked,...(defaultLlm?{defaultLlm}:{}),projectId:context.projectId,session:$('#session').value,recover:chat?false:$('#recover').checked,tokens:chat?0:Number($('#tokens').value),usd:chat?0:Number($('#usd').value),queue,when,repair})){
       $('#compose textarea').value=''
       detach()
       $('#compose').dispatchEvent(new window.Event('anthias:submitted'))

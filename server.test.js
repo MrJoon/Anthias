@@ -246,6 +246,11 @@ test('원격 요청 권한, 승인, 사전 승인 한도와 회수', async t=>{
   await request('/upload',requester,{...file,name:'../escape'},400)
   await request('/upload',requester,file,201)
   await request('/upload',requester,file,409)
+  await request('/upload',requester,{...file,staged:true,path:'/etc/hosts'},403)
+  await request('/upload',(await state()).key,{...file,staged:true},403)
+  await request('/upload',null,{...file,createdId:undefined,staged:true},201)
+  await request('/upload',null,{...file,createdId:undefined,staged:true,path:'/no/such/file'},400)
+  await request('/jobs',null,{prompt:'read',mode:'Auto',attachments:['../../x']},400)
   const folder=cwd+'/Anthias-Projects/기본 생성'
   assert.deepEqual(readFileSync(folder+'/anthias-uploads/문서 1.pdf'),Buffer.from([0,1,255]))
   assert.equal(git('-C',folder,'status','--porcelain').length,0)

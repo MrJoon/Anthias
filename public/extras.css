@@ -103,8 +103,7 @@ header > div {
 
 .x-theme-toggle:focus-visible,
 .x-tool-btn:focus-visible,
-.x-template-select:focus-visible,
-.x-chip-remove:focus-visible {
+.x-template-select:focus-visible {
   outline: 2px solid var(--x-focus);
   outline-offset: 2px;
 }
@@ -131,14 +130,6 @@ header > div {
   background: var(--x-surface);
   color: var(--x-text);
   transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
-}
-
-.x-compose-tools.x-drop-active,
-#compose textarea.x-drop-active {
-  border-color: var(--x-focus);
-  border-style: dashed;
-  background: var(--x-accent-soft);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--x-focus) 25%, transparent);
 }
 
 .x-tools-row {
@@ -278,55 +269,6 @@ header > div {
   background: var(--x-danger);
 }
 
-.x-chip-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.x-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  max-width: 100%;
-  padding: 0.2rem 0.4rem 0.2rem 0.65rem;
-  border-radius: 999px;
-  border: 1px solid var(--x-border);
-  background: var(--x-surface-2);
-  color: var(--x-text);
-  font-size: 0.78rem;
-}
-
-.x-chip-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.x-chip-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.35rem;
-  height: 1.35rem;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--x-muted);
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.x-chip-remove:hover {
-  background: var(--x-border);
-  color: var(--x-text);
-}
-
 .x-status {
   margin: 0;
   padding: 0.45rem 0.65rem;
@@ -423,7 +365,7 @@ header > div {
   outline-offset: 2px;
 }
 
-:root[data-theme="dark"] button:not(.light,.st-dag-node,.st-log-tab):not(.x-theme-toggle):not(.x-tool-btn):not(.x-chip-remove) {
+:root[data-theme="dark"] button:not(.light,.st-dag-node,.st-log-tab):not(.x-theme-toggle):not(.x-tool-btn) {
   background-color: var(--x-accent);
   color: var(--x-accent-fg);
   border-color: transparent;

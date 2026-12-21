@@ -47,7 +47,7 @@
 <details id="compare"><summary>모델별 예상 비용 비교</summary>
 <p>호출당 입력 1만 · 출력 1천 토큰, 캐시 미사용 가정</p><div id="comparison"></div>
 <p>추론 강도가 높으면 출력 토큰이 늘어날 수 있습니다.</p></details>
-<footer><button type="button" class="light" id="optionsBtn" aria-expanded="false" aria-label="첨부 및 작업 옵션">＋</button><span id="intentSwitch" role="group" aria-label="입력 모드"><button class="light" type="button" id="talkIntent">대화</button><button class="light" type="button" id="workIntent">작업</button></span><button type="button" class="light" id="activeModel"></button><button type="submit" id="startWork">작업 시작 ↗</button></footer>
+<footer><button type="button" class="light" id="attachFile" aria-label="파일 또는 사진 첨부" title="파일 또는 사진 첨부">＋</button><span id="intentSwitch" role="group" aria-label="입력 모드"><button class="light" type="button" id="talkIntent">대화</button><button class="light" type="button" id="workIntent">작업</button></span><button type="button" class="light" id="activeModel" aria-expanded="false" aria-controls="quickOptions"></button><button type="submit" id="startWork">작업 시작 ↗</button></footer>
 </form>
 </div></section>
 <section id="dashPage" hidden><h1>대시보드</h1><div id="meters"></div><div class="strip"><span id="limits"></span><button class="light" id="alerts">완료 알림 켜기</button></div><div id="savings"></div><div id="usageView"></div><div id="quotaChart"></div><section id="monitor" aria-label="작업 현황">
@@ -67,7 +67,6 @@
 <section id="toolsPage" hidden><h1>프로젝트</h1><div id="projects" hidden class="actions"><select aria-label="프로젝트" id="repo"></select><button id="changeRepo" class="light">전환</button><button id="addRepo" class="light">기존 폴더 등록</button></div><div id="projectManager"></div><details id="designRequest" hidden class="panel"><summary>디자인 시안 · <span id="designTarget"></span></summary>
 <div class="design-card">
 <label>화면 크기<select id="designDevice"><option value="MOBILE">모바일</option><option value="DESKTOP">데스크톱</option></select></label>
-<label id="previewKind" hidden>Claude 출력<select id="previewType"><option value="static">Claude Code · 정적 SVG 시안</option><option value="artifact">Claude Design · Artifact 링크 (권한 필요)</option></select></label>
 <label>디자인 요청<textarea id="designBrief" rows="4" maxlength="2000" placeholder="예: 이번 주 구독 사용량과 남은 한도를 보여주는 대시보드"></textarea></label>
 <small>요청 내용과 화면 크기를 선택한 서비스에 전송합니다. 사용량이 차감될 수 있습니다. Stitch는 새 프로젝트를 만듭니다.</small>
 <button type="button" id="designRun">시안 요청</button>
@@ -103,7 +102,7 @@
 <label><input type="checkbox" id="designStart"> 시안 선택 후 개발 시작</label>
 <label id="designRemoteLabel"><input type="checkbox" id="designRemote"> 웹훅 즉시 실행 세션 모두에 현재 프로젝트의 시안 조회·생성·교체 허용</label>
 <div class="design-pick"><select id="designDefault" aria-label="기본 디자인 도구">
-<option value="">사용 안 함</option><option value="claude">Claude Design</option><option value="stitch">Google Stitch</option>
+<option value="">사용 안 함</option><option value="claude">Claude</option><option value="stitch">Google Stitch</option>
 </select><button type="button" id="designSave">기본값 저장</button></div>
 <small>Claude 연결 확인은 짧은 모델 요청 1회를 사용합니다. Stitch는 프로젝트 목록 접근만 확인합니다. 시안은 생성하지 않습니다.</small>
 <div id="designStatus" role="status"></div>

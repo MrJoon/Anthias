@@ -73,7 +73,7 @@ test('채팅 첫 화면, 단일 요청 상세, 대시보드 및 대화 전환',a
  assert(el('#detailPage').hidden)
  assert.equal(el('#messages strong').textContent,'답변')
  assert.equal(el('.question').textContent,'첫 질문')
- el('#optionsBtn').click()
+ el('#activeModel').click()
  assert.equal(el('#quickOptions').hidden,false)
  assert(el('#quickOptions #intentSwitch'))
  el('.option-title button').click()
@@ -213,7 +213,7 @@ test('원격 웹에서도 설정과 채팅 옵션에서 기본 LLM을 바꾸고 
  assert.deepEqual(requests.at(-1),{url:'/project-create',body:{projectId:'p',name:'첫 프로젝트'}})
  assert.equal(el('#conductor').hidden,true)
  el('[data-screen=chat]').click()
- el('#optionsBtn').click()
+ el('#activeModel').click()
  el('#quickDefaultProvider').value='Gemini'
  el('#quickDefaultProvider').dispatchEvent(new window.Event('change',{bubbles:true}))
  assert.match(el('#activeModel').textContent,/자동 · Gemini\(98%\)/)

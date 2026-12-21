@@ -84,8 +84,6 @@ function options(open){
     $('#quickOptions').scrollTop=0
     $('#quickOptions .option-title button')?.focus({preventScroll:true})
   }
-  $('#optionsBtn').setAttribute('aria-expanded',String(open))
-  $('#optionsBtn').textContent=open?'×':'+'
   $('#activeModel').setAttribute('aria-expanded',String(open))
 }
 function changeThread(name){
@@ -333,6 +331,11 @@ function timeline(rows){
   for(const j of [...rows].reverse()){
     const pair=add(target,'div','exchange')
     const prompt=add(pair,'div','request')
+    if(j.attachments?.length){
+      const files=add(prompt,'ul','sent-files')
+      files.setAttribute('aria-label','첨부 파일')
+      for(const f of j.attachments)add(files,'li','',f.name)
+    }
     const q=add(prompt,'div','question',j.prompt)
     if(j.prompt.length>115||j.prompt.split('\n').length>4){
       const toggle=add(prompt,'button','light expand')
@@ -788,7 +791,7 @@ function setup(){
   $('#scrim').onclick=$('#dismissLibrary').onclick=()=>drawer(false)
   $('#rail').inert=!!compact()
   $('#sheetShade').onclick=()=>options(false)
-  $('#activeModel').onclick=()=>options(true)
+  $('#activeModel').onclick=()=>options($('#quickOptions').hidden)
   window.addEventListener('anthias:detail',event=>{
     if(data.jobs.some(j=>j.id===event.detail))show('detail',event.detail)
   })
@@ -799,7 +802,7 @@ function setup(){
   }
   window.matchMedia?.('(max-width:760px)')?.addEventListener?.('change',()=>drawer(false))
   document.addEventListener('pointerdown',e=>{
-    if(!$('#quickOptions').hidden&&!e.target.closest('#quickOptions,#optionsBtn,#activeModel,#sheetShade'))options(false)
+    if(!$('#quickOptions').hidden&&!e.target.closest('#quickOptions,#activeModel,#sheetShade'))options(false)
   })
   $('#fresh').onclick=()=>{
     $('#searchThread').value=''
@@ -807,7 +810,6 @@ function setup(){
     ta.focus()
   }
   $('#goBack').onclick=()=>show('chat')
-  $('#optionsBtn').onclick=()=>options($('#quickOptions').hidden)
   $('#talkIntent').onclick=()=>{asChat=true;updateMode();ta.focus()}
   $('#workIntent').onclick=()=>{asChat=false;updateMode();ta.focus()}
   $('#mode').addEventListener('change',updateMode)
@@ -833,7 +835,7 @@ function setup(){
       else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0]?.focus()}
     }
     if(e.key==='Escape'&&!$('dialog[open]')){
-      if(!$('#quickOptions').hidden){options(false);$('#optionsBtn').focus()}
+      if(!$('#quickOptions').hidden){options(false);$('#activeModel').focus()}
       else if(!$('#scrim').hidden)drawer(false)
       else if(screen==='detail')show('chat')
       else options(false)
@@ -867,7 +869,7 @@ function setup(){
   heading.addEventListener('pointerup',release)
   heading.addEventListener('pointercancel',release)
   heading.addEventListener('lostpointercapture',release)
-  add(heading,'strong','','첨부 및 옵션')
+  add(heading,'strong','','작업 옵션')
   const done=add(heading,'button','light','완료')
   done.type='button'
   done.onclick=()=>{options(false);ta.focus()}

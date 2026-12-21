@@ -18,7 +18,7 @@ export function designBoard(file,tools,render=async(...args)=>(await renderer())
     fs.renameSync(file+'.tmp',file)
   }
   function list(project,name){
-    return (boards.get(project)||[]).filter(r=>r.name===name).map(({reference,revision,canvas,...row})=>row)
+    return (boards.get(project)||[]).filter(r=>r.name===name).map(({reference,revision,canvas,...row})=>({...row,ready:!!reference}))
   }
   function find(project,name,id){
     const row=boards.get(project)?.find(r=>r.name===name&&r.id===id)
@@ -34,7 +34,7 @@ export function designBoard(file,tools,render=async(...args)=>(await renderer())
     if(locks.has(project))throw Error('busy')
     locks.add(project)
     try{
-      const {action,id,device,staticPreview}=body
+      const {action,id,device}=body
       if(action==='clear'){boards.delete(project);save();return []}
       if(action==='refresh'){
         const row=find(project,name,id)
@@ -63,13 +63,21 @@ export function designBoard(file,tools,render=async(...args)=>(await renderer())
         if(!allowed())throw Error()
         const brief=body.brief.trim()
         const variant=count===1?'':' Layout direction: '+['minimal and compact','editorial and spacious','visual hierarchy with cards'][i]
-        const prompt=previous?'Revise the existing screen. '+(previous.canvas?'':(previous.reference||previous.brief).slice(0,6500))+'\nChanges: '+brief:brief+variant
-        const result=await tools.generate(name,prompt,device,staticPreview===true,previous?.canvas)
+        const prompt=previous?'Revise the existing screen. '+(previous.canvas?'':(previous.reference||previous.brief).slice(0,24000))+'\nChanges: '+brief:brief+variant
+        const result=await tools.generate(name,prompt,device,previous?.canvas)
         if(!allowed())throw Error('revoked')
+        let image,markup
+        if(result.html){
+          const {staticMarkup,tokens}=await renderer()
+          markup=staticMarkup(result.html)
+          if(!markup.trim())throw Error()
+          image=await render(markup,device,tokens()).catch(()=>null)
+          if(!allowed())throw Error('revoked')
+        }
         const canvas=name==='stitch'?result.url.split('/').at(-1):undefined
-        const row={id:randomUUID(),name,brief,device,staticPreview:staticPreview===true,url:result.url,notice:result.notice,
-          image:result.preview?'data:image/svg+xml;base64,'+result.preview:undefined,canvas,pending:!!canvas,revision:previous?.revision,
-          reference:result.preview?Buffer.from(result.preview,'base64').toString().slice(0,24000):!canvas&&result.url?brief+'\n'+result.url:''}
+        const row={id:randomUUID(),name,brief,device,url:result.url,
+          notice:markup?(image?'정적 미리보기 · 이 PC에만 저장':'시안은 받았지만 미리보기를 만들지 못했습니다. 개발 요청에는 첨부할 수 있습니다.'):result.notice,
+          image:image||undefined,canvas,pending:!!canvas,revision:previous?.revision,reference:markup?.slice(0,24000)||''}
         rows.push(row)
         if(previous)boards.set(project,boards.get(project).map(r=>r===previous?row:r))
         else boards.set(project,[...rows,...existing].slice(0,30))

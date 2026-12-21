@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import {join} from 'node:path'
 
-const folder='anthias-uploads',marker='# Anthias private uploads\n*\n'
-const maxFile=10*1024*1024
-function directory(root,create){
+export const folder='anthias-uploads',marker='# Anthias private uploads\n*\n'
+export const maxFile=10*1024*1024
+export function directory(root,create){
   if(fs.realpathSync(root)!==root)throw Error()
   const dir=join(root,folder),ignore=join(dir,'.gitignore')
   if(create&&!fs.existsSync(dir)){
@@ -14,7 +14,7 @@ function directory(root,create){
      fs.statSync(ignore).size!==marker.length||fs.readFileSync(ignore,'utf8')!==marker)throw Error()
   return dir
 }
-function check(name){
+export function check(name){
   if(typeof name!=='string'||!name||Buffer.byteLength(name)>200||/^[. ]|[. ]$|[\x00-\x1f\x7f/\\:*?"<>|]|^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name))throw Error()
 }
 function files(dir){

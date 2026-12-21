@@ -78,7 +78,7 @@ export function display(rows,data,act,api,current=()=>data){
       img=append(card,'img')
       img.alt=label;img.src=row.image
     }
-    if(!row.image&&!row.url)continue
+    if(!row.image&&!row.url&&!row.ready)continue
     button(card,t('수정 요청','Revise'),()=>{
       const brief=prompt(t('이 시안을 어떻게 바꿀까요?','What should change?'))
       if(brief?.trim())return act('generate',row,brief.trim())

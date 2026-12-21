@@ -10,6 +10,10 @@ const exec=promisify(execFile)
 const providers=['claude','stitch']
 export const validDesign=name=>name===''||providers.includes(name)
 
+const markupPrompt='Design one screen and reply with a single <main>...</main> HTML element only: no explanation, no code fence, no files. '+
+  'Style it with standard Tailwind CSS v3 utility classes. Arbitrary values in square brackets, <style>, scripts, SVG, images and external resources are removed before rendering, so do not use them. '+
+  'Use real <button> elements at least 44px tall and text contrast of at least 4.5:1. Show only facts given in the request; label missing values as not provided instead of inventing them. '
+
 async function invoke(name,args,cwd,timeout=12000){
   const env=cliEnv()
   if(name==='stitch'){
@@ -43,15 +47,12 @@ export function designTools(run=invoke){
           const login=JSON.parse(await call(['auth','status','--json']))
           if(!login.loggedIn){row.state='login';return}
           if(login.authMethod!=='claude.ai'){row.state='account';return}
-          const [major,minor,patch]=row.version.split('.').map(Number)
-          if(major<2||major===2&&(minor<1||minor===1&&patch<265)){row.state='upgrade';return}
           row.state='signedIn'
           if(!probe)return
           const output=await call(['-p','--no-session-persistence','--tools','','--strict-mcp-config','--max-turns','1','--output-format','stream-json','--verbose','Return exactly OK. No tools.'],45000)
           const events=output.trim().split('\n').map(s=>JSON.parse(s))
-          const init=events.find(e=>e.type==='system'&&e.subtype==='init')
           if(!events.some(e=>e.type==='result'&&!e.is_error&&e.subtype==='success'))throw Error()
-          row.state=init?.slash_commands?.includes('design')||init?.skills?.includes('design')?'verified':'unavailable'
+          row.state='verified'
         }else{
           const s=JSON.parse(await call(['status','--json']))
           if(!s.canvas?.present&&!s.authenticated){row.state='login';return}
@@ -78,7 +79,7 @@ export function designTools(run=invoke){
     }finally{busy.delete('stitch')}
     return check('stitch',true)
   }
-  async function generate(name,brief,device,staticPreview=false,existing){
+  async function generate(name,brief,device,existing){
     if(!providers.includes(name)||busy.has(name)||rows[name]?.state!=='verified')throw Error()
     busy.add(name)
     try{
@@ -94,18 +95,12 @@ export function designTools(run=invoke){
             return {url,notice:'시안 요청을 접수했습니다. 생성 진행 상황은 Stitch에서 확인하세요.'}
           }catch{return {url,notice:'프로젝트는 생성됐지만 시안 접수를 확인하지 못했습니다. 다시 요청하기 전에 Stitch를 확인하세요.'}}
         }
-        const raw=staticPreview?await run(name,['--no-session-persistence','--strict-mcp-config','--tools','','--max-turns','1','--output-format','json','-p',
-          'Return one static SVG document with xmlns="http://www.w3.org/2000/svg", inline styles, no scripts or external resources, no files. '+(device==='MOBILE'?'390x760':'1280x800')+' UI. '+brief],dir,180000):await run(name,['--no-session-persistence','--strict-mcp-config','--tools','Artifact','--max-turns','6','--output-format','json','-p',
-          '/design '+device+' UI. Create a private design artifact and return its claude.ai URL. Do not publish publicly. If artifacts are unavailable, reply with a self-contained static SVG mockup inline, including width and height, no external resources, no scripts or file writes.\n'+brief],dir,180000)
-        const result=JSON.parse(raw)
-        if(result.is_error)throw Error()
-        const url=!staticPreview&&result.result?.match(/https:\/\/claude\.ai\/(?:artifacts|design|share)\/[A-Za-z0-9/_-]+/)?.[0]
-        const svg=result.result?.match(/<svg\b[^>]*>[\s\S]*?<\/svg>/i)?.[0]
-        if(!url&&svg&&svg.length<400000&&/xmlns="http:\/\/www.w3.org\/2000\/svg"/.test(svg)){
-          return {preview:Buffer.from(svg).toString('base64'),notice:'Claude가 반환한 정적 시안입니다. 이 페이지에서만 표시됩니다.'}
-        }
-        if(!url)return {notice:'Claude가 시안 링크를 반환하지 않았습니다. 조직의 Artifacts 권한과 비대화형 실행 설정을 확인하거나 Claude Code에서 /design 으로 요청하세요.'}
-        return {url}
+        // Headless Claude has no design canvas, so ask for markup and render it locally.
+        const result=JSON.parse(await run(name,['--no-session-persistence','--strict-mcp-config','--tools','','--max-turns','1','--output-format','json','-p',
+          markupPrompt+(device==='MOBILE'?'390x844 phone':'1440x900 desktop')+' UI.\n'+brief],dir,300000))
+        const html=!result.is_error&&result.result?.match(/<main\b[\s\S]*<\/main>/i)?.[0]
+        if(!html)throw Error()
+        return {html}
       })
     }finally{busy.delete(name)}
   }

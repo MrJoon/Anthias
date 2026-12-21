@@ -1,33 +1,7 @@
 const THEME_STORAGE_KEY = 'anthias:theme';
 const DRAFT_STORAGE_KEY = 'anthias:tab-drafts:v1';
 const DEFAULT_MAX_CHARS = 4000;
-const MAX_FILE_BYTES = 512 * 1024;
 const SVG_NS = 'http://www.w3.org/2000/svg';
-
-const TEXT_EXTENSIONS = new Set([
-  'txt', 'md', 'markdown', 'json', 'jsonl', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx',
-  'css', 'scss', 'less', 'html', 'htm', 'xml', 'svg', 'yaml', 'yml', 'toml', 'ini',
-  'cfg', 'conf', 'env', 'sh', 'bash', 'zsh', 'fish', 'py', 'rb', 'go', 'rs', 'java',
-  'kt', 'kts', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'php', 'sql', 'csv', 'tsv', 'log',
-  'diff', 'patch', 'dockerfile', 'makefile', 'gitignore', 'editorconfig', 'graphql'
-]);
-
-const TEXT_MIME_EXACT = new Set([
-  'application/json',
-  'application/ld+json',
-  'application/xml',
-  'application/javascript',
-  'application/x-javascript',
-  'application/ecmascript',
-  'application/typescript',
-  'application/x-sh',
-  'application/x-yaml',
-  'application/yaml',
-  'application/toml',
-  'application/sql',
-  'application/graphql',
-  'image/svg+xml'
-]);
 
 const TASK_TEMPLATES = [
   {
@@ -273,25 +247,6 @@ function mountThemeToggle() {
   }
 }
 
-function isLikelyTextFile(file) {
-  if (!file) return false;
-  const type = (file.type || '').toLowerCase();
-  if (type.startsWith('text/') || TEXT_MIME_EXACT.has(type)) {
-    return true;
-  }
-  const name = file.name || '';
-  const dot = name.lastIndexOf('.');
-  if (dot > 0 && dot < name.length - 1) {
-    const ext = name.slice(dot + 1).toLowerCase();
-    if (TEXT_EXTENSIONS.has(ext)) return true;
-  }
-  const base = name.toLowerCase();
-  if (base === 'dockerfile' || base === 'makefile' || base === 'readme' || base === 'license') {
-    return true;
-  }
-  return type === '';
-}
-
 function readDraftStore(fallbackStore) {
   const raw = safeGetStorage('sessionStorage', DRAFT_STORAGE_KEY);
   if (!raw) return fallbackStore ? { ...fallbackStore, drafts: { ...fallbackStore.drafts } } : { drafts: {} };
@@ -367,26 +322,13 @@ function mountComposeTools() {
   const actionsWrap = document.createElement('div');
   actionsWrap.className = 'x-tools-actions';
 
-  const fileInput = document.createElement('input');
-  fileInput.type = 'file';
-  fileInput.multiple = true;
-  fileInput.className = 'x-sr-only';
-  fileInput.setAttribute('aria-label', '텍스트 파일 첨부');
-  fileInput.accept = Array.from(TEXT_EXTENSIONS, (ext) => `.${ext}`).concat(['text/*']).join(',');
-
-  const attachBtn = document.createElement('button');
-  attachBtn.type = 'button';
-  attachBtn.className = 'x-tool-btn';
-  attachBtn.textContent = '파일 첨부';
-  attachBtn.title = '텍스트 파일을 읽어 요청란에 추가합니다 (자동 전송 안 함)';
-
   const clearBtn = document.createElement('button');
   clearBtn.type = 'button';
   clearBtn.className = 'x-tool-btn x-tool-btn-ghost';
   clearBtn.textContent = '초안 비우기';
   clearBtn.hidden = true;
 
-  actionsWrap.append(fileInput, attachBtn, clearBtn);
+  actionsWrap.append(clearBtn);
   topRow.append(templateWrap, actionsWrap);
 
   const metaRow = document.createElement('div');
@@ -394,7 +336,7 @@ function mountComposeTools() {
 
   const draftBadge = document.createElement('span');
   draftBadge.className = 'x-draft-badge';
-  draftBadge.textContent = '탭 초안 자동 저장 · 파일 드래그 앤 드롭 지원';
+  draftBadge.textContent = '탭 초안 자동 저장';
 
   const counterWrap = document.createElement('div');
   counterWrap.className = 'x-counter-wrap';
@@ -412,21 +354,15 @@ function mountComposeTools() {
   counterWrap.append(counterText, meter);
   metaRow.append(draftBadge, counterWrap);
 
-  const chipList = document.createElement('ul');
-  chipList.className = 'x-chip-list';
-  chipList.setAttribute('aria-label', '삽입된 텍스트 파일');
-  chipList.hidden = true;
-
   const statusLine = document.createElement('p');
   statusLine.className = 'x-status';
   statusLine.setAttribute('role', 'status');
   statusLine.setAttribute('aria-live', 'polite');
   statusLine.hidden = true;
 
-  tools.append(topRow, metaRow, chipList, statusLine);
+  tools.append(topRow, metaRow, statusLine);
   compose.before(tools);
 
-  const attachedBlocks = [];
   const memoryDraftStore = { drafts: {} };
   let draftTimer = null;
   let currentSessionKey = getSessionKey();
@@ -466,55 +402,6 @@ function mountComposeTools() {
     clearBtn.hidden = len === 0;
   }
 
-  function renderChips() {
-    const currentText = textarea.value;
-    for (let i = attachedBlocks.length - 1; i >= 0; i -= 1) {
-      if (!currentText.includes(attachedBlocks[i].block)) {
-        attachedBlocks.splice(i, 1);
-      }
-    }
-
-    if (attachedBlocks.length === 0) {
-      chipList.replaceChildren();
-      chipList.hidden = true;
-      return;
-    }
-
-    const fragment = document.createDocumentFragment();
-    for (const item of attachedBlocks) {
-      const li = document.createElement('li');
-      li.className = 'x-chip';
-
-      const nameSpan = document.createElement('span');
-      nameSpan.className = 'x-chip-name';
-      nameSpan.textContent = `${item.name} (${formatNumber(item.chars)}자)`;
-
-      const removeBtn = document.createElement('button');
-      removeBtn.type = 'button';
-      removeBtn.className = 'x-chip-remove';
-      removeBtn.setAttribute('aria-label', `${item.name} 첨부 제거`);
-      removeBtn.textContent = '×';
-      removeBtn.addEventListener('click', () => {
-        const value = textarea.value;
-        const idx = value.indexOf(item.block);
-        if (idx !== -1) {
-          const before = value.slice(0, idx).replace(/\n+$/, '');
-          const after = value.slice(idx + item.block.length).replace(/^\n+/, '');
-          textarea.value = before && after ? `${before}\n\n${after}` : (before || after);
-          dispatchInput();
-          showStatus(`"${item.name}" 내용을 제거했습니다.`, 'info');
-        }
-        renderChips();
-      });
-
-      li.append(nameSpan, removeBtn);
-      fragment.append(li);
-    }
-
-    chipList.replaceChildren(fragment);
-    chipList.hidden = false;
-  }
-
   function saveDraftNow(sessionKey = currentSessionKey) {
     const store = readDraftStore(memoryDraftStore);
     const text = textarea.value;
@@ -524,7 +411,7 @@ function mountComposeTools() {
       draftBadge.textContent = `탭 초안 저장됨 (${sessionKey})`;
     } else {
       delete store.drafts[sessionKey];
-      draftBadge.textContent = '탭 초안 자동 저장 · 파일 드래그 앤 드롭 지원';
+      draftBadge.textContent = '탭 초안 자동 저장';
     }
     writeDraftStore(store, memoryDraftStore);
   }
@@ -566,98 +453,6 @@ function mountComposeTools() {
     return { ok: true, block: textToAppend };
   }
 
-  async function attachFiles(fileList) {
-    const files = Array.from(fileList || []);
-    if (files.length === 0) return;
-
-    const addedNames = [];
-    const errors = [];
-
-    for (const file of files) {
-      if (!isLikelyTextFile(file)) {
-        errors.push(`"${file.name}"은(는) 텍스트 파일이 아닙니다.`);
-        continue;
-      }
-      if (file.size > MAX_FILE_BYTES) {
-        errors.push(`"${file.name}" 파일이 너무 큽니다.`);
-        continue;
-      }
-
-      let rawText;
-      try {
-        if (typeof file.text === 'function') {
-          rawText = await file.text();
-        } else if (typeof window.FileReader === 'function') {
-          rawText = await new Promise((resolve, reject) => {
-            const reader = new window.FileReader();
-            reader.onload = () => resolve(String(reader.result ?? ''));
-            reader.onerror = () => reject(reader.error || new Error('read failed'));
-            reader.readAsText(file);
-          });
-        } else {
-          throw new Error('unsupported');
-        }
-      } catch {
-        errors.push(`"${file.name}" 파일을 읽지 못했습니다.`);
-        continue;
-      }
-
-      if (rawText.includes('\u0000')) {
-        errors.push(`"${file.name}"은(는) 바이너리 파일로 보여 제외했습니다.`);
-        continue;
-      }
-
-      const normalized = rawText.replace(/\r\n?/g, '\n').trimEnd();
-      const block = `--- 파일: ${file.name} ---\n${normalized}\n--- 파일 끝 ---`;
-      const result = appendTextWithinLimit(block);
-      if (!result.ok) {
-        errors.push(
-          `"${file.name}" 추가 시 ${formatNumber(maxChars)}자 한도를 초과합니다 (필요 ${formatNumber(result.needed)}자 / 남음 ${formatNumber(result.available)}자).`
-        );
-        continue;
-      }
-
-      attachedBlocks.push({
-        name: file.name,
-        chars: block.length,
-        block
-      });
-      addedNames.push(file.name);
-    }
-
-    if (addedNames.length > 0) {
-      dispatchInput();
-      textarea.focus();
-    }
-    renderChips();
-
-    if (addedNames.length > 0 && errors.length === 0) {
-      showStatus(
-        `${addedNames.length}개 파일(${addedNames.join(', ')})을 입력란에 추가했습니다. 내용을 확인한 뒤 직접 전송하세요.`,
-        'success'
-      );
-    } else if (addedNames.length > 0 && errors.length > 0) {
-      showStatus(
-        `${addedNames.join(', ')} 추가됨 · 제외: ${errors[0]}`,
-        'warn'
-      );
-    } else if (errors.length > 0) {
-      showStatus(errors[0], 'error');
-    }
-  }
-
-  attachBtn.addEventListener('click', () => {
-    fileInput.click();
-  });
-
-  fileInput.addEventListener('change', () => {
-    const selected = fileInput.files;
-    if (selected && selected.length > 0) {
-      void attachFiles(selected);
-    }
-    fileInput.value = '';
-  });
-
   templateSelect.addEventListener('change', () => {
     const selectedId = templateSelect.value;
     if (!selectedId) return;
@@ -682,17 +477,14 @@ function mountComposeTools() {
 
   clearBtn.addEventListener('click', () => {
     textarea.value = '';
-    attachedBlocks.length = 0;
     dispatchInput();
     saveDraftNow();
-    renderChips();
     textarea.focus();
     showStatus('입력란과 현재 세션 초안을 비웠습니다.', 'info');
   });
 
   textarea.addEventListener('input', () => {
     updateCounter();
-    renderChips();
     scheduleDraftSave();
   });
 
@@ -703,7 +495,6 @@ function mountComposeTools() {
       textarea.value = '';
       restoreDraftFor(currentSessionKey, true);
       updateCounter();
-      renderChips();
     });
   }
 
@@ -715,81 +506,28 @@ function mountComposeTools() {
     const store = readDraftStore(memoryDraftStore);
     delete store.drafts[currentSessionKey];
     writeDraftStore(store, memoryDraftStore);
-    attachedBlocks.length = 0;
     window.setTimeout(() => {
       updateCounter();
-      renderChips();
       if (textarea.value.length === 0) {
-        draftBadge.textContent = '탭 초안 자동 저장 · 파일 드래그 앤 드롭 지원';
+        draftBadge.textContent = '탭 초안 자동 저장';
         showStatus('', 'info');
       }
     }, 0);
   });
 
   compose.addEventListener('reset', () => {
-    attachedBlocks.length = 0;
     const store = readDraftStore(memoryDraftStore);
     delete store.drafts[currentSessionKey];
     writeDraftStore(store, memoryDraftStore);
     window.setTimeout(() => {
       updateCounter();
-      renderChips();
-      draftBadge.textContent = '탭 초안 자동 저장 · 파일 드래그 앤 드롭 지원';
+      draftBadge.textContent = '탭 초안 자동 저장';
     }, 0);
   });
 
   window.addEventListener('pagehide', () => {
     saveDraftNow();
   });
-
-  function wireDropTarget(target) {
-    let dragDepth = 0;
-
-    function hasFiles(event) {
-      const types = event.dataTransfer?.types;
-      return Boolean(types && Array.from(types).includes('Files'));
-    }
-
-    target.addEventListener('dragenter', (event) => {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
-      dragDepth += 1;
-      tools.classList.add('x-drop-active');
-      textarea.classList.add('x-drop-active');
-    });
-
-    target.addEventListener('dragover', (event) => {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
-      if (event.dataTransfer) {
-        event.dataTransfer.dropEffect = 'copy';
-      }
-    });
-
-    target.addEventListener('dragleave', (event) => {
-      if (!hasFiles(event)) return;
-      dragDepth = Math.max(0, dragDepth - 1);
-      if (dragDepth === 0) {
-        tools.classList.remove('x-drop-active');
-        textarea.classList.remove('x-drop-active');
-      }
-    });
-
-    target.addEventListener('drop', (event) => {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
-      dragDepth = 0;
-      tools.classList.remove('x-drop-active');
-      textarea.classList.remove('x-drop-active');
-      const dropped = event.dataTransfer?.files;
-      if (dropped && dropped.length > 0) {
-        void attachFiles(dropped);
-      }
-    });
-  }
-
-  wireDropTarget(tools);
-  wireDropTarget(textarea);
 
   const Observer = (typeof window !== 'undefined' && window.MutationObserver) || globalThis.MutationObserver;
   if (Observer) {
@@ -806,7 +544,6 @@ function mountComposeTools() {
     restoreDraftFor(currentSessionKey, false);
   }
   updateCounter();
-  renderChips();
 }
 
 export function mountExtras() {

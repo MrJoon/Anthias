@@ -16,9 +16,8 @@ import {readQuota,quotaChange} from './quota.js'
 import {balance,recoveryCandidates} from './public/routing.js'
 import {devAction,stopAllPreviews} from './devtools.js'
 import {discoverCatalog,adapt} from './catalog.js'
-import {saveImage,imagePrompt} from './images.js'
+import {stage,discard,resolveAttachments,deliver,share,attachmentPrompt,imagePaths} from './attachments.js'
 import {invoke} from './runner.js'
-const attachments=new Map()
 import {SlackAccess} from './slack-access.js'
 import {isIP} from 'node:net'
 import http from 'node:http'
@@ -295,6 +294,10 @@ async function start(job,controller,ticket){
         try{includeUploads(project.root,job.dir)}
         catch{job.status='중단';job.note='업로드 폴더가 비어 있거나 안전하게 복사할 수 없습니다.';return}
       }
+      if(job.attachments){
+        try{deliver(base,job.projectId,job.attachments,job.dir)}
+        catch{job.status='중단';job.note='첨부 파일을 작업 폴더에 복사할 수 없습니다. 파일을 다시 첨부하세요.';return}
+      }
     }
     if(controller.signal.aborted){job.status='중단';return}
     const prior=jobs.filter(j=>j.projectId===job.projectId&&j.session===job.session && (!job.remote||j.remote) && j.status==='완료' && j!==job).slice(0,30)
@@ -303,7 +306,7 @@ async function start(job,controller,ticket){
     if(job.resuming)extra.push(...job.steps.filter(s=>s.status==='완료').slice(-2).map(s=>s.text?.slice(-600)).filter(Boolean))
     if(job.turns) extra.push(...job.turns.slice(-3).map(t=>t.slice(-300)))
     const resumeContext=extra.length?'\n이 세션의 이전 요청과 결과 요약 (참고용)\n'+extra.join('\n'):''
-    const skipIndex=smallTalk(job.prompt)&&!attachments.has(job.id)
+    const skipIndex=smallTalk(job.prompt)&&!job.attachments
     const memory=job.remote?'':center.get(project.id).memory
     let designContext=''
     if(job.designId){
@@ -343,7 +346,9 @@ async function start(job,controller,ticket){
     job.selection=manual?'직접 지정':ranked[0]?.name
     if(job.chat){
       const fallbackPool=job.fallback?[...new Set([...pool,...ranked.map(r=>r.name)])]:pool
-      job.status=await run(job,save,fallbackPool,invoke,health,{signal:controller.signal,context,fallbackOnLimit:job.fallback,fallback:job.fallback})
+      const files=job.attachments
+      const talk=files?(name,prompt,dir,selection,options)=>invoke(name,prompt+attachmentPrompt(files,dir),dir,selection,{...options,images:imagePaths(files,dir)}):invoke
+      job.status=await run(job,save,fallbackPool,talk,health,{signal:controller.signal,context,fallbackOnLimit:job.fallback,fallback:job.fallback})
       return
     }
     job.round=job.recovered&&job.resuming?job.round||1:1
@@ -364,10 +369,15 @@ async function start(job,controller,ticket){
         if(!center.charge(project.id))return {ok:false,policy:true,limited:true,text:'오늘 미측정 AI 호출 상한 도달'}
       }
       if(job.rounds>1)prompt+='\n요구사항을 모두 충족한 경우에만 마지막 줄에 [목표 완료]를 쓰세요. 자동 커밋·푸시·배포는 금지합니다.'
-      const path=attachments.get(job.id)
+      let images
+      if(job.attachments){
+        share(job.attachments,job.dir,dir)
+        prompt+=attachmentPrompt(job.attachments,dir)
+        images=imagePaths(job.attachments,dir)
+      }
       const next=manual?null:adapt(job,name,catalog,false,selection)
       const adjusted=next?.model?{...selection,model:next.model}:selection
-      return invoke(name,prompt+(path?imagePrompt(name,path):''),dir,adjusted,{...options,image:path}).then(result=>({...result,model:result.model||adjusted.model}))
+      return invoke(name,prompt,dir,adjusted,{...options,images}).then(result=>({...result,model:result.model||adjusted.model}))
     }
     if(job.mode==='Discuss'){
       // Read-only council: no worktree diff, verification, or continuation rounds.
@@ -516,10 +526,6 @@ async function start(job,controller,ticket){
           openIssues:verdicts.filter(v=>v.status==='미충족').map(v=>v.item||v.reason),resolved:verdicts.filter(v=>v.status==='충족').map(v=>v.item||v.reason)})
       }catch{console.error('세션 기억 저장 실패')}
     }
-    if(attachments.has(job.id)){
-      fs.rmSync(attachments.get(job.id),{force:true})
-      attachments.delete(job.id)
-    }
     if(job.steps.length)job.meter={reason:job.resuming?'재개·추가 지시':ticket!==measurement?'동시 실행':'조회 대기'}
     save()
     if(before&&ticket===measurement&&!shuttingDown&&job.steps.length){
@@ -558,7 +564,7 @@ function shutdown(){
 process.on('SIGTERM',shutdown)
 process.on('SIGINT',shutdown)
 const assets={
-  ...Object.fromEntries(['language.js','design-ui.js','design-flow.js','hub-ui.js','auth.js','station.js','manage.js','conversation.js','conversation.css','prose.js','detail.js','studio.js','conductor.js','devui.js','images.js','notifications.js','sw.js','studio.css','conductor.css','devui.css'].map(p=>['/'+p,['/'+p,p.endsWith('.css')?'text/css':'text/javascript']])),
+  ...Object.fromEntries(['language.js','design-ui.js','design-flow.js','hub-ui.js','auth.js','station.js','manage.js','conversation.js','conversation.css','prose.js','detail.js','studio.js','conductor.js','devui.js','attach.js','notifications.js','sw.js','studio.css','conductor.css','devui.css'].map(p=>['/'+p,['/'+p,p.endsWith('.css')?'text/css':'text/javascript']])),
   '/manifest.webmanifest':['/manifest.webmanifest','application/manifest+json'],
   ...Object.fromEntries([180,192,512].map(size=>['/icon-'+size+'.png',['/icon-'+size+'.png','image/png']])),
   '/icon.svg':['/icon.svg','image/svg+xml'],
@@ -761,7 +767,7 @@ function handler(external){
     let body=''
     req.setEncoding('utf8')
     try{
-      for await(const chunk of req){body+=chunk;if(body.length>(req.url==='/upload'?14000000:!remote&&req.url==='/jobs'?1500000:!remote&&req.url==='/dev'?300000:!remote&&req.url==='/sessions/memory'?60000:18000)) return reply(413)}
+      for await(const chunk of req){body+=chunk;if(body.length>(req.url==='/upload'?14000000:!remote&&req.url==='/dev'?300000:!remote&&req.url==='/sessions/memory'?60000:18000)) return reply(413)}
       body=JSON.parse(body)
       if(!body || typeof body!=='object') return reply(400)
     }catch{return reply(400)}
@@ -837,6 +843,14 @@ function handler(external){
       if(!target||remote&&(current().policy?.allowRemote===false||
         (target===current()?!access.direct:creationMode()==='off')))return reply(403)
       if(managing)return reply(409)
+      if(body.staged===true){
+        // Only this PC may name a path; a remote client could otherwise read any file.
+        if(target!==current()||body.path!==undefined&&external)return reply(403)
+        try{
+          if(body.discard!==undefined){discard(base,config.selected,body.discard);return reply(200)}
+          return reply(201,stage(base,config.selected,body,jobs.flatMap(j=>(j.attachments||[]).map(a=>a.id))))
+        }catch{return reply(400)}
+      }
       try{return reply(upload(target.root,body))}catch{return reply(400)}
     }
     if(remote&&req.url==='/project-create'){
@@ -1309,10 +1323,10 @@ function handler(external){
     if(device)job.requestedBy=device.name
     if(!remote&&!device&&body.source==='orca')job.source='orca'
     if(chatFallbackFrom)job.note=chatFallbackFrom+' 한도 소진으로 '+mode+'로 대체 대화했습니다.'
-    if(body.image){
-      if(remote||chat||queued||!['Gemini','Codex'].includes(mode))return reply(400)
+    if(body.attachments?.length){
+      if(remote&&!access.direct)return reply(403)
       job.hasAttachment=true
-      try{attachments.set(job.id,saveImage(base,body.image))}catch{return reply(400)}
+      try{job.attachments=resolveAttachments(base,config.selected,body.attachments)}catch{return reply(400)}
     }
     if(queued){
       if(!queue.enqueue(job,body.when||0)) return reply(400)

@@ -28,7 +28,7 @@ test('상태 조회는 생성하지 않고 명시한 도구만 빈 폴더에서 
     if(args[1]==='project')return '{"data":{"id":"123"}}'
     if(args[1]==='message')return '{"success":true}'
     if(args.includes('stream-json'))return '{"type":"system","subtype":"init","skills":["design"]}\n{"type":"result","subtype":"success"}'
-    return '{"result":"https://claude.ai/artifacts/sample"}'
+    return JSON.stringify({result:'Here it is:\n```html\n<main class="p-4">Usage</main>\n```'})
   })
   await d.scan()
   assert.equal(calls.length,4)
@@ -40,18 +40,19 @@ test('상태 조회는 생성하지 않고 명시한 도구만 빈 폴더에서 
   assert.equal((await d.generate('stitch','--prompt','MOBILE')).url,'https://stitch.withgoogle.com/projects/123')
   assert.equal(calls.at(-1).name,'stitch')
   assert(calls.at(-1).args.includes('--content=MOBILE UI: --prompt'))
-  assert.equal((await d.generate('claude','test','DESKTOP')).url,'https://claude.ai/artifacts/sample')
+  assert.equal((await d.generate('claude','test','DESKTOP')).html,'<main class="p-4">Usage</main>')
+  assert.equal(calls.at(-1).args[calls.at(-1).args.indexOf('--tools')+1],'')
   assert(!calls.some(c=>existsSync(c.dir)))
 })
-test('인증 누락 및 /design 미지원은 사용 가능으로 표시하지 않는다',async()=>{
+test('인증 누락과 모델 응답 실패는 사용 가능으로 표시하지 않는다',async()=>{
   const d=designTools(async(n,a)=>{
     if(a[0]==='--version')return '2.1.347'
     if(a[0]==='auth')return '{"loggedIn":true,"authMethod":"claude.ai"}'
     if(a[0]==='status')return '{"authenticated":false,"canvas":{"present":false}}'
-    return '{"type":"result","subtype":"success"}'
+    return '{"type":"result","subtype":"error_max_turns"}'
   })
   for(const name of ['claude','stitch'])await d.check(name,true)
-  assert.deepEqual(d.status().map(s=>s.state),['unavailable','login'])
+  assert.deepEqual(d.status().map(s=>s.state),['failed','login'])
 })
 test('Google 로그인 후 Canvas 조회로 연결을 확인하고 인증 출력은 노출하지 않는다',async()=>{
   const calls=[]

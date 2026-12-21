@@ -2,10 +2,10 @@ import {detach,display,t} from './design-flow.js'
 import {authorized} from './auth.js'
 
 const $=id=>document.getElementById(id)
-const titles={claude:'Claude Design',stitch:'Google Stitch'}
+const titles={claude:'Claude',stitch:'Google Stitch'}
 const labels={
-  unknown:'확인 대기',missing:'미설치',login:'로그인 필요',upgrade:'Claude Code 업데이트 필요',
-  account:'Claude 계정 로그인 필요',unavailable:'/design 명령을 찾을 수 없습니다.',
+  unknown:'확인 대기',missing:'미설치',login:'로그인 필요',
+  account:'Claude 계정 로그인 필요',
   canvas:'Canvas API 키 필요',signedIn:'로그인됨 · 연결 확인 필요',
   credential:'인증 정보 있음 · 연결 확인 필요',failed:'연결 실패 · 인증과 권한을 확인하세요.'
 }
@@ -50,7 +50,6 @@ export function mountDesign(data,refresh){
   }
   $('designBadge').textContent=titles[target]||'사용 안 함'
   request.hidden=!target||cfg.mode==='off'
-  $('previewKind').hidden=target!=='claude'
   $('designTarget').textContent=titles[target]||''
   const current=design.providers.find(p=>p.name===target)
   function controls(){
@@ -90,7 +89,7 @@ export function mountDesign(data,refresh){
       const row=document.createElement('div'),info=document.createElement('div')
       const label=document.createElement('strong'),detail=document.createElement('small')
       label.textContent=titles[item.name]+(item.version?' · '+item.version:'')
-      detail.textContent=item.busy?'처리 중…':item.state==='verified'?(item.name==='claude'?'응답 및 /design 확인':'프로젝트 조회 확인'):labels[item.state]||'확인 중…'
+      detail.textContent=item.busy?'처리 중…':item.state==='verified'?(item.name==='claude'?'응답 확인':'프로젝트 조회 확인'):labels[item.state]||'확인 중…'
       if(item.state==='verified')detail.className='design-ok'
       info.append(label,detail)
       const command=hint[item.name]?.[item.state]
@@ -128,7 +127,7 @@ export function mountDesign(data,refresh){
     result.textContent=t('처리 중…','Working…')
     try{
       const answer=await send({action,name:target,projectId:project,id:row?.id,brief,
-        count:cfg.count,device:row?.device||$('designDevice').value,staticPreview:row?.staticPreview??($('previewType').value==='static')})
+        count:cfg.count,device:row?.device||$('designDevice').value})
       if(project!==data.projectId||saved!==target)return
       if(action==='generate'||action==='clear')detach()
       rows=answer.rows
