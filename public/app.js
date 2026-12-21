@@ -1156,8 +1156,8 @@ async function refreshState(){
     $('#connection').textContent='● 연결됨'
     $('#retry').hidden=true
   }catch{
-    $('#connection').textContent=stage==='render'?'화면 표시 오류':stage==='response'?'서버 응답 확인 필요':
-      controller.signal.aborted?'응답 시간 초과':navigator.onLine===false?'인터넷 연결 끊김':'서버 연결 실패'
+    $('#connection').textContent=uiLabel(stage==='render'?'화면 표시 오류':stage==='response'?'서버 응답 확인 필요':
+      controller.signal.aborted?'응답 시간 초과':navigator.onLine===false?'인터넷 연결 끊김':'서버 연결 실패')
     $('#retry').hidden=false
   }finally{
     clearTimeout(timer)

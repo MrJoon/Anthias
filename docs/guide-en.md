@@ -60,7 +60,7 @@ Select **EN** at the top of the screen to use English. Some messages from checks
 | Details | See the outcome, final answer, review verdicts and checks first. Steps, logs and technical details are folded below. |
 | Recent chats | Select a conversation. Use Ctrl+K or Command+K to search. |
 | Projects → Create project | Create a project by name. On remote devices, the host controls whether creation is blocked, requires approval or runs immediately. Temporary request keys require host approval to switch. Owner keys can switch directly. |
-| Projects → Add existing folder | Open an existing Git project with at least one commit. Switching projects ends temporary remote sessions. |
+| Projects → Add existing folder | Open an existing Git project with at least one commit. Each tab and owner phone can view a different project. Temporary keys and webhooks follow the project marked **Use for remote access**; changing that one expires current keys. |
 | Dashboard | See recorded tokens, estimated API costs, last quota check time and pause reasons with retry times. Account quota can include other apps. |
 | Settings → Quick start | Reopen the welcome guide. |
 
@@ -85,41 +85,63 @@ Choose how a task runs from **Task options**, opened from the model label in the
 | Parallel | A plan splits the work into two to five tasks and combines the changes. |
 | Multi-LLM Discuss | Up to three AIs give opinions, respond to each other and settle on a conclusion. No files change. |
 
-Anthias blocks a push while an item is unmet or when a risky task has no independent review. A review in which nothing could be confirmed does not count. Unmet items stay open when you continue the task, until a new review confirms each one. **Unverified** means no tests ran and some changes could not be syntax-checked: no supported file, code such as Python or TypeScript, or more than 100 files, so pushing asks you to confirm once more. Completed tasks with unmet review items appear as **Needs fixes** and unverified ones as **Unverified** across chat, recent status, task details and notifications. Pending approval details explain that approving runs the AI in a separate working copy (and why approval waits while another task is running), and up to three unconfirmed review items are summarized without expanding. Applying a change to your own files is not blocked.
+Anthias blocks a push while an item is unmet or when a risky task has no independent review. A review in which nothing could be confirmed does not count. Unmet items stay open when you continue the task, until a new review confirms each one. **Unverified** means no tests ran and some changes could not be syntax-checked: no supported file, code such as Python or TypeScript, or more than 100 files, so pushing asks you to confirm once more. Completed tasks with unmet review items appear as **Needs fixes** and unverified ones as **Unverified** across chat, recent status, task details and notifications. Pending approval details explain that approving runs the AI in a separate working copy, and explain when approval has to wait, and up to three unconfirmed review items are summarized without expanding. Applying to your own files follows the rules in [Apply a result](#apply-a-result).
 
 Routing learns from your ratings. If you do not rate, it uses whether you applied or undid the change, test results and unmet items at half weight. Sign-in, permission, command option and network failures do not count against an AI. In discussions, participants rate each other and those scores have a small effect on similar work.
 
-Each chat keeps a short **Session memory** of its goal, decisions and open issues and passes it to the next task. You can edit or clear it under **Attachments & options**.
+Each chat keeps a short **Session memory** of its goal, decisions and open issues and passes it to the next task. You can edit or clear it under **Task options**.
 
-## Running tasks in different conversations
+## Running several conversations at once
 
-The server runs up to **two tasks per project** in different conversations, **one per conversation** and **three across the server**. Chat counts toward the conversation and server limits only. Each AI handles up to **two calls** across all projects. Further calls wait in order. Stopping a task also cancels its waiting calls.
+Give each conversation its own job and they run together: **one per conversation**, **two per project** and **three across the server**. Extra requests queue and start in order. Each AI handles up to **two calls** at a time across all projects. Light chat does not count toward the project limit.
 
-- Requests from the host or an owner device queue automatically at capacity. The server holds up to 20 queued requests. You can cancel them while they wait.
-- Requests in a conversation start in submission order. A scheduled request holds up later requests in that conversation until it is due. Other conversations can start in the meantime.
-- Ordinary remote requests, approvals and resumes return HTTP 409 when full. The reason identifies the limit as `session`, `project` or `server`. Local `/state` reports `limits` and a `waiting` reason for queued jobs.
-- You can compare, apply, publish or undo a finished task through the server while another runs. Repository and push checks still apply. The current web interface may disable some start and approval buttons while work is running.
-- After a restart, each eligible conversation can resume its interrupted task once in the same working copy. Extra recoveries start as space opens. Manually stopped tasks, attachments, chat, split worktrees and ordinary remote requests are excluded.
+- The conversation list shows what is running, queued and why, waiting for approval, needing fixes or ready to apply. **Needs attention** shows only conversations that need you, and phones show the count on the list button.
+- **Cancel queued** removes a waiting request. The server holds up to 20. A scheduled request holds up later requests in the same conversation.
+- You can compare, apply, push or undo finished work while other tasks run.
+- Drafts and attachments stay with their conversation.
+- Ordinary remote requests, approvals and resumes do not queue when full; they explain which limit was reached. A request that needs approval can always be filed.
+- After a restart, each conversation can resume its interrupted task once if automatic resume was on. Manually stopped tasks, attachments, chat, split parallel work and ordinary remote requests are excluded.
 
-Routing reserves quota as soon as a running job has a known AI, even before its first step. The five-hour and weekly windows use separate histories. With fewer than three samples for a window, the estimate per job is 2 percentage points for five hours or 1 for the week. Overlapping runs are excluded from measured quota changes.
+Routing reserves quota as soon as a running job has a known AI. With fewer than three samples for a window, the estimate per job is 2 percentage points for five hours or 1 for the week. Overlapping runs are excluded from measured quota changes.
 
-## Mobile workspace
+## Continue from the last result
 
-At viewport widths of 760 CSS pixels or less, workspace buttons, selects, disclosure headings and button-like links use touch targets of at least 44×44 CSS pixels. Task details show unconfirmed items more subtly than unmet warnings.
+A follow-up development request in the same conversation starts from the earlier unapplied change, in a new copy. The earlier result and its review stay as they were, so you can still apply it if the follow-up fails. The new result contains both changes, so you only apply the last one.
+
+- Choose **Start fresh** above the message box to begin from your source instead.
+- Unmet items and the risky flag carry over, and the AI that wrote the earlier change does not count as an independent reviewer.
+- If your source has new commits, the follow-up starts from them. If they conflict, it starts from the original commit and tells you to move it later.
+- Committed or undone tasks cannot be continued. New requests then start from the current commit.
+
+## Apply a result
+
+Open **Details → Compare changes** and read the change first.
+
+| Button | Result |
+|---|---|
+| **Apply** | Changes your files only. You can undo it until you commit. |
+| **Apply and commit** | Also creates a commit, without pushing. Works without a remote. Git commit hooks do not run. |
+| **Push** | Commits to the current branch and pushes to `origin` when the push rules allow it. The commit stays if the push fails. |
+| **Move to latest HEAD** | Appears when your source has new commits. Ports the change to a new copy and checks it again. Earlier reviews must be confirmed again. |
+
+Nothing is applied while your source has uncommitted changes. A result with unmet items needs your confirmation on screen, and one that failed its checks cannot be applied. On a conflict, your source and the result stay untouched and the files are listed. **Ask AI to resolve conflicts** starts a task that combines both sides. It fails if conflict markers remain, and lists files that kept only one side.
 
 ## Use it from a terminal
 
-Other AI coding tools can hand work to a running Anthias server. Run these commands in the Anthias folder.
+Other AI coding tools can hand work to a running Anthias server. Run `node <Anthias folder>/bridge.mjs …` inside a registered project to use that project. Elsewhere, add `--project <name or path>`; without it, the remote access project is used.
 
 | Command | Purpose |
 |---|---|
 | `node bridge.mjs open` | Open this computer's browser already signed in. |
-| `node bridge.mjs ask --mode Auto "request"` | Run a task in the selected project and wait for the result. Also accepts `Review`, `Discuss` and `Chat`. Add `--timeout 1800` for long tasks. |
+| `node bridge.mjs ask --mode Auto "request"` | Run a task in the current folder's project and wait for the result. Also accepts `Review`, `Discuss` and `Chat`. Add `--timeout 1800` for long tasks. |
+| `node bridge.mjs ask --continue "request"` | Continue from the last result in the same conversation. |
+| `node bridge.mjs sessions` | List conversations with their state and latest task ID. |
+| `node bridge.mjs status <task ID>` · `wait <task ID>` | Check progress or wait for the end, also after a disconnect. |
 | `node bridge.mjs diff <task ID>` | Show the change and its checks. |
 | `node bridge.mjs apply <task ID>` | Apply a change you have read. It does not commit. |
 | `node bridge.mjs pull` · `sync` | Read session memory, or record work done in another tool. |
 
-`apply` needs a clean working tree at the commit where the task started. AI tools started by Anthias cannot use the bridge to start more tasks. Synced notes are not counted as AI usage.
+`apply` needs a clean working tree at the commit where the task started and no unmet items. It tells you why when it refuses. AI tools started by Anthias cannot use the bridge to start more tasks. Synced notes are not counted as AI usage.
 
 ## Work from your own phone
 
@@ -146,7 +168,7 @@ A few controls in this section are still Korean only. Their meaning is shown in 
 - **Screen review → 실시간 조작** (live control) opens a temporary Chrome session for a running trusted npm preview. Click, scroll or send text to a focused field. The view refreshes about once per second. Cross-origin content may be blocked. Stop the preview server after use.
 - **GitHub · Environment** reads issues, PRs and failed CI steps using your authenticated GitHub CLI. Review imported text before sending it. Issue preparation fills in branch and PR fields. Creation, push and deployment are separate actions.
 - **Workflow plugins** accepts JSON prompt templates. **Local models · MCP** lets the host enable Ollama drafts or text resources from a trusted local Streamable HTTP MCP server at /mcp. It does not run arbitrary plugin code or MCP tools.
-- **Team activity** lists recent requests and decisions. **Settings → Other computers → 독립 작업 자동 분담** (share independent tasks) assigns one independent request per connected tab, starting with the least busy. The receiving PC must accept each task. Repository changes are not merged across PCs.
+- **Team activity** lists recent requests and decisions. **Settings → Advanced → Other computers → 독립 작업 자동 분담** (share independent tasks) assigns one independent request per connected tab, starting with the least busy. The receiving PC must accept each task. Repository changes are not merged across PCs.
 
 ## Measuring subscription quota savings
 
@@ -185,7 +207,7 @@ Select a tool, click **Save default**, then use **Check connection** after each 
 
 ## Mobile access and notifications
 
-In **Settings → Remote access**, start the Cloudflare tunnel and copy its HTTPS address. Open it on your phone and authenticate using a private webhook code, a key or a registered device. Keep the local control port private. A stopped temporary tunnel loses its address. See [channel types](#webhook-addresses).
+In **Settings → Phone access & alerts**, start the Cloudflare tunnel and copy its HTTPS address. Open it on your phone and authenticate using a private webhook code, a key or a registered device. Keep the local control port private. A stopped temporary tunnel loses its address. See [channel types](#webhook-addresses).
 
 Use the host to choose the authentication channel. **Test** sends a harmless message without changing your settings. **Test and save** verifies both channels and revokes existing webhook sessions. Choose a separate job channel before sharing notifications. Enable completion, failure or review, approval, low quota (10% or less), or server start and shutdown independently. Authentication codes and block alerts always go to the private channel.
 

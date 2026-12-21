@@ -195,7 +195,7 @@ export function mountStation(state,post,refresh){
   approvals.hidden=!!state.remote||!pending.length
   if(!approvals.hidden){
     const list=node(approvals,'details')
-    node(list,'summary','승인 요청함 · '+pending.length)
+    node(list,'summary',tr('승인 요청함 · '+pending.length))
     for(const j of pending){
       const row=node(list,'div','','manage-row')
       node(row,'strong',(j.requestedBy||'외부 요청')+' · '+j.prompt)

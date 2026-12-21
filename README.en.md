@@ -11,7 +11,7 @@
   <p><a href="README.md">한국어</a> · <strong>English</strong></p>
 </div>
 
-![Task details showing the request, Gemini's answer, Claude's review verdicts, check results and the Compare changes button](docs/detail-en.png)
+![Chat screen. Conversations that are running, queued or ready to apply are on the left, with a result and a message box to continue from it](docs/chat-en.png)
 
 ## The problem it solves
 
@@ -20,10 +20,10 @@ With two or more AI coding tools, you end up moving between terminals and explai
 Anthias connects the tools you are already signed in to and handles those steps.
 
 1. **Ask** — Describe the task in a chat, from your computer or phone.
-2. **Assign** — Anthias picks an AI based on the type of work, past results and remaining quota. You can also choose one yourself.
+2. **Assign** — Anthias picks an AI based on the type of work, past results and remaining quota. You can also choose one yourself, and give work to several conversations at once.
 3. **Work** — The AI edits a copy, not your original files. If its quota runs out, another AI continues.
 4. **Check** — Syntax checks and tests run, and a second AI can review the change.
-5. **Apply** — You read the change and apply it. Committing and pushing stay your decision.
+5. **Apply** — You read the change and apply it. Committing and pushing stay your decision. To refine it, keep asking from that result.
 
 | | Separate terminals | Anthias |
 | --- | --- | --- |
@@ -31,6 +31,7 @@ Anthias connects the tools you are already signed in to and handles those steps.
 | Out of quota | Explain it again elsewhere | The request and changes are handed over |
 | Checking results | Compare the AI's claims with the diff | See checks and another AI's verdicts together |
 | Your files | Edited directly | Only changes you apply |
+| Several jobs | Track each terminal yourself | Run conversations side by side and see what needs you |
 | Away from your desk | Not possible | Ask, approve and check from your phone |
 
 There is no Anthias account or hosted service. It uses each tool's own sign-in and subscription, and keeps task records on your computer. Requests and code are sent to the AI provider you use.
@@ -39,6 +40,9 @@ There is no Anthias account or hosted service. It uses each tool's own sign-in a
 
 **Assign work**
 - **Automatic routing and fallback** — Prefers the AI with better results and switches when quota runs out.
+- **Several conversations at once** — Up to two tasks per project and three in total run together. The rest start in order.
+- **Continue from the last result** — A follow-up starts from the earlier unapplied change, which stays intact.
+- **Files and photos** — Attach them with ＋, drag and drop or paste, for any AI.
 - **Parallel development** — Splits larger tasks between AIs and combines the changes.
 - **Multi-LLM Discuss** — Up to three AIs give opinions, challenge each other and settle on a conclusion.
 
@@ -46,12 +50,15 @@ There is no Anthias account or hosted service. It uses each tool's own sign-in a
 - **Develop + review** — One AI builds, another judges each requirement. Problems get one automatic fix.
 - **Blocked pushes** — Stops a push while a review item is unmet, or when risky work such as authentication or payments has no independent review.
 - **Unverified changes** — Changes that could not be checked are never shown as passed.
+- **Move to latest HEAD** — When your source has moved on, the result is ported and checked again. Conflicts can be given to an AI.
+
+![Task details showing the request, Gemini's answer, Claude's review verdicts and check results](docs/detail-en.png)
 
 **Keep going**
 - **Quota and usage** — Remaining quota, reset times, tokens and estimated cost for each tool.
 - **Session memory** — Passes a short summary of goals and decisions to the next task and the next AI.
-- **Phone access** — Send tasks, approve them and get notified without installing an app.
-- **Terminal bridge** — Hand work to Anthias from another AI coding tool with `bridge.mjs`.
+- **Phone access** — Send tasks, approve them and get notified without installing an app. Your phone and computer can view different projects.
+- **Terminal bridge** — Hand work to the current folder's project from another AI coding tool, and pick up a task after a disconnect.
 
 ![Dashboard showing remaining quota and reset times for Codex, Grok and Gemini](docs/dashboard-en.png)
 
@@ -88,7 +95,7 @@ After that, the same browser opens [127.0.0.1:4317](http://127.0.0.1:4317) direc
 
 > Find how to run and test this project, then add a "Quick start" section to README.md. Do not change other files.
 
-Open **Details** under the answer to see the steps and checks. **Compare changes → Apply reviewed changes** updates your files.
+Open **Details** under the answer to see the steps and checks. Read the change under **Compare changes**, then choose **Apply** or **Apply and commit**. Ask for further edits in the same conversation.
 
 ## Before you rely on it
 

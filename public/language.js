@@ -12,6 +12,11 @@ group('웹훅 · 접속 인증과 작업 알림|인증 채널|작업 알림은 �
 group('기본 LLM · 메인 대화 설정|기본 LLM 설정|기본 LLM (메인 대화)|기본 LLM|기본 LLM 저장|자동 선택 사용 중|기본값 해제|모델 선택|자동 모델|자동 추론|연결 확인|로그인 필요|미설치|사용 가능|확인 필요|연결 확인 필요|Google 로그인|기본 디자인 도구를 저장했습니다.|프로젝트 조회 확인|응답 확인|로그인됨 · 연결 확인 필요|자동 배정|자동 모드 보존 한도|새 프로젝트 만들기|새 프로젝트|프로젝트 이름|바로 만들기|만들고 등록|파일 업로드|GitHub 가져오기|목록 관리|원격 생성 권한|승인|거절|복사|작업 요청|작업 요청 · 승인 필요|메시지|예약할 작업|작업 옵션|파일 또는 사진 첨부|검색|대화 검색|라이트|다크|앱 설치|앱 업데이트 확인','Default LLM · Chat|Default LLM settings|Default chat LLM|Default LLM|Save default LLM|Auto enabled|Clear default|Select model|Automatic model|Auto effort|Check connection|Sign in required|Not installed|Ready|Check required|Check connection|Google sign-in|Default design tool saved.|Project access verified|Response and verified|Signed in · verify connection|Auto routing|Quota reserve|Create project|New project|Project name|Create now|Create and register|Upload files|Import from GitHub|Manage list|Remote creation|Approve|Reject|Copy|Request a task|Request a task · approval required|Message|Schedule a task|Task options|Attach files or photos|Search|Search chats|Light|Dark|Install app|Check for updates')
 group('5시간 잔여 한도|구독 한도 실측|비교 설정|비교 시작|기본 점수|5시간|주간|표본 수집 중|사용 토큰|입력|출력|API 환산액|요청|최근 7일|최근 30일|오늘|전체|전체 프로젝트|미측정|미확인|전송|보내기|완료|대기|개발|검토|구독 잔여량|연결됨|● 연결됨|지금 실행|취소|저장|적용|확인 후 실행','5-hour quota remaining|Measured quota|Compare|Start comparison|Base score|5 hours|Weekly|Collecting samples|Tokens|Input|Output|API equivalent|Requests|Last 7 days|Last 30 days|Today|All|All projects|Unmeasured|Unknown|Send|Send|Done|Idle|Develop|Review|Quota remaining|Connected|● Connected|Run now|Cancel|Save|Apply|Confirm and run')
 Object.assign(en,{
+  '화면 표시 오류':'Display error',
+  '서버 응답 확인 필요':'Unexpected server response',
+  '응답 시간 초과':'Timed out',
+  '인터넷 연결 끊김':'Offline',
+  '서버 연결 실패':'Cannot reach the server',
   '외부 접속에 사용할 프로젝트로 지정':'Use for remote access',
   '외부 접속 기본값':'Remote access default',
   '외부 접속에 사용할 프로젝트를 바꾸면 현재 외부 접속 키가 모두 만료됩니다. 변경할까요?':'Changing the project used for remote access expires the current remote access keys. Continue?',
@@ -246,6 +251,7 @@ export function translate(value){
   if((m=/^인증이 필요해 (\d{2}:\d{2})까지 배정하지 않습니다\.$/.exec(value)))return 'Sign-in required; assignment paused until '+m[1]+'.'
   if((m=/^(\d{2}:\d{2})까지 배정하지 않습니다\.$/.exec(value)))return 'Paused until '+m[1]+'.'
   if((m=/^변경 파일이 있지만 구문 검사 대상\(JS\/JSON\)이 없고 프로젝트 테스트도 실행되지 않았습니다\.(.+)$/.exec(value)))return 'Files changed, but no syntax-checked files (JS/JSON) and no project tests ran.'+m[1]
+  if((m=/^승인 요청함 · (\d+)$/.exec(value)))return 'Approval requests · '+m[1]
   if((m=/^확인 필요 (\d+)$/.exec(value)))return 'Needs attention '+m[1]
   if((m=/^대화 목록, 확인 필요 (\d+)건$/.exec(value)))return 'Chat list, '+m[1]+' needing attention'
   if((m=/^대기열에 추가 · (\S+)$/.exec(value)))return 'Add to queue · '+m[1]

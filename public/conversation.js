@@ -364,8 +364,8 @@ function updateMode(){
 const expanded=new Set()
 function when(time){
   if(!time)return ''
-  const date=new Date(time)
-  return date.toDateString()===new Date().toDateString()?date.toLocaleTimeString('ko',{hour:'numeric',minute:'2-digit'}):date.toLocaleDateString('ko',{month:'short',day:'numeric'})
+  const date=new Date(time),locale=english()?'en':'ko'
+  return date.toDateString()===new Date().toDateString()?date.toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit'}):date.toLocaleDateString(locale,{month:'short',day:'numeric'})
 }
 function timeline(rows){
   const target=$('#messages')
