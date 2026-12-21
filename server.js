@@ -25,7 +25,7 @@ import fs from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import {workflow,over} from './workflow.js'
-import {prepare,prepareContinuation,readPatch,settle,unresolved,changes,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,WorkspaceError,project as register} from './workspace.js'
+import {prepare,prepareContinuation,readPatch,stamp,settle,unresolved,changes,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,WorkspaceError,project as register} from './workspace.js'
 import {metrics,isSynced} from './metrics.js'
 import {discover,verify} from './providers.js'
 import {categories,learn,recommend,classify} from './public/routing.js'
@@ -217,6 +217,11 @@ function launch(job){
   delete job.outcome
   delete job.routing
   delete job.quality
+  delete job.undone
+  // This result is being changed: it no longer matches what a later task took over, and it
+  // replaces its own parent only once it finishes again.
+  delete job.supersededBy
+  for(const parent of jobs)if(parent.supersededBy===job.id)delete parent.supersededBy
   // Keep the long per-installation key out of model-visible checkout paths.
   if(job.baseCommit)job.dir??=base+'/'+job.id
   else {
@@ -279,17 +284,17 @@ const tickSchedules=()=>{
 }
 const shareDirectChat=process.env.ANTHIAS_SHARE_DIRECT_CHAT==='1'
 function history(remote,includeChat=false){
-  const jobs=scoped().filter(j=>!remote||includeChat||!j.chat)
-  const visible=jobs.filter(j=>j.status===pending || j.status==='실행 중' || j.status==='대기열')
-  const rest=jobs.filter(j=>!visible.includes(j))
+  const own=scoped().filter(j=>!remote||includeChat||!j.chat)
+  const visible=own.filter(j=>j.status===pending || j.status==='실행 중' || j.status==='대기열')
+  const rest=own.filter(j=>!visible.includes(j))
   const recent=remote?[...visible,...rest].slice(0,30):[...visible,...rest]
   if(!remote) return recent.map(job=>{
     if(job.status==='대기열')return {...job,waiting:waiting(jobs,job)}
     const owner=job.status===pending&&approvableSession(job)
     return owner?{...job,sessionApprovalUntil:owner.expires}:job
   })
-  return recent.map(({dir,steps,parts,ports,receipt,routing,meter,trial,parentPrompt,conflictFiles,...j})=>({
-    ...j,steps:steps.map(({rating,...s})=>({...s,text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))
+  return recent.map(({dir,steps,parts,ports,receipt,routing,meter,trial,parentPrompt,conflictFiles,startStamp,attachments,...j})=>({
+    ...j,...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),steps:steps.map(({rating,...s})=>({...s,text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))
   }))
 }
 const port=Number(process.env.PORT||4317)
@@ -344,6 +349,7 @@ function continueJob(job,root){
   const {parent,diff}=continuationSource(job,root)
   prepareContinuation(job,root,parent,diff)
   job.parentId=parent.id
+  job.startStamp=stamp(job.dir)
   job.parentAuthors=[...authorsOf(parent.steps,parent.parentAuthors)]
   const prompts=[parent.parentPrompt,...(parent.turns||[]),parent.prompt,...(parent.directives||[])].filter(Boolean).join('\n')
   job.parentPrompt=prompts.length<=8000?prompts:prompts.slice(0,4000)+'\n…\n'+prompts.slice(-4000)
@@ -626,6 +632,8 @@ async function start(job,controller,ticket){
           git(job.dir,['ls-files','--others','--exclude-standard']))
       }catch{}
     }
+    // Inherited edits are not this task's work.
+    if(hasPatch&&job.startStamp&&!job.resolve&&stamp(job.dir)===job.startStamp)hasPatch=false
     if(hasPatch!==undefined)job.changed=hasPatch
     conclude(job,hasPatch)
     if(job.boardTasks&&job.status==='완료'&&hasPatch===false){job.status='검토 필요';job.note='묶음 작업의 변경 사항이 없습니다.'}
@@ -666,7 +674,7 @@ async function start(job,controller,ticket){
         job.quotaUsed=quotaChange(before,after,job.steps)
         job.weekUsed=quotaChange(before,after,job.steps,'week')
         save()
-      }).catch(()=>{if(job.started===started)job.meter={reason:'조회 실패'}})
+      }).catch(()=>{if(job.started===started)job.meter={reason:'조회 실패'};try{save()}catch{/* the reading is optional */}})
       if(job.trial)await finish
     }
     void mobile.notify(job).catch(()=>{})
@@ -1047,6 +1055,8 @@ function handler(external){
           }else creationResults.set(req.owner,{name:req.name,status:'denied'})
           creationRequest=null
         }else if(action==='restore'){
+          // These settings apply to every project.
+          if(jobs.some(j=>j.status==='실행 중'))return reply(409)
           if(body.backup?.version!==1)return reply(400)
           Object.assign(settings,manage.backup(body.backup.settings))
           saveSettings()
@@ -1365,7 +1375,8 @@ function handler(external){
       if(job.status==='실행 중')return reply(409,integrationBusy)
       const root=current().root
       if(body.action==='undo'){
-        try{undo(job,root);save();return reply(200)}catch{return reply(409)}
+        try{undo(job,root);save();return reply(200)}
+        catch{return reply(409,{error:'undo',reason:'반영한 뒤 원본이 바뀌었거나 커밋되어 되돌릴 수 없습니다.'})}
       }
       if(!job.baseCommit||job.chat)return reply(409,integrationUnavailable)
       if(integrationActions.has(body.action)){
@@ -1418,7 +1429,8 @@ function handler(external){
         if(typeof body.prompt!=='string'||body.prompt.length>4000||!supports(job.mode,job))return reply(400)
         if(job.status==='예산 도달'||job.status==='중단'||over(job))job.budgetStart=job.steps.length
         // A later review of the new request must not silently erase earlier open findings.
-        const open=(job.quality?.evidence?.verdicts||[]).filter(v=>v.status==='미충족').map(({reason,item})=>({status:'미충족',reason,...(item?{item}:{})}))
+        // A crash leaves no quality record, so read the verdicts from the steps when needed.
+        const open=unmetVerdicts(job).map(({reason,item})=>({status:'미충족',reason,...(item?{item}:{})}))
         if(open.length){job.openVerdicts=open;job.openFrom=job.steps.length}
         else{delete job.openVerdicts;delete job.openFrom}
         ;(job.resumes??=[]).push(job.steps.length)
@@ -1515,6 +1527,8 @@ function handler(external){
     if(body.continueFrom){
       job.continueFrom=body.continueFrom
       if(body.resolve)job.resolve=true
+      // Requesters share one project, but not each other's unfinished work.
+      if(remote&&jobs.find(j=>j.id===job.continueFrom)?.requestedBy!==device?.name)return reply(409,invalidParent)
       try{continuationSource(job,current().root,true)}
       catch(error){return reply(409,integrationError(error,'앞 작업의 변경을 가져오지 못했습니다.'))}
     }

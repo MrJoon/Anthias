@@ -447,6 +447,8 @@ function preferences(data){
   if(lastProject!==data.projectId){
     const switchedProject=lastProject!==undefined
     lastProject=data.projectId
+    $('#compose').dataset.project=data.projectId
+    if(!switchedProject)$('#compose').dispatchEvent(new window.Event('anthias:project'))
     if(switchedProject){
       $('#session').value='기본'
       $('#session').dispatchEvent(new window.Event('change',{bubbles:true}))
@@ -514,7 +516,7 @@ function controls(card,job,data,running,byId){
     element(actions,'button',uiLabel('중지')).onclick=()=>post('/control',{id:job.id,action:'stop'})
     return
   }
-  if(running||job.parts&&!job.merged)return
+  if(job.parts&&!job.merged)return
   // A council is read-only, so there is no diff to compare.
   if(!council)element(actions,'button',uiLabel('변경 비교')).onclick=async()=>{
     const review=$('#review'),patch=$('#patch'),status=$('#reviewStatus'),conflicts=$('#reviewConflicts')
@@ -1319,12 +1321,13 @@ function init(){
     if(prompt && await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...(defaultLlm?{defaultLlm}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair})){
       const currentSession=$('#session').value.trim()||'기본'
       if(currentSession===targetSession&&context?.projectId===targetProject){
-        $('#compose textarea').value=''
+        // Keep anything typed while the server was answering.
+        if($('#compose textarea').value.trim()===prompt)$('#compose textarea').value=''
         if($('#when'))$('#when').value=''
       }
       if(designId)detach()
       const EventCtor=window.CustomEvent||window.Event
-      $('#compose').dispatchEvent(new EventCtor('anthias:submitted',{detail:{session:targetSession,projectId:targetProject}}))
+      $('#compose').dispatchEvent(new EventCtor('anthias:submitted',{detail:{session:targetSession,projectId:targetProject,prompt,attachments}}))
       preview()
     }
   }

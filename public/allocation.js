@@ -6,8 +6,9 @@ export function allowance(quota,jobs,exclude){
   for(const [name,q] of Object.entries(quota)){
     const active=jobs.filter(j=>{
       if(j.status!=='실행 중'||(exclude!==undefined&&j.id===exclude))return false
-      if(!j.steps?.length)return j.selection===name||j.mode===name
-      return j.steps.some(s=>s.name===name&&s.status==='실행 중')
+      // Between steps, and before a resumed task's first one, count the AI it is about to use.
+      const live=(j.steps||[]).filter(s=>s.status==='실행 중')
+      return live.length?live.some(s=>s.name===name):j.selection===name||j.mode===name
     }).length
     result[name]={...q}
     if(!active)continue

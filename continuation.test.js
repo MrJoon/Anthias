@@ -159,6 +159,7 @@ case "$prompt" in
     grep -q '<<<<<<<' app.js || exit 1
     if test -f "$HOME/solve"; then echo 'const merged = 5' > app.js; fi
     ;;
+  *TAG-third) echo 'const third = 3' > third.js;;
   *TAG-first) echo 'const first = 2' > app.js;;
   *TAG-bad) echo 'const =' > app.js;;
   *TAG-fresh) grep -q 'base = 1' app.js || exit 1; echo 'const fresh = 1' > fresh.js;;

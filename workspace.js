@@ -98,7 +98,7 @@ export function combine(job){
     git(job.dir,['apply','-'],patches)
   }
 }
-function currentPatch(job){
+export function currentPatch(job){
   if(!job.baseCommit||!existsSync(job.dir)||!statSync(job.dir).isDirectory())throw Error('작업 폴더 없음')
   const diff=job.resolve&&unmerged(job.dir).length?readPatch(job,['--binary']):patch(job.dir,job.baseCommit,{encoding:'buffer'})
   const digest=createHash('sha256')
@@ -216,7 +216,7 @@ export function settle(job){
 
 export function unresolved(job){
   // Check before any normal staging (including validation) can clear stages 1–3.
-  return unmerged(job.dir).length>0||/^\+(?:<{7,}|={7,}|>{7,}|\|{7,})(?:\s|$)/m.test(readPatch(job,['-U0']).toString('utf8'))
+  return unmerged(job.dir).length>0||/^\+(?:<{7}|>{7}|\|{7})(?:\s|$)/m.test(readPatch(job,['-U0']).toString('utf8'))
 }
 
 function transfer(dir,baseCommit,diff){

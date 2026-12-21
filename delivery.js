@@ -5,7 +5,7 @@ import {execFile,spawn} from 'node:child_process'
 import {promisify} from 'node:util'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {userGit as git,changes} from './workspace.js'
+import {userGit as git,currentPatch} from './workspace.js'
 import {devAction} from './devtools.js'
 const exec=promisify(execFile)
 const live=new Map()
@@ -144,7 +144,7 @@ export async function capture(root,device,ports,body={},owner='local',offlineDoc
 }
 export function undo(job,root){
   if(!job.applied||job.commit||job.pushed||!job.appliedHash||git(root,['rev-parse','HEAD']).trim()!==job.baseCommit)throw Error()
-  const patch=changes(job)
+  const patch=currentPatch(job)
   if(patch.hash!==job.appliedHash)throw Error()
   git(root,['apply','--reverse','--check','-'],patch.diff)
   git(root,['apply','--reverse','-'],patch.diff)

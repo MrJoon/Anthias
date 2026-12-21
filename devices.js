@@ -61,5 +61,5 @@ export function needsPin(path,body){
   if(path==='/capture')return ['preview.start','live'].includes(body.action)
   if(path==='/dev')return !['read','preview.status','preview.stop','git.check'].includes(body.action)
   if(path==='/manage')return ['install','clone','clean','logs','remove'].includes(body.action)||body.thread?.action==='delete'
-  return path==='/deploy'&&body.action==='run'||path==='/jobs'&&body.repair||path==='/decision'&&body.action==='approveSession'||path==='/control'&&['publish','apply','undo'].includes(body.action)
+  return path==='/deploy'&&body.action==='run'||path==='/jobs'&&body.repair||path==='/decision'&&body.action==='approveSession'||path==='/control'&&['publish','commit','apply','undo'].includes(body.action)
 }

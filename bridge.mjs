@@ -187,7 +187,8 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
 
   async function findJob(id,state){
     let job=state.jobs?.find(j=>j.id===id)
-    if(!job&&!state.remote){
+    // An explicit --project must never be replaced by the task's own project.
+    if(!job&&!state.remote&&args.project===undefined){
       let location
       try{location=await request('/jobs/project/'+id)}catch(error){if(error.status!==404)throw error}
       if(location){

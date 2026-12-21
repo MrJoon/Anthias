@@ -84,25 +84,39 @@ async function execute(name,prompt,cwd,selection,options){
     const child = spawn(...cliCommand(cmd,[...args,prompt]), {cwd, env, windowsHide:true, detached:process.platform!=='win32', stdio:['ignore','pipe','pipe']})
     child.stdout.setEncoding('utf8').on('data',reader.push)
     child.stderr.setEncoding('utf8').on('data',b=>err=(err+b).slice(-4000))
+    let settled=false,grace
+    const finish=code=>{
+      if(settled)return
+      settled=true
+      clearTimeout(timer)
+      clearTimeout(grace)
+      options.signal?.removeEventListener('abort',stop)
+      resolve(code)
+    }
+    // A background process that inherited the pipes can hold them open after the CLI is gone.
+    const release=code=>{grace??=setTimeout(()=>{
+      stop()
+      child.stdout.destroy()
+      child.stderr.destroy()
+      finish(code)
+    },3000)}
     const stop=()=>{
-      if(!child.pid||child.exitCode!==null)return
+      if(!child.pid)return
+      release(1)
       if(process.platform==='win32'){
         const result=spawnSync('taskkill.exe',['/PID',String(child.pid),'/T','/F'],{windowsHide:true,timeout:5000})
         if(result.status!==0)child.kill()
       }else try{process.kill(-child.pid,'SIGKILL')}catch{}
     }
-    options.signal?.addEventListener('abort',stop,{once:true})
-    if(options.signal?.aborted) stop()
     const timer = setTimeout(() => {
       expired = true
       stop()
     }, CALL_LIMIT)
+    options.signal?.addEventListener('abort',stop,{once:true})
+    if(options.signal?.aborted) stop()
     child.on('error', e => err = e.message)
-    child.on('close', code => {
-      clearTimeout(timer)
-      options.signal?.removeEventListener('abort',stop)
-      resolve(code)
-    })
+    child.on('exit',code=>release(code??1))
+    child.on('close',finish)
   })
   const {text:out,usage,model,failed,denied}=reader.finish()
   const grokDenied=name==='Grok'&&(code!==0||failed)&&/permission required:|headless run cannot ask for approval/i.test(out+' '+err)

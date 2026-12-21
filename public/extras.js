@@ -367,9 +367,10 @@ function mountComposeTools() {
   let draftTimer = null;
   let currentSessionKey = getSessionKey();
 
-  function getSessionKey() {
-    const raw = sessionInput ? sessionInput.value.trim() : '';
-    return raw || '기본';
+  // Conversations in different projects can share a name, so drafts are kept per project.
+  const nameOf = (key) => key.slice(key.indexOf('\n') + 1);
+  function getSessionKey(name = sessionInput ? sessionInput.value.trim() : '', project = compose.dataset.project) {
+    return `${project ? project + '\n' : ''}${name || '기본'}`;
   }
 
   function showStatus(message, tone = 'info') {
@@ -408,7 +409,7 @@ function mountComposeTools() {
     if (text.length > 0) {
       store.drafts[sessionKey] = text;
       store.lastSession = sessionKey;
-      draftBadge.textContent = `탭 초안 저장됨 (${sessionKey})`;
+      draftBadge.textContent = `탭 초안 저장됨 (${nameOf(sessionKey)})`;
     } else {
       delete store.drafts[sessionKey];
       draftBadge.textContent = '탭 초안 자동 저장';
@@ -432,9 +433,9 @@ function mountComposeTools() {
     if (typeof saved === 'string' && saved.length > 0) {
       textarea.value = saved.slice(0, maxChars);
       dispatchInput();
-      draftBadge.textContent = `탭 초안 복원됨 (${sessionKey})`;
+      draftBadge.textContent = `탭 초안 복원됨 (${nameOf(sessionKey)})`;
       if (announce) {
-        showStatus(`"${sessionKey}" 세션의 저장된 초안을 불러왔습니다.`, 'info');
+        showStatus(`"${nameOf(sessionKey)}" 세션의 저장된 초안을 불러왔습니다.`, 'info');
       }
       return true;
     }
@@ -503,8 +504,17 @@ function mountComposeTools() {
     });
   }
 
+  // The project is known only after the first server answer.
+  compose.addEventListener('anthias:project', () => {
+    const typed = textarea.value.length > 0;
+    currentSessionKey = getSessionKey();
+    if (typed) saveDraftNow();
+    else restoreDraftFor(currentSessionKey, false);
+    updateCounter();
+  });
+
   compose.addEventListener('anthias:submitted', (event) => {
-    const submittedSession = event?.detail?.session || currentSessionKey;
+    const submittedSession = event?.detail?.session ? getSessionKey(event.detail.session, event.detail.projectId || compose.dataset.project) : currentSessionKey;
     if (draftTimer !== null && submittedSession === currentSessionKey) {
       window.clearTimeout(draftTimer);
       draftTimer = null;
@@ -513,6 +523,7 @@ function mountComposeTools() {
     delete store.drafts[submittedSession];
     writeDraftStore(store, memoryDraftStore);
     if (submittedSession === currentSessionKey) {
+      if (textarea.value.length > 0) saveDraftNow();
       window.setTimeout(() => {
         updateCounter();
         if (textarea.value.length === 0) {

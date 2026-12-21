@@ -89,6 +89,9 @@ export function slotBlockReason(state, {session = '기본', chat = false, includ
     if ((j.session || '기본') === targetSession) sessionCount++
     if (!j.chat) projectCount++
   }
+  // The job list covers this project only; the summary knows about the others.
+  const everywhere = (state.projectSummary || []).reduce((n, p) => n + (p.active || 0), 0)
+  serverCount = Math.max(serverCount, everywhere)
   if (sessionCount >= lim.session) return 'session'
   if (!chat && projectCount >= lim.project) return 'project'
   if (serverCount >= lim.server) return 'server'
