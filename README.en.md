@@ -1,60 +1,116 @@
 <div align="center">
   <img src="public/icon.svg" width="72" alt="">
   <h1>Anthias</h1>
-  <p>Use your local AI coding tools from one browser window.</p>
+  <p><strong>An open-source workspace that splits coding work across AI tools<br>and lets you check the result before it touches your code</strong></p>
+  <p>Use Codex, Claude Code, Gemini and Grok from one screen on your own computer.</p>
+  <p>
+    <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-4C8BF5">
+    <img alt="Runtime: Node.js 24+" src="https://img.shields.io/badge/Node.js-24%2B-36864A?logo=nodedotjs&amp;logoColor=white">
+    <img alt="CLI: Codex, Claude Code, Gemini, Grok" src="https://img.shields.io/badge/CLI-Codex%20%C2%B7%20Claude%20Code%20%C2%B7%20Gemini%20%C2%B7%20Grok-6655CD">
+  </p>
   <p><a href="README.md">한국어</a> · <strong>English</strong></p>
 </div>
 
-[Routing · Design · Webhooks](docs/public-release.md) · [Apache-2.0](LICENSE) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+![Task details showing the request, Gemini's answer, Claude's review verdicts, check results and the Compare changes button](docs/detail-en.png)
 
-## Start here
+## The problem it solves
 
-Try Anthias with a practice document before opening your own files. You need one AI account. No coding experience is required.
+With two or more AI coding tools, you end up moving between terminals and explaining the same task again. Work stops when one tool runs out of quota. And when an AI says it is done, you still have to find out whether that is true.
 
-| Your computer | Step-by-step guide | File to open |
+Anthias connects the tools you are already signed in to and handles those steps.
+
+1. **Ask** — Describe the task in a chat, from your computer or phone.
+2. **Assign** — Anthias picks an AI based on the type of work, past results and remaining quota. You can also choose one yourself.
+3. **Work** — The AI edits a copy, not your original files. If its quota runs out, another AI continues.
+4. **Check** — Syntax checks and tests run, and a second AI can review the change.
+5. **Apply** — You read the change and apply it. Committing and pushing stay your decision.
+
+| | Separate terminals | Anthias |
 | --- | --- | --- |
-| Windows | [Set up Windows](docs/guide-en.md#windows) | `Start-Windows.cmd` |
-| Mac | [Set up macOS](docs/guide-en.md#mac) | `Start-Mac.command` |
+| Choosing an AI | You decide every time | Assigned by task type, results and quota |
+| Out of quota | Explain it again elsewhere | The request and changes are handed over |
+| Checking results | Compare the AI's claims with the diff | See checks and another AI's verdicts together |
+| Your files | Edited directly | Only changes you apply |
+| Away from your desk | Not possible | Ask, approve and check from your phone |
 
-1. Install [Node.js 24 or newer](https://nodejs.org/en/download) and [Git](https://git-scm.com/downloads). [Connect an AI tool](docs/guide-en.md#connect-an-ai-tool).
-2. From the [repository home page](https://github.com/MrJoon/Anthias), select **Code → Download ZIP** and extract the folder. If you cloned the repository, use your existing copy.
-3. Double-click the file for your computer. Keep the window open and select **English** in the welcome guide.
-4. Choose **Anthias-Practice → Preview first task**. Read the question, then select **Run first task**. Your AI will explain the sample document.
+There is no Anthias account or hosted service. It uses each tool's own sign-in and subscription, and keeps task records on your computer. Requests and code are sent to the AI provider you use.
 
-> [!NOTE]
-> The welcome guide is bilingual. The [menu reference](docs/guide-en.md#find-your-way-around) translates the main Korean controls. Windows command handling has been tested with simulated paths. A full run on a Windows PC is still pending.
+## Features
 
-[First reply](docs/guide-en.md#get-your-first-reply) · [Troubleshooting](docs/guide-en.md#troubleshooting) · [Roadmap in Korean](ROADMAP.md)
+**Assign work**
+- **Automatic routing and fallback** — Prefers the AI with better results and switches when quota runs out.
+- **Parallel development** — Splits larger tasks between AIs and combines the changes.
+- **Multi-LLM Discuss** — Up to three AIs give opinions, challenge each other and settle on a conclusion.
 
-![Anthias chat with usage and task details](docs/chat.png)
+**Trust results**
+- **Develop + review** — One AI builds, another judges each requirement. Problems get one automatic fix.
+- **Blocked pushes** — Stops a push while a review item is unmet, or when risky work such as authentication or payments has no independent review.
+- **Unverified changes** — Changes that could not be checked are never shown as passed.
 
-[Task board, live preview and integrations](docs/guide-en.md#project-workspace) · [Mobile sign-in](docs/guide-en.md#work-from-your-own-phone)
+**Keep going**
+- **Quota and usage** — Remaining quota, reset times, tokens and estimated cost for each tool.
+- **Session memory** — Passes a short summary of goals and decisions to the next task and the next AI.
+- **Phone access** — Send tasks, approve them and get notified without installing an app.
+- **Terminal bridge** — Hand work to Anthias from another AI coding tool with `bridge.mjs`.
 
-## What you can do
+![Dashboard showing remaining quota and reset times for Codex, Grok and Gemini](docs/dashboard-en.png)
 
-- Connect Codex, Gemini, Claude Code or Grok. One connected tool is enough.
-- Ask a question, assign a coding task or have a second agent review changes.
-- Compare proposed edits with the original files before applying them.
-- Check available quota and recorded token usage. Estimated API costs can differ from subscription charges.
+## Get started
 
-> [!IMPORTANT]
-> Tasks start from the latest Git commit. Uncommitted edits are omitted. A working copy does not isolate your computer. Only open trusted projects. Requests and project data may be sent to the selected AI provider. Keep local port 4317 private.
+**You need** [Node.js 24 or newer](https://nodejs.org/en/download), [Git](https://git-scm.com/downloads) and at least one AI coding tool you are signed in to.
 
-## Run from a Git checkout
+### New to this
 
-With Node.js 24+, Git and one signed-in CLI, run these commands in the repository folder.
+Try it with a practice project first. The [Windows](docs/guide-en.md#windows) and [Mac](docs/guide-en.md#mac) guides cover every step.
+
+1. Select **Code → Download ZIP** at the top of this repository and extract it.
+2. Double-click `Start-Windows.cmd` on Windows or `Start-Mac.command` on a Mac.
+3. Select **English**, then **Choose a project → Anthias-Practice → Preview first task → Run first task**.
+
+### Comfortable with a terminal
 
 ```sh
-node setup.mjs
+git clone https://github.com/MrJoon/Anthias.git
+cd Anthias
 npm ci --omit=dev
 npm start
 ```
 
-Run `node bridge.mjs open` to open Anthias signed in. After that, the same browser can use [the local address](http://127.0.0.1:4317). This starts in your checkout. The practice launcher uses a separate folder and history. Press Ctrl+C to stop.
-
-For development, install the test dependencies and run the suite.
+In a second terminal in the same folder, connect your browser.
 
 ```sh
-npm ci
-npm test
+node bridge.mjs open
 ```
+
+After that, the same browser opens [127.0.0.1:4317](http://127.0.0.1:4317) directly. Check your tools under **Settings → Agent connections and routing**, then add a Git repository with **Projects → Add existing folder**. It needs at least one commit.
+
+### A first request
+
+> Find how to run and test this project, then add a "Quick start" section to README.md. Do not change other files.
+
+Open **Details** under the answer to see the steps and checks. **Compare changes → Apply reviewed changes** updates your files.
+
+## Before you rely on it
+
+- **Only committed code is included.** Each copy starts from your latest commit. Commit work in progress first if the task needs it.
+- **A copy is not a sandbox.** AI tools run with your account's permissions. Use repositories and requests you trust.
+- **Passing checks does not prove the change is right.** The default checks cover JS and JSON syntax and patch format. Project tests are optional.
+- **Never expose port 4317.** Remote access uses the authenticated port 4318. See [Security](SECURITY.md).
+
+**Not confirmed yet**
+- A full run on a physical Windows PC, and push or passkeys on a physical iPhone
+- Whether automatic routing saves quota compared with using one tool. You can [measure it yourself](docs/guide-en.md#measuring-subscription-quota-savings).
+- Claude does not report remaining quota, so it appears as unmeasured.
+- Some messages in the English interface are still in Korean.
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [English guide](docs/guide-en.md) | Setup, everyday use, phone access and troubleshooting |
+| [Contributing](CONTRIBUTING.md) · [Add an AI tool](providers/README.md) | Development setup, tests and releases |
+| [Changelog](CHANGELOG.md) · [Security](SECURITY.md) | Recent changes and reporting vulnerabilities |
+
+## License
+
+[Apache-2.0](LICENSE)

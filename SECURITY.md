@@ -2,7 +2,7 @@
 
 Please use the repository Security tab to report vulnerabilities privately when enabled. If private reporting is unavailable, ask the maintainer for a private contact without describing the issue publicly. Never paste credentials, project files or reproduction details containing secrets into public issues.
 
-- Keep the unauthenticated host listener on loopback. Only the authenticated listener (default 4318) belongs behind a trusted HTTPS tunnel. Stop all separately started tunnels when finished.
+- The host listener (default 4317) requires the private key in `~/.anthias/local-key` and grants full control, so keep it on loopback. Project tests cannot reach that key or port on macOS. Windows and Linux do not have this isolation, and it does not stop malicious software already running as your user. Only the authenticated listener (default 4318) belongs behind a trusted HTTPS tunnel. Stop all separately started tunnels when finished.
 - Treat owner credentials as access to the computer. A Git clone isolates file changes, not the host. Review provider permissions, use trusted projects and restrict access to the authentication webhook channel.
 - Keep local settings, tokens, transcripts and uploaded material private. Selected CLIs and design tools can transfer data to their providers. Review work before applying or publishing.
 - Revoke lost devices, rotate exposed keys at their issuer, stop the tunnel and review activity before reconnecting.

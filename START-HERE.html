@@ -31,7 +31,7 @@ codex login
 <td><strong>Start-Mac.command</strong></td>
 </tr>
 </tbody></table>
-<p>Keep the window open. If your browser does not open, go to <a href="http://127.0.0.1:4317">Anthias on this computer</a>.</p>
+<p>Keep the window open. Your browser opens already signed in. If it does not, double-click the same launcher again.</p>
 <h2>3. Get your first reply</h2>
 <ol>
 <li>Select <strong>English</strong> in the welcome guide. At least one tool should say <strong>Ready</strong>. After signing in, click <strong>Check again</strong>.</li>
@@ -41,7 +41,7 @@ codex login
 </ol>
 <p>Try asking “Add a one-line greeting to the README.” Anthias uses a working copy. Review the changes before applying them to your original files.</p>
 <h2>4. Find your way around</h2>
-<p>The welcome guide supports English and Korean. The main interface uses Korean labels.</p>
+<p>Select <strong>EN</strong> at the top of the screen to use English. Some messages still appear in Korean.</p>
 <table>
 <thead>
 <tr>
@@ -50,36 +50,36 @@ codex login
 </tr>
 </thead>
 <tbody><tr>
-<td>새 대화</td>
+<td>New chat</td>
 <td>Start a conversation. Enter sends a request. Shift+Enter adds a line.</td>
 </tr>
 <tr>
-<td>대화 / 작업</td>
+<td>Chat / Task</td>
 <td>Chat with your selected AI or ask an agent to work on files.</td>
 </tr>
 <tr>
-<td>상세 보기</td>
-<td>Inspect steps, errors and proposed changes.</td>
+<td>Details</td>
+<td>See the outcome, review verdicts, checks and proposed changes.</td>
 </tr>
 <tr>
-<td>최근 대화 → 관리</td>
+<td>Recent chats → Manage</td>
 <td>Search, pin, rename, archive, restore or delete conversations. Deleting removes usage records for those requests.</td>
 </tr>
 <tr>
-<td>프로젝트 → 새 Git 프로젝트</td>
-<td>Create a project in a new folder. Use a full path such as <code>C:\Users\Sam\Documents\MyProject</code> or <code>/Users/Sam/Documents/MyProject</code>. Replace Sam with your username.</td>
+<td>Projects → Create project</td>
+<td>Create a project by name in the default folder.</td>
 </tr>
 <tr>
-<td>프로젝트 → + 프로젝트</td>
+<td>Projects → Add existing folder</td>
 <td>Open an existing Git project with at least one commit. Switching projects ends remote sessions.</td>
 </tr>
 <tr>
-<td>대시보드</td>
+<td>Dashboard</td>
 <td>See recorded tokens and estimated API costs. Account quota can include other apps.</td>
 </tr>
 <tr>
-<td>설정 → 시작 가이드 다시 보기</td>
-<td>Reopen the welcome guide and select English.</td>
+<td>Settings → Quick start</td>
+<td>Reopen the welcome guide.</td>
 </tr>
 </tbody></table>
 <h2>Stop, reopen or troubleshoot</h2>
@@ -87,7 +87,7 @@ codex login
 <li><strong>Stop</strong> by pressing Ctrl+C in the launcher window. Next time, double-click the same launcher. It may reopen your last project.</li>
 <li><strong>Command not found</strong> — finish installing the missing tool, close the app and command window, then reopen them. Use Command Prompt on Windows.</li>
 <li><strong>Launcher does not open</strong> — verify the source of your download. On Windows, open the extracted folder, type <code>cmd</code> in the address bar and press Enter. On Mac, type <code>cd </code> in Terminal, drag the extracted folder into the window and press Return. Run <code>node start.mjs</code> to see the error.</li>
-<li><strong>Already running</strong> — use <a href="http://127.0.0.1:4317">the existing window</a> or stop the previous server first. The practice launcher and the developer command <code>npm start</code> keep separate histories because they use different starting folders.</li>
+<li><strong>Already running</strong> — the launcher opens the server that is already running. Stop it first if you want the practice project. The practice launcher and the developer command <code>npm start</code> keep separate histories because they use different starting folders.</li>
 </ul>
 <p>Windows command handling has been tested with simulated paths. A full run on a Windows PC is still pending.</p>
 </section><section id="ko"><h1>처음 쓰는 Anthias · Windows와 Mac</h1>
@@ -121,7 +121,7 @@ codex login
 <td><strong>Start-Mac.command</strong></td>
 </tr>
 </tbody></table>
-<p>실행 창을 열어 두세요. 브라우저가 자동으로 열리지 않으면 <a href="http://127.0.0.1:4317">내 컴퓨터에서 Anthias 열기</a>를 누르세요. 이 주소는 실행 중인 컴퓨터에서만 열립니다.</p>
+<p>실행 창을 열어 두세요. 브라우저는 로그인된 상태로 자동으로 열립니다. 열리지 않으면 같은 실행 파일을 한 번 더 두 번 클릭하세요.</p>
 <h2>3. 첫 답변 확인하기</h2>
 <ol>
 <li><strong>설치와 계정 연결</strong>에서 도구 하나가 <strong>사용 가능</strong>인지 확인합니다. 필요하면 <strong>다시 확인</strong>을 누르세요.</li>
@@ -136,7 +136,7 @@ codex login
 <li><strong>가이드를 닫았다면</strong> — 설정 → 시작 가이드 다시 보기를 누르세요.</li>
 <li><strong>node, npm, git 또는 codex를 찾지 못한다면</strong> — 해당 설치를 마친 뒤 실행 창과 앱을 닫고 다시 여세요. Windows에서는 PowerShell 대신 명령 프롬프트를 사용하세요.</li>
 <li><strong>실행 파일이 열리지 않는다면</strong> — 신뢰하는 배포본인지 확인하세요. Windows는 압축을 푼 폴더의 주소 표시줄에 <code>cmd</code>를 입력해 Enter를 누르세요. Mac은 터미널에서 <code>cd </code> 뒤에 폴더를 끌어 놓고 Enter를 누르세요. 두 환경 모두 <code>node start.mjs</code>를 실행하면 오류를 확인할 수 있습니다.</li>
-<li><strong>이미 실행 중이라면</strong> — 기존 창에서 <a href="http://127.0.0.1:4317">Anthias</a>를 사용하거나 기존 서버를 종료한 뒤 연습 실행기를 여세요. 개발용 <code>npm start</code>와 연습 실행기는 시작 폴더가 달라 작업 기록도 분리됩니다.</li>
+<li><strong>이미 실행 중이라면</strong> — 실행기가 켜져 있는 Anthias를 브라우저로 엽니다. 연습 프로젝트를 쓰려면 기존 서버를 먼저 종료하세요. 개발용 <code>npm start</code>와 연습 실행기는 시작 폴더가 달라 작업 기록도 분리됩니다.</li>
 </ul>
 <p>Windows 실행 경로는 모의 테스트를 거쳤으며 실제 Windows PC 확인은 남아 있습니다.</p>
 </section></main></html>

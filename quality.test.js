@@ -57,7 +57,7 @@ function setupWorkflowRepo() {
 
 const okUsage = { input: 100, output: 50, usd: 0.01 };
 
-describe('verifyChanges opt-in project npm test (ROADMAP 1.6)', () => {
+describe('verifyChanges opt-in project npm test', () => {
   test('기본값(runTests=false)에서는 npm test를 실행하지 않고 건너뜀 근거를 남긴다', async () => {
     const repo = await createTempRepo({
       'package.json': JSON.stringify({
@@ -215,7 +215,7 @@ describe('verifyChanges opt-in project npm test (ROADMAP 1.6)', () => {
   });
 });
 
-describe('evaluateQuality deterministic evidence (ROADMAP 1.7)', () => {
+describe('evaluateQuality deterministic evidence', () => {
   test('동일 입력에 결정적 결과를 반환하며 건너뛴 항목에 가짜 점수를 부여하지 않는다', () => {
     const skippedJob = {
       status: '완료',
@@ -289,7 +289,7 @@ describe('evaluateQuality deterministic evidence (ROADMAP 1.7)', () => {
   });
 });
 
-describe('workflow planning, concurrency sizing, and integrated cross-review (ROADMAP 1.1, 1.2, 1.5)', () => {
+describe('workflow planning, concurrency sizing, and integrated cross-review', () => {
   test('shouldPlan detects short-but-complex multi-file, multi-domain, and multi-phase prompts', () => {
     assert.equal(shouldPlan({ mode: 'Auto', prompt: '인증 API 추가하고 UI 로그인 화면과 테스트 작성' }), 'complex');
     assert.equal(shouldPlan({ mode: 'Auto', prompt: 'server.js와 verify.js 수정해줘' }), 'complex');
