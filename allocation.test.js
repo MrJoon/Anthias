@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {priority,decision,allowance,displayStatus,deniedRecently,deferDenied} from './public/allocation.js'
+import {priority,decision,allowance,displayStatus,statusLabel,deniedRecently,deferDenied} from './public/allocation.js'
 import {assignWave} from './workflow.js'
 import {run,AgentHealth} from './runner.js'
 import {conclude,prioritize} from './autonomy.js'
@@ -96,4 +96,33 @@ test('주간 잔량은 주간 기록만 차감하며 창이 바뀌면 해당 샘
   assert.equal(q.AI.week,30)
   assert.equal(q.AI.five,75)
   assert.deepEqual(quotaChange({AI:{week:55,weekResetAt:4}},{AI:{week:25,weekResetAt:5}},[{name:'AI'}],'week'),{})
+})
+
+test('statusLabel은 보완 필요·미검증 우선순위를 적용하고 displayStatus와 job.status는 유지한다',()=>{
+  const unmetAndUnverified={
+    status:'완료',
+    outcome:'대체 성공',
+    quality:{evidence:{verdicts:[{status:'충족'},{status:'미충족'}]}},
+    validation:{ok:true,unverified:true}
+  }
+  assert.equal(statusLabel(unmetAndUnverified),'보완 필요')
+  assert.equal(displayStatus(unmetAndUnverified),'대체 성공')
+  assert.equal(unmetAndUnverified.status,'완료')
+
+  const unverifiedOnly={
+    status:'완료',
+    quality:{evidence:{verdicts:[{status:'충족'},{status:'미확인'}]}},
+    validation:{ok:true,unverified:true}
+  }
+  assert.equal(statusLabel(unverifiedOnly),'미검증')
+  assert.equal(displayStatus(unverifiedOnly),'완료')
+
+  const clean={status:'완료',quality:{evidence:{verdicts:[{status:'충족'}]}},validation:{ok:true,unverified:false}}
+  assert.equal(statusLabel(clean),'완료')
+  assert.equal(displayStatus(clean),'완료')
+
+  const running={status:'실행 중',quality:{evidence:{verdicts:[{status:'미충족'}]}},validation:{ok:true,unverified:true}}
+  assert.equal(statusLabel(running),'실행 중')
+  assert.equal(displayStatus(running),'실행 중')
+  assert.equal(statusLabel(null),'')
 })

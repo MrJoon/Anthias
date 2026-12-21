@@ -32,7 +32,8 @@ export function metrics(jobs, now = Date.now()) {
       if(job.status==='완료'){
         p.completed++
         if(calls.some(s=>s.handoff&&s.status==='완료'))p.handoffs++
-        if(calls.length&&calls.every(s=>s.status==='완료')&&!job.validation?.retested&&
+        const proven=!job.validation?.unverified&&!job.quality?.evidence?.verdicts?.some(v=>v.status==='미충족')&&!calls.some(s=>s.role==='수정')
+        if(proven&&calls.length&&calls.every(s=>s.status==='완료')&&!job.validation?.retested&&
           !job.turns?.length&&!(job.round>1)&&!job.resuming)p.firstPass++
         if(calls.length&&calls.every(measured)){
           p.fullyMeasured++

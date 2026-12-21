@@ -58,7 +58,7 @@ export function assignTrial(job,rows,baseline,jobs,before,flip=()=>randomInt(2))
 }
 
 function success(j){
-  return j.status==='완료'&&j.validation?.ok===true&&(!j.undone||!!j.applied)&&
+  return j.status==='완료'&&j.validation?.ok===true&&!j.validation.unverified&&(!j.undone||!!j.applied)&&
     !j.quality?.evidence?.verdicts?.some(v=>v.status==='미충족')
 }
 function exclude(j,key){

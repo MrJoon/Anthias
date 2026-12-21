@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import {randomBytes} from 'node:crypto'
+import {statusLabel} from './public/allocation.js'
 const token=()=>randomBytes(24).toString('base64url')
 const check=b=>{if(!b)throw Error('등록 정보 확인 필요')}
 export function pushEndpoint(endpoint){
@@ -84,7 +85,7 @@ export function phone(file,devices){
     for(const item of db.subscriptions.slice()){
       if(!active(item.owner))continue
       try{
-        await web.sendNotification(item.sub,JSON.stringify({status:job.outcome||job.status,id:job.id}),{
+        await web.sendNotification(item.sub,JSON.stringify({status:statusLabel(job),id:job.id}),{
           TTL:3600,timeout:10000,vapidDetails:{subject:'https://github.com/MrJoon/Anthias',...db.vapid}})
       }catch(e){
         if([404,410].includes(e.statusCode)){db.subscriptions=db.subscriptions.filter(s=>s!==item);save()}

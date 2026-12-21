@@ -1,4 +1,5 @@
 import {label as tr} from './language.js'
+import {statusLabel} from './allocation.js'
 import {authorized} from './auth.js'
 const $=s=>document.querySelector(s)
 function node(parent,tag,text,cls){
@@ -289,7 +290,7 @@ function setupPeers(state,refresh){
       source=null;return
     }
     const job=stationState.jobs.find(j=>j.id===task)
-    source.win.postMessage({type:'anthias-status',project:stationState.project,load:stationState.jobs.filter(j=>['실행 중','대기열'].includes(j.status)).length,status:job?.outcome||job?.status||'연결됨'},source.origin)
+    source.win.postMessage({type:'anthias-status',project:stationState.project,load:stationState.jobs.filter(j=>['실행 중','대기열'].includes(j.status)).length,status:job?statusLabel(job):'연결됨'},source.origin)
   }
   window.addEventListener('message',async e=>{
     if(!stationState||stationState.remote||$('#room').hidden||!e.data||!e.source)return

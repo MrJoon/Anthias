@@ -92,6 +92,7 @@ export function deliver(base,project,list,work){
 // Parallel parts run in their own checkout, which does not carry ignored files.
 export function share(list,from,to){
   if(from===to)return
+  list??=fs.readdirSync(join(from,folder)).filter(name=>name!=='.gitignore').map(name=>({name}))
   const dest=directory(fs.realpathSync(to),true)
   for(const {name} of list)if(!fs.existsSync(join(dest,name)))fs.copyFileSync(join(from,folder,name),join(dest,name))
 }

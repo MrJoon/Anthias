@@ -3,7 +3,7 @@ import {mountLanguage,english as inEnglish,label as uiLabel} from './language.js
 import {mountDesign} from './design-ui.js'
 import {mountHub,setupPasskey} from './hub-ui.js'
 import {smallTalk,explainOnly} from './planner.js'
-import {displayStatus,priority,deferDenied} from './allocation.js'
+import {statusLabel,priority,deferDenied} from './allocation.js'
 import {connectSession,authorized,pendingRequest} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution} from './station.js'
 import {mountConversation} from './conversation.js'
@@ -107,8 +107,8 @@ function monitor(data){
   element(line,'time',!active&&job?.finished?(en?'Last run · ':'최근 작업 · ')+duration(job.finished-job.started):'').id='clock'
   tick()
   const last=job?.steps.at(-1)
-  const title=en?(active?(step?step.name+' · '+specification(step)+' · '+uiLabel(step.role+' 중'):'Preparing workspace'):pending.length?'Review pending requests':recent?'Recent task · '+uiLabel(displayStatus(recent)):'Ready for work'):active?(step?step.name+' · '+specification(step)+' · '+step.role+' 중':'작업 폴더 준비 중')
-    :pending.length?'승인할 작업이 있어요':recent?'최근 작업 · '+displayStatus(recent):'작업을 시작할 수 있어요'
+  const title=en?(active?(step?step.name+' · '+specification(step)+' · '+uiLabel(step.role+' 중'):'Preparing workspace'):pending.length?'Review pending requests':recent?'Recent task · '+uiLabel(statusLabel(recent)):'Ready for work'):active?(step?step.name+' · '+specification(step)+' · '+step.role+' 중':'작업 폴더 준비 중')
+    :pending.length?'승인할 작업이 있어요':recent?'최근 작업 · '+statusLabel(recent):'작업을 시작할 수 있어요'
   element(signal,'h2',live.length>1?live.map(s=>s.name).join(' + ')+(en?' · Parallel development':' · 병렬 개발 중'):title)
   if(job) element(signal,'p',job.prompt)
   else element(signal,'p',en?'Start a task to see the assigned agent and live stages here.':'작업을 요청하면 담당 에이전트와 진행 단계가 여기에 표시됩니다.')
@@ -123,7 +123,8 @@ function monitor(data){
         const current=steps.at(-1)
         stages.push([role,current?.name||'—',current?.status||'예정'])
       }
-      stages.push(['결과',active?'대기':displayStatus(job),active?'예정':job.status])
+      const shown=statusLabel(job)
+      stages.push(['결과',active?'대기':shown,active?'예정':['보완 필요','미검증'].includes(shown)?shown:job.status])
     }
     for(const [label,value,status='완료'] of stages){
       const li=element(timeline,'li','')
@@ -230,7 +231,7 @@ function notify(data){
   for(const job of data.jobs){
     if(job.status==='실행 중')running.add(job.id)
     else if(!data.pushEnabled&&seenJobs.has(job.id)&&alerts.get()==='yes'&&window.Notification?.permission==='granted'){
-      try{new Notification('Anthias · '+displayStatus(job),{body:data.project+' · '+(job.session||'기본')})}catch{}
+      try{new Notification('Anthias · '+uiLabel(statusLabel(job)),{body:data.project+' · '+(job.session||'기본')})}catch{}
     }
   }
   seenJobs=running
@@ -502,7 +503,9 @@ function controls(card,job,data,running){
   const resume=element(actions,'button',uiLabel('이어서 작업'))
   resume.className='light'
   resume.onclick=()=>{
-    if((job.status==='예산 도달'||job.status==='중단')&&(job.tokens||job.usd)&&!confirm('재개하면 설정한 예산을 새로 배정합니다. 계속할까요?'))return
+    const used=k=>job.steps.reduce((n,s)=>n+(k==='usd'?s.usage?.usd||0:(s.usage?.input||0)+(s.usage?.output||0)),0)
+    const spent=job.tokens&&used('tokens')>=job.tokens||job.usd&&used('usd')>=job.usd
+    if((['예산 도달','중단'].includes(job.status)||spent)&&(job.tokens||job.usd)&&!confirm('재개하면 설정한 예산을 새로 배정합니다. 계속할까요?'))return
     const next=prompt('같은 작업 폴더에서 이어갑니다. 추가 지시가 없으면 그대로 확인하세요.','')
     if(next!==null)post('/control',{id:job.id,action:'resume',prompt:next})
   }
@@ -618,9 +621,12 @@ function draw(data){
       const approve=element(actions,'button',uiLabel('승인 및 실행'))
       approve.disabled=running
       approve.onclick=()=>post('/decision',{id:j.id,action:'approve'})
+      const reasonId=running?'approve-reason-'+j.id:''
+      if(reasonId)approve.setAttribute('aria-describedby',reasonId)
       if(j.sessionApprovalUntil){
-        const trust=element(actions,'button','실행 및 이 연결 허용')
+        const trust=element(actions,'button',uiLabel('실행 및 이 연결 허용'))
         trust.disabled=running
+        if(reasonId)trust.setAttribute('aria-describedby',reasonId)
         trust.onclick=()=>{
           const until=new Date(j.sessionApprovalUntil).toLocaleString('ko')
           if(confirm('본인이 보낸 요청인지 확인하세요. 이 요청을 실행하고 '+until+'까지 같은 연결의 새 요청을 횟수 제한 없이 즉시 실행합니다. 다른 대기 요청은 유지됩니다. 허용할까요?'))post('/decision',{id:j.id,action:'approveSession'})
@@ -629,6 +635,13 @@ function draw(data){
       const reject=element(actions,'button',uiLabel('거절'))
       reject.className='light'
       reject.onclick=()=>post('/decision',{id:j.id,action:'reject'})
+      const guide=element(card,'p',uiLabel('승인하면 별도 작업 복사본에서 AI가 실행합니다. 원본 코드는 변경 비교 후 직접 반영할 때만 바뀝니다.'))
+      guide.className='detail-note'
+      if(running){
+        const reason=element(card,'p',uiLabel('다른 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.'))
+        reason.id=reasonId
+        reason.className='detail-note detail-reason'
+      }
     }
     if(j.status==='대기열'&&!data.remote){
       if(j.when)element(card,'p','예약 시각 · '+new Date(j.when).toLocaleString('ko'))

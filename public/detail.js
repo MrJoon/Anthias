@@ -1,5 +1,5 @@
 import {renderReply} from './prose.js'
-import {displayStatus} from './allocation.js'
+import {statusLabel} from './allocation.js'
 import {english,label as tr} from './language.js'
 import {publishBlock} from './planner.js'
 
@@ -51,7 +51,7 @@ function fold(parent,key,body,long){
 
 const plain=text=>String(text||'').replace(/\*\*|`/g,'')
 const tone=job=>{
-  const s=displayStatus(job)
+  const s=statusLabel(job)
   return s==='완료'?'is-ok':['실행 중','대기열'].includes(s)?'is-live':['실패','중단','검증 실패','시간 종료'].includes(s)?'is-bad':'is-warn'
 }
 
@@ -60,7 +60,7 @@ export const verdictsOf=job=>Array.isArray(job.quality?.evidence?.verdicts)?job.
 
 export function renderSummary(card,job,{tokens}={}){
   const head=add(card,'div','detail-head')
-  add(head,'em','detail-status '+tone(job),tr(displayStatus(job)))
+  add(head,'em','detail-status '+tone(job),tr(statusLabel(job)))
   const facts=[modeLabel(job)]
   if(job.started&&job.finished)facts.push(elapsed(job.finished-job.started))
   if(tokens)facts.push(tokens)
@@ -98,6 +98,20 @@ export function renderSummary(card,job,{tokens}={}){
     }
     // With open items listed, the generic push-block note would only repeat the heading.
     if(job.note&&!(open.length&&/푸시를 차단/.test(job.note)))add(alert,'p','',tr(job.note))
+  }
+
+  const unknown=verdicts.filter(v=>v.status==='미확인')
+  if(unknown.length){
+    const box=add(card,'section','detail-alert is-soft')
+    add(box,'b','',tr('미확인 항목 '+unknown.length+'건'))
+    const list=add(box,'ul')
+    for(const v of unknown.slice(0,3)){
+      const li=add(list,'li')
+      const name=plain(v.item).split(/[:：]\s/)[0]
+      if(v.item!==v.reason&&name&&name.length<=80)add(li,'b','',name)
+      add(li,'span','',plain(v.reason||v.item))
+    }
+    if(unknown.length>3)add(box,'p','',tr('외 '+(unknown.length-3)+'건'))
   }
 
   const ask=add(card,'section','detail-request')

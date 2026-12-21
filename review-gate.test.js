@@ -191,14 +191,27 @@ else printf '{"type":"result","subtype":"success","is_error":false,"result":"%s"
     assert.match(input,/NEW_FILE = 1/)
     assert.match(input,/#2 \[미충족\] 값 확인/)
   }
+  // A new request on the same task must not hide the two findings left open above.
+  const stuck=(await get(base,'/state')).jobs.find(j=>j.session==='fail')
+  assert.equal((await post(base,'/control',{projectId:state.projectId,id:stuck.id,action:'resume',prompt:'app.js 값을 2로 다시 확인하고 수정해 줘'})).status,202)
+  let again
+  for(let i=0;i<150;i++){
+    again=(await get(base,'/state')).jobs.find(j=>j.id===stuck.id)
+    if(again.status!=='실행 중')break
+    await pause(80)
+  }
+  assert.equal(again.openVerdicts.length,2)
+  assert.ok(again.quality.evidence.verdicts.some(v=>v.status==='미충족'))
+  assert.equal((await post(base,'/control',{projectId:state.projectId,id:stuck.id,action:'publish',hash:changes(again).hash,target:destination(repo),message:'t'})).status,409)
+
   const {entry}=await memory('fail')
   assert.equal(entry.turns.at(-1).reply,'DEV-FIXED')
-  assert.equal(entry.openIssues.length,2)
+  assert.ok(entry.openIssues.length>=2)
 
   const thread=body=>post(base,'/manage',{projectId:state.projectId,action:'thread',thread:body})
   assert.equal((await thread({action:'rename',session:'fail',name:'partial'})).status,409)
   assert.equal((await thread({action:'rename',session:'fail',name:'변경됨'})).status,200)
-  assert.equal((await memory('변경됨')).entry.turns.length,1)
+  assert.equal((await memory('변경됨')).entry.turns.length,2)
   assert.equal((await thread({action:'delete',session:'변경됨'})).status,200)
   assert.equal((await memory('변경됨')).entry.turns.length,0)
   assert.equal((await memory('fail')).entry.turns.length,0)

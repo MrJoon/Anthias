@@ -296,3 +296,123 @@ test('Grok 요금제 meter 작업이 렌더링을 깨뜨리지 않고 designChip
  assert.match(el('#jobs').textContent,/Grok · 요금제 90% → 88%/)
  assert.equal(el('#designChip').parentElement,el('#compose'))
 })
+
+test('보완 필요·미검증 표시는 대화·최근 작업·상세·알림에 일관되고 기존 완료 분기를 유지한다',async t=>{
+ const notices=[]
+ class MockNotification{
+   static permission='granted'
+   constructor(title,options){notices.push({title,options})}
+ }
+ const state={
+   jobs:[{
+     id:'j1',prompt:'보완 확인',status:'실행 중',mode:'Review',date:100,session:'기본',baseCommit:'abc1234',
+     steps:[{name:'Codex',role:'개발',status:'실행 중'}]
+   }],
+   remote:false,available:['Codex'],order:['Codex'],quota:{},
+   projectId:'p',project:'test',projects:[],providers:[],preferred:{},stats:{},slack:{}
+ }
+ const {window}=new JSDOM(readFileSync('public/index.html','utf8'),{url:'http://localhost:4317'})
+ window.localStorage.setItem('anthias.intro.v1','done')
+ window.localStorage.setItem('alerts','yes')
+ window.Notification=MockNotification
+ window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+ window.HTMLDialogElement.prototype.close=function(){this.open=false}
+ const saved={}
+ const fetch=async url=>{
+   if(url==='/diff/j1')return Response.json({hash:'h1',diff:'diff --git a/a.js b/a.js\n+1',target:{branch:'main'}})
+   return Response.json(state)
+ }
+ for(const [keyName,value] of Object.entries({window,document:window.document,Option:window.Option,Notification:MockNotification,setInterval:()=>0,fetch})){
+   saved[keyName]=globalThis[keyName];globalThis[keyName]=value
+ }
+ t.after(()=>{Object.assign(globalThis,saved);window.close()})
+ await import('./public/app.js?statusconsistency')
+ await new Promise(r=>setImmediate(r))
+ const el=s=>document.querySelector(s)
+
+ state.jobs=[{
+   id:'j1',prompt:'보완 확인',status:'완료',mode:'Review',date:100,session:'기본',baseCommit:'abc1234',
+   steps:[{name:'Codex',role:'개발',status:'완료',text:'수정 완료'}],
+   quality:{evidence:{verdicts:[{status:'미충족',item:'항목',reason:'사유'}]}},
+   validation:{ok:true,unverified:true}
+ }]
+ window.dispatchEvent(new window.Event('online'))
+ await new Promise(r=>setImmediate(r))
+ await new Promise(r=>setImmediate(r))
+
+ assert.equal(el('#messages .author').hidden,false)
+ assert.equal(el('#messages .author .phase').textContent,'보완 필요')
+ assert.equal(el('#signal h2').textContent,'최근 작업 · 보완 필요')
+ assert.equal(el('#timeline li:last-child span').textContent,'보완 필요')
+ assert.equal(el('#timeline li:last-child').className,'warn')
+ assert.equal(el('#jobs .detail-status').textContent,'보완 필요')
+ assert(el('#jobs .detail-status').classList.contains('is-warn'))
+ assert.equal(notices.at(-1).title,'Anthias · 보완 필요')
+
+ const diffBtn=[...document.querySelectorAll('#jobs button')].find(b=>b.textContent==='변경 비교')
+ assert(diffBtn)
+ await diffBtn.onclick()
+ assert.equal(el('#apply').hidden,false)
+
+ state.jobs=[{
+   id:'j2',prompt:'미검증 확인',status:'실행 중',mode:'Auto',date:200,session:'기본',
+   steps:[{name:'Codex',role:'개발',status:'실행 중'}]
+ }]
+ window.dispatchEvent(new window.Event('online'))
+ await new Promise(r=>setImmediate(r))
+ await new Promise(r=>setImmediate(r))
+
+ state.jobs=[{
+   id:'j2',prompt:'미검증 확인',status:'완료',mode:'Auto',date:200,session:'기본',
+   steps:[{name:'Codex',role:'개발',status:'완료',text:'완료'}],
+   validation:{ok:true,unverified:true}
+ }]
+ window.dispatchEvent(new window.Event('online'))
+ await new Promise(r=>setImmediate(r))
+ await new Promise(r=>setImmediate(r))
+
+ assert.equal(el('#messages .author .phase').textContent,'미검증')
+ assert.equal(el('#signal h2').textContent,'최근 작업 · 미검증')
+ assert.equal(el('#jobs .detail-status').textContent,'미검증')
+ assert(el('#jobs .detail-status').classList.contains('is-warn'))
+ assert.equal(notices.at(-1).title,'Anthias · 미검증')
+})
+
+test('승인 대기 상세는 승인 안내를 표시하고 다른 작업 실행 중에는 비활성 사유를 노출한다',async t=>{
+ const state={
+   jobs:[
+     {id:'run1',prompt:'실행 중 작업',status:'실행 중',mode:'Auto',date:200,session:'기본',steps:[{name:'Codex',role:'개발',status:'실행 중'}]},
+     {id:'wait1',prompt:'승인 요청',status:'승인 대기',mode:'Auto',date:100,session:'기본',steps:[]}
+   ],
+   remote:false,available:['Codex'],order:['Codex'],quota:{},
+   projectId:'p',project:'test',projects:[],providers:[],preferred:{},stats:{},slack:{}
+ }
+ const {window}=new JSDOM(readFileSync('public/index.html','utf8'),{url:'http://localhost:4317'})
+ window.localStorage.setItem('anthias.intro.v1','done')
+ const saved={}
+ for(const [keyName,value] of Object.entries({window,document:window.document,Option:window.Option,setInterval:()=>0,fetch:async()=>Response.json(state)})){
+   saved[keyName]=globalThis[keyName];globalThis[keyName]=value
+ }
+ t.after(()=>{Object.assign(globalThis,saved);window.close()})
+ await import('./public/app.js?approvalguide')
+ await new Promise(r=>setImmediate(r))
+
+ const waitCard=document.querySelectorAll('#jobs article')[1]
+ const approveBtn=[...waitCard.querySelectorAll('.actions button')].find(b=>b.textContent==='승인 및 실행')
+ assert.equal(approveBtn.disabled,true)
+ assert.equal(approveBtn.getAttribute('aria-describedby'),'approve-reason-wait1')
+ assert.match(waitCard.textContent,/승인하면 별도 작업 복사본에서 AI가 실행합니다\. 원본 코드는 변경 비교 후 직접 반영할 때만 바뀝니다\./)
+ assert.equal(waitCard.querySelector('#approve-reason-wait1').textContent,'다른 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.')
+
+ state.jobs[0]={...state.jobs[0],status:'완료',steps:[{name:'Codex',role:'개발',status:'완료',text:'완료'}]}
+ window.dispatchEvent(new window.Event('online'))
+ await new Promise(r=>setImmediate(r))
+ await new Promise(r=>setImmediate(r))
+
+ const waitCardAfter=document.querySelectorAll('#jobs article')[1]
+ const approveBtnAfter=[...waitCardAfter.querySelectorAll('.actions button')].find(b=>b.textContent==='승인 및 실행')
+ assert.equal(approveBtnAfter.disabled,false)
+ assert.equal(approveBtnAfter.getAttribute('aria-describedby'),null)
+ assert.match(waitCardAfter.textContent,/승인하면 별도 작업 복사본에서 AI가 실행합니다\. 원본 코드는 변경 비교 후 직접 반영할 때만 바뀝니다\./)
+ assert.equal(waitCardAfter.querySelector('.detail-reason'),null)
+})

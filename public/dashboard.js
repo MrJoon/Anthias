@@ -1,4 +1,5 @@
 import {english,label as tr,translate} from './language.js'
+import {statusLabel} from './allocation.js'
 const local=(ko,en)=>english()?en:ko
 const intFmt = new Intl.NumberFormat('ko-KR');
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -113,6 +114,37 @@ const makeRing = (doc, name, five) => {
   return svg;
 };
 
+const formatClock = (ms) => {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+const measuredLabel = (checkedAt, now = Date.now()) => {
+  if (!Number.isFinite(checkedAt) || checkedAt <= 0) return '';
+  const diff = Math.max(0, now - checkedAt);
+  if (diff < 60000) return '방금 측정';
+  if (diff < 3600000) return `${Math.floor(diff / 60000)}분 전 측정`;
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)}시간 전 측정`;
+  return `${Math.floor(diff / 86400000)}일 전 측정`;
+};
+
+const pauseMessage = (pause, hasRemaining) => {
+  if (!pause) return '';
+  const reason = typeof pause.reason === 'string' ? pause.reason.trim() : '';
+  const until = Number.isFinite(pause.until) ? formatClock(pause.until) : '';
+  if (reason === '한도 도달') {
+    const prefix = hasRemaining ? '잔량은 남아 있지만 ' : '';
+    return until ? `${prefix}한도 응답을 받아 ${until}까지 배정하지 않습니다.` : `${prefix}한도 응답을 받아 일시 배정하지 않습니다.`;
+  }
+  if (reason === '인증 필요') {
+    return until ? `인증이 필요해 ${until}까지 배정하지 않습니다.` : '인증이 필요해 일시 배정하지 않습니다.';
+  }
+  if (reason) {
+    return until ? `${reason} · ${until}까지 배정하지 않습니다.` : `${reason} · 일시적으로 배정하지 않습니다.`;
+  }
+  return until ? `${until}까지 배정하지 않습니다.` : '일시적으로 배정하지 않습니다.';
+};
+
 export function renderMeters(parent, state) {
   if (!parent) return;
   const doc = parent.ownerDocument || document;
@@ -122,8 +154,16 @@ export function renderMeters(parent, state) {
   const en=doc.documentElement.lang==='en'
   const t=value=>en?translate(value):value
   const title = meterElement(doc, 'h2', 'tide-title', parent.id==='meters'?(en?'Quota remaining':'구독 잔여 한도'):t('5시간 잔여 한도'));
+  const head = meterElement(doc, 'div', 'tide-head');
+  head.append(title);
+  const measured = measuredLabel(state?.checkedAt);
+  if (measured) {
+    const stamp = meterElement(doc, 'small', 'tide-checked', t(measured));
+    stamp.title = new Date(state.checkedAt).toLocaleString(en ? 'en' : 'ko');
+    head.append(stamp);
+  }
   if (!names.length) {
-    parent.replaceChildren(title, meterElement(doc, 'p', 'tide-empty', en?'No available agents.':'사용 가능한 에이전트가 없습니다.'));
+    parent.replaceChildren(head, meterElement(doc, 'p', 'tide-empty', en?'No available agents.':'사용 가능한 에이전트가 없습니다.'));
     return;
   }
   const grid = meterElement(doc, 'div', 'tide-grid');
@@ -156,7 +196,8 @@ export function renderMeters(parent, state) {
       caption.append(meterElement(doc,'small',null,title))
       if(Number.isFinite(at)){
         const minutes=Math.ceil((at-Date.now())/60000)
-        const remaining=Math.floor(minutes/60)+':'+String(minutes%60).padStart(2,'0')
+        const hours=Math.floor(minutes/60),days=Math.floor(hours/24)
+        const remaining=days?days+(en?'d ':'일 ')+hours%24+(en?'h':'시간'):hours+':'+String(minutes%60).padStart(2,'0')
         const reset=minutes<=0?(en?'Refreshing':'갱신 대기'):(en?'Reset in '+remaining:remaining+' 후 초기화')
         const stamp=meterElement(doc,'small','quota-reset',reset)
         stamp.title=new Date(at).toLocaleString(en?'en':'ko')
@@ -177,12 +218,18 @@ export function renderMeters(parent, state) {
       if(amount)info.append(meterElement(doc,'small',null,label+' '+amount.toFixed(1)+(en?' pp':'%p')))
     }
     const pause=state.paused?.[name]
-    if(pause?.until)info.append(meterElement(doc,'small',null,t(pause.reason)+' · '+(en?'Retry after ':'')+new Date(pause.until).toLocaleTimeString(en?'en':'ko',{hour:'2-digit',minute:'2-digit'})+(en?'':' 이후 재시도')))
+    if(pause){
+      const readings=plan!==null?[plan]:[five,week].filter(v=>v!==null)
+      const hasRemaining=readings.length>0&&readings.every(v=>v>0)
+      const note=meterElement(doc,'small','quota-pause',t(pauseMessage(pause,hasRemaining)))
+      if(Number.isFinite(pause.until))note.title=new Date(pause.until).toLocaleString(en?'en':'ko')
+      info.append(note)
+    }
     if(state.reserve?.[name])info.append(meterElement(doc,'small',null,(en?'Reserve ':'보존 ')+state.reserve[name]+'%'))
     meter.append(makeRing(doc, name, five), info);
     grid.append(meter);
   }
-  parent.replaceChildren(title, grid)
+  parent.replaceChildren(head, grid)
   const tasks=state.jobs?.filter(j=>['실행 중','승인 대기','검토 필요'].includes(j.outcome||j.status))||[]
   if(parent.id==='meters'&&tasks.length){
     const jobs=meterElement(doc,'section','quota-tasks')
@@ -190,7 +237,7 @@ export function renderMeters(parent, state) {
     for(const task of tasks.slice(0,3)){
       const entry=meterElement(doc,'button','light')
       entry.type='button'
-      entry.append(meterElement(doc,'b',null,t(task.outcome||task.status)),meterElement(doc,'span',null,task.prompt),meterElement(doc,'span',null,'↗'))
+      entry.append(meterElement(doc,'b',null,t(statusLabel(task))),meterElement(doc,'span',null,task.prompt),meterElement(doc,'span',null,'↗'))
       entry.onclick=()=>window.dispatchEvent(new window.CustomEvent('anthias:detail',{detail:task.id}))
       jobs.append(entry)
     }

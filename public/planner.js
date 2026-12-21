@@ -27,7 +27,13 @@ const categoryScale={
   docs:.75,review:.8,ui:1,general:1,test:1.05,debug:1.15,refactor:1.2,architecture:1.35
 }
 const effortLevels=['low','medium','high','xhigh']
-const detectCategory=prompt=>categoryPatterns.find(([,re])=>re.test(prompt||''))?.[0]||'general'
+// A stated action decides first: fixing a bug on a screen is debugging, not interface design.
+const actionPatterns=[
+  ['debug',/(?:버그|오류|에러|크래시)(?:를|을|가)?\s*(?:[^\s.,\n]+\s*){0,2}(?:고쳐|고치|수정|해결|잡아)|\bfix(?:es|ing)?\b[^.\n]*\b(?:bug|error|crash)/i],
+  ['test',/테스트(?:를|코드를|\s*코드)?\s*(?:[^\s.,\n]+\s*)?(?:추가|작성|보강|만들)|\b(?:add|write)\b[^.\n]*\btests?\b/i]
+]
+export const classify=prompt=>[...actionPatterns,...categoryPatterns].find(([,re])=>re.test(prompt||''))?.[0]||'general'
+const detectCategory=classify
 const complexPrompt=prompt=>/보안|결제|인증|마이그레이션|아키텍처|병렬|동시성|security|migration|architecture/i.test(prompt||'')
 // Keep greetings and capability questions narrow so an edit request never becomes chat.
 export function followUp(prompt){
@@ -90,16 +96,24 @@ export function plan(job,name,reviewer=false,options={}){
   const model=job?.model && models[name]?.includes(job.model)?job.model:models[name]?.[tier]
   return {model,effort}
 }
-const RISKY=/보안|인증|결제|마이그레이션|security|migration|payment|billing|\b(?:auth|oauth|jwt)\b/i
-export const riskyPrompt=prompt=>RISKY.test(String(prompt||''))
+const RISKY=/보안|인증(?!서)|결제|마이그레이션|security|migration|payments?\b|billing|\b(?:auth|authentication|authorization|oauth2?|jwt)\b/i
+const SENSITIVE=/로그인|로그아웃|비밀번호|패스워드|암호화|권한|환불|개인정보|passwords?\b|permissions?\b|\b(?:sso|log-?in|sign-?in)\b/i
+// Fixing the words on a sign-in screen is not a security change.
+const WORDING=/오타|문구|번역|색상|typo|wording/i,LOGIC=/로직|검증|검사|처리|저장|삭제|토큰|세션|logic|check|token|session/i
+export function riskyPrompt(prompt){
+  const text=String(prompt||'')
+  return RISKY.test(text)||SENSITIVE.test(text)&&!(text.length<=60&&WORDING.test(text)&&!LOGIC.test(text))
+}
 export function needsReview(job){
   return job?.mode==='Review'||(job?.mode==='Auto'&&(job.crossReview??riskyPrompt(job?.prompt)))
 }
+// Anyone whose edits are still in the change is an author, even when their call failed afterwards.
+export const authorsOf=steps=>new Set(steps.filter(s=>s&&s.name&&['개발','수정'].includes(s.role)&&(s.status==='완료'||s.touched)).map(s=>s.name))
 export function hasIndependentReview(job){
   const steps=Array.isArray(job?.steps)?job.steps:[]
   const devSteps=steps.filter(s=>s&&s.status==='완료'&&(s.role==='개발'||s.role==='수정'))
   if(!devSteps.length||devSteps.some(s=>!s.name))return false
-  const authors=new Set(devSteps.map(s=>s.name))
+  const authors=authorsOf(steps)
   const lastDev=steps.lastIndexOf(devSteps.at(-1))
   return steps.some((s,i)=>i>lastDev&&s&&s.status==='완료'&&(s.role==='검토'||s.role==='재검토')&&s.independent!==false&&Boolean(s.name)&&!authors.has(s.name))
 }
@@ -121,20 +135,25 @@ export function publishBlock(job,options={}){
   }
   return null
 }
-const GLOBAL_READ_ONLY=/읽기\s*전용|\bread[- ]?only\b|계획만|설명만|분석만|계획을?\s*세워|어떻게[^.!?\n]*[?？]\s*$|\bplan\s+only\b|\bexplain\s+(?:only|how|why|what)\b|^\s*explain\b/i
-const PROHIBITED_EDIT=/(?:수정|변경|편집|삭제|작성|생성|추가|커밋|푸시|바꾸|고치|건드리)(?:(?:[\s·,/ㆍ]|및|이나|나|또는|과|와|하거나)+(?:수정|변경|편집|삭제|작성|생성|추가|커밋|푸시|셸|명령|실행|도구))*(?:[은는도을를])?(?:\s*(?:금지|불가|없이|안\s*함|하지\s*(?:마(?:세요|라|시오)?|말고|말아|않(?:고|도록|음|습니다)))|하지\s*(?:마(?:세요|라|시오)?|말고|말아|않(?:고|도록|음|습니다))|지\s*(?:마(?:세요|라|시오)?|말고|말아|않(?:고|도록|음|습니다)))|\b(?:do\s+not|don['’]?t|never|without)\s+(?:modify|modifying|edit|editing|change|changing|touch|touching|alter|altering|update|updating|write|writing|delete|deleting|remove|removing|create|creating|fix|fixing|refactor|refactoring)(?:\s+(?:or|and|\/)\s+(?:modify|modifying|edit|editing|change|changing|touch|touching|alter|altering|update|updating|write|writing|delete|deleting|remove|removing|create|creating|fix|fixing|refactor|refactoring|run|running|execute|executing))*\b|\bno\s+(?:(?:file|code)\s+)?(?:modifications?|edits?|changes?)\b/gi
+// The whole request is read-only, no matter which edit words it quotes.
+const GLOBAL_READ_ONLY=/(?:^|[.!\n]\s*)읽기\s*전용(?:으로|\s*(?:검토|분석|조사|점검|작업|요청)|\s*[.:,]|\s*$)|(?:계획|설명|분석)만(?!\s*(?:하지|말고|이\s*아니))|^\s*(?:in\s+)?read[- ]?only\b(?!\s+(?:mode|badge|flag|field|view|option|setting|user|role|access))|\bplan\s+only\b|\bexplain\s+(?:only|how|why|what)\b|^\s*explain\b|어떻게[^.!?\n]*[?？]\s*$/i
+// These only describe the topic, so an edit request elsewhere wins.
+const SOFT_READ_ONLY=/읽기\s*전용|\bread[- ]?only\b|계획을?\s*세워/i
+// "변경 내역" and similar name what to look at, not an edit.
+const CHANGE_NOUN=/(?:변경|수정|추가|삭제)\s*(?:된\s*)?(?:내역|사항|이력|기록|점|분|파일|코드)(?!\s*(?:을|를)?\s*(?:추가|작성|생성|만들|수정|반영|적용))/g
+const PROHIBITED_EDIT=/(?:수정|변경|편집|삭제|작성|생성|추가|커밋|푸시|바꾸|고치|건드리)(?:(?:[\s·,/ㆍ]|및|이나|나|또는|과|와|하거나)+(?:수정|변경|편집|삭제|작성|생성|추가|커밋|푸시|셸|명령|실행|도구)(?:[을를](?=\s*(?:수정|변경|편집|삭제|작성|생성|추가|커밋|푸시|실행)))?)*(?:[은는도을를])?(?:\s*(?:금지|불가|없이|안\s*함|하지\s*(?:마(?:세요|라|시오)?|말고|말아|않(?:고|도록|음|습니다)))|하지\s*(?:마(?:세요|라|시오)?|말고|말아|않(?:고|도록|음|습니다))|지\s*(?:마(?:세요|라|시오)?|말고|말아|않(?:고|도록|음|습니다)))|\b(?:do\s+not|don['’]?t|never|without)\s+(?:modify|modifying|edit|editing|change|changing|touch|touching|alter|altering|update|updating|write|writing|delete|deleting|remove|removing|create|creating|fix|fixing|refactor|refactoring)(?:\s+(?:or|and|\/)\s+(?:modify|modifying|edit|editing|change|changing|touch|touching|alter|altering|update|updating|write|writing|delete|deleting|remove|removing|create|creating|fix|fixing|refactor|refactoring|run|running|execute|executing))*\b|\bno\s+(?:(?:file|code)\s+)?(?:modifications?|edits?|changes?)\b/gi
 const POSITIVE_EDIT=/수정|추가(?!\s*(?:지시|질문|설명))|생성|구현|바꿔|고쳐|변경|삭제|리팩|만들|업데이트|적용해|\b(?:fix|implement|add|update|remove|create|refactor|change|edit|modify)\b/i
 export function readOnlyRequest(prompt){
   const text=String(prompt||'').trim()
   if(!text)return false
   if(smallTalk(text)||explainOnly(text)||GLOBAL_READ_ONLY.test(text))return true
   const stripped=text.replace(PROHIBITED_EDIT,' ')
-  return stripped!==text&&!POSITIVE_EDIT.test(stripped)
+  return (stripped!==text||SOFT_READ_ONLY.test(text))&&!POSITIVE_EDIT.test(stripped.replace(CHANGE_NOUN,' '))
 }
 export function expectsPatch(prompt){
   const text=String(prompt||'').trim()
   if(!text||readOnlyRequest(text))return false
-  return POSITIVE_EDIT.test(text.replace(PROHIBITED_EDIT,' '))
+  return POSITIVE_EDIT.test(text.replace(PROHIBITED_EDIT,' ').replace(CHANGE_NOUN,' '))
 }
 
 function priceTokens(model,input,output){

@@ -1,3 +1,4 @@
+import {publishBlock} from './planner.js'
 // Quota deltas are observations, not provider billing data. Only hold one
 // estimate per other running job, and never infer weekly use from a 5h delta.
 export function allowance(quota,jobs,exclude){
@@ -59,6 +60,17 @@ export function decision(rows,manual){
 
 export function displayStatus(job){
   return job.status==='완료'&&job.outcome?job.outcome:job.status
+}
+
+export function statusLabel(job){
+  if(!job)return ''
+  if(job.status==='완료'){
+    const verdicts=Array.isArray(job.quality?.evidence?.verdicts)?job.quality.evidence.verdicts:[]
+    if(verdicts.some(v=>v?.status==='미충족'))return '보완 필요'
+    if(publishBlock(job,{acceptUnverified:true})?.code==='risky_unreviewed')return '검토 필요'
+    if(job.validation?.ok&&job.validation.unverified)return '미검증'
+  }
+  return displayStatus(job)
 }
 
 // A denied tool is a local capability issue, not a model quality vote.

@@ -1,6 +1,7 @@
 import {endpoint,deliver} from './webhooks.js'
 import {createHash,randomBytes,randomInt,timingSafeEqual} from 'node:crypto'
 import fs from 'node:fs'
+import {statusLabel} from './public/allocation.js'
 
 const minute=60000
 const blockDuration=24*60*minute
@@ -18,7 +19,9 @@ const terminal=new Map([
   ['시간 종료','작업 시간 종료'],
   ['검증 실패','작업 검증 실패'],
   ['예산 도달','작업 예산 도달'],
-  ['중단','작업 중단']
+  ['중단','작업 중단'],
+  ['통합 보류','작업 통합 보류'],
+  ['인증 필요','AI 로그인 필요']
 ])
 const safeMode=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,20}$/.test(v)?v:''
 const shortId=v=>typeof v==='string'?v.replace(/[^A-Za-z0-9-]/g,'').slice(0,8):''
@@ -191,7 +194,8 @@ export class SlackAccess{
       if(this.#notified.size>=200)this.#notified.clear()
       this.#notified.add(dedupKey)
     }
-    const parts=[job.status==='완료'&&['대체 성공','일부 단계 실패'].includes(job.outcome)?job.outcome:title]
+    const shown=statusLabel(job)
+    const parts=[job.status==='완료'&&['보완 필요','미검증','대체 성공','일부 단계 실패'].includes(shown)?shown:title]
     if(id)parts.push('작업 #'+id)
     const mode=safeMode(job.mode)
     if(mode)parts.push('방식 '+mode)

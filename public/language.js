@@ -104,7 +104,16 @@ Object.assign(en,{
   '미충족 검토 항목이 있어 푸시할 수 없습니다.':'Cannot push while review items remain unmet.',
   '구문 검사·테스트가 실행되지 않은 미검증 변경입니다.':'Unverified changes: no syntax checks or tests were run.',
   '구문 검사·테스트가 실행되지 않은 미검증 변경입니다. 그래도 푸시할까요?':'These changes are unverified (no syntax checks or tests ran). Push anyway?',
-  '변경 파일이 있지만 구문 검사 대상(JS/JSON)이 없고 프로젝트 테스트도 실행되지 않았습니다.':'Files changed, but no syntax-checked files (JS/JSON) and no project tests ran.'
+  '변경 파일이 있지만 구문 검사 대상(JS/JSON)이 없고 프로젝트 테스트도 실행되지 않았습니다.':'Files changed, but no syntax-checked files (JS/JSON) and no project tests ran.',
+  '보완 필요':'Needs fixes',
+  '승인하면 별도 작업 복사본에서 AI가 실행합니다. 원본 코드는 변경 비교 후 직접 반영할 때만 바뀝니다.':'Approving runs the AI in a separate working copy. Your original files change only when you review the diff and apply it.',
+  '다른 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.':'Another task is running. You can approve this request once it finishes.',
+  '방금 측정':'Checked just now',
+  '한도 도달':'Limit reached',
+  '잔량은 남아 있지만 한도 응답을 받아 일시 배정하지 않습니다.':'Quota remains, but a rate-limit response temporarily paused assignment.',
+  '한도 응답을 받아 일시 배정하지 않습니다.':'Temporarily paused after a rate-limit response.',
+  '인증이 필요해 일시 배정하지 않습니다.':'Sign-in required; assignment temporarily paused.',
+  '일시적으로 배정하지 않습니다.':'Temporarily paused.'
 })
 export function translate(value){
   if(typeof value!=='string')return value
@@ -159,6 +168,15 @@ export function translate(value){
   if((m=/^남은 글자 수: ([\d,]+)자$/.exec(value)))return 'Remaining characters: '+m[1]
   if((m=/^(\S+) 계정 로그인 필요$/.exec(value)))return m[1]+' sign-in required'
   if((m=/^(\d+)턴 · 결정 (\d+)$/.exec(value)))return m[1]+' turns · '+m[2]+' decisions'
+  if((m=/^미확인 항목 (\d+)건$/.exec(value)))return m[1]==='1'?'1 unconfirmed item':m[1]+' unconfirmed items'
+  if((m=/^외 (\d+)건$/.exec(value)))return 'and '+m[1]+' more'
+  if((m=/^(\d+)분 전 측정$/.exec(value)))return 'Checked '+m[1]+'m ago'
+  if((m=/^(\d+)시간 전 측정$/.exec(value)))return 'Checked '+m[1]+'h ago'
+  if((m=/^(\d+)일 전 측정$/.exec(value)))return 'Checked '+m[1]+'d ago'
+  if((m=/^잔량은 남아 있지만 한도 응답을 받아 (\d{2}:\d{2})까지 배정하지 않습니다\.$/.exec(value)))return 'Quota remains, but a rate-limit response paused assignment until '+m[1]+'.'
+  if((m=/^한도 응답을 받아 (\d{2}:\d{2})까지 배정하지 않습니다\.$/.exec(value)))return 'Paused after a rate-limit response until '+m[1]+'.'
+  if((m=/^인증이 필요해 (\d{2}:\d{2})까지 배정하지 않습니다\.$/.exec(value)))return 'Sign-in required; assignment paused until '+m[1]+'.'
+  if((m=/^(\d{2}:\d{2})까지 배정하지 않습니다\.$/.exec(value)))return 'Paused until '+m[1]+'.'
   if((m=/^변경 파일이 있지만 구문 검사 대상\(JS\/JSON\)이 없고 프로젝트 테스트도 실행되지 않았습니다\.(.+)$/.exec(value)))return 'Files changed, but no syntax-checked files (JS/JSON) and no project tests ran.'+m[1]
   if(value.includes(' · ')){
     const parts=value.split(' · ').map(part=>translate(part))

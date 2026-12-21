@@ -1,23 +1,10 @@
-import {plan,estimate,models,forecast,readOnlyRequest} from './planner.js'
-export {forecast}
+import {plan,estimate,models,forecast,readOnlyRequest,classify} from './planner.js'
+export {forecast,classify}
 
 export const categories={
   ui:'UI · UX', architecture:'설계', debug:'디버깅', test:'테스트',
   review:'검토', docs:'문서', refactor:'리팩터링', general:'일반 개발'
 }
-const patterns=[
-  ['ui',/\b(ui|ux|css|html|frontend|layout|responsive)\b|화면|반응형|타이포|스타일|레이아웃|가독성|프론트|디자인/i],
-  ['architecture',/설계|아키텍처|시스템 구조|데이터 모델|architecture|system design/i],
-  ['debug',/버그|오류|에러|디버그|크래시|예외|고쳐|장애|실패|fix|bug|error/i],
-  ['test',/테스트|검증|커버리지|test|spec/i],
-  ['review',/리뷰|검토|감사|점검|보안|review|audit/i],
-  ['docs',/문서|설명|요약|번역|주석|가이드|readme|doc/i],
-  ['refactor',/리팩|최적화|성능|개선|refactor/i]
-]
-export function classify(prompt){
-  return patterns.find(([,re])=>re.test(prompt||''))?.[0]||'general'
-}
-
 const FIVE_MS=5*3600*1000
 const WEEK_MS=7*24*3600*1000
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n))
@@ -31,7 +18,7 @@ export const environmentFailure=step=>Boolean(step?.denied)||
 
 // Discussion turns are opinions, not finished work, so they never count as successes.
 const COUNCIL=new Set(['의견','반박·보완','합의'])
-const PEER=/^\s*(?:[-*]\s*)?\**\[평가\]\**\s*([\p{L}\p{N} ._-]{1,40}?)\s*[:：]\s*([1-5])(?:\s*\/\s*5)?(?![\d.]).*$/u
+const PEER=/^\s*(?:[-*]\s*)?\**\[평가\]\**\s*([\p{L}\p{N} ._-]{1,40}?)\s*[:：]\s*([1-5])(?:\s*\/\s*5)?(?![\d.]|\s*\/).*$/u
 // Reads "[평가] 이름: 1~5" lines and removes them from the visible text. Self-ratings are dropped.
 export function peerScores(text,names,self){
   const scores={},kept=[]
@@ -75,11 +62,11 @@ function outcomeSignal(job){
   return job.applied||job.commit?(tested?1:.5):tested?.5:0
 }
 
-function recordBucket(a,step,reworked,signal=0,scale=1){
+function recordBucket(a,step,reworked,signal=0,scale=1,failed=false){
   if(a.n>=30)return
   const weight=0.94**a.n++*scale
   a.weightSum+=weight
-  if(step.status==='완료')a.pass+=weight
+  if(step.status==='완료'&&!failed)a.pass+=weight
   if(reworked)a.rework+=weight
   a.reworkRate=a.weightSum>0?Math.round((a.rework/a.weightSum)*10000)/10000:0
   if(step.rating){a.votes+=weight;a.signal+=weight*step.rating}
@@ -97,7 +84,8 @@ export function learn(jobs){
   const stats={}
   for(const job of Array.isArray(jobs)?jobs:[]){
     const steps=Array.isArray(job?.steps)?job.steps:[]
-    const seenSame=new Set()
+    let seenSame=new Set()
+    const resumes=new Set(job?.resumes||[])
     const failedValidation=job?.validation?.ok===false||(job?.noPatch===true&&!readOnlyRequest(job?.prompt))||Boolean(job?.undone&&!job?.applied)
     let markedValidation=false
     learnOpinions(job||{},stats)
@@ -109,22 +97,26 @@ export function learn(jobs){
       const step=steps[i]
       if(!step||environmentFailure(step)||COUNCIL.has(step.role)||step.role==='대화'||!['완료','실패','검증 실패'].includes(step.status)||step.role==='계획')continue
       const key=step.category||(step.role==='검토'?'review':job.category||classify(job.prompt))
-      const roleKey=`${step.name||''}\0${step.role||''}\0${step.lane??''}`
+      // A fix after review points back at the development step it corrects.
+      const roleKey=`${step.name||''}\0${step.role==='수정'?'개발':step.role||''}\0${step.role==='수정'?'':step.lane??''}`
       const repeatedSame=Boolean(step.role)&&seenSame.has(roleKey)
       if(step.role)seenSame.add(roleKey)
+      let failed=false
       let reworked=step.status!=='완료'||Boolean(step.rework||step.retry)||repeatedSame
       if(!reworked&&failedValidation&&!markedValidation&&!['검토','재검토'].includes(step.role)){
-        reworked=true
+        reworked=failed=true
         markedValidation=true
       }
       const group=stats[key]??={}
       const a=group[step.name]??={...blankBucket(),models:{}}
-      recordBucket(a,step,reworked,step===last?signal:0,scale)
+      recordBucket(a,step,reworked,step===last?signal:0,scale,failed)
       const modelKey=typeof step.model==='string'?step.model.trim():''
       if(modelKey){
         const m=a.models[modelKey]??=blankBucket()
-        recordBucket(m,step,reworked,step===last?signal:0,scale)
+        recordBucket(m,step,reworked,step===last?signal:0,scale,failed)
       }
+      // Work continued on a new request is not a repeat of the earlier attempt.
+      if(resumes.has(i))seenSame=new Set()
     }
   }
   return stats

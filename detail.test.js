@@ -105,3 +105,44 @@ test('미검증 변경과 독립 검토 없는 위험 작업은 통과와 구분
   assert.match(card.querySelector('.detail-head').textContent,/Risky task/)
   assert.match(card.querySelector('.detail-alert').textContent,/Independent review required/)
 })
+
+test('보완 필요·미검증 배지는 경고 톤을 쓰고 미확인 항목은 펼치지 않아도 최대 3건과 외 N건을 표시한다',t=>{
+  const card=dom(t)
+  const unmet={...job,quality:{evidence:{verdicts:[
+    {status:'미충족',item:'항목 A',reason:'미충족 사유'},
+    {status:'미확인',item:'확인 1',reason:'미확인 사유 1'},
+    {status:'미확인',item:'확인 2',reason:'미확인 사유 2'},
+    {status:'미확인',item:'확인 3',reason:'미확인 사유 3'},
+    {status:'미확인',item:'확인 4',reason:'미확인 사유 4'},
+    {status:'미확인',item:'확인 5',reason:'미확인 사유 5'}
+  ]}},validation:{ok:true,unverified:true}}
+  renderSummary(card,unmet)
+  const status=card.querySelector('.detail-status')
+  assert.equal(status.textContent,'보완 필요')
+  assert(status.classList.contains('is-warn'))
+  const soft=card.querySelector('.detail-alert.is-soft')
+  assert(soft)
+  assert.equal(soft.closest('details'),null)
+  assert.equal(soft.querySelector('b').textContent,'미확인 항목 5건')
+  assert.equal(soft.querySelectorAll('ul li').length,3)
+  assert.equal(soft.querySelector('p').textContent,'외 2건')
+
+  card.replaceChildren()
+  const threeUnknown={...job,quality:{evidence:{verdicts:[
+    {status:'미확인',item:'확인 1',reason:'사유 1'},
+    {status:'미확인',item:'확인 2',reason:'사유 2'},
+    {status:'미확인',item:'확인 3',reason:'사유 3'}
+  ]}},validation:{ok:true,unverified:true}}
+  renderSummary(card,threeUnknown)
+  assert.equal(card.querySelector('.detail-status').textContent,'미검증')
+  assert(card.querySelector('.detail-status').classList.contains('is-warn'))
+  assert.equal(card.querySelectorAll('.detail-alert.is-soft ul li').length,3)
+  assert.equal(card.querySelector('.detail-alert.is-soft p'),null)
+
+  document.documentElement.lang='en'
+  card.replaceChildren()
+  renderSummary(card,unmet)
+  assert.equal(card.querySelector('.detail-status').textContent,'Needs fixes')
+  assert.equal(card.querySelector('.detail-alert.is-soft b').textContent,'5 unconfirmed items')
+  assert.equal(card.querySelector('.detail-alert.is-soft p').textContent,'and 2 more')
+})

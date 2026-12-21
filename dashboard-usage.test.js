@@ -74,3 +74,39 @@ test('프로젝트 설정은 작업 규칙을 담은 뒤 예산·원격 허용·
   assert.equal(box.querySelector('input[type=checkbox]').checked,false)
   assert(box.querySelector('button.primary'))
 })
+
+test('한도 카드는 측정 시점과 잔량 유무별 일시중지 문구를 한·영으로 정확히 표시한다',t=>{
+  setup(t)
+  const root=document.getElementById('meters')
+  const now=Date.now()
+  const until=now+15*60000
+  const d=new Date(until)
+  const hhmm=`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`
+  const state={
+    available:['Codex','Gemini','Claude','Grok'],
+    checkedAt:now-2*60000-10000,
+    quota:{Codex:{five:40,week:25},Gemini:{five:0,week:60},Grok:{planRemaining:43}},
+    paused:{
+      Codex:{reason:'한도 도달',until},
+      Gemini:{reason:'한도 도달',until},
+      Claude:{reason:'한도 도달',until},
+      Grok:{reason:'한도 도달',until}
+    },
+    jobs:[]
+  }
+
+  document.documentElement.lang='ko'
+  renderMeters(root,state)
+  assert.equal(root.querySelector('.tide-checked').textContent,'2분 전 측정')
+  assert.equal(root.querySelector('[data-provider=Codex] .quota-pause').textContent,`잔량은 남아 있지만 한도 응답을 받아 ${hhmm}까지 배정하지 않습니다.`)
+  assert.equal(root.querySelector('[data-provider=Grok] .quota-pause').textContent,`잔량은 남아 있지만 한도 응답을 받아 ${hhmm}까지 배정하지 않습니다.`)
+  assert.equal(root.querySelector('[data-provider=Gemini] .quota-pause').textContent,`한도 응답을 받아 ${hhmm}까지 배정하지 않습니다.`)
+  assert.equal(root.querySelector('[data-provider=Claude] .quota-pause').textContent,`한도 응답을 받아 ${hhmm}까지 배정하지 않습니다.`)
+
+  document.documentElement.lang='en'
+  renderMeters(root,{...state,checkedAt:now-5000,quota:{...state.quota,Grok:{planRemaining:0}},paused:{...state.paused,Claude:{reason:'인증 필요',until}}})
+  assert.equal(root.querySelector('.tide-checked').textContent,'Checked just now')
+  assert.equal(root.querySelector('[data-provider=Codex] .quota-pause').textContent,`Quota remains, but a rate-limit response paused assignment until ${hhmm}.`)
+  assert.equal(root.querySelector('[data-provider=Grok] .quota-pause').textContent,`Paused after a rate-limit response until ${hhmm}.`)
+  assert.equal(root.querySelector('[data-provider=Claude] .quota-pause').textContent,`Sign-in required; assignment paused until ${hhmm}.`)
+})

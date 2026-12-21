@@ -1,4 +1,5 @@
 import {english,label as tr} from './language.js'
+import {statusLabel} from './allocation.js'
 import {node,button,select,input,dialog,api} from './station.js'
 import {categories} from './routing.js'
 const $=s=>document.querySelector(s)
@@ -113,7 +114,7 @@ export function mountHub(state,refresh){
         check.onchange=()=>check.checked?selected.add(c.id):selected.delete(c.id)
       }
       node(task,'strong',c.title)
-      node(task,'small',c.accepted?'확인 완료':before&&!before.accepted?'대기 · '+before.title:job?.outcome||job?.status||'할 일')
+      node(task,'small',c.accepted?'확인 완료':before&&!before.accepted?'대기 · '+before.title:job?statusLabel(job):'할 일')
       node(task,'p',c.prompt).translate=false
       if(!c.accepted&&(!before||before.accepted)&&!['실행 중','대기열'].includes(job?.status)){
         if(job?.status==='완료')button(task,'완료 확인',()=>change(box,'accept',{id:c.id}))

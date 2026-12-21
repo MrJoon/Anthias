@@ -169,7 +169,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       const open=(job.quality?.evidence?.verdicts||[]).filter(v=>v.status==='미충족')
       if(command==='diff'){
         if(args.json){print(JSON.stringify({id,status:job.status,validation:job.validation,open,hash:change.hash,diff:change.diff},null,2));return 0}
-        print(`[${job.status}] 검증 ${job.validation?job.validation.ok?'통과':'실패':'없음'} · 미충족 ${open.length}건${job.applied?' · 반영됨':''}`)
+        print(`[${job.status}] 검증 ${!job.validation?'없음':!job.validation.ok?'실패':job.validation.unverified?'미검증':'통과'} · 미충족 ${open.length}건${job.applied?' · 반영됨':''}`)
         for(const v of open)print('- [미충족] '+(v.item||v.reason))
         print(change.diff||'변경된 파일이 없습니다.')
         return 0

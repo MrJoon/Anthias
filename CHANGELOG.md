@@ -15,10 +15,17 @@
 
 ### Changed
 
+- Review findings are recognized in more formats, survive a resumed task and can no longer be cut off by a long review. A review without a readable verdict counts as unconfirmed.
+- Risk detection covers sign-in, password and permission changes, including instructions added while a task runs.
+- Changes with code files that have no syntax check, or more than 100 files, show as unverified unless project tests ran.
+- A failed commit during publishing restores the original folder.
 - **The local port now requires a key.** Run `node bridge.mjs open` once for each browser on the host computer.
 - Risky requests are reviewed by default. Pushes are blocked while an item is unmet or an independent review is missing.
 - Changes with no syntax checks or tests are shown as unverified and need confirmation before pushing.
 - Task details show the outcome first, then evidence, then technical data.
+- Completed tasks with unmet review items or unverified checks now display as needing fixes or unverified across chats, recent status, task details and notifications; details also explain approval actions, show why approval is disabled while another task runs, and summarize up to three unconfirmed items.
+- Dashboard quota cards show when limits were last checked and explain paused providers with retry times.
+- Mobile workspace controls have larger touch targets. Workspace links, quota status chips and task warnings have clearer contrast in both themes.
 - Routing ignores sign-in, permission, command option and network failures, and learns from applied or undone changes and test results.
 - Reviewers receive the whole change, including new files, up to a size limit.
 - Notes synced from other terminals no longer count as AI usage.

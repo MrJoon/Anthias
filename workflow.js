@@ -1,7 +1,8 @@
+import {openPrompt} from './verify.js'
 import {run,invoke,REVIEW_LIMIT} from './runner.js'
 import {git,branch,combine,assertSafeConfig,reviewDiff} from './workspace.js'
 import {classify} from './public/routing.js'
-import {plan,needsReview} from './public/planner.js'
+import {authorsOf,plan,needsReview} from './public/planner.js'
 
 const PLAN_PROMPT=`도구와 파일을 사용하지 마세요. 다음 요청을 2~5개의 작업 DAG로 나눌 수 있으면 JSON 배열만 반환하세요.
 형식: [{"title":"짧은 제목","prompt":"구체적 지시 및 담당 파일","dependsOn":[0]}]
@@ -25,7 +26,8 @@ const TRIVIAL_EDIT_RE=/^(?:단일\s*파일\s*)?(?:오타|문구|번역|요약|�
 
 // Steps that never consumed a provider call (rate limit, deferred, failed with no usage)
 // must not trip the fail-closed missing-usage check, or fallback after a limit is aborted.
-const nonConsuming=s=>s.status==='한도 도달'||s.status==='보류'||(s.status==='실패'&&!s.usage)
+// A call cut off by a restart never reported usage either; it must not block the one automatic resume.
+const nonConsuming=s=>s.status==='한도 도달'||s.status==='보류'||(['실패','중단'].includes(s.status)&&!s.usage)
 const num=v=>Number.isFinite(v)?v:0
 export function over(job){
   const used=job.steps.slice(job.budgetStart||0).filter(s=>s.status!=='실행 중'&&s.status!=='인증 필요')
@@ -340,7 +342,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
   job.merged=true
   save()
 
-  const authors=new Set(job.steps.filter(s=>s.role==='개발'&&s.status==='완료').map(s=>s.name))
+  const authors=authorsOf(job.steps)
   const lastWave=waves.at(-1)||[]
   const lastWaveAuthors=new Set(lastWave.flatMap(idx=>(lanes[idx]?.steps||[]).filter(s=>s.role==='개발'&&s.status==='완료').map(s=>s.name)))
   const reviewers=selectReviewers(pool,health,route,job,authors,lastWaveAuthors)
@@ -367,6 +369,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
       laneLines.join('\n'),
       diffText?'[통합 변경 요약]\n'+diffText:'',
       context?context.trim():'',
+      openPrompt(job.openVerdicts),
       '[원래 요청]',
       job.prompt
     ].filter(Boolean).join('\n\n')

@@ -1,4 +1,4 @@
-import {displayStatus} from './allocation.js'
+import {statusLabel} from './allocation.js'
 import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
 import {renderReply} from './prose.js'
@@ -350,8 +350,9 @@ function timeline(rows){
     }
     const reply=add(pair,'div','reply')
     const head=add(reply,'div','author')
-    head.hidden=displayStatus(j)==='완료'
-    if(!head.hidden)add(head,'span','phase',displayStatus(j))
+    const status=statusLabel(j)
+    head.hidden=status==='완료'
+    if(!head.hidden)add(head,'span','phase',status)
     const last=finalStep(j)
     const running=j.steps.filter(s=>s.status==='실행 중').map(s=>s.name+' · '+s.role)
     const body=add(reply,'div','prose')

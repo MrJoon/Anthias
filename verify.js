@@ -2,8 +2,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import { constants as fsConstants, realpathSync } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { hasIndependentReview } from './public/planner.js';
 
 const SUPPORTED_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.json']);
+// Source files without a built-in syntax check. Without a test run they stay unverified.
+const UNCHECKED_CODE = new Set('.ts .tsx .jsx .mts .cts .vue .svelte .py .rb .go .rs .java .kt .kts .swift .c .cc .cpp .h .hpp .m .cs .php .scala .dart .lua .sh .bash .zsh .ps1 .sql'.split(' '));
 const MAX_FILES = 100;
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_OUTPUT_BYTES = 64 * 1024;
@@ -718,6 +721,7 @@ export async function verifyChanges(dir, baseCommit, signal, options = {}) {
     }
   }
 
+  let unchecked = 0;
   const skips = {
     symlink: 0,
     secret: 0,
@@ -735,7 +739,10 @@ export async function verifyChanges(dir, baseCommit, signal, options = {}) {
     }
 
     const ext = path.extname(relPath).toLowerCase();
-    if (!SUPPORTED_EXTENSIONS.has(ext)) continue;
+    if (!SUPPORTED_EXTENSIONS.has(ext)) {
+      if (UNCHECKED_CODE.has(ext)) unchecked++;
+      continue;
+    }
 
     if (isSecretPath(relPath)) {
       skips.secret += 1;
@@ -806,11 +813,14 @@ export async function verifyChanges(dir, baseCommit, signal, options = {}) {
       checked === 0
         ? `검증 통과: 검사 대상 변경 파일이 없으며 git diff --check를 통과했습니다.${skipNotes}`
         : `검증 통과: 총 ${checked}개 파일의 구문 검사 및 git diff --check를 통과했습니다.${skipNotes}`;
-    const unverifiedSummary = `미검증: 변경 파일이 있지만 구문 검사 대상(JS/JSON)이 없고 프로젝트 테스트도 실행되지 않았습니다.${skipNotes}`;
+    const partial = skips.limitReached || (checked > 0 && unchecked > 0);
+    const unverifiedSummary = partial
+      ? `미검증: ${checked}개 파일만 검사했습니다.${unchecked ? ` 구문 검사를 지원하지 않는 코드 파일 ${unchecked}개는 확인하지 못했습니다.` : ''}${skipNotes}`
+      : `미검증: 변경 파일이 있지만 구문 검사 대상(JS/JSON)이 없고 프로젝트 테스트도 실행되지 않았습니다.${skipNotes}`;
 
     if (!runTests) {
       const tests = makeSkippedTests('not_enabled', '프로젝트 테스트 미실행(선택 기능 비활성화)');
-      const unverified = checked === 0 && hasChangedFiles;
+      const unverified = partial || (checked === 0 && hasChangedFiles);
       return {
         ok: true,
         ...(unverified ? { unverified: true } : {}),
@@ -842,7 +852,7 @@ export async function verifyChanges(dir, baseCommit, signal, options = {}) {
         tests,
       };
     }
-    const unverified = checked === 0 && !tests.ran && hasChangedFiles;
+    const unverified = !tests.ran && (partial || (checked === 0 && hasChangedFiles));
     const suffix = tests.ran ? ` ${tests.summary}` : ` (${tests.summary})`;
     return {
       ok: true,
@@ -879,18 +889,68 @@ function qualityGrade(score) {
   return '실패';
 }
 
-const VERDICT = /^(?:[-*]\s*)?(?:#?(\d+)[.:)]?\s*)?\[(충족|미충족|미확인)\]\s*(?:(?:#(\d+)|(\d+)[.:)])[\s:.·–-]*)?(.*)$/;
+const TAG = /\[\s*(충족|미충족|미확인)\s*\]/g;
+// Markdown that may precede a verdict: quote, heading, bullet, checkbox.
+const LEAD = /^(?:(?:>|#{1,6}(?=\s)|[-*+•·▪●○◦–—]|\[[ xX]?\])\s*)+/;
+const NUMBER = /^(?:#(\d+)|(\d+)[.:)](?=\s|$))[\s:.)·–—-]*/;
+const EMPTY = '세부 내용 없음';
 // "[미충족] 없음" and similar report that nothing is open; "테스트 없음" is still a finding.
 const NOTHING_OPEN = /^(?:(?:새로|추가로)\s*(?:발견(?:한|된)\s*)?|추가\s*|신규\s*)?(?:(?:문제점?|항목|사항|이슈|결함)\s*(?:은|는|이|가)?\s*)?없(?:음|습니다|다)\.?$/;
 
+// One line, one verdict. A tag inside running prose ("[미충족] 표시는 없었다고 …") is not a verdict,
+// but "요구사항 1: [미충족] …", "… — [미충족]" and table rows are.
+function readVerdict(raw) {
+  const table = /^\|.*\|$/.test(raw);
+  const line = raw.replace(/\*\*|__|`/g, '').replace(LEAD, '').trim();
+  const tags = [...line.matchAll(TAG)];
+  if (tags.length !== 1) return null;
+  const [{ 0: tag, 1: status, index }] = tags;
+  let before = line.slice(0, index).trim(), after = line.slice(index + tag.length).trim();
+  if (table) {
+    before = before.replace(/\|/g, ' ').trim();
+    after = after.replace(/\|/g, ' ').trim();
+  }
+  let id = 0;
+  const own = /^#?(\d+)[.:)]?$/.exec(before) || /^(?:항목|번호)?\s*#(\d+)\s*[.:)：|–—-]*$/.exec(before);
+  if (own) { id = Number(own[1]); before = ''; }
+  else if (before && !table && after && !/[:：|–—-]$/.test(before)) return null;
+  before = before.replace(/[\s:：|–—-]+$/, '');
+  if (!before) after = after.replace(/^[:：]\s*/, '');
+  const number = !id && NUMBER.exec(after);
+  if (number) { id = Number(number[1] || number[2]); after = after.slice(number[0].length); }
+  const reason = [before, after.trim()].filter(Boolean).join(': ').slice(0, 250);
+  return { status, reason, ...(id ? { id } : {}) };
+}
+
+// Limits what is shown without ever dropping an open item.
+function cap(rows, limit) {
+  let others = 0;
+  return rows.filter((v) => v.status === '미충족' || ++others <= limit).slice(0, 300);
+}
+
 export function parseVerdicts(text) {
-  return String(text || '').split(/\r?\n/).map((line) => line.trim().replace(/\*\*/g, '').match(VERDICT))
-    .filter((m) => m && (m[5].trim() || m[1] || m[3] || m[4]))
-    .filter((m) => m[2] !== '미충족' || m[1] || m[3] || m[4] || !NOTHING_OPEN.test(m[5].trim())).slice(0, 50)
-    .map((m) => {
-      const id = Number(m[1] || m[3] || m[4]) || 0;
-      return { status: m[2], reason: m[5].trim().slice(0, 250), ...(id ? { id } : {}) };
-    });
+  const lines = String(text || '').split(/\r?\n/).map((line) => line.trim());
+  const rows = [];
+  // Quoted code is an example, not a verdict, unless the whole answer sits in one block.
+  let quoted = false;
+  const fenced = lines.map((line) => { const mark = /^(?:```|~~~)/.test(line); if (mark) quoted = !quoted; return mark || quoted; });
+  if (!lines.some((line, i) => !fenced[i] && readVerdict(line))) fenced.fill(false);
+  lines.forEach((line, i) => {
+    const verdict = !fenced[i] && readVerdict(line);
+    if (!verdict) return;
+    if (verdict.status === '미충족' && !verdict.id) {
+      if (NOTHING_OPEN.test(verdict.reason)) return;
+      if (!verdict.reason) {
+        // A bare tag may be a heading for the next line.
+        const next = lines.slice(i + 1).find(Boolean) || '';
+        const detail = readVerdict(next) ? '' : next.replace(/\*\*|`/g, '').replace(LEAD, '').trim();
+        if (NOTHING_OPEN.test(detail)) return;
+        verdict.reason = detail.slice(0, 250) || EMPTY;
+      }
+    }
+    if (verdict.reason || verdict.id) rows.push(verdict);
+  });
+  return cap(rows, 50);
 }
 
 // Merge a numbered re-review into the earlier verdicts. An open item is released only by an
@@ -907,12 +967,32 @@ export function mergeVerdicts(prior, text) {
   });
   // Problems the reviewer found outside the numbered list are new open items.
   const extra = answers.filter((a) => a.status === '미충족' && !(a.id >= 1 && a.id <= prior.length))
-    .map(({ status, reason }) => ({ status, reason: reason || '세부 내용 없음' }));
-  return [...merged, ...extra].slice(0, 60);
+    .map(({ status, reason }) => ({ status, reason: reason || EMPTY }));
+  return cap([...merged, ...extra], 60);
 }
 
-const stepVerdicts = (step) => Array.isArray(step?.verdicts) ? step.verdicts
-  : parseVerdicts(step?.text).map(({ status, reason }) => ({ status, reason }));
+const plainRows = (rows) => rows.map(({ status, reason }) => ({ status, reason }));
+
+// Verdicts of one review step. `open` lists items still unmet when the task was resumed with a
+// new instruction; a review of the new work releases them only by number.
+export function stepVerdicts(step, open = []) {
+  if (Array.isArray(step?.verdicts)) return step.verdicts;
+  const rows = parseVerdicts(step?.text);
+  if (open.length) {
+    const fresh = rows.filter((v) => v.status !== '미충족' && !(v.id >= 1 && v.id <= open.length));
+    return [...mergeVerdicts(open, step?.text), ...plainRows(fresh)];
+  }
+  // A finished review without a readable verdict confirmed nothing.
+  if (!rows.length && step?.status === '완료' && String(step.text || '').trim()) {
+    return [{ status: '미확인', reason: '검토 답변에서 요구사항별 판정을 찾지 못했습니다.' }];
+  }
+  return plainRows(rows);
+}
+
+export const openPrompt = (open) => open?.length
+  ? '\n이전 검토에서 해결이 확인되지 않은 항목입니다. 새 요청과 별도로 번호마다 한 줄씩 "[충족] #번호 근거" 형식으로 다시 판정하세요. 근거가 없으면 [미충족] 또는 [미확인]으로 쓰세요.\n'+
+    open.map((v, i) => '#' + (i + 1) + ' [미충족] ' + (v.item || v.reason)).join('\n') + '\n'
+  : '';
 
 export function evaluateQuality(job) {
   const status = typeof job?.status === 'string' ? job.status : '알 수 없음';
@@ -929,12 +1009,16 @@ export function evaluateQuality(job) {
   const fresh = latest && steps.lastIndexOf(latest) > steps.lastIndexOf(completedDevSteps.at(-1));
   // Code changed after the last completed review: earlier passes are no longer proven, but an
   // open [미충족] must survive so that a failed or skipped re-review cannot unlock publishing.
-  const verdicts = fresh ? stepVerdicts(latest) : stepVerdicts(latest).map((v) =>
-    v.status === '미충족' ? v : { ...v, status: '미확인' });
+  const open = Array.isArray(job?.openVerdicts) ? job.openVerdicts : [];
+  const resumed = open.length > 0 && steps.lastIndexOf(latest) < (job.openFrom || 0);
+  const own = stepVerdicts(latest, resumed ? [] : open);
+  const verdicts = !latest || resumed
+    ? [...open, ...own.filter((v) => v.status !== '미충족').map((v) => ({ ...v, status: '미확인' }))]
+    : fresh ? own : own.map((v) => v.status === '미충족' ? v : { ...v, status: '미확인' });
   const unmet = verdicts.filter(v=>v.status==='미충족').length;
   const unknown = verdicts.filter(v=>v.status==='미확인').length;
   const reviewOk = Boolean(fresh && !unmet && !unknown);
-  const reviewIndependent = completedReviewSteps.some((s) => s.independent === true);
+  const reviewIndependent = hasIndependentReview(job);
 
   const checkedFiles = Number.isInteger(validation?.checked) ? validation.checked : 0;
   const unverified = validation?.unverified === true;

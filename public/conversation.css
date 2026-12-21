@@ -1,14 +1,16 @@
 /* Shared type, color and material roles for the workspace. */
 :root{
-  --paper:#fff;--canvas:#f2f2f7;--ink:#19191b;--quiet:#68686f;
-  --brand:#0065d5;--bubble:#0074ec;--line:#3c3c4326;--mist:#76768012;--pill:#76768020;
+  --paper:#fff;--canvas:#f2f2f7;--ink:#19191b;--quiet:#56565f;
+  --brand:#0058bb;--bubble:#0065d5;--line:#3c3c4326;--mist:#76768012;--pill:#76768020;
+  --warn-text:#8a4900;--warn-bg:#d977061f;
   --glass:rgba(255,255,255,.81);--blur:blur(22px) saturate(155%);
   --rim:inset 0 1px 1px #fff,inset 0 -1px 1px #ffffffb0,0 0 0 .5px #15151a15,0 3px 13px #15151a12;
   --head:62px;--safe:env(safe-area-inset-top,0px);--bottom:max(12px,env(safe-area-inset-bottom));
 }
 :root[data-theme=dark]{
-  --paper:#101012;--canvas:#000;--ink:#f5f5f7;--quiet:#aaaab1;
-  --brand:#68afff;--bubble:#0974ee;--line:#e1e1ea30;--mist:#8888911c;--pill:#87879036;
+  --paper:#101012;--canvas:#000;--ink:#f5f5f7;--quiet:#c0c0c8;
+  --brand:#68afff;--bubble:#0065d5;--line:#e1e1ea30;--mist:#8888911c;--pill:#87879036;
+  --warn-text:#fabc45;--warn-bg:#fabc4524;
   --glass:rgba(44,44,47,.86);
   --rim:inset 0 1px 1px #ffffff42,inset 0 -1px 1px #ffffff16,0 0 0 .5px #0004,0 3px 13px #0003;
 }
@@ -136,6 +138,7 @@ header b img{width:28px;height:28px}
 #monitor #signal h2{font-size:23px;letter-spacing:-.6px}
 #monitor #signal :is(div,p,small),#room #timeline span,#room #agents small{color:var(--quiet)}
 #room #timeline,#room #timeline li+li,#room #agents section{border-color:var(--line)}
+#room #timeline .next{opacity:1}
 #room #timeline .now :is(b,span),#room #agents .working small{color:var(--brand)}
 #room #agents .working{background:var(--pill);box-shadow:none}
 #room :is(.panel,#access,article,.st-collab){border-color:var(--line);box-shadow:none}
@@ -203,7 +206,7 @@ body:has(#login:not([hidden])) header{visibility:hidden}
  .head-right{padding-right:0;gap:6px}
  #topline{padding:0;text-align:center;justify-content:stretch}
  #menuToggle,#newThread,#rail #dismissLibrary,#room #rail #fresh{
-   display:grid;place-items:center;width:42px;height:42px;min-height:42px;border-radius:50%;padding:0;box-shadow:var(--rim);background:var(--glass)
+   display:grid;place-items:center;width:44px;height:44px;min-height:44px;border-radius:50%;padding:0;box-shadow:var(--rim);background:var(--glass)
  }
  #room:not([hidden]){display:flex}
  #surface{flex:1}
@@ -240,9 +243,9 @@ body:has(#login:not([hidden])) header{visibility:hidden}
  #dock{width:calc(100% - 28px);padding:7px 0 var(--bottom)}
  #dock #compose{padding-left:52px;row-gap:6px}
  #dock textarea{grid-area:2/1/3/3;height:46px;min-height:46px;padding:12px 48px 12px 16px;font-size:16px;border-radius:23px}
- #dock footer :is(#cd-chat-submit,#startWork){grid-area:2/2/3/3;margin:6px}
+ #dock footer :is(#cd-chat-submit,#startWork){grid-area:2/2/3/3;width:44px;height:44px;min-width:44px;margin:1px;padding:5px;background-clip:content-box}
  #dock footer #attachFile{width:44px;height:44px;bottom:calc(var(--bottom) + 1px)}
- #dock footer #activeModel{display:inline-flex;align-items:center;grid-area:1/1/2/3;justify-self:start;margin:0;min-height:28px;padding:3px 10px;border-radius:999px;background:var(--mist);font-size:12px;max-width:100%}
+ #dock footer #activeModel{display:inline-block;grid-area:1/1/2/3;justify-self:start;margin:0;min-height:44px;padding:3px 10px;border-radius:999px;background:var(--mist);font-size:12px;max-width:100%}
  #quickOptions{position:fixed;bottom:0;left:0;width:100%;max-height:80%;padding:0 18px var(--bottom);border-radius:28px 28px 0 0}
  #quickOptions .option-title{touch-action:none;user-select:none;height:66px;padding-top:9px}
  .option-title::before{content:"";width:36px;height:5px;background:var(--line);border-radius:5px;position:absolute;top:6px;left:calc(50% - 18px)}
@@ -293,6 +296,7 @@ body:has(#login:not([hidden])) header{visibility:hidden}
   #rail h1{padding-left:2px}
   #messages .request{background:color-mix(in srgb,var(--brand) 4%,var(--mist))}
   #dock #compose:has(#quickOptions:not([hidden])){isolation:auto}
+  #dock footer :is(#startWork,#cd-chat-submit)::after{content:none}
 }
 
 #intro{width:min(420px,92vw);max-height:88dvh;overflow:auto;overscroll-behavior:contain;border-radius:24px;padding:24px;background:var(--paper);color:var(--ink);overflow-wrap:anywhere}
@@ -503,6 +507,9 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 
 /* Quota cards use a full row per interval and pair compact, unmeasured providers. */
 #meters .tide-title,#meters .quota-tasks h2,#usageView h2{font-size:18px;margin:0 0 12px;letter-spacing:-.35px}
+#meters .tide-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:12px}
+#meters .tide-head .tide-title{margin:0}
+#meters :is(.tide-checked,.quota-pause){color:var(--quiet);letter-spacing:0;text-transform:none}
 #meters .tide-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:24px}
 #surface #meters .tide-grid .tide-meter{display:block;text-align:start;padding:16px;border-radius:16px;min-width:0;font-variant-numeric:tabular-nums}
 #surface #meters .tide-grid .tide-meter svg,#surface #meters .tide-grid .tide-summary{display:none}
@@ -547,17 +554,17 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 }
 
 /* Stitch-derived dashboard surface hierarchy, tabular quota bars and status pills */
-#dashPage{--st-card:var(--paper);--st-elevated:var(--mist);--st-track:#e2e8f0;--st-mint:#0b8a6b;--st-mint-soft:#10b981;--st-warn:#d97706;--st-ink:var(--ink);--st-sub:var(--quiet);--st-border:var(--line)}
-:root[data-theme=dark] #dashPage{--st-card:#141f34;--st-elevated:#1f2a3f;--st-track:#2a354b;--st-mint:#5cfdd0;--st-mint-soft:#34e0b5;--st-warn:#fabc45;--st-ink:#d7e2ff;--st-sub:#bacac2;--st-border:#263046}
+#dashPage{--st-card:var(--paper);--st-elevated:var(--mist);--st-track:#e2e8f0;--st-mint:#0b8a6b;--st-mint-soft:#10b981;--st-active-text:#08745c;--st-warn:#d97706;--st-ink:var(--ink);--st-sub:var(--quiet);--st-border:var(--line)}
+:root[data-theme=dark] #dashPage{--st-card:#141f34;--st-elevated:#1f2a3f;--st-track:#2a354b;--st-mint:#5cfdd0;--st-mint-soft:#34e0b5;--st-active-text:var(--st-mint);--st-warn:#fabc45;--st-ink:#d7e2ff;--st-sub:#bacac2;--st-border:#263046}
 :root[data-theme=dark] #surface:has(#dashPage:not([hidden])){background:#071327}
 #surface #dashPage :where(.tide-meter,#usageView,#savings,#monitor,.panel,.st-collab){background:var(--st-card);border-color:var(--st-border);border-radius:16px}
 #surface #dashPage #meters .tide-meter.inactive{background:var(--mist)}
 #meters .tide-meter{padding:16px;gap:12px;transition:border-color .15s ease}
 #meters .tide-meter strong{font-size:16px;font-weight:650;color:var(--st-ink);letter-spacing:-.2px}
 #meters .tide-status{display:inline-flex;align-items:center;gap:6px;background:var(--st-elevated);border:1px solid var(--st-border);color:var(--st-sub);font-weight:550;padding:4px 10px}
-#meters .tide-meter.active .tide-status{color:var(--st-mint)}
+#meters .tide-meter.active .tide-status{color:var(--st-active-text)}
 #meters .tide-meter.active .tide-status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--st-mint);flex:none}
-#meters .tide-meter.paused .tide-status{color:var(--st-warn)}
+#meters .tide-meter.paused .tide-status{color:var(--warn-text)}
 #meters .tide-meter.paused .tide-status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--st-warn);flex:none}
 #meters .quota-caption{font-variant-numeric:tabular-nums}
 #meters .quota-caption small{color:var(--st-sub)}
@@ -610,6 +617,7 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #jobs .detail-status.is-ok{background:#1d8a4a24;color:#14703a}
 #jobs .detail-status.is-live{background:#0065d51f;color:var(--brand)}
 #jobs .detail-status.is-bad{background:#d1433324;color:#b02a1c}
+#jobs .detail-status.is-warn{background:var(--warn-bg);color:var(--warn-text)}
 :root[data-theme=dark] #jobs .detail-status.is-ok{color:#6fdc9a}
 :root[data-theme=dark] #jobs .detail-status.is-bad{color:#ff9d90}
 #jobs .detail-alert{margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--mist)}
@@ -619,6 +627,7 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #jobs .detail-alert li{font-size:14px;margin:6px 0}
 #jobs .detail-alert li b{display:block;font-size:14px}
 #jobs .detail-alert p{margin:6px 0 0;color:var(--ink)}
+#jobs .detail-alert.is-soft :is(b,li,p){color:var(--quiet)}
 #jobs .detail-prompt{margin:0;font-size:15px;color:var(--ink);white-space:pre-wrap}
 #jobs .detail-prompt.is-clamped{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 #jobs .detail-answer .prose.is-clamped{max-height:320px;overflow:hidden}
@@ -674,3 +683,21 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 .sent-files{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;padding:0}
 .sent-files li{font-size:13px;padding:3px 10px;border-radius:999px;background:var(--pill);max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 @media(max-width:760px){#attachTray{padding-left:0}#attachStatus{margin-left:0}}
+
+@media(max-width:760px){
+ :is(button,select,summary),:is(a.light,a[role=button],.pc-row a,#intro .guide-language,#designResult a,#designGallery a){
+   min-width:44px;min-height:44px;max-width:100%;overflow-wrap:anywhere
+ }
+ button{white-space:normal}
+ summary{align-content:center}
+ a[role=button],a.light,.pc-row a,#intro .guide-language,#designResult a,#designGallery a{display:inline-flex;align-items:center}
+ #rail button,#rail #threadManage,.lang-pill,.manage-box button,.manage-row button,#switchNotice button,
+ #jobs :is(.detail-more,.detail-actions button),.x-theme-toggle,.x-tool-btn,.x-template-select,
+ .st-ios-guide-btn,.st-install-btn{min-height:44px}
+ #messages .copyReply:not(.copied),#meters .quota-tasks button{min-width:44px}
+ #messages .prompts button{max-width:calc(100% - 20px)}
+ .choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #surface #dashPage .range-tabs button{flex:1 1 44px}
+ .range-tabs{flex-wrap:wrap}
+}
+:where(:root[data-theme=dark]) p,:where(:root[data-theme=dark]) summary{color:var(--quiet)}

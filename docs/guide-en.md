@@ -61,7 +61,7 @@ Select **EN** at the top of the screen to use English. Some messages from checks
 | Recent chats | Select a conversation. Use Ctrl+K or Command+K to search. |
 | Projects → Create project | Create a project by name. On remote devices, the host controls whether creation is blocked, requires approval or runs immediately. Temporary request keys require host approval to switch. Owner keys can switch directly. |
 | Projects → Add existing folder | Open an existing Git project with at least one commit. Switching projects ends temporary remote sessions. |
-| Dashboard | See recorded tokens and estimated API costs. Account quota can include other apps. |
+| Dashboard | See recorded tokens, estimated API costs, last quota check time and pause reasons with retry times. Account quota can include other apps. |
 | Settings → Quick start | Reopen the welcome guide. |
 
 ## Troubleshooting
@@ -85,11 +85,15 @@ Choose how a task runs from **Task options**, opened from the model label in the
 | Parallel | A plan splits the work into two to five tasks and combines the changes. |
 | Multi-LLM Discuss | Up to three AIs give opinions, respond to each other and settle on a conclusion. No files change. |
 
-Anthias blocks a push while an item is unmet or when a risky task has no independent review. A review in which nothing could be confirmed does not count. **Unverified** means no file could be syntax-checked and no tests ran, so pushing asks you to confirm once more. Applying a change to your own files is not blocked.
+Anthias blocks a push while an item is unmet or when a risky task has no independent review. A review in which nothing could be confirmed does not count. Unmet items stay open when you continue the task, until a new review confirms each one. **Unverified** means no tests ran and some changes could not be syntax-checked: no supported file, code such as Python or TypeScript, or more than 100 files, so pushing asks you to confirm once more. Completed tasks with unmet review items appear as **Needs fixes** and unverified ones as **Unverified** across chat, recent status, task details and notifications. Pending approval details explain that approving runs the AI in a separate working copy (and why approval waits while another task is running), and up to three unconfirmed review items are summarized without expanding. Applying a change to your own files is not blocked.
 
 Routing learns from your ratings. If you do not rate, it uses whether you applied or undid the change, test results and unmet items at half weight. Sign-in, permission, command option and network failures do not count against an AI. In discussions, participants rate each other and those scores have a small effect on similar work.
 
 Each chat keeps a short **Session memory** of its goal, decisions and open issues and passes it to the next task. You can edit or clear it under **Attachments & options**.
+
+## Mobile workspace
+
+At viewport widths of 760 CSS pixels or less, workspace buttons, selects, disclosure headings and button-like links use touch targets of at least 44×44 CSS pixels. Task details show unconfirmed items more subtly than unmet warnings.
 
 ## Use it from a terminal
 

@@ -37,7 +37,7 @@ import {runDiscussion} from './discuss.js'
 import {createQueue} from './queue.js'
 import {browse,repoInfo} from './explorer.js'
 import {contextFor} from './memory.js'
-import {verifyChanges,evaluateQuality,parseVerdicts,mergeVerdicts} from './verify.js'
+import {verifyChanges,evaluateQuality,stepVerdicts,mergeVerdicts} from './verify.js'
 import {createTunnel} from './tunnel.js'
 
 const health = new AgentHealth()
@@ -270,7 +270,13 @@ async function runVerify(job){
   const controller=controllers.get(job.id)
   const runTests=!job.remote&&job.repair===true
   try{
-    const res=await verifyChanges(job.dir,job.baseCommit,controller.signal,{runTests})
+    const before=changes(job).hash
+    let res=await verifyChanges(job.dir,job.baseCommit,controller.signal,{runTests})
+    // Tests can rewrite project files after the syntax check, so check the final content again.
+    if(res?.ok&&changes(job).hash!==before){
+      const again=await verifyChanges(job.dir,job.baseCommit,controller.signal,{runTests:false})
+      if(!again.ok)res={...again,tests:res.tests}
+    }
     if(res&&typeof res==='object'&&typeof res.ok==='boolean')return res
     return {ok:false,summary:'검증 결과 오류',checked:0,syntaxOk:false}
   }catch(e){
@@ -329,7 +335,7 @@ async function start(job,controller,ticket){
     const ranked=rank(job)
     const manual=available.includes(job.mode)
     const nonEdit=job.chat||job.mode==='Discuss'||smallTalk(job.prompt)||explainOnly(job.prompt)
-    const risky=!nonEdit&&riskyPrompt(job.prompt)
+    const risky=!nonEdit&&[job.prompt,...(job.directives||[]),...(job.boardTasks||[]).flatMap(t=>[t.title,t.prompt])].some(riskyPrompt)
     if(risky)job.risky=true
     job.fallback=settings.routing.auto&&settings.routing.fallback
     const canReview=!manual&&ranked.length>1&&!nonEdit
@@ -368,8 +374,10 @@ async function start(job,controller,ticket){
       if(!manual&&center.get(project.id).unknownLimit&&!Number.isFinite(quota[name]?.five)&&!Number.isFinite(quota[name]?.week)&&!Number.isFinite(quota[name]?.planRemaining)){
         if(!center.charge(project.id))return {ok:false,policy:true,limited:true,text:'오늘 미측정 AI 호출 상한 도달'}
       }
-      if(job.rounds>1)prompt+='\n요구사항을 모두 충족한 경우에만 마지막 줄에 [목표 완료]를 쓰세요. 자동 커밋·푸시·배포는 금지합니다.'
+      // One lane of a split task cannot tell whether the whole goal is met.
+      if(job.rounds>1&&dir===job.dir&&!options?.chat)prompt+='\n요구사항을 모두 충족한 경우에만 마지막 줄에 [목표 완료]를 쓰세요. 자동 커밋·푸시·배포는 금지합니다.'
       let images
+      if(job.useUploads&&dir!==job.dir)share(null,job.dir,dir)
       if(job.attachments){
         share(job.attachments,job.dir,dir)
         prompt+=attachmentPrompt(job.attachments,dir)
@@ -398,15 +406,45 @@ async function start(job,controller,ticket){
         return name
       }
     }
+    const runStart=job.steps.length
     let status=await workflow(job,save,pool,health,controller.signal,context,call,rank,manual?undefined:learn(jobs),manual?undefined:recover)
     if(status==='중단'&&!manual&&job.steps.at(-1)?.status==='실패'){
       const held=available.filter(n=>reserved(n)).map(n=>n+' '+settings.reserve[n]+'%')
       if(held.length)job.note='자동 전환 불가 · 보존 한도 적용 중 ('+held.join(', ')+')'
     }
     // One bounded fix pass for [미충족] review findings, then a read-only re-review.
-    const lastReview=status==='완료'&&!controller.signal.aborted&&job.steps.findLast(s=>s.role==='검토'&&s.status==='완료')
-    const judged=lastReview?parseVerdicts(lastReview.text).map(({status,reason})=>({status,reason})):[]
-    if(judged.some(v=>v.status==='미충족')&&(!job.remote||job.directRequest)&&!over(job)){
+    const lastReview=status==='완료'&&!controller.signal.aborted&&job.steps.slice(runStart).findLast(s=>s.role==='검토'&&s.status==='완료')
+    const open=job.openVerdicts||[]
+    const judged=lastReview?stepVerdicts(lastReview,open):open
+    const recheck=async reviewer=>{
+      if(controller.signal.aborted||over(job)||!reviewer||!permittedFor(job,reviewer))return
+      const choice=plan(job,reviewer,true)
+      const step={...choice,name:reviewer,category:'review',role:'재검토',status:'실행 중',started:Date.now()}
+      job.steps.push(step)
+      save()
+      let diff={text:'',truncated:false}
+      try{diff=reviewDiff(job,REVIEW_LIMIT)}catch{diff.truncated=true}
+      const summary=job.steps.findLast(s=>['수정','개발'].includes(s.role)&&s.status==='완료')?.text||''
+      const result=await call(reviewer,[
+        '도구나 명령을 실행하지 마세요. 이전 교차 검토의 모든 항목을 현재 변경 기준으로 다시 판정하세요. 수정 때문에 기존 [충족]이 깨졌는지도 확인하세요.',
+        '번호마다 한 줄씩 "[충족] #번호 근거" 형식으로 쓰고 [충족], [미충족], [미확인] 중 하나를 고르세요. 번호를 바꾸거나 합치거나 빠뜨리지 마세요. 새로 발견한 문제는 번호 없이 [미충족]으로 쓰고, 없으면 아무것도 쓰지 마세요.',
+        diff.truncated?'현재 변경의 일부가 생략되었습니다. 생략된 부분에 근거가 필요한 항목은 [충족]이 아니라 [미확인]으로 쓰세요.':'',
+        '[이전 판정]\n'+judged.map((v,i)=>'#'+(i+1)+' ['+v.status+'] '+v.reason).join('\n'),'[수정 요약]\n'+summary.slice(-1500),diff.text?'[현재 변경]\n'+diff.text:'','[원래 요청]\n'+job.prompt
+      ].filter(Boolean).join('\n\n'),job.dir,choice,{signal:controller.signal,chat:true})
+      step.finished=Date.now()
+      if(result.model)step.model=result.model
+      if(result.usage)step.usage=result.usage
+      if(controller.signal.aborted)step.status='중단'
+      else{
+        health.record(reviewer,result)
+        step.status=result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'
+        step.text=result.text
+        // Merged by item number: missing or downgraded answers never release an open item.
+        if(result.ok)step.verdicts=mergeVerdicts(judged,result.text)
+      }
+      save()
+    }
+    if(lastReview&&judged.some(v=>v.status==='미충족')&&(!job.remote||job.directRequest)&&!over(job)){
       const fixer=job.steps.findLast(s=>s.role==='개발'&&s.status==='완료')?.name||followProvider(job,rank(job))
       if(fixer&&permittedFor(job,fixer)){
         const critique=judged.filter(v=>v.status==='미충족').map(v=>'[미충족] '+v.reason).join('\n').slice(0,4000)
@@ -415,35 +453,11 @@ async function start(job,controller,ticket){
           save,[fixer],call,health,{signal:controller.signal,context,over:()=>over(job)})
         for(const s of job.steps.slice(mark))if(s.role==='개발')s.role='수정'
         save()
-        const reviewer=lastReview.name
-        if(fixed==='완료'&&!controller.signal.aborted&&!over(job)&&reviewer&&permittedFor(job,reviewer)){
-          const choice=plan(job,reviewer,true)
-          const step={...choice,name:reviewer,category:'review',role:'재검토',status:'실행 중',started:Date.now()}
-          job.steps.push(step)
-          save()
-          let diff={text:'',truncated:false}
-          try{diff=reviewDiff(job,REVIEW_LIMIT)}catch{diff.truncated=true}
-          const summary=job.steps.findLast(s=>s.role==='수정'&&s.status==='완료')?.text||''
-          const result=await call(reviewer,[
-            '도구나 명령을 실행하지 마세요. 이전 교차 검토의 모든 항목을 현재 변경 기준으로 다시 판정하세요. 수정 때문에 기존 [충족]이 깨졌는지도 확인하세요.',
-            '번호마다 한 줄씩 "[충족] #번호 근거" 형식으로 쓰고 [충족], [미충족], [미확인] 중 하나를 고르세요. 번호를 바꾸거나 합치거나 빠뜨리지 마세요. 새로 발견한 문제는 번호 없이 [미충족]으로 쓰고, 없으면 아무것도 쓰지 마세요.',
-            diff.truncated?'현재 변경의 일부가 생략되었습니다. 생략된 부분에 근거가 필요한 항목은 [충족]이 아니라 [미확인]으로 쓰세요.':'',
-            '[이전 판정]\n'+judged.map((v,i)=>'#'+(i+1)+' ['+v.status+'] '+v.reason).join('\n'),'[수정 요약]\n'+summary.slice(-1500),diff.text?'[현재 변경]\n'+diff.text:'','[원래 요청]\n'+job.prompt
-          ].filter(Boolean).join('\n\n'),job.dir,choice,{signal:controller.signal,chat:true})
-          step.finished=Date.now()
-          if(result.model)step.model=result.model
-          if(result.usage)step.usage=result.usage
-          if(controller.signal.aborted)step.status='중단'
-          else{
-            health.record(reviewer,result)
-            step.status=result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'
-            step.text=result.text
-            // Merged by item number: missing or downgraded answers never release an open item.
-            if(result.ok)step.verdicts=mergeVerdicts(judged,result.text)
-          }
-          save()
-        }
+        if(fixed==='완료')await recheck(lastReview.name)
       }
+    }else if(status==='완료'&&!lastReview&&open.length&&!controller.signal.aborted&&job.steps.slice(runStart).some(s=>s.role==='개발'&&s.status==='완료')){
+      // The new work had no review of its own, so ask whether the earlier findings are resolved.
+      await recheck(job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료')?.name)
     }
     if(status==='완료'&&!controller.signal.aborted){
       job.validation=await runVerify(job)
@@ -477,6 +491,7 @@ async function start(job,controller,ticket){
       if(!agent||!permittedFor(job,agent)){status='중단';job.note='실행 가능한 도구가 없습니다.';break}
       job.directives??=[]
       if(next.text)job.directives.push(next.text)
+      if(riskyPrompt(next.text))job.risky=true
       const follow={...job,mode:agent,model:'',resuming:true,effort:next.effort||job.effort,
         prompt:[job.prompt,...job.directives.slice(-6),'직전 결과 '+(job.steps.at(-1)?.text||'').slice(-1400),job.validation?.summary].join('\n')}
       save()
@@ -1058,7 +1073,7 @@ function handler(external){
           if(addToTimeline&&(prompt.trim()||text.trim())){
             const now=Date.now()
             jobs.unshift({id:randomUUID(),projectId:pid,session,chat:true,source:'orca',synced:true,prompt:prompt.trim()||'[Orca 동기화]',mode:name,effort:'auto',model:'',remote:false,
-              date:now,started:now,finished:now,status:'완료',...(work?{category:work,validation:{ok:result==='pass',reported:true}}:{}),
+              date:now,started:now,finished:now,status:work&&result==='fail'?'검증 실패':'완료',...(work?{category:work,validation:{ok:result==='pass',reported:true}}:{}),
               steps:[{name,role:work?'개발':'대화',...(work?{category:work,...(model?{model}:{})}:{}),status:'완료',started:now,finished:now,text:text.trim()||prompt.trim()}]})
             save()
           }
@@ -1212,7 +1227,12 @@ function handler(external){
       }
       if(body.action==='resume' && (!job.parts||job.merged)){
         if(typeof body.prompt!=='string'||body.prompt.length>4000||!supports(job.mode,job))return reply(400)
-        if(job.status==='예산 도달'||job.status==='중단')job.budgetStart=job.steps.length
+        if(job.status==='예산 도달'||job.status==='중단'||over(job))job.budgetStart=job.steps.length
+        // A later review of the new request must not silently erase earlier open findings.
+        const open=(job.quality?.evidence?.verdicts||[]).filter(v=>v.status==='미충족').map(({reason,item})=>({status:'미충족',reason,...(item?{item}:{})}))
+        if(open.length){job.openVerdicts=open;job.openFrom=job.steps.length}
+        else{delete job.openVerdicts;delete job.openFrom}
+        ;(job.resumes??=[]).push(job.steps.length)
         if(body.prompt.trim()){
           job.turns??=[]
           job.turns.push(job.prompt)

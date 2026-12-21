@@ -1,4 +1,4 @@
-import {displayStatus} from './allocation.js'
+import {statusLabel} from './allocation.js'
 const VIEW_STORAGE_KEY = 'anthias:studio:view';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const contexts = new WeakMap();
@@ -78,7 +78,7 @@ function formatUsd(n) {
 function statusClass(status) {
   if (status === '완료') return 'is-ok';
   if (status === '실행 중') return 'is-running';
-  if (status === '승인 대기' || status === '대기열' || status === '예정' || status === '대기') return 'is-warn';
+  if (status === '승인 대기' || status === '대기열' || status === '예정' || status === '대기' || status === '보완 필요' || status === '미검증' || status === '검토 필요') return 'is-warn';
   if (status === '실패' || status === '중단' || status === '인증 필요' || status === '한도 도달' || status === '예산 도달' || status === '통합 보류') {
     return 'is-danger';
   }
@@ -692,7 +692,8 @@ function renderCollabPanel(ctx, state, allJobs) {
     liveBadge.append(el('span', 'st-live-dot'), document.createTextNode(' 실시간 수신 중'));
     titleWrap.append(liveBadge);
   } else {
-    titleWrap.append(el('span', `st-pill ${statusClass(job.status)}`, displayStatus(job) || '상태 미확인'));
+    const shown = statusLabel(job);
+    titleWrap.append(el('span', `st-pill ${statusClass(shown)}`, shown || '상태 미확인'));
   }
 
   head.append(titleWrap);
@@ -705,7 +706,7 @@ function renderCollabPanel(ctx, state, allJobs) {
       const short = promptText.length > 26 ? `${promptText.slice(0, 25)}…` : promptText;
       const opt = document.createElement('option');
       opt.value = item.key;
-      opt.textContent = `[${displayStatus(item.job) || '작업'}] ${short}`;
+      opt.textContent = `[${statusLabel(item.job) || '작업'}] ${short}`;
       if (item.key === selectedEntry.key) opt.selected = true;
       select.append(opt);
     }
@@ -1024,9 +1025,10 @@ function renderChatTimeline(ctx, state, visibleJobs) {
     const steps = Array.isArray(job.steps) ? job.steps : [];
     const agents = [...new Set(steps.map((s) => s.name).filter(Boolean))];
     const agentMeta = el('div', 'st-bubble-meta');
+    const shown = statusLabel(job);
     agentMeta.append(
       el('span', '', agents.length ? agents.join(' · ') : 'Anthias 에이전트'),
-      el('span', `st-pill ${statusClass(job.status)}`, displayStatus(job) || '상태 미확인')
+      el('span', `st-pill ${statusClass(shown)}`, shown || '상태 미확인')
     );
     agentBubble.append(agentMeta);
 

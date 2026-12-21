@@ -98,6 +98,11 @@ export function changes(job){
   const hash=createHash('sha256').update(diff).digest('hex')
   return {diff,hash}
 }
+// Tells whether a failed call still left edits behind.
+export function stamp(dir){
+  if(!dir)return
+  try{return createHash('sha256').update(git(dir,['status','--porcelain','-uall'])).update(git(dir,['diff','--no-ext-diff','--no-textconv','--binary','HEAD','--'])).digest('hex')}catch{}
+}
 // Reviewer-facing diff: includes new files, shares a fixed budget between files and marks every cut.
 export function reviewDiff(job,limit=12000){
   if(!job.baseCommit||!existsSync(job.dir))return {text:'',truncated:false}
@@ -148,8 +153,15 @@ export function publish(job,root,{hash,target,message}){
   const tree=git(job.dir,['write-tree']).trim()
   userGit(root,['apply','--index','-'],patch.diff)
   job.applied=Date.now()
-  if(userGit(root,['write-tree']).trim()!==tree)throw Error('반영 결과가 다릅니다.')
-  userGit(root,['commit','-qm',message.trim()])
+  try{
+    if(userGit(root,['write-tree']).trim()!==tree)throw Error('반영 결과가 다릅니다.')
+    userGit(root,['commit','-qm',message.trim()])
+  }catch(error){
+    // Nothing was committed, so take the change back out and leave the task publishable again.
+    userGit(root,['apply','--reverse','--index','-'],patch.diff)
+    delete job.applied
+    throw error
+  }
   job.commit=userGit(root,['rev-parse','HEAD']).trim()
   if(userGit(root,['rev-parse','HEAD^{tree}']).trim()!==tree||destination(root)?.fingerprint!==dest.fingerprint)throw Error('푸시 대상이 변경됐습니다.')
   userGit(root,['push','origin',job.commit+':refs/heads/'+dest.branch])

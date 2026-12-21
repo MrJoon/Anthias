@@ -1,0 +1,66 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import postcss from 'postcss'
+
+const css=postcss.parse(readFileSync(new URL('./public/conversation.css',import.meta.url),'utf8'))
+const dark=':root[data-theme=dark]'
+const mobile=css.nodes.filter(rule=>rule.type==='atrule'&&rule.name==='media'&&rule.params==='(max-width:760px)')
+const style=(selector,scope=css.nodes)=>Object.fromEntries(scope
+  .filter(rule=>rule.type==='rule'&&rule.selectors.includes(selector))
+  .flatMap(rule=>rule.nodes.filter(node=>node.type==='decl').map(({prop,value})=>[prop,value])))
+const rgba=hex=>{
+  const digits=hex.slice(1)
+  const full=digits.length<=4?[...digits].map(digit=>digit.repeat(2)).join(''):digits
+  return full.padEnd(8,'f').match(/../g).map(channel=>parseInt(channel,16)/255)
+}
+const over=([r,g,b,alpha],base)=>[r,g,b].map((channel,i)=>channel*alpha+base[i]*(1-alpha))
+const luminance=([r,g,b])=>[r,g,b].map(channel=>channel<=0.04045?channel/12.92:((channel+0.055)/1.055)**2.4)
+  .reduce((sum,channel,i)=>sum+channel*[0.2126,0.7152,0.0722][i],0)
+
+test('모바일 터치 영역과 입력 행 높이를 유지하는 스타일을 적용한다',()=>{
+  const rules=mobile.flatMap(rule=>rule.nodes)
+  for(const selector of [':is(button,select,summary)',':is(a.light,a[role=button],.pc-row a,#intro .guide-language,#designResult a,#designGallery a)']){
+    const target=style(selector,rules)
+    assert.equal(target['min-width'],'44px')
+    assert.equal(target['min-height'],'44px')
+    assert.equal(target['max-width'],'100%')
+  }
+  for(const selector of ['#menuToggle','#newThread','.lang-pill','#dock footer #activeModel','#messages .footnote button','.st-ios-guide-btn']){
+    assert.equal(style(selector,rules)['min-height'],'44px',selector)
+  }
+  const input=style('#dock textarea',rules)
+  const send=style('#dock footer :is(#cd-chat-submit,#startWork)',rules)
+  assert.equal(send.width,'44px')
+  assert.equal(send.height,'44px')
+  assert.equal(parseInt(send.height)+2*parseInt(send.margin),parseInt(input.height))
+  assert.equal(style('#quickOptions',rules).position,'fixed')
+  assert.equal(style('.range-tabs',rules)['flex-wrap'],'wrap')
+})
+
+test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 이상이다',()=>{
+  for(const theme of [':root',dark]){
+    const palette={...style(':root'),...style(theme),...style('#dashPage'),...style(theme+' #dashPage')}
+    const resolve=value=>value.startsWith('var(')?resolve(palette[value.slice(4,-1)]):value
+    const colors=(...layers)=>layers.map(resolve).map(rgba)
+    const check=(label,fg,...layers)=>{
+      const background=colors(...layers).reduce((base,layer)=>over(layer,base),[1,1,1])
+      const levels=[luminance(colors(fg)[0]),luminance(background)].sort((a,b)=>b-a)
+      const ratio=(levels[0]+0.05)/(levels[1]+0.05)
+      assert(ratio>=4.5,`${theme} ${label} ${ratio.toFixed(2)}:1`)
+    }
+    const chip=style('#meters .tide-status')
+    check('대기',chip.color,'var(--st-card)',chip.background)
+    check('미측정 대기',chip.color,'var(--canvas)','var(--mist)',chip.background)
+    check('일시중지',style('#meters .tide-meter.paused .tide-status').color,'var(--st-card)',chip.background)
+    check('개발 중',style('#meters .tide-meter.active .tide-status').color,'var(--st-card)',chip.background)
+    const dashSurface=style(theme+' #surface:has(#dashPage:not([hidden]))').background||'var(--canvas)'
+    check('승인 요청함',style('#approvalBox summary').color,dashSurface,'var(--mist)')
+    check('대시보드 버튼',style('#surface :is(#toolsPage,#prefsPage,#dashPage) button.light:not([aria-pressed])').color,dashSurface,'var(--pill)')
+    check('설정 안내문',style('#hint').color,'var(--paper)')
+    check('파란 버튼','#ffffff','var(--bubble)')
+    const warning=style('#jobs .detail-status.is-warn')
+    check('보완 필요·미검증',warning.color,'var(--paper)',warning.background)
+    check('미확인 요약',style('#jobs .detail-alert.is-soft :is(b,li,p)').color,'var(--paper)',style('#jobs .detail-alert').background)
+  }
+})
