@@ -173,4 +173,27 @@
 <h1>실행 상세</h1><div id="jobs"></div><details id="jobTrace"><summary>실행 흐름과 로그</summary><div id="jobGraph"></div></details></section>
 <select hidden id="filter" aria-label="세션 필터"></select>
 </div></section>
-<p id="error" role="alert"></p></main><dialog id="review"><form method="dialog"><div class="strip"><b>변경 비교</b><button>닫기</button></div></form><pre id="patch"></pre><button id="apply">검토한 변경 반영</button><button id="publish" hidden>반영 · 커밋 · 푸시</button><p id="publishReason" class="detail-note" hidden></p></dialog></body></html>
+<p id="error" role="alert"></p></main>
+<dialog id="review">
+  <form method="dialog"><div class="strip"><b>변경 비교</b><button>닫기</button></div></form>
+  <pre id="patch"></pre>
+  <p id="reviewStatus" class="detail-note" role="status" hidden></p>
+  <ul id="reviewConflicts" hidden></ul>
+  <div id="reviewUnmet" hidden>
+    <b>미충족 검토 항목</b><ul></ul>
+    <label><input id="acceptUnmet" type="checkbox"> <span>미충족 항목을 확인했고 변경을 반영합니다.</span></label>
+  </div>
+  <div id="reviewMessage" hidden>
+    <label for="commitMessage">커밋 메시지</label>
+    <input id="commitMessage" type="text" maxlength="180">
+    <p class="detail-note">커밋 훅은 실행되지 않습니다.</p>
+  </div>
+  <div class="actions">
+    <button id="apply" type="button">반영</button>
+    <button id="commit" type="button" hidden>반영하고 커밋</button>
+    <button id="publish" type="button" hidden>푸시</button>
+    <button id="port" type="button" hidden>최신 원본에 맞추기</button>
+  </div>
+  <p id="publishReason" class="detail-note" hidden></p>
+</dialog>
+</body></html>

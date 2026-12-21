@@ -1,7 +1,8 @@
 import {execFileSync} from 'node:child_process'
 import {createHash,randomUUID,randomBytes} from 'node:crypto'
-import {realpathSync,existsSync,statSync,lstatSync,readFileSync} from 'node:fs'
-import {basename,isAbsolute,resolve,join} from 'node:path'
+import {realpathSync,existsSync,statSync,lstatSync,readFileSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs'
+import {basename,dirname,isAbsolute,resolve,join} from 'node:path'
+import {tmpdir} from 'node:os'
 
 const SAFE_ARGS=['-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false']
 function baseEnv(){
@@ -11,15 +12,20 @@ function baseEnv(){
 }
 // Disposable clones/worktrees are written by agents: never load system/global config there.
 function sandboxEnv(){return {...baseEnv(),GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null'}}
-export function git(dir,args,input){
+function temporaryGitEnv({index,objects,alternate}){
+  return {...(index?{GIT_INDEX_FILE:index}:{}),
+    ...(objects?{GIT_OBJECT_DIRECTORY:objects,GIT_ALTERNATE_OBJECT_DIRECTORIES:JSON.stringify(alternate)}:{})}
+}
+export function git(dir,args,input,{encoding='utf8',...temporary}={}){
   return execFileSync('git',[...SAFE_ARGS,'-C',dir,...args],{
-    encoding:'utf8',stdio:['pipe','pipe','pipe'],input,maxBuffer:8*1024*1024,timeout:30000,env:sandboxEnv()
+    encoding,stdio:['pipe','pipe','pipe'],input,maxBuffer:8*1024*1024,timeout:30000,
+    env:{...sandboxEnv(),...temporaryGitEnv(temporary)}
   })
 }
 // The user's own repository keeps their identity, ignore rules and credentials
 // (needed for status/commit/push) while still disabling hooks and fsmonitor.
-export function userGit(dir,args,input){
-  const env=baseEnv()
+export function userGit(dir,args,input,temporary={}){
+  const env={...baseEnv(),...temporaryGitEnv(temporary)}
   for(const k of ['SSH_AUTH_SOCK','HTTPS_PROXY','HTTP_PROXY','NO_PROXY','https_proxy','http_proxy','no_proxy'])if(process.env[k])env[k]=process.env[k]
   return execFileSync('git',[...SAFE_ARGS,'-C',dir,...args],{
     encoding:'utf8',stdio:['pipe','pipe','pipe'],input,maxBuffer:8*1024*1024,timeout:30000,env
@@ -71,11 +77,11 @@ export function branch(job){
   git(job.dir,['worktree','add','--detach',dir,job.baseCommit])
   return dir
 }
-function patch(dir,base){
+function patch(dir,base,options={},extra=[]){
   // Only disposable copies are staged. Include new files but respect .gitignore.
   assertSafeConfig(dir)
-  git(dir,['add','-A','--','.'])
-  return git(dir,['diff','--cached','--no-ext-diff','--no-textconv','--binary',base,'--'])
+  git(dir,['add','-A','--','.'],undefined,options)
+  return git(dir,['diff','--cached','--no-ext-diff','--no-textconv','--binary',...extra,base,'--'],undefined,options)
 }
 export function combine(job){
   assertSafeConfig(job.dir)
@@ -92,11 +98,17 @@ export function combine(job){
     git(job.dir,['apply','-'],patches)
   }
 }
-export function changes(job){
+function currentPatch(job){
   if(!job.baseCommit||!existsSync(job.dir)||!statSync(job.dir).isDirectory())throw Error('작업 폴더 없음')
-  const diff=patch(job.dir,job.baseCommit)
-  const hash=createHash('sha256').update(diff).digest('hex')
-  return {diff,hash}
+  const diff=patch(job.dir,job.baseCommit,{encoding:'buffer'})
+  const digest=createHash('sha256')
+  // A port needs a new confirmation even when its patch text is identical.
+  if(job.ports?.length)digest.update(job.baseCommit+':'+job.ports.length+'\0')
+  return {diff,hash:digest.update(diff).digest('hex')}
+}
+export function changes(job){
+  const {diff,hash}=currentPatch(job)
+  return {diff:diff.toString('utf8'),hash}
 }
 // Tells whether a failed call still left edits behind.
 export function stamp(dir){
@@ -124,13 +136,94 @@ export function reviewDiff(job,limit=12000){
   }
   return {text:out.filter(Boolean).join('')+(omitted.length?'[내용이 생략된 파일 '+omitted.length+'개]\n'+omitted.join('\n').slice(0,1500)+'\n':''),truncated}
 }
+const reasons={
+  dirty:'원본에 커밋하지 않은 변경이 있습니다.',
+  moved:'작업 이후 원본의 커밋이 바뀌었습니다.',
+  changed:'비교한 작업 내용이 바뀌었습니다. 변경 비교를 다시 열어 주세요.',
+  unavailable:'현재 작업 상태에서는 요청을 처리할 수 없습니다.',
+  history:'옮기는 데 필요한 이전 Git 개체가 없습니다.',
+  empty:'최신 원본에 옮길 변경이 없습니다.',
+  conflict:'최신 원본에 옮기는 중 충돌했습니다.',
+}
+export class WorkspaceError extends Error{
+  constructor(code,reason=reasons[code]){
+    super(reason)
+    this.code=code
+  }
+}
+const head=root=>userGit(root,['rev-parse','HEAD']).trim()
+const clean=root=>!userGit(root,['status','--porcelain','--untracked-files=all'])
+export const sourceState=(job,root)=>({clean:clean(root),moved:head(root)!==job.baseCommit})
+
+function checkedPatch(job,root,hash,{allowApplied=false}={}){
+  if(job.status!=='완료'||job.commit||job.applied&&!allowApplied)throw new WorkspaceError('unavailable')
+  const current=currentPatch(job)
+  if(!current.diff.length||current.hash!==hash||job.applied&&job.appliedHash!==hash)throw new WorkspaceError('changed')
+  if(head(root)!==job.baseCommit)throw new WorkspaceError('moved')
+  if(!job.applied&&!clean(root))throw new WorkspaceError('dirty')
+  return current.diff
+}
+
 export function apply(job,root,hash){
-  const current=changes(job)
-  if(!current.diff||current.hash!==hash||job.applied||job.status!=='완료')throw Error('변경 사항을 다시 확인하세요.')
-  if(userGit(root,['rev-parse','HEAD']).trim()!==job.baseCommit||userGit(root,['status','--porcelain']))throw Error('원본이 변경되었습니다.')
-  userGit(root,['apply','--check','--index','-'],current.diff)
-  userGit(root,['apply','-'],current.diff)
+  const diff=checkedPatch(job,root,hash)
+  userGit(root,['apply','--check','--index','-'],diff)
+  if(head(root)!==job.baseCommit)throw new WorkspaceError('moved')
+  if(!clean(root))throw new WorkspaceError('dirty')
+  userGit(root,['apply','-'],diff)
   job.applied=Date.now()
+}
+
+function temporaryIndex(dir,run){
+  const alternate=git(dir,['rev-parse','--path-format=absolute','--git-path','objects']).trim()
+  const temp=mkdtempSync(join(tmpdir(),'anthias-index-'))
+  try{
+    const objects=join(temp,'objects')
+    mkdirSync(objects)
+    return run({index:join(temp,'index'),objects,alternate})
+  }finally{rmSync(temp,{recursive:true,force:true})}
+}
+
+export function port(job,root,workRoot=dirname(job.dir)){
+  if(job.status!=='완료'||job.applied||job.commit||!job.baseCommit)throw new WorkspaceError('unavailable')
+  const baseCommit=head(root)
+  if(baseCommit===job.baseCommit)throw new WorkspaceError('unavailable')
+  assertSafeConfig(job.dir)
+  const diff=temporaryIndex(job.dir,temporary=>{
+    const options={...temporary,encoding:'buffer'}
+    const entries=git(job.dir,['ls-files','--stage','-z'],undefined,{encoding:'buffer'})
+    // Rebuild the index without stat data and keep new objects outside the old copy.
+    git(job.dir,['update-index','-z','--index-info'],entries,options)
+    return patch(job.dir,job.baseCommit,options,['--full-index'])
+  })
+  if(!diff.length)throw new WorkspaceError('empty')
+  const folder=mkdtempSync(join(workRoot,'w-'))
+  const dir=join(folder,'repo')
+  try{
+    const copy={dir}
+    prepare(copy,root)
+    if(copy.baseCommit!==baseCommit){
+      try{git(dir,['cat-file','-e',baseCommit+'^{commit}'])}
+      catch{git(dir,['fetch','--no-tags','--',root,baseCommit])}
+      git(dir,['checkout','--detach',baseCommit])
+    }
+    try{
+      git(dir,['apply','--reverse','--check','--index','-'],diff)
+    }catch{
+      try{git(dir,['apply','--3way','--index','-'],diff)}
+      catch(error){
+        const files=git(dir,['diff','--name-only','--diff-filter=U','-z']).split('\0').filter(Boolean)
+        if(!files.length&&/lacks the necessary blob|missing blob|unable to read .*blob/i.test(String(error.stderr)))throw new WorkspaceError('history')
+        const conflict=new WorkspaceError('conflict')
+        conflict.files=files.length?files:git(dir,['apply','--numstat','-z','-'],diff).split('\0').filter(Boolean).map(line=>line.replace(/^[\d-]+\t[\d-]+\t/,''))
+        throw conflict
+      }
+      if(git(dir,['diff','--cached','--name-only',baseCommit,'--']))return {dir,baseCommit}
+    }
+    throw new WorkspaceError('empty')
+  }catch(error){
+    rmSync(folder,{recursive:true,force:true})
+    throw error
+  }
 }
 
 // Publish only the reviewed tree, never unrelated files from a dirty working directory.
@@ -143,26 +236,44 @@ export function destination(root){
     return {branch,fingerprint}
   }catch{return null}
 }
-export function publish(job,root,{hash,target,message}){
-  const dest=destination(root)
-  if(!dest||dest.branch!==target?.branch||dest.fingerprint!==target.fingerprint||
-     typeof message!=='string'||!message.trim()||message.length>180||/[\r\n\0]/.test(message))throw Error('대상 또는 커밋 메시지를 확인하세요.')
-  const patch=changes(job)
-  if(job.applied||job.status!=='완료'||!job.validation?.ok||!patch.diff||patch.hash!==hash||
-    userGit(root,['rev-parse','HEAD']).trim()!==job.baseCommit||userGit(root,['status','--porcelain']))throw Error('다시 검토하세요.')
+function appliedTreeMatches(job,root,tree){
+  if(userGit(root,['diff','--cached','--ita-visible-in-index','--name-only',job.baseCommit,'--']))return false
+  return temporaryIndex(root,temporary=>{
+    userGit(root,['read-tree',job.baseCommit],undefined,temporary)
+    userGit(root,['add','-A','--','.'],undefined,temporary)
+    return userGit(root,['write-tree'],undefined,temporary).trim()===tree
+  })
+}
+
+export const appliedSourceDirty=(job,root)=>!appliedTreeMatches(job,root,git(job.dir,['write-tree']).trim())
+
+export function commit(job,root,{hash,message},allowApplied=true){
+  if(typeof message!=='string'||!message.trim()||message.length>180||/[\r\n\0]/.test(message))
+    throw new WorkspaceError('message','커밋 메시지를 확인하세요.')
+  const diff=checkedPatch(job,root,hash,{allowApplied})
   const tree=git(job.dir,['write-tree']).trim()
-  userGit(root,['apply','--index','-'],patch.diff)
-  job.applied=Date.now()
+  const alreadyApplied=Boolean(job.applied)
+  if(alreadyApplied&&!appliedTreeMatches(job,root,tree))throw new WorkspaceError('dirty')
+  userGit(root,['apply',alreadyApplied?'--cached':'--index','-'],diff)
   try{
+    if(head(root)!==job.baseCommit)throw new WorkspaceError('moved')
     if(userGit(root,['write-tree']).trim()!==tree)throw Error('반영 결과가 다릅니다.')
     userGit(root,['commit','-qm',message.trim()])
   }catch(error){
-    // Nothing was committed, so take the change back out and leave the task publishable again.
-    userGit(root,['apply','--reverse','--index','-'],patch.diff)
-    delete job.applied
+    userGit(root,['apply','--reverse',alreadyApplied?'--cached':'--index','-'],diff)
     throw error
   }
-  job.commit=userGit(root,['rev-parse','HEAD']).trim()
+  job.applied??=Date.now()
+  job.commit=head(root)
+  return tree
+}
+
+export function publish(job,root,{hash,target,message}){
+  const dest=destination(root)
+  if(!dest||dest.branch!==target?.branch||dest.fingerprint!==target.fingerprint)
+    throw new WorkspaceError('target','푸시 대상을 다시 확인하세요.')
+  if(!job.validation?.ok)throw new WorkspaceError('validation_failed','변경 검증을 통과해야 푸시할 수 있습니다.')
+  const tree=commit(job,root,{hash,message},false)
   if(userGit(root,['rev-parse','HEAD^{tree}']).trim()!==tree||destination(root)?.fingerprint!==dest.fingerprint)throw Error('푸시 대상이 변경됐습니다.')
   userGit(root,['push','origin',job.commit+':refs/heads/'+dest.branch])
   job.pushed=Date.now()

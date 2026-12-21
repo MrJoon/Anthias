@@ -10,7 +10,7 @@ import {git} from './workspace.js'
 import {allowance,decision,deniedRecently,deferDenied} from './public/allocation.js'
 import {conclude,options as autonomyOptions,prioritize,canSpend,continuation,recordQuota,projection} from './autonomy.js'
 import {devices,ownerAction,needsPin} from './devices.js'
-import {basename} from 'node:path'
+import {basename,dirname} from 'node:path'
 import * as manage from './management.js'
 import {readQuota,quotaChange} from './quota.js'
 import {balance,recoveryCandidates} from './public/routing.js'
@@ -24,7 +24,7 @@ import fs from 'node:fs'
 import { homedir } from 'node:os'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import {workflow,over} from './workflow.js'
-import {prepare,changes,reviewDiff,apply,publish,destination,project as register} from './workspace.js'
+import {prepare,changes,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,WorkspaceError,project as register} from './workspace.js'
 import {metrics,isSynced} from './metrics.js'
 import {discover,verify} from './providers.js'
 import {categories,learn,recommend,classify} from './public/routing.js'
@@ -104,8 +104,10 @@ for(const j of jobs){
   j.id??=randomUUID()
 }
 const controllers=new Map()
-function save(){
-  fs.writeFileSync(file+'.tmp',JSON.stringify(jobs),{mode:0o600})
+const porting=new Set()
+function save(replacement){
+  const rows=replacement?jobs.map(job=>job.id===replacement.id?replacement:job):jobs
+  fs.writeFileSync(file+'.tmp',JSON.stringify(rows),{mode:0o600})
   fs.renameSync(file+'.tmp',file)
 }
 const recoveries=new Map()
@@ -159,7 +161,7 @@ const saveProjects=()=>{
   fs.renameSync(registry+'.tmp',registry)
 }
 const locked=(id=config.selected)=>managing||[...recoveries.values()].some(job=>job.projectId===id)
-const active=(id=config.selected)=>locked(id)||jobs.some(job=>job.projectId===id&&job.status==='실행 중')
+const active=(id=config.selected)=>locked(id)||jobs.some(job=>job.projectId===id&&(job.status==='실행 중'||porting.has(job.id)))
 const currentGrant=()=>grant?.expires>Date.now()?grant:null
 // Constant-time bearer comparison; the length check keeps timingSafeEqual from throwing.
 function sameSecret(a,b){
@@ -274,7 +276,7 @@ function history(remote,includeChat=false){
     const owner=job.status===pending&&approvableSession(job)
     return owner?{...job,sessionApprovalUntil:owner.expires}:job
   })
-  return recent.map(({dir,steps,parts,receipt,routing,meter,trial,...j})=>({
+  return recent.map(({dir,steps,parts,ports,receipt,routing,meter,trial,...j})=>({
     ...j,steps:steps.map(({rating,...s})=>({...s,text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))
   }))
 }
@@ -283,16 +285,27 @@ const port=Number(process.env.PORT||4317)
 const localKey=process.env.ANTHIAS_LOCAL_AUTH==='off'?'':ensureLocalKey()
 const loginCodes=localCodes()
 const tunnel=createTunnel({remotePort:port+1})
+const integrationActions=new Set(['apply','commit','publish'])
+const integrationBusy={error:'busy',reason:'작업이 처리 중입니다. 잠시 후 다시 시도하세요.'}
+const integrationUnavailable={error:'unavailable',reason:'현재 작업 상태에서는 요청을 처리할 수 없습니다.'}
+const unmetVerdicts=job=>(job.quality?.evidence?.verdicts??evaluateQuality(job).evidence.verdicts).filter(v=>v.status==='미충족')
+function integrationBlock(job,acceptUnmet){
+  if(job.validation?.ok===false)return {error:'validation_failed',reason:'변경 검증에 실패했습니다. 검증 결과를 확인하세요.'}
+  if(!acceptUnmet&&unmetVerdicts(job).length)return {error:'unmet_verdict',reason:'미충족 검토 항목이 있습니다. 항목을 확인해 주세요.'}
+}
+function integrationError(error,reason){
+  if(error instanceof WorkspaceError)return {error:error.code,reason:error.message,...(error.files?{files:error.files}:{})}
+  return {error:'git_failed',reason}
+}
 
-async function runVerify(job){
-  const controller=controllers.get(job.id)
+async function runVerify(job,signal=controllers.get(job.id)?.signal){
   const runTests=!job.remote&&job.repair===true
   try{
     const before=changes(job).hash
-    let res=await verifyChanges(job.dir,job.baseCommit,controller.signal,{runTests})
+    let res=await verifyChanges(job.dir,job.baseCommit,signal,{runTests})
     // Tests can rewrite project files after the syntax check, so check the final content again.
     if(res?.ok&&changes(job).hash!==before){
-      const again=await verifyChanges(job.dir,job.baseCommit,controller.signal,{runTests:false})
+      const again=await verifyChanges(job.dir,job.baseCommit,signal,{runTests:false})
       if(!again.ok)res={...again,tests:res.tests}
     }
     if(res&&typeof res==='object'&&typeof res.ok==='boolean')return res
@@ -712,7 +725,14 @@ function handler(external){
     if(!remote&&req.method==='GET'&&req.url.startsWith('/diff/')){
       const job=scoped().find(j=>j.id===req.url.slice(6))
       if(!job||job.status==='실행 중')return reply(409)
-      try{return reply(200,{...changes(job),target:destination(current().root)})}catch{return reply(409)}
+      if(porting.has(job.id))return reply(409,integrationBusy)
+      const root=current().root
+      try{
+        const patch=changes(job),source=sourceState(job,root)
+        const appliedDirty=Boolean(job.applied&&!job.commit&&!source.moved&&appliedSourceDirty(job,root))
+        return reply(200,{...patch,target:destination(root),source,appliedDirty,
+          validation:job.validation,quality:job.quality,unmet:unmetVerdicts(job)})
+      }catch{return reply(409)}
     }
     if(!remote&&req.method==='GET'&&(req.url==='/files'||req.url.startsWith('/files?'))){
       try{
@@ -1223,6 +1243,7 @@ function handler(external){
     if(!remote&&req.url==='/control'){
       const job=scoped().find(j=>j.id===body.id)
       if(!job)return reply(404)
+      if(porting.has(job.id))return reply(409,integrationBusy)
       if(body.action==='steer'&&job.status==='실행 중'&&!job.chat){
         if(typeof body.text!=='string'||!body.text.trim()||body.text.length>1500||body.mode&&!permittedFor(job,body.mode)||body.effort&&!efforts.includes(body.effort)||job.instruction)return reply(400)
         job.instruction={text:body.text.trim(),mode:body.mode,effort:body.effort}
@@ -1234,26 +1255,59 @@ function handler(external){
         controllers.get(job.id)?.abort()
         return reply(200)
       }
-      if(locked())return reply(409)
+      if(locked())return reply(409,integrationBusy)
       if(body.action==='resume'){
         const reason=blocked(jobs,job)
         if(reason)return reply(409,{error:'busy',reason})
       }
-      if(job.status==='실행 중')return reply(409)
+      if(job.status==='실행 중')return reply(409,integrationBusy)
+      const root=current().root
       if(body.action==='undo'){
-        try{undo(job,current().root);save();return reply(200)}catch{return reply(409)}
+        try{undo(job,root);save();return reply(200)}catch{return reply(409)}
       }
-      if(!job.baseCommit||job.applied)return reply(409)
-      if(job.chat)return reply(409)
-      if(body.action==='publish'){
-        const blocked=publishBlock(job,{acceptUnverified:body.acceptUnverified===true})
-        if(blocked)return reply(409,{error:blocked.code,reason:blocked.reason})
-        try{publish(job,current().root,body);save();return reply(200)}
-        catch{save();return reply(409,{applied:!!job.applied,committed:!!job.commit})}
+      if(!job.baseCommit||job.chat)return reply(409,integrationUnavailable)
+      if(integrationActions.has(body.action)){
+        if(body.action==='publish'){
+          const blocked=publishBlock(job,{acceptUnverified:body.acceptUnverified===true})
+          if(blocked)return reply(409,{error:blocked.code,reason:blocked.reason})
+        }
+        const blocked=integrationBlock(job,body.action!=='publish'&&body.acceptUnmet===true)
+        if(blocked)return reply(409,blocked)
+        if(job.status!=='완료'||job.commit||job.applied&&body.action!=='commit')return reply(409,integrationUnavailable)
+        try{
+          if(body.action==='publish')publish(job,root,body)
+          else if(body.action==='commit')commit(job,root,body)
+          else apply(job,root,body.hash)
+          job.appliedHash=body.hash
+          save()
+          return reply(200)
+        }catch(error){
+          if(job.commit){job.appliedHash=body.hash;save()}
+          const reason=job.commit?'커밋은 완료됐지만 푸시하지 못했습니다.':'Git 작업을 완료하지 못했습니다.'
+          return reply(409,{...integrationError(error,reason),applied:!!job.applied,committed:!!job.commit})
+        }
       }
-      if(body.action==='apply'){
-        try{apply(job,current().root,body.hash);job.appliedHash=body.hash;save();return reply(200)}catch{return reply(409)}
+      if(body.action==='port'){
+        porting.add(job.id)
+        let copy
+        try{
+          const workRoot=homedir()+'/.anthias/work'
+          fs.mkdirSync(workRoot,{recursive:true,mode:0o700})
+          copy=portChanges(job,root,workRoot)
+          const next={...job,...copy,portedFrom:job.steps.length,
+            ports:[...(job.ports||[]),{from:job.baseCommit,to:copy.baseCommit,at:Date.now(),dir:job.dir}]}
+          next.validation=await runVerify(next)
+          if(!changes(next).diff)throw new WorkspaceError('empty')
+          next.quality=evaluateQuality(next)
+          save(next)
+          Object.assign(job,next)
+          return reply(200)
+        }catch(error){
+          if(copy&&job.dir!==copy.dir)fs.rmSync(dirname(copy.dir),{recursive:true,force:true})
+          return reply(409,integrationError(error,'변경을 최신 원본에 옮기지 못했습니다.'))
+        }finally{porting.delete(job.id)}
       }
+      if(job.applied)return reply(409,integrationUnavailable)
       if(body.action==='resume' && (!job.parts||job.merged)){
         if(typeof body.prompt!=='string'||body.prompt.length>4000||!supports(job.mode,job))return reply(400)
         if(job.status==='예산 도달'||job.status==='중단'||over(job))job.budgetStart=job.steps.length

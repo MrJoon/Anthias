@@ -317,7 +317,7 @@ printf '{"type":"result","subtype":"success","is_error":false,"result":"%s","usa
   assert.equal(shown.code, 0, shown.err)
   assert.match(shown.out, /\+export const x = 2/)
   fs.writeFileSync(path.join(repo, 'dirty.txt'), 'x')
-  assert.match((await runCli(['apply', workId])).err, /미커밋 변경/)
+  assert.match((await runCli(['apply', workId])).err, /원본에 커밋하지 않은 변경/)
   fs.rmSync(path.join(repo, 'dirty.txt'))
   const applied = await runCli(['apply', workId])
   assert.equal(applied.code, 0, applied.err)

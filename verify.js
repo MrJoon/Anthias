@@ -1006,11 +1006,12 @@ export function evaluateQuality(job) {
   const completedReviewSteps = reviewSteps.filter((s) => s.status === '완료');
   const reviewRan = reviewSteps.length > 0;
   const latest = completedReviewSteps.at(-1);
-  const fresh = latest && steps.lastIndexOf(latest) > steps.lastIndexOf(completedDevSteps.at(-1));
+  const reviewIndex = steps.lastIndexOf(latest);
+  const fresh = latest && reviewIndex >= (job.portedFrom || 0) && reviewIndex > steps.lastIndexOf(completedDevSteps.at(-1));
   // Code changed after the last completed review: earlier passes are no longer proven, but an
   // open [미충족] must survive so that a failed or skipped re-review cannot unlock publishing.
   const open = Array.isArray(job?.openVerdicts) ? job.openVerdicts : [];
-  const resumed = open.length > 0 && steps.lastIndexOf(latest) < (job.openFrom || 0);
+  const resumed = open.length > 0 && reviewIndex < (job.openFrom || 0);
   const own = stepVerdicts(latest, resumed ? [] : open);
   const verdicts = !latest || resumed
     ? [...open, ...own.filter((v) => v.status !== '미충족').map((v) => ({ ...v, status: '미확인' }))]

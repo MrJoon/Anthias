@@ -457,7 +457,8 @@ function controls(card,job,data,running){
   if(data.remote||!job.baseCommit||job.chat&&job.status!=='실행 중')return
   const council=job.mode==='Discuss'&&job.status!=='실행 중'
   if(!council)stationControls(card,job,context,post)
-  if(job.applied)return element(card,'p',job.pushed?'✓ 푸시 완료 '+job.commit.slice(0,8):job.commit?'커밋 완료 · 푸시 확인 필요':'✓ 원본에 반영됨')
+  if(job.applied)element(card,'p',job.pushed?'✓ 푸시 완료 '+job.commit.slice(0,8):job.commit?'✓ '+uiLabel('커밋 완료'):'✓ '+uiLabel('원본에 반영됨'))
+  if(job.commit)return
   const actions=element(card,'section','')
   actions.className='actions tools'
   if(job.status==='실행 중'){
@@ -467,39 +468,111 @@ function controls(card,job,data,running){
   if(running||job.parts&&!job.merged)return
   // A council is read-only, so there is no diff to compare.
   if(!council)element(actions,'button',uiLabel('변경 비교')).onclick=async()=>{
-    const response=await authorized('/diff/'+job.id)
-    if(!response.ok)return alert('비교할 수 없습니다. 작업 폴더와 변경 파일 크기를 확인해 주세요.')
-    const {hash,diff,target}=await response.json()
-    $('#patch').textContent=diff||'변경된 파일이 없습니다.'
-    $('#apply').hidden=!diff||job.status!=='완료'
-    $('#apply').onclick=async()=>{
-      if(confirm('검토한 변경을 원본 작업 폴더에 반영할까요? Git 커밋은 생성하지 않습니다.')){
-        $('#review').close()
-        await post('/control',{id:job.id,action:'apply',hash})
+    const review=$('#review'),patch=$('#patch'),status=$('#reviewStatus'),conflicts=$('#reviewConflicts')
+    const apply=$('#apply'),commit=$('#commit'),publish=$('#publish'),port=$('#port')
+    const accept=$('#acceptUnmet'),message=$('#commitMessage'),publishReason=$('#publishReason')
+    const statusText=(...messages)=>{
+      status.textContent=messages.filter(Boolean).map(uiLabel).join(' ')
+      status.hidden=!status.textContent
+    }
+    message.value=Array.from((job.turns?.[0]||job.prompt||'').split(/\r?\n/,1)[0].trim()).slice(0,72).join('')
+
+    async function loadReview(ported=false){
+      const response=await authorized('/diff/'+job.id)
+      if(!response.ok){
+        const error=await response.json().catch(()=>({}))
+        const reason=uiLabel(error.reason||'비교할 수 없습니다. 작업 폴더와 변경 파일 크기를 확인해 주세요.')
+        if(review.open)statusText(reason)
+        else alert(reason)
+        return
       }
+      const {hash,diff,target,source,appliedDirty,validation=job.validation,quality=job.quality,
+        unmet=quality?.evidence?.verdicts?.filter(v=>v.status==='미충족')||[]}=await response.json()
+      const blocked=publishBlock({...job,validation,quality},{acceptUnverified:true})
+      const needsUnverifiedConfirm=validation?.unverified===true
+      const ready=Boolean(diff)&&job.status==='완료'
+      let moved=Boolean(source?.moved),dirty=job.applied?Boolean(appliedDirty):source?.clean===false
+      let busy=false,stale=false
+      patch.textContent=diff||uiLabel('변경된 파일이 없습니다.')
+      apply.hidden=!ready||Boolean(job.applied)
+      commit.hidden=!ready
+      publish.hidden=apply.hidden||Boolean(blocked)||!target||!validation?.ok
+      publishReason.textContent=ready&&blocked?uiLabel(blocked.reason):''
+      publishReason.hidden=!publishReason.textContent
+      $('#reviewMessage').hidden=!ready
+      $('#reviewUnmet').hidden=!unmet.length
+      const list=$('#reviewUnmet ul')
+      list.replaceChildren()
+      for(const {item,reason} of unmet)element(list,'li',item&&item!==reason?item+' — '+reason:item||reason)
+      accept.checked=false
+      conflicts.replaceChildren()
+      conflicts.hidden=true
+      statusText(moved&&'작업 이후 원본의 커밋이 바뀌었습니다.',
+        dirty&&'원본에 커밋하지 않은 변경이 있습니다.',
+        validation?.ok===false&&'변경 검증에 실패했습니다. 검증 결과를 확인하세요.',
+        ported&&'최신 원본에 맞췄습니다. 변경을 다시 확인하세요.')
+
+      function updateActions(){
+        const disabled=busy||stale||moved||dirty||validation?.ok===false
+        const needsAcceptance=unmet.length>0&&!accept.checked
+        apply.disabled=commit.disabled=disabled||needsAcceptance
+        publish.disabled=disabled
+        port.hidden=!moved||!ready||Boolean(job.applied)
+        port.disabled=busy
+      }
+      accept.onchange=updateActions
+      updateActions()
+
+      async function send(action,payload){
+        if(busy)return
+        busy=true
+        updateActions()
+        if(action==='port')statusText('최신 원본에 옮기고 검증 중입니다.')
+        try{
+          const ok=await post('/control',{id:job.id,action,...payload},error=>{
+            if(port.onclick!==submitPort)return
+            if(error.error==='moved')moved=true
+            if(error.error==='dirty')dirty=true
+            if(error.error==='changed'||error.committed||error.error==='unmet_verdict'||error.error==='validation_failed')stale=true
+            conflicts.replaceChildren()
+            for(const file of error.files||[])element(conflicts,'li',file)
+            conflicts.hidden=!conflicts.childElementCount
+            statusText(error.reason||'요청을 처리하지 못했습니다.',
+              error.error==='conflict'&&'이어서 작업으로 해결을 요청하세요.')
+          })
+          if(!ok||!review.open||port.onclick!==submitPort)return
+          if(action==='port'){
+            stale=true
+            try{await loadReview(true)}catch{statusText('변경 비교를 불러오지 못했습니다.')}
+          }else review.close()
+        }finally{
+          busy=false
+          if(port.onclick===submitPort)updateActions()
+        }
+      }
+
+      const acceptance=()=>unmet.length&&accept.checked?{acceptUnmet:true}:{}
+      apply.onclick=()=>{
+        if(confirm(uiLabel('검토한 변경을 원본 작업 폴더에 반영할까요? Git 커밋은 생성하지 않습니다.')))
+          return send('apply',{hash,...acceptance()})
+      }
+      commit.onclick=()=>{
+        if(!message.value.trim()){statusText('커밋 메시지를 확인하세요.');message.focus();return}
+        return send('commit',{hash,message:message.value,...acceptance()})
+      }
+      publish.onclick=()=>{
+        if(!message.value.trim()){statusText('커밋 메시지를 확인하세요.');message.focus();return}
+        if(needsUnverifiedConfirm&&!confirm(uiLabel('구문 검사·테스트가 실행되지 않은 미검증 변경입니다. 그래도 푸시할까요?')))return
+        if(confirm(uiLabel('원본에 반영하고 다음 브랜치로 푸시할까요?')+' origin/'+target.branch))
+          return send('publish',{hash,target,message:message.value,...(needsUnverifiedConfirm?{acceptUnverified:true}:{})})
+      }
+      const submitPort=()=>send('port',{})
+      port.onclick=submitPort
+      if(!review.open)review.showModal()
     }
-    const blocked=publishBlock(job,{acceptUnverified:true})
-    const needsUnverifiedConfirm=publishBlock(job)?.code==='unverified'
-    $('#publish').hidden=Boolean(blocked)||!target||!job.validation?.ok||$('#apply').hidden
-    let reasonEl=$('#publishReason')
-    if(!reasonEl){
-      reasonEl=document.createElement('p')
-      reasonEl.id='publishReason'
-      reasonEl.className='detail-note'
-      $('#publish').after(reasonEl)
-    }
-    reasonEl.textContent=blocked&&!$('#apply').hidden?uiLabel(blocked.reason):''
-    reasonEl.hidden=!reasonEl.textContent
-    $('#publish').onclick=async()=>{
-      if(needsUnverifiedConfirm&&!confirm(uiLabel('구문 검사·테스트가 실행되지 않은 미검증 변경입니다. 그래도 푸시할까요?')))return
-      const message=prompt('검토한 변경을 현재 브랜치에 커밋할 메시지')
-      if(!message?.trim()||!confirm('원본에 반영하고 origin/'+target.branch+' 브랜치로 푸시할까요?'))return
-      $('#review').close()
-      const payload={id:job.id,action:'publish',hash,target,message,...(needsUnverifiedConfirm?{acceptUnverified:true}:{})}
-      if(!await post('/control',payload))alert('반영, 커밋 또는 푸시가 중단됐습니다. Git 상태에서 마지막 완료 단계를 확인하세요.')
-    }
-    $('#review').showModal()
+    try{await loadReview()}catch{alert(uiLabel('변경 비교를 불러오지 못했습니다.'))}
   }
+  if(job.applied)return
   const resume=element(actions,'button',uiLabel('이어서 작업'))
   resume.className='light'
   resume.onclick=()=>{
@@ -983,7 +1056,7 @@ function showErrorToast(msg){
     errorTimer=setTimeout(()=>{if(el.textContent===msg)el.textContent='';errorTimer=null},6000)
   }
 }
-async function post(path,body){
+async function post(path,body,onError){
   if(sending)return
   sending=true
   showErrorToast('')
@@ -998,12 +1071,15 @@ async function post(path,body){
       ...headers()},body:JSON.stringify(body)})
     if(r.status===401){requireKey();return false}
     if(!r.ok){
+      if(onError){onError(await r.json().catch(()=>({})));return false}
       showErrorToast(path==='/slack'?'웹훅 종류와 주소, 선택한 프로젝트를 확인하세요.':({428:'소유자 확인을 취소했습니다.',403:'권한 또는 확인 암호를 확인하세요.',422:'연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.',409:'작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.',429:'승인 대기 요청은 최대 5건입니다.',401:'키가 만료되었습니다.'})[r.status]||'요청을 처리하지 못했습니다.')
       return false
     }
     if(path==='/jobs')pendingSubmission.reset()
     return true
-  }catch{showErrorToast(path==='/jobs'&&body.requestId?'응답을 받지 못했습니다. 최근 작업을 확인하세요. 같은 탭에서 동일한 요청을 다시 보내면 중복 접수를 방지합니다.':'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.')}
+  }catch{
+    if(onError){onError({reason:'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.'});return false}
+    showErrorToast(path==='/jobs'&&body.requestId?'응답을 받지 못했습니다. 최근 작업을 확인하세요. 같은 탭에서 동일한 요청을 다시 보내면 중복 접수를 방지합니다.':'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.')}
   finally{sending=false;refresh()}
 }
 

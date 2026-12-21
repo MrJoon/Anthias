@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Apply and commit** saves a reviewed change without pushing, and **Match latest source** moves a result onto newer commits, checks it again and asks for a fresh review.
 - Run two tasks in different conversations in one project, with up to three jobs across the server. Local and owner requests queue automatically at capacity. Each AI handles two calls at a time, and stopping a job also cancels its waiting calls.
 - Eligible tasks recover once per conversation after restart, within the same limits. You can review, apply, publish or undo a finished task while another runs. Existing push checks still apply.
 - Local `/state` reports concurrency limits and why queued requests are waiting. Quota estimates now reserve 2 percentage points of five-hour quota and 1 of weekly quota per running task until each window has three samples.
@@ -18,6 +19,7 @@
 
 ### Changed
 
+- Applying a change with unmet review items now needs an explicit confirmation in the browser, and every refusal explains why.
 - A single AI call can run for up to 30 minutes instead of 10.
 - Review findings are recognized in more formats, survive a resumed task and can no longer be cut off by a long review. A review without a readable verdict counts as unconfirmed.
 - Risk detection covers sign-in, password and permission changes, including instructions added while a task runs.

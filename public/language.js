@@ -12,6 +12,38 @@ group('웹훅 · 접속 인증과 작업 알림|인증 채널|작업 알림은 �
 group('기본 LLM · 메인 대화 설정|기본 LLM 설정|기본 LLM (메인 대화)|기본 LLM|기본 LLM 저장|자동 선택 사용 중|기본값 해제|모델 선택|자동 모델|자동 추론|연결 확인|로그인 필요|미설치|사용 가능|확인 필요|연결 확인 필요|Google 로그인|기본 디자인 도구를 저장했습니다.|프로젝트 조회 확인|응답 확인|로그인됨 · 연결 확인 필요|자동 배정|자동 모드 보존 한도|새 프로젝트 만들기|새 프로젝트|프로젝트 이름|바로 만들기|만들고 등록|파일 업로드|GitHub 가져오기|목록 관리|원격 생성 권한|승인|거절|복사|작업 요청|작업 요청 · 승인 필요|메시지|예약할 작업|작업 옵션|파일 또는 사진 첨부|검색|대화 검색|라이트|다크|앱 설치|앱 업데이트 확인','Default LLM · Chat|Default LLM settings|Default chat LLM|Default LLM|Save default LLM|Auto enabled|Clear default|Select model|Automatic model|Auto effort|Check connection|Sign in required|Not installed|Ready|Check required|Check connection|Google sign-in|Default design tool saved.|Project access verified|Response and verified|Signed in · verify connection|Auto routing|Quota reserve|Create project|New project|Project name|Create now|Create and register|Upload files|Import from GitHub|Manage list|Remote creation|Approve|Reject|Copy|Request a task|Request a task · approval required|Message|Schedule a task|Task options|Attach files or photos|Search|Search chats|Light|Dark|Install app|Check for updates')
 group('5시간 잔여 한도|구독 한도 실측|비교 설정|비교 시작|기본 점수|5시간|주간|표본 수집 중|사용 토큰|입력|출력|API 환산액|요청|최근 7일|최근 30일|오늘|전체|전체 프로젝트|미측정|미확인|전송|보내기|완료|대기|개발|검토|구독 잔여량|연결됨|● 연결됨|지금 실행|취소|저장|적용|확인 후 실행','5-hour quota remaining|Measured quota|Compare|Start comparison|Base score|5 hours|Weekly|Collecting samples|Tokens|Input|Output|API equivalent|Requests|Last 7 days|Last 30 days|Today|All|All projects|Unmeasured|Unknown|Send|Send|Done|Idle|Develop|Review|Quota remaining|Connected|● Connected|Run now|Cancel|Save|Apply|Confirm and run')
 Object.assign(en,{
+  '반영':'Apply',
+  '반영하고 커밋':'Apply and commit',
+  '커밋 완료':'Committed',
+  '커밋 훅은 실행되지 않습니다.':'Git hooks do not run.',
+  '최신 원본에 맞추기':'Move to latest HEAD',
+  '최신 원본에 옮기고 검증 중입니다.':'Moving changes to the latest HEAD and validating them.',
+  '최신 원본에 맞췄습니다. 변경을 다시 확인하세요.':'Moved to the latest HEAD. Review the changes again.',
+  '작업 이후 원본의 커밋이 바뀌었습니다.':'The original repository’s HEAD changed after this task started.',
+  '원본에 커밋하지 않은 변경이 있습니다.':'The original repository has uncommitted changes.',
+  '비교한 작업 내용이 바뀌었습니다. 변경 비교를 다시 열어 주세요.':'The task changed after review. Reopen the comparison.',
+  '변경 검증에 실패했습니다. 검증 결과를 확인하세요.':'Validation failed. Check the validation results.',
+  '변경 검증을 통과해야 푸시할 수 있습니다.':'Changes must pass validation before pushing.',
+  '미충족 검토 항목':'Unmet review items',
+  '미충족 검토 항목이 있습니다. 항목을 확인해 주세요.':'Some review items are unmet. Review the remaining items.',
+  '미충족 항목을 확인했고 변경을 반영합니다.':'I reviewed the unmet items and want to apply these changes.',
+  '최신 원본에 옮기는 중 충돌했습니다.':'Changes conflict with the latest HEAD.',
+  '이어서 작업으로 해결을 요청하세요.':'Use Continue task to ask for a fix.',
+  '최신 원본에 옮길 변경이 없습니다.':'There are no changes to move to the latest HEAD.',
+  '옮기는 데 필요한 이전 Git 개체가 없습니다.':'Git objects required to move the changes are missing.',
+  '변경을 최신 원본에 옮기지 못했습니다.':'Could not move changes to the latest HEAD.',
+  '작업이 처리 중입니다. 잠시 후 다시 시도하세요.':'The task is being processed. Try again shortly.',
+  '현재 작업 상태에서는 요청을 처리할 수 없습니다.':'This action is unavailable in the task’s current state.',
+  '커밋 메시지를 확인하세요.':'Check the commit message.',
+  '푸시 대상을 다시 확인하세요.':'Check the push destination again.',
+  '원본에 반영하고 다음 브랜치로 푸시할까요?':'Apply changes and push to this branch?',
+  '커밋은 완료됐지만 푸시하지 못했습니다.':'The commit succeeded, but the push failed.',
+  'Git 작업을 완료하지 못했습니다.':'The Git operation failed.',
+  '비교할 수 없습니다. 작업 폴더와 변경 파일 크기를 확인해 주세요.':'Could not compare changes. Check the task folder and the size of the modified files.',
+  '변경 비교를 불러오지 못했습니다.':'Could not load the comparison.',
+  '검토한 변경을 원본 작업 폴더에 반영할까요? Git 커밋은 생성하지 않습니다.':'Apply the reviewed changes to the original working tree without creating a commit?',
+  '구문 검사·테스트가 실행되지 않은 미검증 변경입니다. 그래도 푸시할까요?':'These changes have no syntax check or test results. Push anyway?',
+
   '정적 미리보기 · 이 PC에만 저장':'Static preview · stored on this PC only',
   '시안은 받았지만 미리보기를 만들지 못했습니다. 개발 요청에는 첨부할 수 있습니다.':'The design arrived but could not be previewed. You can still attach it to a development request.',
   '자동 배정을 끄면 직접 선택한 AI만 사용하고 예약 실행은 멈춥니다. 대화는 기본 LLM을 사용합니다.':'When off, tasks use your chosen AI, schedules pause and chat uses the default LLM.',
@@ -206,7 +238,7 @@ export function mountLanguage(){
   }
   document.documentElement.lang='en'
   document.title='Anthias · Workspace'
-  const controls='#fresh>span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b'
+  const controls='#fresh>span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b,#review p,#review label span'
   const skip='[translate=no],[data-language],.quota-tasks,#messages .question,#messages .prose,#messages .usageItem,#threads,#threadList,#jobs,#timeline,#intro,pre,code,textarea,.prose,#repo,#quickRepo'
   function convert(node){
     if(node.nodeType===3){

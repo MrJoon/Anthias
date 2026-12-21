@@ -109,7 +109,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     let data={}
     try{data=await res.json()}catch{}
     if(res.status===401&&data.local)throw Error('로컬 인증 키가 맞지 않습니다. 서버를 실행한 사용자 계정에서 다시 실행하세요.')
-    if(!res.ok)throw Error('요청 실패 '+path+' ('+res.status+')')
+    if(!res.ok)throw Error(typeof data?.reason==='string'&&data.reason?data.reason:'요청 실패 '+path+' ('+res.status+')')
     return data
   }
 
@@ -166,18 +166,16 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       const job=((await request('/state')).jobs||[]).find(j=>j.id===id)
       if(!job)return fail('작업을 찾을 수 없습니다. ('+id+')')
       const change=await request('/diff/'+id)
-      const open=(job.quality?.evidence?.verdicts||[]).filter(v=>v.status==='미충족')
       if(command==='diff'){
-        if(args.json){print(JSON.stringify({id,status:job.status,validation:job.validation,open,hash:change.hash,diff:change.diff},null,2));return 0}
-        print(`[${job.status}] 검증 ${!job.validation?'없음':!job.validation.ok?'실패':job.validation.unverified?'미검증':'통과'} · 미충족 ${open.length}건${job.applied?' · 반영됨':''}`)
+        const open=change.unmet??(job.quality?.evidence?.verdicts||[]).filter(v=>v.status==='미충족')
+        const validation=change.validation??job.validation
+        if(args.json){print(JSON.stringify({id,status:job.status,validation,open,hash:change.hash,diff:change.diff,source:change.source},null,2));return 0}
+        print(`[${job.status}] 검증 ${!validation?'없음':!validation.ok?'실패':validation.unverified?'미검증':'통과'} · 미충족 ${open.length}건${job.applied?' · 반영됨':''}`)
         for(const v of open)print('- [미충족] '+(v.item||v.reason))
         print(change.diff||'변경된 파일이 없습니다.')
         return 0
       }
-      if(!change.diff)return fail('반영할 변경이 없습니다.')
-      if(job.validation?.ok===false||open.length)return fail('검증 실패 또는 미충족 항목이 있어 반영하지 않았습니다. diff로 확인하세요.')
-      try{await request('/control',{action:'apply',id,hash:change.hash})}
-      catch(e){return fail(/\(409\)/.test(e.message)?'반영할 수 없습니다. 원본에 미커밋 변경이 있거나, 작업 이후 커밋이 바뀌었거나, 다른 작업이 실행 중입니다.':e.message)}
+      await request('/control',{action:'apply',id,hash:change.hash})
       print('원본에 반영했습니다(커밋 안 함) · '+id)
       return 0
     }
