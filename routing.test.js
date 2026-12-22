@@ -188,6 +188,14 @@ test('실력이 비슷하면 곧 초기화되어 버려질 5시간·주간 한�
   for(const stale of [five(60,-1),{five:60}])assert.equal(rowOf(contest(0,{},{Codex:five(90,4.5),Gemini:stale}),'Gemini').spare,0)
 })
 
+test('여러 AI의 한도가 곧 초기화되면 더 많이 버려질 쪽을 앞세운다',()=>{
+  // Both would lose quota at the next reset; the bonus must not flatten them to the same maximum.
+  const quota={Codex:five(79,1.6),Gemini:five(80,.6)}
+  const ranked=balance([{name:'Codex',quality:.5,score:.5},{name:'Gemini',quality:.5,score:.5}],plain,quota)
+  assert(rowOf(ranked,'Gemini').spare>rowOf(ranked,'Codex').spare)
+  assert(rowOf(ranked,'Codex').spare>.2)
+})
+
 test('Grok의 기간 한도는 주간 창으로 읽어 초기화 여유를 반영한다',()=>{
   const quota={Codex:week(90,120),Grok:{planRemaining:50,planResetAt:NOW+6*HOUR}}
   const ranked=balance(recommend(['Codex','Grok'],{},quota,plain),plain,quota)

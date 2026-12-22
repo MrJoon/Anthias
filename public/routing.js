@@ -295,8 +295,10 @@ export const skillMargin=job=>Math.min(MARGIN_CAP,MARGIN[workLevel(job)]*(MARGIN
 // The full bonus outweighs a 30-point quota gap (.10) plus the default AI boost (.09), but stays below
 // the maximum load (.32), unsupported model (.35) and nearly empty quota (.4) penalties.
 const SPARE_BONUS=.3
-// About 60% left with an hour of the five-hour window to go, or 40% with half a day of the week to go.
-const SPARE_FULL=.35
+// S-shaped: little expiring quota earns almost nothing, about 60% left with an hour of the five-hour window
+// to go earns ~85% of the bonus, and larger amounts approach the maximum instead of capping, so several AIs
+// with expiring quota still rank by how much would be lost.
+const SPARE_FULL=.28
 // Share of a window likely to expire unused. Squared, because early in a window there is still time to
 // spend it. A reset time already in the past means the reading is stale, not that quota is expiring.
 function expiring({pct,resetMs},windowMs){
@@ -369,7 +371,7 @@ export function balance(rows,job={},quota={},main=null,jobs=[]){
   for(const row of usable){
     // The epsilon keeps a gap of exactly the margin inside despite rounding.
     if(skill(row)<bar-1e-9)continue
-    row.spare=SPARE_BONUS*Math.min(1,row.expiring/SPARE_FULL)
+    row.spare=SPARE_BONUS*(1-Math.exp(-((row.expiring/SPARE_FULL)**2)))
     row.score+=row.spare
     row.headroom=Math.round((row.headroom+row.spare)*10000)/10000
   }
