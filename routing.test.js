@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {classify,learn,recommend,balance,peerScores,forecast as routingForecast} from './public/routing.js'
-import {plan,forecast} from './public/planner.js'
+import {plan,forecast,fixRequest} from './public/planner.js'
 
 test('모델별 재작업률과 실패 이력을 학습해 품질 점수에 반영',()=>{
   const jobs=[
@@ -309,6 +309,58 @@ test('수동 평가가 없으면 반영 결과를 쓰고 터미널 보고는 절
   assert.equal(learn([{...job({applied:1}),steps:[{name:'Codex',role:'개발',status:'완료',rating:-1}]}]).debug.Codex.signal,-1)
   assert.equal(bucket({synced:true,validation:{ok:true}}).weightSum,.5)
   assert.equal(bucket({synced:true,validation:{ok:false}}).reworkRate,1)
+})
+
+const tested={ok:true,tests:{ran:true,ok:true}}
+const applied=extra=>({id:'parent',prompt:'버그 수정',applied:1,validation:tested,steps:[
+  {name:'Codex',role:'개발',model:'gpt-6.2-sol',status:'완료'},{name:'Claude',role:'검토',status:'완료'}],...extra})
+
+test('수정 요청과 기능 추가·모양 변경 요청을 구분한다',()=>{
+  for(const prompt of ['버튼이 안 된다','결과가 틀렸다. 다시 계산해 줘','추가한 버튼이 안 돼','오류가 나. 빈 값 검사를 추가해 줘',
+    '버그 고치고 테스트도 추가해 줘','오류 수정','다시 해 줘','저장이 되지 않아요','It is still broken','This is wrong, fix it and add a test',
+    "The menu doesn't open",'Fix the header'])assert.equal(fixRequest(prompt),true,prompt)
+  for(const prompt of ['검색 기능을 추가해 줘','오류 메시지 화면을 추가해 줘','오류나 경고를 표시하는 기능을 추가해 줘','오류가 나면 알림을 보내는 기능을 추가해 줘',
+    '다시 시도 버튼을 만들어 줘','원본을 건드리면 안 돼. 필터를 추가해 줘','버튼 색을 파란색으로 바꿔 줘','왜 틀렸는지 설명해 줘',
+    'Add a toast when it fails','Add an error page','Use a fixed header','Thanks for the fix, now add search','',undefined])assert.equal(fixRequest(prompt),false,String(prompt))
+})
+
+test('수정을 요청한 이어가기만 앞 작업의 마지막 개발 단계를 재작업으로 센다',()=>{
+  const child=extra=>({id:'child',parentId:'parent',prompt:'버튼이 안 돼. 고쳐 줘',steps:[{name:'Gemini',role:'개발',status:'완료'}],...extra})
+  const codex=extra=>learn([child(extra),applied()]).debug.Codex
+  const summary=bucket=>[bucket.reworkRate,bucket.signal]
+  for(const extra of [{},{parentId:undefined,continueFrom:'parent'},{prompt:'The total is wrong, fix it'},{prompt:'고마워',turns:['여전히 오류가 나']}]){
+    const bucket=codex(extra)
+    assert.deepEqual(summary(bucket),[1,-.25],JSON.stringify(extra))
+    assert.deepEqual(summary(bucket.models['gpt-6.2-sol']),[1,-.25])
+  }
+  for(const extra of [{prompt:'검색 기능을 추가해 줘'},{prompt:'충돌 오류를 고쳐 줘',resolve:true},{status:'거절'},{status:'취소됨'},{parentId:'other'}])
+    assert.deepEqual(summary(codex(extra)),[0,.5],JSON.stringify(extra))
+
+  // Only the final development step is blamed, not the review or an earlier attempt by another AI.
+  const steps=[{name:'Codex',role:'개발',status:'완료'},{name:'Claude',role:'검토',status:'완료'},{name:'Grok',role:'수정',status:'완료'}]
+  const stats=learn([child(),applied({steps})])
+  assert.deepEqual([stats.debug.Codex.reworkRate,stats.review.Claude.reworkRate,stats.debug.Grok.reworkRate],[0,0,1])
+})
+
+test('외부 채점은 담당 AI와 모델 통계에 반영되고 추론한 신호보다 우선한다',()=>{
+  const grade=(result,extra,later=[])=>learn([...later,applied({grade:{result,source:'bridge',note:'비공개 메모',at:1},...extra})])
+  const summary=b=>[b.n,b.pass,b.reworkRate,b.signal]
+  const failed=grade('fail')
+  for(const bucket of [failed.debug.Codex,failed.debug.Codex.models['gpt-6.2-sol']])assert.deepEqual(summary(bucket),[1,0,1,-.5])
+  assert.equal(failed.review.Claude.reworkRate,0)
+  assert.doesNotMatch(JSON.stringify(failed),/비공개|버그 수정/)
+
+  const fix={id:'child',parentId:'parent',prompt:'다시 고쳐 줘',steps:[]}
+  for(const [extra,later] of [[{}],[{validation:{ok:false}}],[{applied:undefined,undone:1}],[{},[fix]]]){
+    const {Codex}=grade('pass',extra,later).debug
+    for(const bucket of [Codex,Codex.models['gpt-6.2-sol']])assert.deepEqual(summary(bucket),[1,1,0,.5])
+  }
+  // One failure is counted once, even when the checks failed as well.
+  const twice=grade('fail',{validation:{ok:false},steps:[{name:'Grok',role:'개발',status:'완료'},{name:'Codex',role:'개발',status:'완료'}]}).debug
+  assert.deepEqual([twice.Grok.pass>0,twice.Grok.reworkRate,twice.Codex.pass],[true,0,0])
+  // Unknown values are ignored, and the sample limit stays at 30.
+  assert.equal(grade('maybe').debug.Codex.signal,.5)
+  assert.equal(learn(Array(40).fill(applied({grade:{result:'fail'}}))).debug.Codex.n,30)
 })
 
 test('learn은 이미 저장된 읽기 전용 작업의 noPatch를 실패로 세지 않고 부분 수정 요청은 실패로 유지한다',()=>{

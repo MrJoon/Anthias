@@ -1,4 +1,4 @@
-import {plan,estimate,models,forecast,readOnlyRequest,classify} from './planner.js'
+import {plan,estimate,models,forecast,readOnlyRequest,classify,fixRequest} from './planner.js'
 export {forecast,classify}
 
 export const categories={
@@ -53,9 +53,28 @@ function learnOpinions(job,stats){
   }
 }
 
+const gradeOf=job=>['pass','fail'].includes(job?.grade?.result)?job.grade.result:null
+
+// Passing tests do not prove a result right. A follow-up that asks for a correction says it was not.
+// Saved tasks list the follow-up first, so the earlier tasks are collected before anything is counted.
+function correctedTasks(jobs){
+  const ids=new Set()
+  for(const job of jobs){
+    const parent=job?.parentId||job?.continueFrom
+    if(!parent||job.resolve||job.chat||job.synced||['거절','취소됨'].includes(job.status))continue
+    // Resuming a task replaces its prompt. The first one is what followed the earlier result.
+    if(fixRequest(job.turns?.[0]??job.prompt))ids.add(parent)
+  }
+  return ids
+}
+
 // People working alone rarely press a rating button. Use what happened to the change instead.
-function outcomeSignal(job){
+function outcomeSignal(job,corrected=false){
+  // A check made outside Anthias outranks everything inferred here.
+  const grade=gradeOf(job)
+  if(grade)return grade==='pass'?1:-1
   if(job.undone&&!job.applied)return -1
+  if(corrected)return -.5
   if(job.quality?.evidence?.verdicts?.some(v=>v.status==='미충족'))return -.5
   const tested=job.validation?.ok===true&&job.validation.tests?.ran===true&&job.validation.tests.ok===true
   // Applied without a passing test run is weaker evidence than both together.
@@ -82,17 +101,21 @@ function recordBucket(a,step,reworked,signal=0,scale=1,failed=false){
 // Summaries have no prompt, file, user or session data.
 export function learn(jobs){
   const stats={}
-  for(const job of Array.isArray(jobs)?jobs:[]){
+  const list=Array.isArray(jobs)?jobs:[]
+  const correctedIds=correctedTasks(list)
+  for(const job of list){
     const steps=Array.isArray(job?.steps)?job.steps:[]
     let seenSame=new Set()
     const resumes=new Set(job?.resumes||[])
-    const failedValidation=job?.validation?.ok===false||(job?.noPatch===true&&!readOnlyRequest(job?.prompt))||Boolean(job?.undone&&!job?.applied)
+    const last=steps.findLast(s=>s?.status==='완료'&&['개발','수정'].includes(s.role))
+    const grade=last?gradeOf(job):null
+    const corrected=!grade&&correctedIds.has(job?.id)
+    const failedValidation=!grade&&(job?.validation?.ok===false||(job?.noPatch===true&&!readOnlyRequest(job?.prompt))||Boolean(job?.undone&&!job?.applied))
     let markedValidation=false
     learnOpinions(job||{},stats)
     // Terminal work is reported by the agent that did it, so it counts half.
     const scale=job?.synced?.5:1
-    const last=steps.findLast(s=>s?.status==='완료'&&['개발','수정'].includes(s.role))
-    const signal=job?.synced?0:outcomeSignal(job||{})
+    const signal=job?.synced&&!grade?0:outcomeSignal(job||{},corrected)
     for(let i=steps.length-1;i>=0;i--){
       const step=steps[i]
       if(!step||environmentFailure(step)||COUNCIL.has(step.role)||step.role==='대화'||!['완료','실패','검증 실패'].includes(step.status)||step.role==='계획')continue
@@ -107,6 +130,9 @@ export function learn(jobs){
         reworked=failed=true
         markedValidation=true
       }
+      // Checked last so an earlier step is never blamed in place of the final one.
+      if(step===last&&corrected)reworked=true
+      if(step===last&&grade==='fail')reworked=failed=true
       const group=stats[key]??={}
       const a=group[step.name]??={...blankBucket(),models:{}}
       recordBucket(a,step,reworked,step===last?signal:0,scale,failed)

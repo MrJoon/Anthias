@@ -270,6 +270,8 @@ function launch(job){
   delete job.routing
   delete job.quality
   delete job.undone
+  // A grade belongs to the result it checked.
+  delete job.grade
   // This result is being changed: it no longer matches what a later task took over, and it
   // replaces its own parent only once it finishes again.
   delete job.supersededBy
@@ -345,7 +347,7 @@ function history(remote,includeChat=false){
     const owner=job.status===pending&&approvableSession(job)
     return owner?{...job,sessionApprovalUntil:owner.expires}:job
   })
-  return recent.map(({dir,steps,parts,hold,ports,receipt,routing,meter,trial,parentPrompt,conflictFiles,startStamp,attachments,...j})=>({
+  return recent.map(({dir,steps,parts,hold,ports,receipt,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,...j})=>({
     ...j,...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),steps:steps.map(({rating,...s})=>({...s,text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))
   }))
 }
@@ -1444,6 +1446,23 @@ function handler(external){
       step.rating=body.rating
       save()
       return reply(200)
+    }
+    const grading=/^\/jobs\/([^/]+)\/grade$/.exec(req.url)
+    if(grading){
+      // Grades steer every later assignment, so only this computer may record them.
+      if(external)return reply(403)
+      const {result,note='',source='local'}=body
+      if(!['pass','fail'].includes(result)||typeof note!=='string'||note.length>500||
+         typeof source!=='string'||!/^[\w .:-]{1,40}$/.test(source))return reply(400,{reason:'결과는 pass 또는 fail이고 메모는 500자 이하여야 합니다.'})
+      // Not limited to the viewed project: jobs.json holds the tasks of all of them.
+      const job=jobs.find(j=>j.id===grading[1])
+      if(!job)return reply(404,{reason:'작업을 찾을 수 없습니다.'})
+      if(porting.has(job.id)||manage.busy(job))return reply(409,integrationBusy)
+      if(!job.steps.some(s=>['개발','수정'].includes(s.role)&&s.status==='완료'))
+        return reply(409,{error:'unavailable',reason:'완료된 개발 단계가 없어 채점할 수 없습니다.'})
+      job.grade={result,source,note:note.trim(),at:Date.now()}
+      save()
+      return reply(200,{id:job.id,grade:job.grade})
     }
     if(!remote && req.url==='/project'){
       if(managing) return reply(409)

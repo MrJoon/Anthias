@@ -22,6 +22,7 @@
 - Multi-LLM Discuss mode with independent opinions, rebuttals, peer ratings and a conclusion.
 - Session memory that carries goals, decisions and open issues between tasks and tools.
 - `bridge.mjs` commands to open a signed-in browser, hand over tasks, inspect and apply changes, and record work from other terminals.
+- `node bridge.mjs grade <task ID> --result pass|fail [--note text]` records a result you checked outside Anthias, for a task in any project. Automatic routing counts a fail against the AI and model that finished the work, and a pass as a strong success. Only the host computer can record grades. Continuing the task with new work clears its grade.
 - One automatic fix and a second review when a reviewer reports an unmet requirement.
 - Separate design defaults, Google Stitch Canvas requests, and Claude HTML designs rendered locally without publishing.
 - Mobile project creation and uploads, device access, approval and recovery, and private webhook destinations.
@@ -58,6 +59,7 @@
 
 ### Fixed
 
+- Automatic routing no longer counts a task as a clean success just because its tests passed. When you continue from a result and ask for a correction, in Korean or English, the earlier task counts as rework for its last development AI and model. Adding a feature or resolving a source conflict does not count against it.
 - Split tasks no longer stop just because two lanes edited the same file. Edits in different places are merged. Only a real conflict puts the merge on hold, and the combined folder then stays as it was.
 - A split task whose merge is on hold no longer looks empty. The task note names the conflicting files and lanes, and task details, `bridge.mjs status` and `bridge.mjs diff` list each lane's changed files and folder. `diff <task ID> --lane N` prints one lane's patch.
 - Verification no longer passes a broken `.js` file that uses `import` or `export` in a project without `"type": "module"`. Node 24 accepted such files in its syntax check.

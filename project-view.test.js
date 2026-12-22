@@ -205,6 +205,45 @@ printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"F
   assert.doesNotMatch(fs.readFileSync(join(first,'nested','app.js'),'utf8'),/added by test/)
 
   assert.equal((await state({origin:external,secret:grant.secret,view:'second'})).projectId,'default')
+  const total=async field=>Object.values((await state()).stats).reduce((sum,group)=>sum+(group.Codex?.[field]||0),0)
+  const measure=async()=>({pass:await total('pass'),signal:await total('signal'),n:await total('n')})
+  const saved=id=>JSON.parse(fs.readFileSync(join(base,'jobs.json'),'utf8')).find(job=>job.id===id)
+  const gradePath='/jobs/'+secondJob.id+'/grade'
+  const ungraded=await measure()
+  // The task belongs to the second project, while the command runs in the first one's folder.
+  const failing=await jsonBridge(['grade',secondJob.id,'--result','fail','--note',' 숨은 테스트 실패 '])
+  assert.equal(failing.id,secondJob.id)
+  const {at,...recorded}=saved(secondJob.id).grade
+  assert.deepEqual(recorded,{result:'fail',source:'bridge',note:'숨은 테스트 실패'})
+  assert(at>0)
+  const failedStats=await measure()
+  assert(failedStats.pass<ungraded.pass&&failedStats.signal<ungraded.signal&&failedStats.n===ungraded.n)
+  assert.doesNotMatch(JSON.stringify((await state()).stats),/숨은 테스트/)
+  const passing=await bridge(['grade',secondJob.id,'--result','pass'],{cwd:home})
+  assert.equal(passing.code,0,passing.err)
+  assert.match(passing.out,/통과/)
+  const passedStats=await measure()
+  assert(passedStats.pass>failedStats.pass&&passedStats.signal>failedStats.signal)
+
+  for(const [args,options,code] of [[[secondJob.id]],[[secondJob.id,'--result','maybe']],[['not-an-id','--result','pass']],
+    [[secondJob.id,'--result','fail'],{worker:true}],[[secondJob.id,'--result','fail'],{baseUrl:external,apiKey:owner}],
+    [[secondJob.id,'--result','fail','--project','First'],{},1]])
+    assert.equal((await bridge(['grade',...args],options)).code,code??2,args.join(' '))
+  for(const secret of [key,grant.secret,member])await post(gradePath,{result:'fail'},{origin:external,secret,view:'second',status:403})
+  await post(gradePath,{result:'fail'},{...phone,status:403})
+  const foreign=await fetchImpl(local+gradePath,{method:'POST',body:JSON.stringify({result:'fail'}),
+    headers:{...requestHeaders(local,'second'),origin:'https://evil.example'}})
+  assert.equal(foreign.status,403)
+  for(const body of [{result:'maybe'},{result:'fail',note:'x'.repeat(501)},{result:'fail',note:1},{result:'fail',source:'<b>'}])
+    await post(gradePath,body,{status:400})
+  await post('/jobs/unknown/grade',{result:'fail'},{status:404})
+  assert.equal(saved(secondJob.id).grade.result,'pass')
+  // Notes about a grade stay on this computer.
+  await post('/jobs/'+firstJob.id+'/grade',{result:'pass',note:'비공개 메모'})
+  assert.equal((await state()).jobs.find(j=>j.id===firstJob.id).grade.source,'local')
+  const seenRemotely=(await state({origin:external,secret:key})).jobs.find(j=>j.id===firstJob.id)
+  assert(seenRemotely&&!('grade' in seenRemotely))
+
   await post('/project',{action:'default',id:'second'},phone)
   assert.equal((await state()).projectId,'second')
   assert.equal((await state(inFirst)).projectId,'default')
@@ -213,6 +252,7 @@ printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"F
   await post('/manage',{action:'remove',projectId:'second',id:'default'},inSecond)
   assert.deepEqual(await state({...inFirst,status:409}),{error:'project'})
   const reserved=await post('/jobs',{...task,queue:true,when:Date.now()+60000},{...inSecond,status:202})
+  await post('/jobs/'+reserved.id+'/grade',{result:'pass'},{...inSecond,status:409})
   const queued=await jsonBridge(['status',reserved.id],{cwd:second})
   assert.equal(queued.waiting,'scheduled')
   assert.equal((await jsonBridge(['sessions'],{cwd:second})).find(row=>row.session===session).status,'대기')

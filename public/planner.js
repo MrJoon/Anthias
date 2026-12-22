@@ -163,6 +163,35 @@ export function expectsPatch(prompt){
   return POSITIVE_EDIT.test(text.replace(PROHIBITED_EDIT,' ').replace(CHANGE_NOUN,' '))
 }
 
+// Says outright that the earlier result is wrong, so it counts even next to an addition.
+const COMPLAINT=[
+  /고쳐(?!졌|진|지)|고쳐지지\s*않|고치(?!지\s*(?:말|않|마))|틀렸(?!을|다면|으면)|잘못\s*(?:됐|되었|된\s*(?:것|거|듯)|했|나(?:와|온|옴|오))/,
+  /(?:^|[^가-힣])안\s*(?:(?:돼|됩|된다|됨|됐|나와|나옴|나온다|보여|보임|보인다|열려|열린다|눌려|눌린다|고쳐)(?!도|야|면)|되(?:네|고|는데|어))/,
+  /(?:(?:동작|작동|일치)하|되|보이|나오|열리|맞|바뀌)지\s*않(?:아(?!야|도)|습|는다(?!면)|네|음|고\s*있)/,
+  /깨(?:져|졌|짐|진다|지네|지고)|망가(?:져|졌|짐|진)|먹통|여전히|아직도|재발|누락(?:됐|되었)|빠뜨렸|빼먹었|빠졌(?!을|다면|으면)|되돌려\s*(?:줘|주|놔)|원래대로/,
+  /(?:버그|오류|에러|예외|문제)(?:\s*(?:메시지|문구|화면|페이지|로그))?(?:\s*(?:이|가|도|는)\s*|\s+)(?:나(?=$|[\s.,!?~요네고서]|는데)|난다|났|납니다|떠|뜨네|뜨고|뜨는데|뜬다|떴|있어|있다|있습|있네|있음|생겨|생겼|생긴다|발생해|발생했|발생한다|발생합|발생함|계속)(?!도|야|을|면|다면|으면)/,
+  /(?:버그|오류|에러|예외)(?:를|을|도|부터)?\s*(?:[^\s.,]+\s+)?(?:수정|해결|잡아)(?!(?:하|되)?면|(?:하|되)?지\s*(?:말|않|마)|\s*(?:이력|기록|내역|목록))/,
+  /다시\s*(?:(?:해|만들어|짜|써|작업해)\s*(?:$|[.,!]|줘|주세|주시|봐|달)|(?:수정|작성|구현)(?!하기|\s*(?:버튼|기능|메뉴)))/,
+  /\bfix(?:es|ing)?\b|\bnot\s+(?:working|fixed|correct|right)\b|\bno longer\s+(?:works?|loads?|opens?|shows?)\b/i,
+  /\b(?:does|did|is|are|was)(?:n['’]?t|\s+not)\s+(?:\w+\s+)?(?:work|open|load|show|render|save|respond|match|fixed|correct|right)(?:s|ing|ed)?\b/i,
+  /(?:\b(?:is|are|was|were|looks?|seems?|got|gets|went|still)|['’](?:s|re))\s+(?:\w+\s+)?(?:wrong|broken|incorrect)\b/i,
+  /\bstill\s+(?:\w+\s+)?(?:fail|crash|show)(?:s|es|ing)?\b|\b(?:it|this|that|you)\s+(?:broke|breaks|fails|failed|crashes|crashed)\b|\b(?:try|do\s+(?:it|this|that))\s+again\b/i
+]
+// These words also describe features ("add an error page"), so an addition outweighs them.
+const DEFECT=/버그|오류|에러|틀[렸린려리]|잘못|(?:^|[^가-힣])안\s*[되돼됩된됨됐]|실패|깨[지진]|누락|이상(?:해|하게)|다시|문제(?:를|점)?\s*해결|\b(?:bugs?|errors?|wrong(?:ly)?|broken?|incorrect(?:ly)?|again|crash(?:es|ed|ing)?|fail(?:s|ed|ing|ures?)?|regressions?|redo|revert|mistakes?)\b/i
+const DEFECT_LABEL=/(?:오류|에러|버그|실패|예외)\s*(?:메시지|문구|안내|알림|페이지|화면|로그|기록|목록|신고|제보)|다시\s*(?:시도|시작|보기|열기|하기|듣기|재생|불러오기)\s*(?:버튼|기능|메뉴|링크|화면|옵션)|\b(?:errors?|bugs?|crash|failure)\s+(?:messages?|pages?|logs?|reports?|reporting|tracker|states?|codes?)\b/gi
+const ADDITION=/추가(?!한|된|했|하신|해\s*준)|만들(?:자|고|어(?:\s*(?:줘|주세|주시|달|라)|\s*$))|구현(?!한|된|했|이|은)|넣어\s*(?:줘|주)|\b(?:add|create|implement|introduce|support)\b/i
+const CONDITION=/[^\s.,!?]*(?:면|서는?)\s*안\s*[되돼됩된][^\s.,!?]*|\b(?:when(?:ever)?|if|in case|once)\b[^.,;\n]*/gi
+const THANKS=/\bthank(?:s| you) for[^.,!\n]*/gi
+// Whether a follow-up asks to correct the earlier result rather than to extend or restyle it.
+export function fixRequest(prompt){
+  const text=String(prompt||'').replace(THANKS,' ').trim()
+  if(!text||explainOnly(text))return false
+  const complains=value=>COMPLAINT.some(re=>re.test(value))
+  if(ADDITION.test(text))return complains(text.replace(CONDITION,' '))
+  return complains(text)||DEFECT.test(text.replace(DEFECT_LABEL,' '))
+}
+
 function priceTokens(model,input,output){
   const rate=rates[model]
   if(!rate)return null

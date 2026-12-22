@@ -116,6 +116,13 @@ Split tasks (lanes) may edit the same file as long as the edits are in different
 
 Routing learns from your ratings. If you do not rate, it uses whether you applied or undid the change, test results and unmet items at half weight. Sign-in, permission, command option and network failures do not count against an AI. In discussions, participants rate each other and those scores have a small effect on similar work.
 
+Passing tests do not always mean the result was right, so routing also learns from two more signals. Both apply to the AI and the model that did the last development or fix step.
+
+- **Correction requests** — When you continue from a result and say it is wrong or broken, or ask for a fix, the earlier task counts as rework. Adding a feature, changing a style or asking an AI to resolve a source conflict does not count. This is judged from the wording of your request, so an unusual phrase can be missed.
+- **Outside checks** — If you checked a result yourself or with another test suite, record it with `node bridge.mjs grade <task ID> --result pass|fail`. A fail counts as a failure and a pass as a strong success. A grade takes priority over correction requests, undo and Anthias's own test results.
+
+Routing statistics keep only counts and scores, never your requests or notes.
+
 Each chat keeps a short **Session memory** of its goal, decisions and open issues and passes it to the next task. You can edit or clear it under **Task options**.
 
 ## Running several conversations at once
@@ -167,7 +174,10 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 | `node bridge.mjs diff <task ID>` | Show the change and its checks. For a task with its merge on hold, show the reason and each lane's changed files and folder. |
 | `node bridge.mjs diff <task ID> --lane <number>` | Print the patch of one lane of a split task. |
 | `node bridge.mjs apply <task ID>` | Apply a change you have read. It does not commit. |
+| `node bridge.mjs grade <task ID> --result pass\|fail` | Record a result you checked outside Anthias, so routing learns from it. Add `--note "text"` for a reason. |
 | `node bridge.mjs pull` · `sync` | Read session memory, or record work done in another tool. |
+
+`grade` finds a task in any project by its ID and works only on the host computer. The task must be finished and have a completed development step. Grading again replaces the earlier grade, and continuing the same task with new work clears it. AI tools started by Anthias cannot grade tasks through the bridge.
 
 `apply` needs a clean working tree at the commit where the task started and no unmet items. It tells you why when it refuses. AI tools started by Anthias cannot use the bridge to start more tasks. Synced notes are not counted as AI usage.
 

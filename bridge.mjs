@@ -20,12 +20,13 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
   wait   <작업 ID> [--timeout <초>] [--json]   작업이 끝날 때까지 기다리기
   diff   <작업 ID> [--lane <번호>]   작업이 만든 변경과 검증 결과 보기 (--lane은 나눠 진행한 레인 하나의 패치)
   apply  <작업 ID>   확인한 변경을 원본에 반영 (커밋하지 않음)
+  grade  <작업 ID> --result pass|fail [--note <텍스트>] [--json]   외부에서 확인한 결과를 배정 학습에 기록 (이 PC에서만)
   open   이 PC의 브라우저를 로그인된 상태로 열기
   memory [--url <주소>] [--session <이름>] [--goal <텍스트>] [--summary <텍스트>] [--clear] [--json]
 프로젝트 옵션: --project <이름|ID|경로> (로컬에서는 현재 폴더로 자동 선택)
 환경 변수: ANTHIAS_URL (원격 HTTPS 또는 로컬), ANTHIAS_KEY (원격 Bearer 키), ANTHIAS_PORT 또는 PORT (기본 4317)`
 
-const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project','lane'])
+const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project','lane','note'])
 const MULTI_FLAGS=new Set(['decision','issue','resolve'])
 const BOOL_FLAGS=new Set(['json','no-timeline','clear','help'])
 const MODES=['Discuss','Auto','Review','Chat']
@@ -146,6 +147,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   if(!command||args.help)return command||args.help?(print(USAGE),0):fail(USAGE,2)
 
   if(worker&&['ask','apply','open'].includes(command))return fail('Anthias가 실행한 작업 안에서는 새 작업을 맡기거나 반영할 수 없습니다. 직접 처리하세요.',2)
+  if(worker&&command==='grade')return fail('Anthias가 실행한 작업은 결과를 직접 채점할 수 없습니다.',2)
 
   const targetUrl=args.url||baseUrl
   let origin,isLoopback=false
@@ -246,13 +248,17 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   if(!session||session.length>60)return fail('세션 이름은 1~60자여야 합니다.',2)
   const memoryPath='/sessions/memory?session='+encodeURIComponent(session)
 
-  const idCommand=['diff','apply','status','wait'].includes(command)
+  const idCommand=['diff','apply','status','wait','grade'].includes(command)
   const timeout=args.timeout===undefined?180:Number(args.timeout)
   if(idCommand&&!JOB_ID.test(rest[0]||''))return fail('작업 ID가 필요합니다.\n'+USAGE,2)
   if(args.lane!==undefined&&(command!=='diff'||!/^[1-9]\d{0,2}$/.test(args.lane)))return fail('--lane은 diff에서 1 이상의 레인 번호와 함께 사용하세요.',2)
   if(['ask','wait'].includes(command)&&(!Number.isFinite(timeout)||timeout<=0))return fail('--timeout은 양수(초)여야 합니다.',2)
   if(args.continue!==undefined&&(command!=='ask'||args.continue!==true&&!JOB_ID.test(args.continue)))return fail('--continue는 ask에서 작업 ID와 함께 또는 단독으로 사용하세요.',2)
-  if(!['pull','sync','diff','apply','status','wait','sessions','ask','memory','open'].includes(command))return fail('알 수 없는 명령: '+command+'\n'+USAGE,2)
+  if(command==='grade'){
+    if(!isLoopback)return fail('grade는 이 PC의 로컬 주소에서만 사용할 수 있습니다.',2)
+    if(!['pass','fail'].includes(args.result))return fail('--result는 pass 또는 fail이어야 합니다.',2)
+  }
+  if(!['pull','sync','diff','apply','status','wait','grade','sessions','ask','memory','open'].includes(command))return fail('알 수 없는 명령: '+command+'\n'+USAGE,2)
   const prompt=rest.join(' ').trim()
   const mode=args.mode||(args.continue?'Auto':'Discuss')
   if(command==='ask'){
@@ -317,6 +323,14 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
 
     if(idCommand){
       const id=rest[0]
+      if(command==='grade'){
+        // The server looks through every project. An explicit --project must still match the task.
+        if(args.project!==undefined)await findJob(id,state)
+        const result=await request('/jobs/'+id+'/grade',{result:args.result,source:'bridge',note:args.note||''})
+        if(args.json)print(JSON.stringify(result,null,2))
+        else print(`채점을 기록했습니다 · ${args.result==='pass'?'통과':'실패'} · ${id}`)
+        return 0
+      }
       const job=await findJob(id,state)
       if(command==='wait')return await waitForJob(id,timeout,job)
       if(command==='status'){
