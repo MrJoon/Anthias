@@ -25,6 +25,7 @@
 
 ### Changed
 
+- Replaced the design scorecard with pass/block criteria for pre-merge UI reviews and added regression tests for setups with one, two or four AIs.
 - Claude quota is checked at server startup, at the end of tasks that use Claude, after a reported token threshold during a task, on CLI limit errors, after known resets and every 30 minutes otherwise. Checks are at least two minutes apart and failures retry after 5, 10 and then 30 minutes. The dashboard keeps the last successful balance and its timestamp. Task details show estimated Claude quota use only when a fresh reading is taken right after completion.
 - The conversation list shows what each conversation is doing, and **Needs attention** gathers approvals, open findings and results waiting to be applied.
 - You can send from any conversation while others run. Queued requests explain the wait and can be cancelled, and drafts and attachments stay with their conversation.
