@@ -29,6 +29,8 @@
 
 ### Changed
 
+- The Lean description now says what it does: it picks lower-cost AIs first and reviews only risky tasks. It does not promise fewer tokens.
+
 - English chat translates AI roles and work-in-progress messages. The approval inbox explains where approved tasks run.
 - Compare changes lists each file and its added and deleted lines above the diff. Before Apply, it shows the original branch, file count and whether Apply creates a commit.
 - Quota cards distinguish unsupported checks from failed lookups. Claude still shows the last successful balance and its timestamp after a failed check.

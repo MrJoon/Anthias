@@ -213,7 +213,7 @@ Object.assign(en,{
   '작업 강도':'Work depth',
   '배정 · 검토 세부 설정':'Routing & review details',
   '기본 추론 강도':'Default effort',
-  '위험한 작업만 다른 AI가 검토합니다':'Only risky tasks are reviewed by another AI',
+  '단가가 낮은 AI를 먼저 고르고, 위험한 작업만 다른 AI가 검토합니다':'Picks lower-cost AIs first; only risky tasks get a second AI review',
   '지금 기본값':'Current default',
   '모든 개발 작업을 다른 AI가 검토하고 두 번까지 고칩니다':'Another AI reviews every dev task and fixes up to twice',
   '작업 강도 저장 완료':'Work depth saved',

@@ -31,8 +31,8 @@ export const DEPTH_LABELS = Object.freeze({
   lean: Object.freeze({
     ko: '절약',
     en: 'Lean',
-    descKo: '위험한 작업만 다른 AI가 검토합니다',
-    descEn: 'Only risky tasks are reviewed by another AI'
+    descKo: '단가가 낮은 AI를 먼저 고르고, 위험한 작업만 다른 AI가 검토합니다',
+    descEn: 'Picks lower-cost AIs first; only risky tasks get a second AI review'
   }),
   standard: Object.freeze({
     ko: '표준',

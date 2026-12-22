@@ -462,7 +462,7 @@ test('설정 화면 UI(한국어 · AI 2개): 3단 프리셋, 한 줄 설명, �
   assert.equal(ko.el('#workDepthBadge').textContent,'표준')
   assert.equal(ko.el('[data-depth=standard]').getAttribute('aria-pressed'),'true')
   assert.equal(ko.el('#workDepthSingleNote').hidden,true)
-  assert.equal(ko.el('[data-depth=lean] .depth-desc').textContent,'위험한 작업만 다른 AI가 검토합니다')
+  assert.equal(ko.el('[data-depth=lean] .depth-desc').textContent,'단가가 낮은 AI를 먼저 고르고, 위험한 작업만 다른 AI가 검토합니다')
   assert.equal(ko.el('[data-depth=standard] .depth-desc').textContent,'지금 기본값')
   assert.equal(ko.el('[data-depth=thorough] .depth-desc').textContent,'모든 개발 작업을 다른 AI가 검토하고 두 번까지 고칩니다')
   assert.doesNotMatch(ko.el('#workDepthPanel').textContent,/%/)
