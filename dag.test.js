@@ -427,7 +427,7 @@ test('보드 묶음은 추가 계획 호출 없이 한 모델에서도 선행 �
   // Both lanes inherit the parent's depth, even when the board skips planning.
   for(const step of job.steps){
     assert.equal(step.model,'gpt-6.3-astra')
-    assert.equal(step.effort,'high')
+    assert.equal(step.effort,'medium')
   }
   assert.equal(readFileSync(join(job.dir,'two.txt'),'utf8'),'onetwo')
 })

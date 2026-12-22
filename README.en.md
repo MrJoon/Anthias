@@ -47,7 +47,7 @@ There is no Anthias account or hosted service. It uses each tool's own sign-in a
 - **Multi-LLM Discuss** — Up to three AIs give opinions, challenge each other and settle on a conclusion.
 
 **Trust results**
-- **Work depth (Lean · Standard · Thorough)** — Standard matches the model and effort to difficulty and reviews risky tasks and hard tasks spanning multiple files. Lean lowers the model tier and effort by one step and reviews only risky tasks. Thorough starts with the top tier and reviews every development task. Per-request mode, model and effort choices take priority.
+- **Work depth (Lean · Standard · Thorough)** — Standard matches the model and effort to difficulty and reviews risky tasks and hard tasks spanning multiple files. Lean lowers the model tier and effort by one step and reviews only risky tasks. Thorough starts with the top tier, keeps effort matched to difficulty, and reviews everything except easy work. Per-request mode, model and effort choices take priority.
 - **Develop + review** — One AI builds, another judges each requirement. Unmet items get one automatic fix in Standard (risky-only in Lean) and up to two in Thorough, with the same reviewer checking each fix.
 - **Blocked pushes** — Stops a push while a review item is unmet, or when risky work such as authentication or payments has no independent review.
 - **Unverified changes** — Changes that could not be checked are never shown as passed.

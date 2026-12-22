@@ -110,7 +110,7 @@ export function plan(job,name,reviewer=false,options={}){
   }
   const bump=light?0:failCount+historyBump
   const tier=Math.min(2,baseTier+bump)
-  let effortIdx=Math.min(3,baseTier+bump)
+  let effortIdx=Math.min(3,initialEffort(level,job?.depth)+bump)
   if(!light&&failCount>0&&failedSteps.some(s=>s.name===name&&s.effort===effortLevels[effortIdx])){
     effortIdx=Math.min(3,effortIdx+1)
   }
@@ -140,12 +140,20 @@ function initialTier(level,depth){
   const tier={simple:0,normal:1,hard:2}[level]
   return depth==='thorough'?2:depth==='lean'?Math.max(0,tier-1):tier
 }
+// Effort follows difficulty at every depth, so Thorough runs easy work on the top model without
+// paying for deep reasoning; only Lean lowers it a step.
+function initialEffort(level,depth){
+  const effort={simple:0,normal:1,hard:2}[level]
+  return depth==='lean'?Math.max(0,effort-1):effort
+}
 export const nonEditJob=job=>job?.chat||job?.mode==='Discuss'||!job?.resolve&&(smallTalk(job?.prompt)||explainOnly(job?.prompt))
 export function autoReview(job){
   if(nonEditJob(job))return false
-  if(job?.risky||riskyPrompt(job?.prompt)||job?.depth==='thorough')return true
-  if(job?.depth&&job.depth!=='standard')return false
+  if(job?.risky||riskyPrompt(job?.prompt))return true
+  if(job?.depth&&!['standard','thorough'].includes(job.depth))return false
   const {level,multiFile}=workProfile(job)
+  // Reviews of easy work found nothing to fix in the pilots, so Thorough skips them too.
+  if(job?.depth==='thorough')return level!=='simple'
   return level==='hard'&&multiFile
 }
 export function needsReview(job){

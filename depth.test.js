@@ -17,7 +17,7 @@ import {
   resolveDepth,
   resolveJobEffort
 } from './public/depth.js'
-import {plan,models,needsReview,workLevel,workProfile} from './public/planner.js'
+import {plan,models,needsReview,workLevel,workProfile,autoReview} from './public/planner.js'
 import {runDiscussion} from './discuss.js'
 import {backup} from './management.js'
 
@@ -53,12 +53,14 @@ test('개발 대상 파일만 중복 없이 세고 두 파일부터 최소 보�
 
 test('난이도와 작업 강도에 따른 최초 모델과 추론 강도는 프리셋 저장값에 고정되지 않는다',()=>{
   const prompts=['오타 수정','기능 구현','금액 계산']
+  // Thorough raises the model tier only; effort follows difficulty so easy work stays light.
+  const effortTiers={lean:[0,0,1],standard:[0,1,2],thorough:[0,1,2]}
   for(const [depth,tiers] of Object.entries({lean:[0,0,1],standard:[0,1,2],thorough:[2,2,2]})){
     const settings=applyDepthPreset({},depth)
     for(const [i,tier] of tiers.entries()){
       const job={prompt:prompts[i],depth,strategy:settings.routing.strategy,effort:'auto'}
       job.effort=resolveJobEffort(job,settings)
-      const effort=['low','medium','high'][tier]
+      const effort=['low','medium','high'][effortTiers[depth][i]]
       for(const name of ['Codex','Gemini']){
         const pick={model:models[name][tier],effort}
         assert.deepEqual(plan(job,name),pick,depth+' '+job.prompt)
@@ -412,12 +414,12 @@ test('서버 통합: 기존 설정 이전, 단계별 교차 검토·자동 수�
   assert.equal(thoroughState.routingPolicy.strategy,'quality')
   assert.equal(thoroughState.routingPolicy.crossReview,true)
 
-  // [꼼꼼] 일반 개발 작업도 교차 검토, effort=high, 미충족 2회 자동 수정 + 같은 검토자 2회 재검토
+  // [꼼꼼] 일반 개발 작업도 교차 검토, 최상위 모델에 난이도만큼의 effort(보통=medium), 미충족 2회 자동 수정 + 같은 검토자 2회 재검토
   srv.resetCount('recheck.count')
   const thoroughJob=await srv.waitJob((await srv.request('/jobs',{prompt:'일반 유틸 함수 추가해 줘 두번수정',mode:'Auto',session:'tho1'},202)).id)
   assert.equal(thoroughJob.depth,'thorough')
   assert.equal(thoroughJob.strategy,'quality')
-  assert.equal(thoroughJob.steps[0].effort,'high')
+  assert.equal(thoroughJob.steps[0].effort,'medium')
   const reviews=thoroughJob.steps.filter(s=>s.role==='검토')
   const fixes=thoroughJob.steps.filter(s=>s.role==='수정')
   const rechecks=thoroughJob.steps.filter(s=>s.role==='재검토')
@@ -477,7 +479,8 @@ test('서버 통합: AI가 1개면 모델·추론 강도·자동 수정 횟수�
   assert.equal(thorough.steps.filter(s=>s.role==='검토').length,0)
   assert.equal(thorough.steps.length,3)
   assert.equal(thorough.steps[0].model,'gpt-6.3-astra')
-  assert.equal(thorough.steps[0].effort,'high')
+  // Normal difficulty keeps medium effort even on the top model.
+  assert.equal(thorough.steps[0].effort,'medium')
   assert.equal(thorough.status,'완료')
 })
 
@@ -557,7 +560,7 @@ test('설정 화면 UI(한국어 · AI 2개): 3단 프리셋, 한 줄 설명, �
   // 프리셋은 이제 모델 단계도 바꾸며 표준은 어려운 다중 파일 작업을 검토한다.
   assert.equal(ko.el('[data-depth=lean] .depth-desc').textContent,'모델과 추론 강도를 한 단계 낮추고 위험한 작업만 검토합니다')
   assert.equal(ko.el('[data-depth=standard] .depth-desc').textContent,'난이도에 맞춰 배정하고 위험한 작업과 여러 파일에 걸친 어려운 작업을 검토합니다')
-  assert.equal(ko.el('[data-depth=thorough] .depth-desc').textContent,'최상위 모델에 맡기고 모든 개발 작업을 검토합니다')
+  assert.equal(ko.el('[data-depth=thorough] .depth-desc').textContent,'최상위 모델에 맡기고 쉬운 작업 외에는 모두 검토합니다')
   assert.doesNotMatch(ko.el('#workDepthPanel').textContent,/%/)
   // 세부 설정은 '고급' 안에 있다.
   assert(ko.el('#advancedSettings').contains(ko.el('#routingOptions')))
@@ -622,4 +625,10 @@ test('설정 화면 UI(영어 · AI 1개): Lean 표기, 1개 AI 안내, 상세 d
   assert(enSingle.el('#jobs .detail-head').textContent.includes('Lean'))
   assert(!enSingle.el('#jobs .detail-head').textContent.includes('Economy'))
   assert(enSingle.el('#jobs .detail-tech').textContent.includes('Work depth · Lean'))
+})
+
+test('꼼꼼은 쉬운 작업을 검토하지 않고 위험 작업은 항상 검토한다',()=>{
+  assert.equal(autoReview({prompt:'README 오타 수정',mode:'Auto',depth:'thorough'}),false)
+  assert.equal(autoReview({prompt:'기능 구현',mode:'Auto',depth:'thorough'}),true)
+  assert.equal(autoReview({prompt:'로그인 화면 인증 토큰 검증 로직 변경',mode:'Auto',depth:'thorough'}),true)
 })

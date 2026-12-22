@@ -215,7 +215,7 @@ Object.assign(en,{
   '기본 추론 강도':'Default effort',
   '모델과 추론 강도를 한 단계 낮추고 위험한 작업만 검토합니다':'Lowers the model tier and effort by one step and reviews only risky tasks',
   '난이도에 맞춰 배정하고 위험한 작업과 여러 파일에 걸친 어려운 작업을 검토합니다':'Matches the model and effort to difficulty and reviews risky tasks and hard tasks spanning multiple files',
-  '최상위 모델에 맡기고 모든 개발 작업을 검토합니다':'Uses the top model tier and reviews every development task',
+  '최상위 모델에 맡기고 쉬운 작업 외에는 모두 검토합니다':'Uses the top model tier and reviews everything except easy work',
   '작업 강도 저장 완료':'Work depth saved',
   '사용 가능한 AI가 1개여서 교차 검토는 생략합니다. 지원하는 모델 단계와 추론 강도, 자동 수정 횟수는 바뀝니다.':'Only one AI is available, so cross-review is skipped. Model tier and effort still change where supported, along with automatic fix limits.',
   '통합 보류':'Merge on hold',

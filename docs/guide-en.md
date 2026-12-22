@@ -85,8 +85,8 @@ At the top of **Settings → AI tools**, choose a **Work depth** preset. **Stand
 | Behavior | Lean | Standard | Thorough |
 | --- | --- | --- | --- |
 | Initial model tier (easy / normal / hard) | 0 / 0 / 1 | 0 / 1 / 2 | 2 / 2 / 2 |
-| Initial automatic effort (same order) | low / low / medium | low / medium / high | high for all |
-| Automatic cross-review | Risky tasks only | Risky tasks and hard tasks spanning multiple files | Every development task |
+| Initial automatic effort (same order) | low / low / medium | low / medium / high | low / medium / high |
+| Automatic cross-review | Risky tasks only | Risky tasks and hard tasks spanning multiple files | Every development task except easy ones (risky tasks always) |
 | Automatic fixes after unmet findings | Risky tasks only (1) | 1 | Up to 2 (same reviewer re-checks) |
 | Automatic fix after failing tests (when requested) | Once | Once | Up to 2 |
 | Multi-LLM Discuss participants | Up to 2 | Up to 3 | Up to 3 |

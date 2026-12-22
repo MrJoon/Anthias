@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {classify,learn,recommend,balance,skillMargin,peerScores,forecast as routingForecast} from './public/routing.js'
+import {classify,learn,recommend,balance,skillMargin,peerScores,forecast as routingForecast,weeklyRoom} from './public/routing.js'
 import {priority,decision} from './public/allocation.js'
 import {translate} from './public/language.js'
 import {canSpend,prioritize} from './autonomy.js'
@@ -194,6 +194,16 @@ test('여러 AI의 한도가 곧 초기화되면 더 많이 버려질 쪽을 앞
   const ranked=balance([{name:'Codex',quality:.5,score:.5},{name:'Gemini',quality:.5,score:.5}],plain,quota)
   assert(rowOf(ranked,'Gemini').spare>rowOf(ranked,'Codex').spare)
   assert(rowOf(ranked,'Codex').spare>.2)
+})
+
+test('주간 한도가 빠듯하면 곧 초기화될 5시간 한도를 덜 우선한다',()=>{
+  // Same five-hour leftovers; Gemini is behind on its week (20% left with most of the week to go).
+  const quota={Codex:{...five(60,1),...week(80,120)},Gemini:{...five(60,1),...week(20,120)}}
+  const ranked=balance([{name:'Codex',quality:.5,score:.5},{name:'Gemini',quality:.5,score:.5}],plain,quota)
+  assert(rowOf(ranked,'Codex').spare>rowOf(ranked,'Gemini').spare+.1)
+  assert.equal(weeklyRoom({pct:80,resetMs:120*HOUR}),1)
+  assert(weeklyRoom({pct:20,resetMs:120*HOUR})<.3)
+  assert.equal(weeklyRoom({}),1)
 })
 
 test('Grok의 기간 한도는 주간 창으로 읽어 초기화 여유를 반영한다',()=>{

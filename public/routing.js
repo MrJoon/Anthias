@@ -306,6 +306,15 @@ function expiring({pct,resetMs},windowMs){
   return pct/100*(1-clamp(resetMs/windowMs,0,1))**2
 }
 
+// Spending five-hour quota also spends the weekly one. It only counts as quota that would expire when the
+// weekly window is on pace: as much left as there is week left. Behind pace, the five-hour leftovers are
+// worth less, since using them now leaves less for the rest of the week. Unknown weekly windows do not count.
+export function weeklyRoom({pct,resetMs}){
+  if(pct==null||!(resetMs>0))return 1
+  const left=clamp(resetMs/WEEK_MS,0,1)
+  return left<=0?1:clamp(pct/100/left,0,1)
+}
+
 export function balance(rows,job={},quota={},main=null,jobs=[]){
   if(!Array.isArray(rows)||!rows.length)return []
   const now=Number.isFinite(job?.now)?job.now:Date.now()
@@ -353,7 +362,7 @@ export function balance(rows,job={},quota={},main=null,jobs=[]){
       remaining:minPct,
       baseScore,
       headroom:Math.round(headroom*10000)/10000,
-      expiring:Math.max(expiring(five,FIVE_MS),expiring(week,WEEK_MS)),
+      expiring:Math.max(expiring(five,FIVE_MS)*weeklyRoom(week),expiring(week,WEEK_MS)),
       spare:0,
       load:Math.round((ld.active+ld.recent)*1000)/1000,
       score:baseScore+windowDelta+headroom-loadPenalty-capPenalty,

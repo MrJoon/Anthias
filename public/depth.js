@@ -43,8 +43,8 @@ export const DEPTH_LABELS = Object.freeze({
   thorough: Object.freeze({
     ko: '꼼꼼',
     en: 'Thorough',
-    descKo: '최상위 모델에 맡기고 모든 개발 작업을 검토합니다',
-    descEn: 'Uses the top model tier and reviews every development task'
+    descKo: '최상위 모델에 맡기고 쉬운 작업 외에는 모두 검토합니다',
+    descEn: 'Uses the top model tier and reviews everything except easy work'
   }),
   custom: Object.freeze({
     ko: '사용자 정의',

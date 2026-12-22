@@ -30,6 +30,7 @@
 
 ### Changed
 
+- **Thorough** keeps the top model tier but now matches reasoning effort to difficulty (easy work runs at low effort) and no longer reviews easy work; risky work is always reviewed. Five-hour quota that is about to reset counts as expiring only as far as the weekly quota has room for it.
 - Automatic assignment now matches the first model tier and reasoning effort to task difficulty. Lean lowers both by one step, Standard uses the estimated difficulty, and Thorough starts at the highest tier with high effort. Explicit model and effort choices take priority. Failed attempts can still raise automatic settings.
 - Standard adds a second AI review for hard development tasks that name at least two distinct files, excluding tests. Risky tasks still get reviewed at every depth. The preview, dashboard and task details show the difficulty used for assignment.
 
