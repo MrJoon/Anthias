@@ -108,10 +108,12 @@ Open **Details** under the answer to see the steps and checks. Read the change u
 **Not confirmed yet**
 - A full run on a physical Windows PC, and push or passkeys on a physical iPhone
 - Whether automatic routing saves quota compared with using one tool. You can [measure it yourself](docs/guide-en.md#measuring-subscription-quota-savings).
-- Claude quota checks and limit alerts have been tested with simulated responses only. A live Claude Code account and webhook channel remain unverified.
+- Claude quota reading was confirmed with a live Claude Code sign-in. Limit alerts on a real webhook channel have been tested with simulated responses only.
 - UI regression tests use synthetic data. Browser and physical device checks are still pending across Korean and English, phone and desktop layouts, and light and dark themes.
 - Some messages in the English interface, including AI roles and progress updates, are still in Korean. Quota cards show the same message for unsupported checks and failed lookups.
 - The approval inbox does not explain what approving a request does. **Compare changes** has no separate file list and explains the impact on the original files only after you select **Apply**.
+- Receiving Korean or English webhook alerts on a live channel, and push language on a physical device, remain unverified. Language selection and message text were checked with mock tests only.
+- Some messages in the English interface are still in Korean.
 
 ## Documentation
 

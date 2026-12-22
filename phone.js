@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import {randomBytes} from 'node:crypto'
 import {statusLabel} from './public/allocation.js'
+import {detectSystemLanguage,messagesFor,normalizeLanguage} from './notify-language.js'
 const token=()=>randomBytes(24).toString('base64url')
 const check=b=>{if(!b)throw Error('등록 정보 확인 필요')}
 export function pushEndpoint(endpoint){
@@ -10,7 +11,13 @@ export function pushEndpoint(endpoint){
       /^(?:fcm\.googleapis\.com|(?:[a-z0-9-]+\.)*push\.apple\.com|updates\.push\.services\.mozilla\.com)$/.test(u.hostname)
   }catch{return false}
 }
-export function phone(file,devices){
+// Status only. Never add prompts, tokens, paths or URLs here.
+export function pushPayload(job,language){
+  const copy=messagesFor(language),label=statusLabel(job)
+  const status=language==='en'?copy.push.status[label]||copy.shown[label]||copy.terminal[label]||copy.push.fallback:label
+  return {status,body:copy.push.body,id:job.id}
+}
+export function phone(file,devices,{systemLanguage}={}){
   const db=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):{keys:[],subscriptions:[]}
   const sessions=new Map(),pending=new Map()
   function save(){
@@ -75,8 +82,9 @@ export function phone(file,devices){
     const {endpoint,keys}=body.subscription||{}
     check(pushEndpoint(endpoint)&&typeof keys?.p256dh==='string'&&typeof keys.auth==='string'&&
       Buffer.from(keys.p256dh,'base64url').length===65&&Buffer.from(keys.auth,'base64url').length===16)
+    const language=normalizeLanguage(body.language)||normalizeLanguage(db.subscriptions.find(s=>s.owner===owner)?.language)
     db.subscriptions=db.subscriptions.filter(s=>s.owner!==owner)
-    db.subscriptions.push({owner,sub:{endpoint,keys:{auth:keys.auth,p256dh:keys.p256dh}}})
+    db.subscriptions.push({owner,sub:{endpoint,keys:{auth:keys.auth,p256dh:keys.p256dh}},...(language?{language}:{})})
     save();return {}
   }
   async function notify(job){
@@ -84,8 +92,10 @@ export function phone(file,devices){
     const {default:web}=await import('web-push')
     for(const item of db.subscriptions.slice()){
       if(!active(item.owner))continue
+      // Registrations saved before this field existed follow the host language.
+      const language=normalizeLanguage(item.language)||normalizeLanguage(systemLanguage)||detectSystemLanguage()
       try{
-        await web.sendNotification(item.sub,JSON.stringify({status:statusLabel(job),id:job.id}),{
+        await web.sendNotification(item.sub,JSON.stringify(pushPayload(job,language)),{
           TTL:3600,timeout:10000,vapidDetails:{subject:'https://github.com/MrJoon/Anthias',...db.vapid}})
       }catch(e){
         if([404,410].includes(e.statusCode)){db.subscriptions=db.subscriptions.filter(s=>s!==item);save()}

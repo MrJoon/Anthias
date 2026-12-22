@@ -275,6 +275,39 @@ test('로컬 설정에서 선택형 Cloudflare 임시 터널 상태를 표시하
  assert.equal(el('#stopTunnel').hidden,false)
 })
 
+test('웹훅 테스트와 저장 요청은 누른 시점의 화면 언어를 함께 보낸다',async t=>{
+ const requests=[]
+ const state={
+   jobs:[],remote:false,available:['Gemini'],order:['Gemini'],quota:{},
+   projectId:'p',project:'test',projects:[],providers:[],preferred:{},stats:{},
+   slack:{registered:false,alerts:false,mode:'off',sessions:0}
+ }
+ const {window}=new JSDOM(readFileSync('public/index.html','utf8'),{url:'http://localhost:4317'})
+ window.localStorage.setItem('anthias.intro.v1','done')
+ const saved={}
+ const fetch=async(url,init)=>{
+   if(init?.method==='POST')requests.push({url,body:JSON.parse(init.body)})
+   return Response.json(state)
+ }
+ for(const [keyName,value] of Object.entries({window,document:window.document,Option:window.Option,setInterval:()=>0,fetch})){
+   saved[keyName]=globalThis[keyName];globalThis[keyName]=value
+ }
+ t.after(()=>{Object.assign(globalThis,saved);window.close()})
+ await import('./public/app.js?webhook-language')
+ const settle=async()=>{for(let i=0;i<4;i++)await new Promise(r=>setImmediate(r))}
+ await settle()
+ const el=s=>document.querySelector(s)
+ for(const [button,action,language] of [['#testSlack','test','ko'],['#saveSlack','save','en']]){
+   document.documentElement.lang=language
+   el('#slackMode').value='off'
+   el(button).click()
+   await settle()
+   const sent=requests.filter(r=>r.url==='/slack').at(-1)
+   assert.equal(sent?.body.action,action)
+   assert.equal(sent.body.language,language)
+ }
+})
+
 test('Grok 요금제 meter 작업이 렌더링을 깨뜨리지 않고 designChip이 입력창에 유지된다',async t=>{
  const state={
    jobs:[{

@@ -3,6 +3,7 @@ import {createHash,randomBytes,randomInt,timingSafeEqual} from 'node:crypto'
 import fs from 'node:fs'
 import {statusLabel} from './public/allocation.js'
 import {agents} from './providers/index.js'
+import {detectSystemLanguage,messagesFor,normalizeLanguage} from './notify-language.js'
 
 const minute=60000
 function quotaWindow(reading,now){
@@ -21,24 +22,9 @@ const validEvents=value=>!!value&&typeof value==='object'&&!Array.isArray(value)
 const ipKey=ip=>createHash('sha256').update(ip).digest('hex')
 const token=()=>randomBytes(24).toString('base64url')
 const match=(a,b)=>typeof a==='string'&&/^\d{8}$/.test(a)&&timingSafeEqual(Buffer.from(a),Buffer.from(b))
-const terminal=new Map([
-  ['완료','작업 완료'],
-  ['검토 필요','작업 검토 필요'],
-  ['검토 미완료','검토 미완료'],
-  ['시간 종료','작업 시간 종료'],
-  ['검증 실패','작업 검증 실패'],
-  ['예산 도달','작업 예산 도달'],
-  ['중단','작업 중단'],
-  ['통합 보류','작업 통합 보류'],
-  ['인증 필요','AI 로그인 필요']
-])
 const safeMode=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,20}$/.test(v)?v:''
 const shortId=v=>typeof v==='string'?v.replace(/[^A-Za-z0-9-]/g,'').slice(0,8):''
-const formatDuration=(started,finished)=>{
-  if(!Number.isFinite(started)||!Number.isFinite(finished)||finished<started)return ''
-  const sec=Math.floor((finished-started)/1000)
-  return sec>=60?Math.floor(sec/60)+'분 '+(sec%60)+'초':sec+'초'
-}
+const shownStatuses=['보완 필요','미검증','대체 성공','일부 단계 실패']
 
 export class SlackAccess{
   #url=''
@@ -47,6 +33,8 @@ export class SlackAccess{
   notifyKind='slack'
   events=defaults
   #quotaAlerts
+  #language=''
+  #systemLanguage=''
   get separate(){return !!this.#notifyUrl}
   #codes=new Map()
   #attempts=new Map()
@@ -56,9 +44,10 @@ export class SlackAccess{
   #sent=[]
   #version=0
   #blockFile
-  constructor(file,send=deliver,now=Date.now,blockFile=file+'.blocks',quotaAlerts=new Map()){
+  constructor(file,send=deliver,now=Date.now,blockFile=file+'.blocks',quotaAlerts=new Map(),options={}){
     this.#quotaAlerts=quotaAlerts
     this.#blockFile=blockFile
+    this.#systemLanguage=normalizeLanguage(options?.systemLanguage)
     let blockRows=[]
     if(fs.existsSync(blockFile)){
       try{blockRows=JSON.parse(fs.readFileSync(blockFile,'utf8'))}catch{blockRows=[]}
@@ -82,6 +71,7 @@ export class SlackAccess{
       let s={}
       try{s=JSON.parse(fs.readFileSync(file,'utf8'))||{}}catch{s={}}
       if(typeof s!=='object')s={}
+      this.#language=normalizeLanguage(s.language)
       if(endpoint(s.kind??'slack',s.url)){
         this.kind=s.kind??'slack'
         if(endpoint(s.notifyKind,s.notifyUrl)){this.#notifyUrl=s.notifyUrl;this.notifyKind=s.notifyKind}
@@ -95,6 +85,35 @@ export class SlackAccess{
       }
     }
   }
+  #lang(){
+    return this.#language||this.#systemLanguage||detectSystemLanguage()
+  }
+  #text(){
+    return messagesFor(this.#lang())
+  }
+  #stamp(now=this.now()){
+    const text=this.#text()
+    return new Date(now).toLocaleString(text.dateLocale)+text.serverTime
+  }
+  #windowLabel(label){
+    const text=this.#text()
+    if(label==='5시간')return text.windowFive
+    if(label==='주간')return text.windowWeek
+    return label||''
+  }
+  #applyLanguage(value){
+    const language=normalizeLanguage(value)
+    if(!language)return false
+    this.#language=language
+    return true
+  }
+  #saved(){
+    return {
+      url:this.#url,alerts:this.alerts,mode:this.mode,notifications:this.notifications,
+      kind:this.kind,notifyKind:this.notifyKind,notifyUrl:this.#notifyUrl,events:this.events
+    }
+  }
+  get language(){return this.#language}
   status(){
     this.clean()
     return {registered:!!this.#url,alerts:this.alerts,mode:this.mode,sessions:this.#sessions.size}
@@ -106,10 +125,11 @@ export class SlackAccess{
   }
   #persist(data){
     const tmp=this.file+'.'+token()
-    fs.writeFileSync(tmp,JSON.stringify({kind:this.kind,notifyKind:this.notifyKind,notifyUrl:this.#notifyUrl,events:this.events,...data}),{mode:0o600,flag:'wx'})
+    const language=this.#language?{language:this.#language}:{}
+    fs.writeFileSync(tmp,JSON.stringify({kind:this.kind,notifyKind:this.notifyKind,notifyUrl:this.#notifyUrl,events:this.events,...language,...data}),{mode:0o600,flag:'wx'})
     fs.renameSync(tmp,this.file)
   }
-  async configure({action,url,alerts,mode,enabled,events=this.events,kind=this.kind,notifyKind=this.notifyKind,notifyUrl,separate=this.separate}){
+  async configure({action,url,alerts,mode,enabled,events=this.events,kind=this.kind,notifyKind=this.notifyKind,notifyUrl,separate=this.separate,language}={}){
     if(action==='revoke'){this.clear();return 200}
     if(action==='remove'){
       fs.rmSync(this.file,{force:true})
@@ -123,10 +143,18 @@ export class SlackAccess{
       this.#quotaAlerts.clear()
       this.mode='off'
       this.#notified.clear()
+      this.#language=''
+      return 200
+    }
+    // The web display language replaces the system default as soon as it changes.
+    if(action==='language'){
+      if(!this.#applyLanguage(language))return 400
+      if(this.#url)this.#persist(this.#saved())
       return 200
     }
     if(action==='notifications'){
       if(typeof enabled!=='boolean'||!this.#url||!validEvents(events))return 400
+      this.#applyLanguage(language)
       this.#persist({url:this.#url,alerts:this.alerts,mode:this.mode,notifications:enabled,events})
       this.events=Object.freeze({...events})
       if(!enabled||!events.quota)this.#quotaAlerts.clear()
@@ -138,11 +166,17 @@ export class SlackAccess{
     const other=separate?(notifyUrl||this.#notifyUrl):''
     if(!endpoint(kind,hook)||(!url&&kind!==this.kind)||typeof separate!=='boolean'||(separate&&(!endpoint(notifyKind,other)||(!notifyUrl&&notifyKind!==this.notifyKind))))return 400
     if(separate&&new URL(hook).href===new URL(other).href)return 400
+    // Keep the saved language until delivery succeeds, like every other setting.
+    const copy=messagesFor(normalizeLanguage(language)||this.#lang())
     const version=this.#version
-    if(!await this.send(hook,'접속 설정 확인 · 웹훅 연결 테스트입니다. 인증 정보는 포함되지 않습니다.',kind))return 422
-    if(other&&!await this.send(other,'작업 알림 전송 확인',notifyKind))return 422
+    if(!await this.send(hook,copy.testAuth,kind))return 422
+    if(other&&!await this.send(other,copy.testNotify,notifyKind))return 422
     if(version!==this.#version)return 409
-    if(action==='test')return 200
+    const applied=this.#applyLanguage(language)
+    if(action==='test'){
+      if(applied&&this.#url)this.#persist(this.#saved())
+      return 200
+    }
     this.#persist({url:hook,alerts,mode,notifications:this.notifications,kind,notifyKind,notifyUrl:other})
     this.kind=kind
     this.notifyKind=notifyKind
@@ -164,7 +198,9 @@ export class SlackAccess{
     const now=this.now()
     if(now-(this.#alerts.get(event)??-Infinity)<minute)return
     this.#alerts.set(event,now)
-    try{await this.send(this.#url,event+' · '+new Date(now).toLocaleString('ko-KR')+' (서버 시간)',this.kind)}catch{}
+    const copy=this.#text()
+    const label=copy.alerts[event]||event
+    try{await this.send(this.#url,label+' · '+this.#stamp(now),this.kind)}catch{}
   }
   async #sendEvent(text){
     try{return Boolean(await this.send(this.#notifyUrl||this.#url,text,this.#notifyUrl?this.notifyKind:this.kind))}
@@ -172,7 +208,8 @@ export class SlackAccess{
   }
   async notifyServer(event){
     if(!this.notifications||!this.events.server||!['start','stop'].includes(event))return false
-    return this.#sendEvent(event==='start'?'서버 시작':'서버 종료')
+    const copy=this.#text()
+    return this.#sendEvent(event==='start'?copy.serverStart:copy.serverStop)
   }
   async #quotaEvent(name,reached,reading,window=quotaWindow(reading,this.now())){
     if(!this.notifications||!this.events.quota||!Object.hasOwn(agents,name))return false
@@ -188,11 +225,12 @@ export class SlackAccess{
     // A cached pre-call balance cannot establish recovery after a CLI failure.
     const entry={at,cached:reached&&window?.value>10?reading:undefined}
     this.#quotaAlerts.set(key,entry)
-    let text=name+(reached?' · 사용 한도 도달':' · 구독 잔여 한도 10% 이하')
+    const copy=this.#text()
+    let text=reached?copy.quotaReached(name):copy.quotaLow(name)
     if(reached&&at&&window.label){
       const date=new Date(at)
       const pad=n=>String(n).padStart(2,'0')
-      text+=' · '+window.label+' 초기화 '+pad(date.getHours())+':'+pad(date.getMinutes())
+      text+=copy.quotaReset(this.#windowLabel(window.label),pad(date.getHours())+':'+pad(date.getMinutes()))
     }
     const ok=await this.#sendEvent(text)
     if(!ok&&this.#quotaAlerts.get(key)===entry)this.#quotaAlerts.delete(key)
@@ -225,7 +263,8 @@ export class SlackAccess{
     const pending=job.status==='승인 대기'
     if(!this.events[pending?'approval':job.status==='완료'?'complete':'failed'])return false
     if(pending&&job.remote===false)return false
-    const title=pending?'원격 승인 요청':terminal.get(job.status)
+    const copy=this.#text()
+    const title=pending?copy.pending:copy.terminal[job.status]
     if(!title)return false
     const id=shortId(job.id)
     const stamp=pending?(job.date??''):(job.finished??'')
@@ -236,20 +275,25 @@ export class SlackAccess{
       this.#notified.add(dedupKey)
     }
     const shown=statusLabel(job)
-    const parts=[job.status==='완료'&&['보완 필요','미검증','대체 성공','일부 단계 실패'].includes(shown)?shown:title]
-    if(id)parts.push('작업 #'+id)
+    const parts=[job.status==='완료'&&shownStatuses.includes(shown)?(copy.shown[shown]||shown):title]
+    if(id)parts.push(copy.jobId(id))
     const mode=safeMode(job.mode)
-    if(mode)parts.push('방식 '+mode)
+    if(mode)parts.push(copy.mode(mode))
     if(!pending){
-      const elapsed=formatDuration(job.started,job.finished)
-      if(elapsed)parts.push('소요 '+elapsed)
+      const elapsed=this.#formatDuration(job.started,job.finished)
+      if(elapsed)parts.push(copy.elapsed(elapsed))
     }else{
-      parts.push('작업 상세 화면에서 승인하거나 거절하세요.')
+      parts.push(copy.approveHint)
     }
-    parts.push(new Date(this.now()).toLocaleString('ko-KR')+' (서버 시간)')
+    parts.push(this.#stamp())
     const ok=await this.#sendEvent(parts.join(' · '))
     if(!ok&&dedupKey)this.#notified.delete(dedupKey)
     return ok
+  }
+  #formatDuration(started,finished){
+    if(!Number.isFinite(started)||!Number.isFinite(finished)||finished<started)return ''
+    const sec=Math.floor((finished-started)/1000)
+    return this.#text().duration(sec,sec>=60?Math.floor(sec/60):0)
   }
   #saveBlocks(){
     const rows=[]
@@ -283,7 +327,7 @@ export class SlackAccess{
     const id=token()
     const tag=randomBytes(3).toString('hex').toUpperCase()
     const code=String(randomInt(100000000)).padStart(8,'0')
-    const ok=await this.send(this.#url,'외부 로그인 시도 · 요청 '+tag+' · 일회용 코드 '+code+' (5분 유효). 본인이 요청하지 않았다면 코드를 공유하지 마세요.',this.kind)
+    const ok=await this.send(this.#url,this.#text().otp(tag,code),this.kind)
     if(!ok||version!==this.#version)return [503,{}]
     this.#codes.set(id,{code,tries:5,expires:now+5*minute})
     return [200,{id,tag}]
@@ -303,12 +347,12 @@ export class SlackAccess{
           a.until=this.now()+blockDuration
           a.times=[]
           this.#saveBlocks()
-          const text='외부 인증번호 24시간 내 5회 실패 · IP '+ip+' · 코드 요청 및 확인 24시간 차단'
+          const text=this.#text().blocked(ip)
           void Promise.resolve().then(()=>this.send(this.#url,text,this.kind)).catch(()=>{})
           return this.#blocked(ip)
         }
         this.#saveBlocks()
-        this.alert('외부 인증번호 불일치')
+        this.alert('otpMismatch')
       }
       return [401,{}]
     }
@@ -317,7 +361,7 @@ export class SlackAccess{
     const secret=token()
     const expires=this.now()+24*60*minute
     this.#sessions.set(secret,{expires,remaining:0,direct:this.mode==='direct',request:this.mode!=='view',away:this.mode==='away'})
-    this.alert('웹훅 인증 성공')
+    this.alert('webhookAuthOk')
     return [200,{secret,expires}]
   }
   contains(session){

@@ -45,7 +45,7 @@ self.addEventListener('fetch',event=>{
 self.addEventListener('push',event=>{
   const data=event.data?.json()||{}
   event.waitUntil(self.registration.showNotification('Anthias · '+(data.status||'작업 알림'),{
-    body:'앱에서 작업 내용을 확인하세요.',tag:data.id,icon:'/icon-192.png',data:{id:data.id}
+    body:data.body||'앱에서 작업 내용을 확인하세요.',tag:data.id,icon:'/icon-192.png',data:{id:data.id}
   }))
 })
 self.addEventListener('notificationclick',event=>{

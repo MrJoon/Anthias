@@ -875,10 +875,16 @@ function technical(card,j,keep){
 }
 let awaitingKey=false
 let slackEnabled=false,challenge='',settingsView='',loginAttempt=false
+let languageSynced=''
 function slackSettings(data){
   $('#slackPanel').hidden=data.remote||!!data.device
   if(data.remote||!data.slack)return
   const s=data.slack
+  const lang=document.documentElement.lang
+  if(s.registered&&data.webhooks&&data.webhooks.language!==lang&&languageSynced!==lang){
+    languageSynced=lang
+    void post('/slack',{action:'language',language:lang,projectId:data.defaultProjectId||data.projectId})
+  }
   $('#slackStatus').textContent=s.registered?'웹훅 등록됨 · 웹훅 인증 연결 '+s.sessions+'개':'등록된 웹훅 없음'
   const snapshot=JSON.stringify([data.defaultProjectId,s.registered,s.mode,s.alerts,data.webhooks?.kind,data.webhooks?.notifyKind,data.webhooks?.separate])
   if(snapshot!==settingsView){
@@ -955,6 +961,7 @@ async function controlTunnel(action){
 async function setupSlack(action){
   const body={action,projectId:context?.defaultProjectId||context?.projectId}
   if(action==='save'||action==='test'){
+    body.language=document.documentElement.lang
     body.url=$('#hook').value.trim()
     body.kind=$('#hookKind').value
     body.separate=$('#splitHook').checked

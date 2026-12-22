@@ -57,7 +57,7 @@ function phone(root,state,refresh){
     const {key}=await api('/push',{action:'key'})
     const sw=await navigator.serviceWorker.ready
     const subscription=await sw.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})
-    await api('/push',{action:'subscribe',subscription:subscription.toJSON()})
+    await api('/push',{action:'subscribe',subscription:subscription.toJSON(),language:document.documentElement.lang})
     await refresh()
   })
 }

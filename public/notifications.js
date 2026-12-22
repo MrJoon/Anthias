@@ -54,7 +54,7 @@ function ensure(panel){
     const enabled=toggle.checked
     const events=Object.fromEntries(Object.entries(options).map(([key,input])=>[key,input.checked]))
     const projectId=ctrl.projectId
-    const body={action:'notifications',enabled,projectId}
+    const body={action:'notifications',enabled,projectId,language:document.documentElement.lang}
     if(event.target!==toggle)body.events=events
     ctrl.busy=true
     toggle.disabled=true

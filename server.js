@@ -873,11 +873,11 @@ function handler(external){
     const access=device?{...device,direct:false,remaining:0}:slackSession?.direct?slackSession:slackSession?.away&&currentGrant()?currentGrant():slackSession||currentGrant()
     const requester=remote&&(device?device.role==='member':slackSession?slackSession.request:access&&sameSecret(secret,access.secret))
     if(remote && !device && !slackSession && !requester && !sameSecret(secret,key)){
-      if(auth)slack.alert('외부 접속 키 인증 실패')
-      else if(req.url==='/state')slack.alert('외부 로그인 화면 접속')
+      if(auth)slack.alert('externalKeyFailed')
+      else if(req.url==='/state')slack.alert('externalLoginPage')
       return reply(401,{slack:slack.mode!=='off'})
     }
-    if(remote&&req.url==='/state'&&req.headers['x-anthias-login']==='1'&&!slackSession)slack.alert('외부 키 인증 성공')
+    if(remote&&req.url==='/state'&&req.headers['x-anthias-login']==='1'&&!slackSession)slack.alert('externalKeyOk')
     const id=localOrOwner?req.headers['x-anthias-view']??config.selected:config.selected
     if(!config.items.some(p=>p.id===id))return reply(409,{error:'project'})
     // The authorized project stays fixed while reading the body or awaiting tools.
@@ -966,7 +966,7 @@ function handler(external){
       if(!remote){data.effectiveQuota=allowance(quota,jobs);data.deferred=deniedRecently(scoped(),'개발')}
       if(!external){
         data.devices=accessList.list()
-        data.webhooks={kind:slack.kind,notifyKind:slack.notifyKind,separate:slack.separate,events:slack.events}
+        data.webhooks={kind:slack.kind,notifyKind:slack.notifyKind,separate:slack.separate,events:slack.events,language:slack.language}
       }
       if(device)data.device=device
       if(trusted){

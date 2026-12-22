@@ -1,0 +1,350 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import childProcess from 'node:child_process'
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {syncBuiltinESMExports} from 'node:module'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import webpush from 'web-push'
+import {detectSystemLanguage,normalizeLanguage,notifyMessages} from './notify-language.js'
+import {phone,pushPayload} from './phone.js'
+import {SlackAccess} from './slack-access.js'
+
+const hangul=/[ㄱ-ㆎ가-힣]/
+const url=['https:','','hooks.slack.com','services','TEAM','TEST','SECRETHOOK'].join('/')
+const NOW=1700000000000
+const events={complete:true,failed:true,approval:true,quota:true,server:true}
+const hhmm=at=>new Date(at).toTimeString().slice(0,5)
+const settle=()=>new Promise(resolve=>setImmediate(resolve))
+
+function temp(t){
+  const dir=mkdtempSync(join(tmpdir(),'anthias-language-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  return dir
+}
+function access(t,{systemLanguage='en',dir=temp(t),name='slack.json'}={}){
+  const file=join(dir,name)
+  const sent=[]
+  const state={ok:true}
+  const send=async(_,message)=>{sent.push(message);return state.ok}
+  const load=(system=systemLanguage)=>new SlackAccess(file,send,()=>NOW,undefined,undefined,{systemLanguage:system})
+  return {file,sent,state,load,saved:()=>JSON.parse(readFileSync(file,'utf8'))}
+}
+const save=(extra={})=>({action:'save',url,alerts:false,mode:'request',...extra})
+async function started(s,sent){
+  assert.equal(await s.notifyServer('start'),true)
+  return sent.at(-1)
+}
+
+// --- system language ---
+
+function probe(options,apple=''){
+  let reads=0
+  const language=detectSystemLanguage({env:{},locale:'en-US',platform:'linux',readAppleLanguages:()=>{
+    reads++
+    if(apple instanceof Error)throw apple
+    return apple
+  },...options})
+  return {language,reads}
+}
+
+test('시스템 언어는 Intl과 LANG·LC_ALL·LC_MESSAGES 중 하나라도 ko이면 한국어이고 그 외는 영어다',()=>{
+  for(const platform of ['linux','darwin','win32']){
+    assert.deepEqual(probe({platform,locale:'ko-KR'}),{language:'ko',reads:0},platform)
+  }
+  assert.deepEqual(probe({locale:'ko-KR',env:{LANG:'en_US.UTF-8'}}),{language:'ko',reads:0})
+  for(const key of ['LANG','LC_ALL','LC_MESSAGES'])for(const platform of ['linux','darwin']){
+    assert.deepEqual(probe({platform,env:{[key]:'ko_KR.UTF-8'}}),{language:'ko',reads:0},key+' '+platform)
+  }
+  for(const value of ['en_US.UTF-8','ja_JP.UTF-8','C','']){
+    assert.deepEqual(probe({env:{LANG:value}},'ko-KR'),{language:'en',reads:0},value)
+  }
+  assert.equal(probe({locale:undefined}).language,'en')
+})
+
+test('macOS는 환경 값이 없거나 C/POSIX일 때만 AppleLanguages를 보고 Windows는 보지 않는다',()=>{
+  for(const env of [{},{LANG:''},{LANG:'C'},{LC_ALL:'POSIX'},{LANG:'C.UTF-8',LC_MESSAGES:'C'}]){
+    const note=JSON.stringify(env)
+    assert.deepEqual(probe({platform:'darwin',env},'ko-KR'),{language:'ko',reads:1},note)
+    assert.deepEqual(probe({platform:'darwin',env},'en-US'),{language:'en',reads:1},note)
+    assert.deepEqual(probe({platform:'darwin',env},Error('failed')),{language:'en',reads:1},note)
+  }
+  assert.deepEqual(probe({platform:'darwin',env:{LANG:'en_US.UTF-8'}},'ko-KR'),{language:'en',reads:0})
+  assert.deepEqual(probe({platform:'win32'},'ko-KR'),{language:'en',reads:0})
+})
+
+const realExec=childProcess.execFileSync
+let seq=0
+// A fresh module copy has its own cache; the real `defaults` command never runs.
+async function withDefaults(t,output){
+  const calls=[]
+  childProcess.execFileSync=(command,args)=>{
+    calls.push([command,args])
+    if(output instanceof Error)throw output
+    return output
+  }
+  syncBuiltinESMExports()
+  t.after(()=>{childProcess.execFileSync=realExec;syncBuiltinESMExports()})
+  const {detectSystemLanguage:detect}=await import('./notify-language.js?case='+(++seq))
+  return {detect,calls}
+}
+
+test('defaults 출력의 첫 언어만 읽고 실패하면 영어로 두며 한 번만 실행한다',async t=>{
+  for(const [output,expected] of [
+    ['(\n    "ko-KR",\n    "en-US"\n)\n','ko'],
+    ['(\n    ko,\n    "en-US"\n)\n','ko'],
+    ['(\n    "en-US",\n    "ko-KR"\n)\n','en'],
+    ['(\n    en,\n    "ko-KR"\n)\n','en'],
+    ['','en'],
+    [Error('defaults failed'),'en']
+  ]){
+    const {detect,calls}=await withDefaults(t,output)
+    const options={env:{},locale:'en-US',platform:'darwin'}
+    assert.equal(detect({...options,platform:'win32'}),'en')
+    assert.equal(calls.length,0)
+    assert.equal(detect(options),expected,String(output))
+    assert.equal(detect(options),expected,String(output))
+    assert.deepEqual(calls,[['defaults',['read','-g','AppleLanguages']]])
+  }
+})
+
+test('실제 시스템 언어 확인은 프로세스에서 한 번만 한다',async t=>{
+  const {detect,calls}=await withDefaults(t,'')
+  let locale='ko-KR'
+  const intl=t.mock.method(Intl,'DateTimeFormat',()=>({resolvedOptions:()=>({locale})}))
+  assert.equal(detect(),'ko')
+  locale='en-US'
+  assert.equal(detect(),'ko')
+  assert.equal(intl.mock.callCount(),1)
+  assert.equal(calls.length,0)
+})
+
+test('알림 언어 값은 ko·en과 그 지역 태그만 받는다',()=>{
+  for(const value of ['ko','KO','ko-KR','ko_KR'])assert.equal(normalizeLanguage(value),'ko')
+  for(const value of ['en','en-GB'])assert.equal(normalizeLanguage(value),'en')
+  for(const value of ['fr','','korean','english',null,undefined,42,{},['ko']])assert.equal(normalizeLanguage(value),'')
+})
+
+// --- webhook messages ---
+
+const expected={
+  ko:{
+    probe:/접속 설정 확인/,
+    done:[/^작업 완료 · /,/작업 #a1b2c3d4/,/방식 Auto/,/소요 1분 5초/,/ \(서버 시간\)$/],
+    start:'서버 시작',stop:'서버 종료',
+    low:'Codex · 구독 잔여 한도 10% 이하',
+    week:'Claude · 사용 한도 도달 · 주간 초기화 ',five:'Codex · 사용 한도 도달 · 5시간 초기화 ',
+    code:/요청 [0-9A-F]{6} · 일회용 코드 (\d{8}) /
+  },
+  en:{
+    probe:/Connection check/,
+    done:[/^Job completed · /,/Job #a1b2c3d4/,/Mode Auto/,/Took 1 min 5 sec/,/ \(server time\)$/],
+    start:'Server started',stop:'Server stopped',
+    low:'Codex · Subscription quota at or below 10%',
+    week:'Claude · Usage limit reached · weekly reset ',five:'Codex · Usage limit reached · 5-hour reset ',
+    code:/Request [0-9A-F]{6} · One-time code (\d{8}) /
+  }
+}
+const secrets=['PROMPT_SECRET','TURN_SECRET','NOTE_SECRET','TRACE_SECRET','STEP_SECRET','TOKEN_SECRET','/Users/alice','private-session','SECRETHOOK','hooks.slack.com']
+const job=(extra={})=>({
+  id:'a1b2c3d4-e5f6-7890-abcd-ef1234567890',mode:'Auto',status:'완료',remote:true,
+  date:NOW,started:NOW,finished:NOW+65000,
+  prompt:'PROMPT_SECRET',turns:['TURN_SECRET'],note:'NOTE_SECRET',dir:'/Users/alice/repo',session:'private-session',
+  token:'TOKEN_SECRET',url,validation:{ok:false,summary:'TRACE_SECRET'},
+  steps:[{name:'Claude',status:'완료',text:'STEP_SECRET'}],...extra
+})
+
+for(const language of ['ko','en']){
+  const other=language==='ko'?'en':'ko'
+  const want=expected[language]
+
+  test('저장된 알림 언어로 작업 완료·한도·서버·로그인 코드를 보낸다: '+language,async t=>{
+    const {sent,load}=access(t,{systemLanguage:other})
+    const s=load()
+    assert.equal(await s.configure(save({language})),200)
+    assert.match(sent.at(-1),want.probe)
+    assert.equal(await s.configure({action:'notifications',enabled:true,events}),200)
+
+    assert.equal(await s.notify(job()),true)
+    for(const pattern of want.done)assert.match(sent.at(-1),pattern)
+    assert.equal(await started(s,sent),want.start)
+    assert.equal(await s.notifyServer('stop'),true)
+    assert.equal(sent.at(-1),want.stop)
+
+    const five=NOW+3600000,week=NOW+7200000
+    assert.equal(await s.notifyQuota('Codex'),true)
+    assert.equal(sent.at(-1),want.low)
+    assert.equal(await s.notifyQuotaReached('Claude',{five:55,week:0,fiveResetAt:five,weekResetAt:week}),true)
+    assert.equal(sent.at(-1),want.week+hhmm(week))
+    assert.equal(await s.notifyQuotaReached('Codex',{five:0,week:40,fiveResetAt:five,weekResetAt:week}),true)
+    assert.equal(sent.at(-1),want.five+hhmm(five))
+
+    const [status,{id,tag}]=await s.issue()
+    assert.equal(status,200)
+    const code=sent.at(-1).match(/\d{8}/)[0]
+    assert.equal(sent.at(-1).match(want.code)[1],code)
+    if(language==='ko')assert.equal(sent.at(-1).match(/코드 (\d{8})/)[1],code)
+    else assert.equal(sent.at(-1).match(/code (\d{8})/)[1],code)
+    assert.match(tag,/^[0-9A-F]{6}$/)
+    assert.match(sent.at(-1),new RegExp(tag))
+    assert(sent.at(-1).includes(' '+tag+' '))
+    assert.equal(s.verify({id,code})[0],200)
+  })
+
+  test('모든 알림에 프롬프트·토큰·경로·URL이 없고 언어가 섞이지 않는다: '+language,async t=>{
+    const {sent,load}=access(t,{systemLanguage:other})
+    const s=load()
+    assert.equal(await s.configure(save({language,alerts:true,separate:true,notifyUrl:url+'2'})),200)
+    assert.equal(await s.configure({action:'notifications',enabled:true,events}),200)
+    const statuses=['승인 대기',...Object.keys(notifyMessages.ko.terminal)]
+    for(const status of statuses)assert.equal(await s.notify(job({status})),true,status)
+    for(const [i,outcome] of ['대체 성공','일부 단계 실패'].entries())assert.equal(await s.notify(job({id:'outcome'+i,outcome})),true)
+    await s.notifyServer('start')
+    await s.notifyServer('stop')
+    const reading={five:0,fiveResetAt:NOW+60000,prompt:'PROMPT_SECRET',path:'/Users/alice',token:'TOKEN_SECRET',url}
+    await s.notifyQuota('Claude',true,reading)
+    await s.notifyQuotaReached('Claude',reading)
+    for(const event of ['webhookAuthOk','externalKeyFailed','externalLoginPage','externalKeyOk'])await s.alert(event)
+    const [,{id}]=await s.issue('192.0.2.9')
+    for(let i=0;i<5;i++)s.verify({id,code:'bad'},'192.0.2.9')
+    await settle()
+
+    // 2 probes, jobs, 2 outcomes, 2 server, 2 quota, 4 alerts, code, mismatch, block
+    assert.equal(sent.length,2+statuses.length+2+2+2+4+3)
+    assert.equal(sent.filter(m=>m.includes('192.0.2.9')).length,1)
+    for(const message of sent){
+      if(language==='en')assert.doesNotMatch(message,hangul)
+      else assert.match(message,hangul)
+      assert.doesNotMatch(message,/https?:/)
+      for(const secret of secrets)assert(!message.includes(secret),secret+' in '+message)
+    }
+  })
+}
+
+// --- saved preference ---
+
+test('language 없는 기존 파일과 잘못된 저장값은 시스템 언어를 쓰고 올바른 저장값은 시스템 언어보다 우선한다',async t=>{
+  const {file,sent,load}=access(t)
+  const write=extra=>writeFileSync(file,JSON.stringify({url,alerts:false,mode:'off',notifications:true,events,...extra}))
+  for(const extra of [{},{language:'fr'},{language:42},{language:null}]){
+    write(extra)
+    assert.equal(await started(load('ko'),sent),'서버 시작')
+    assert.equal(await started(load('en'),sent),'Server started')
+  }
+  write({language:'en'})
+  assert.equal(await started(load('ko'),sent),'Server started')
+  write({language:'ko'})
+  assert.equal(await started(load('en'),sent),'서버 시작')
+})
+
+test('저장·테스트·이벤트 저장 요청은 언어를 반영하고 잘못된 값은 기존 언어를 유지한다',async t=>{
+  const {file,sent,saved,load}=access(t)
+  const s=load()
+  assert.equal(await s.configure(save()),200)
+  assert.match(sent.at(-1),/Connection check/)
+  assert.equal('language' in saved(),false)
+
+  assert.equal(await s.configure(save({language:'ko-KR'})),200)
+  assert.match(sent.at(-1),/접속 설정 확인/)
+  assert.equal(saved().language,'ko')
+
+  assert.equal(await s.configure({action:'notifications',enabled:true,events,language:'en'}),200)
+  assert.equal(saved().language,'en')
+  assert.equal(await started(s,sent),'Server started')
+
+  const before=saved()
+  assert.equal(await s.configure(save({action:'test',language:'ko'})),200)
+  assert.match(sent.at(-1),/접속 설정 확인/)
+  assert.deepEqual(saved(),{...before,language:'ko'})
+  assert.equal(await started(load(),sent),'서버 시작')
+
+  for(const language of ['fr','','korean',null,42,{}]){
+    for(const body of [save({language}),save({action:'test',language}),{action:'notifications',enabled:true,events,language}]){
+      assert.equal(await s.configure(body),200)
+      assert.equal(saved().language,'ko')
+    }
+    assert.equal(await started(s,sent),'서버 시작')
+  }
+
+  assert.equal(await s.configure({action:'remove'}),200)
+  assert.throws(()=>readFileSync(file))
+  assert.equal(await s.configure(save()),200)
+  assert.match(sent.at(-1),/Connection check/)
+})
+
+test('전송에 실패한 저장·테스트 요청은 알림 언어를 바꾸지 않는다',async t=>{
+  const {file,sent,state,load}=access(t)
+  const s=load()
+  await s.configure(save({language:'en'}))
+  await s.configure({action:'notifications',enabled:true,events})
+  const before=readFileSync(file,'utf8')
+  state.ok=false
+  for(const action of ['save','test'])assert.equal(await s.configure(save({action,language:'ko'})),422)
+  state.ok=true
+  assert.equal(readFileSync(file,'utf8'),before)
+  assert.equal(await started(s,sent),'Server started')
+})
+
+test('프로젝트별 웹훅 파일은 서로 다른 언어를 유지한다',async t=>{
+  const dir=temp(t)
+  const a=access(t,{dir,name:'slack-a.json'}),b=access(t,{dir,name:'slack-b.json'})
+  for(const [item,language] of [[a,'ko'],[b,'en']]){
+    const s=item.load()
+    await s.configure(save({language}))
+    await s.configure({action:'notifications',enabled:true,events})
+  }
+  assert.equal(a.saved().language,'ko')
+  assert.equal(b.saved().language,'en')
+  assert.equal(await started(a.load('en'),a.sent),'서버 시작')
+  assert.equal(await started(b.load('ko'),b.sent),'Server started')
+})
+
+// --- phone push ---
+
+test('휴대폰 푸시는 등록 언어, 시스템 언어 순으로 쓰고 잘못된 값은 무시한다',async t=>{
+  const file=join(temp(t),'phone.json')
+  const payloads=[]
+  t.mock.method(webpush,'sendNotification',async(sub,payload)=>{payloads.push([sub.endpoint.split('/').at(-1),JSON.parse(payload)])})
+  const devices={list:()=>['plain','korean','invalid'].map(id=>({id,role:'owner'}))}
+  const subscribe=(mobile,owner,language)=>mobile.push(owner,{action:'subscribe',language,subscription:{
+    endpoint:'https://web.push.apple.com/'+owner,
+    keys:{p256dh:Buffer.alloc(65,4).toString('base64url'),auth:Buffer.alloc(16,1).toString('base64url')}
+  }})
+  async function deliver(mobile){
+    payloads.length=0
+    await mobile.notify(job())
+    return Object.fromEntries(payloads)
+  }
+  const id=job().id
+  const ko={status:'완료',body:'앱에서 작업 내용을 확인하세요.',id}
+  const en={status:'Job completed',body:'Open the app to view this job.',id}
+
+  const mobile=phone(file,devices,{systemLanguage:'en'})
+  await subscribe(mobile,'plain')
+  await subscribe(mobile,'korean','ko-KR')
+  await subscribe(mobile,'invalid','fr')
+  assert.deepEqual(await deliver(mobile),{plain:en,korean:ko,invalid:en})
+  const stored=Object.fromEntries(JSON.parse(readFileSync(file,'utf8')).subscriptions.map(s=>[s.owner,s.language]))
+  assert.deepEqual(stored,{plain:undefined,korean:'ko',invalid:undefined})
+
+  await subscribe(mobile,'korean','fr')
+  assert.deepEqual((await deliver(mobile)).korean,ko)
+  await subscribe(mobile,'korean','en')
+  assert.deepEqual(await deliver(phone(file,devices,{systemLanguage:'ko'})),{plain:ko,korean:en,invalid:ko})
+})
+
+test('푸시 내용은 상태·안내문·작업 ID뿐이고 영어에는 한글이 남지 않는다',()=>{
+  const statuses=[...Object.keys(notifyMessages.ko.terminal),'승인 대기','실패','한도 도달','복구 대기']
+  const jobs=[...statuses.map(status=>job({status})),...['대체 성공','일부 단계 실패'].map(outcome=>job({outcome})),job({supersededBy:'next'})]
+  for(const language of ['ko','en'])for(const item of jobs){
+    const payload=pushPayload(item,language)
+    assert.deepEqual(Object.keys(payload).sort(),['body','id','status'])
+    const text=JSON.stringify(payload)
+    for(const secret of secrets)assert(!text.includes(secret),secret)
+    if(language==='en'){
+      assert.doesNotMatch(text,hangul)
+      assert.notEqual(payload.status,'Job update',item.status)
+    }else assert.match(payload.status,hangul)
+  }
+  assert.equal(pushPayload(job({status:'새 상태'}),'en').status,'Job update')
+})

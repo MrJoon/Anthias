@@ -106,6 +106,7 @@ group('균형|성능 우선|비용 절약|잔여 한도 우선|자율 실행 · 
 Object.assign(en,{
  '주소를 휴대폰에서 열고 아래 방법 중 하나로 로그인하세요. 터널을 끄면 이 주소가 만료됩니다.':'Open the URL on your phone and choose a sign-in method below. Stopping the tunnel expires this URL.',
  '인증번호와 차단 경보를 받을 비공개 채널을 지정하세요.':'Choose a private channel for sign-in codes and block alerts.',
+ '알림은 화면 언어로 전송됩니다. 화면 언어를 바꾸면 바로 반영됩니다.':'Notifications are sent in your display language. Changing it applies right away.',
  '코드는 5분, 연결은 24시간 유효합니다. 바로 실행을 선택하면 인증 코드를 받은 사용자는 연결이 만료될 때까지 횟수 제한 없이 작업을 실행할 수 있습니다. 한도 공유 시 채널 멤버도 발급된 사전 승인 잔여 횟수만큼 작업을 실행할 수 있습니다. 인증 설정을 저장하면 기존 웹훅 인증 세션이 종료됩니다.':'Codes expire in 5 minutes and sessions in 24 hours. Immediate execution allows unlimited runs until the session expires. Sharing the allowance lets channel members use remaining preapproved runs. Saving authentication settings ends existing webhook sessions.',
  '임시 터널 요청을 처리하지 못했습니다. cloudflared 설치와 네트워크 상태를 확인하세요.':'Tunnel request failed. Check cloudflared and your network.',
  '예: 이번 주 구독 사용량과 남은 한도를 보여주는 대시보드':'Example: Dashboard with weekly usage and remaining quota',

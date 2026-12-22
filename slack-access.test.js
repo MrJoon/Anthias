@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,statSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {SlackAccess} from './slack-access.js'
 const url=['https:','','hooks.slack.com','services','TEAM','TEST','EXAMPLE'].join('/')
-const settings={action:'save',url,mode:'request',alerts:true}
+const settings={action:'save',url,mode:'request',alerts:true,language:'ko'}
 async function setup(t){
   const dir=mkdtempSync(tmpdir()+'/anthias-slack-')
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -12,14 +12,14 @@ async function setup(t){
   const messages=[]
   const file=dir+'/config.json'
   const send=async(_,message)=>{messages.push(message);return true}
-  const s=new SlackAccess(file,send,()=>time)
+  const s=new SlackAccess(file,send,()=>time,undefined,undefined,{systemLanguage:'ko'})
   assert.equal((await s.issue())[0],403)
   assert.equal(await s.configure({...settings,url:'https://example.org'}),400)
   assert.equal(await s.configure(settings),200)
   assert.equal(statSync(file).mode&0o777,0o600)
   assert(!JSON.stringify(s.status()).includes(url))
-  assert.equal(new SlackAccess(file,send).status().mode,'request')
-  return {s,messages,tick:n=>time+=n,restart:()=>new SlackAccess(file,send,()=>time)}
+  assert.equal(new SlackAccess(file,send,()=>time,undefined,undefined,{systemLanguage:'ko'}).status().mode,'request')
+  return {s,messages,tick:n=>time+=n,restart:()=>new SlackAccess(file,send,()=>time,undefined,undefined,{systemLanguage:'ko'})}
 }
 test('일회용 코드 요청을 브라우저에 묶고 재사용 차단, 세션 만료',async t=>{
   const {s,messages,tick}=await setup(t)

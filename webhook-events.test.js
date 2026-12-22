@@ -7,7 +7,7 @@ import {SlackAccess} from './slack-access.js'
 const hook=(...parts)=>['https:','','hooks.slack.com','services',...parts].join('/')
 const otp=hook('TEAM','OTP','CHANNEL')
 const notify=hook('TEAM','NOTIFY','CHANNEL')
-const settings={action:'save',url:otp,mode:'request',alerts:false}
+const settings={action:'save',url:otp,mode:'request',alerts:false,language:'ko'}
 const events={complete:false,failed:true,approval:false,quota:true,server:true}
 
 async function setup(t){
@@ -17,7 +17,7 @@ async function setup(t){
   const sent=[]
   const file=dir+'/config.json'
   const send=async(target,message,kind)=>{sent.push({target,message,kind});return true}
-  const s=new SlackAccess(file,send,()=>time)
+  const s=new SlackAccess(file,send,()=>time,undefined,undefined,{systemLanguage:'ko'})
   assert.equal(await s.configure({...settings,notifyUrl:notify,separate:true}),200)
   sent.length=0
   return {s,sent,file,send,now:()=>time,advance:ms=>{time+=ms}}
@@ -48,7 +48,7 @@ test('이벤트 선택을 저장하고 작업 알림을 그 선택으로 거른�
   const saved=JSON.parse(readFileSync(file,'utf8'))
   assert.equal(saved.notifications,true)
   assert.deepEqual(saved.events,events)
-  const next=new SlackAccess(file,send,now)
+  const next=new SlackAccess(file,send,now,undefined,undefined,{systemLanguage:'ko'})
   const job=(status,id)=>({id,status,remote:true,date:'day',started:now(),finished:now()+5000,mode:'codex'})
   sent.length=0
   assert.equal(await next.notify(job('완료','done-001')),false)
@@ -205,4 +205,20 @@ test('지난 5시간 값이 남아 있어도 주간 소진과 요금제 초기�
   advance(5000)
   assert.equal(await s.notifyQuotaReached('Grok'),true)
   assert.equal(await s.notifyQuotaReached('Grok'),false)
+})
+
+test('화면 언어를 바꾸면 저장 없이 다음 알림부터 그 언어로 보낸다',async t=>{
+  const {s,sent,file}=await setup(t)
+  assert.equal(await s.configure({action:'notifications',enabled:true,events}),200)
+  assert.equal(await s.configure({action:'language',language:'en'}),200)
+  assert.equal(JSON.parse(readFileSync(file,'utf8')).language,'en')
+  assert.equal(s.language,'en')
+  sent.length=0
+  await s.notifyServer('start')
+  assert.equal(sent.at(-1).message,'Server started')
+  assert.equal(await s.configure({action:'language',language:'ko'}),200)
+  await s.notifyServer('start')
+  assert.equal(sent.at(-1).message,'서버 시작')
+  assert.equal(await s.configure({action:'language',language:'fr'}),400)
+  assert.equal(s.language,'ko')
 })

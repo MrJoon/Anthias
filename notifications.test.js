@@ -23,7 +23,7 @@ function setupSlack(t){
     messages.push(message)
     return sendOk
   }
-  const slack=new SlackAccess(file,send,()=>now)
+  const slack=new SlackAccess(file,send,()=>now,undefined,undefined,{systemLanguage:'ko'})
   return {
     slack,file,messages,
     tick:ms=>{now+=ms},
@@ -55,13 +55,13 @@ test('SlackAccess opt-in notifications preserves status shape, persists independ
   assert.ok(slack.session(secret),'toggling notifications must not revoke existing sessions')
   assert.equal(statSync(file).mode&0o777,0o600)
 
-  const reloaded=new SlackAccess(file,async()=>true)
+  const reloaded=new SlackAccess(file,async()=>true,undefined,undefined,undefined,{systemLanguage:'ko'})
   assert.equal(reloaded.notifications,true)
   assert.equal(reloaded.alerts,false)
 
   assert.equal(await slack.configure({action:'save',alerts:true,mode:'view'}),200)
   assert.equal(slack.notifications,true)
-  assert.equal(new SlackAccess(file,async()=>true).notifications,true)
+  assert.equal(new SlackAccess(file,async()=>true,undefined,undefined,undefined,{systemLanguage:'ko'}).notifications,true)
 
   assert.equal(await slack.configure({action:'notifications',enabled:false}),200)
   assert.equal(slack.notifications,false)
@@ -182,7 +182,7 @@ test('mountNotifications is idempotent, local-only, and posts independent notifi
   toggle.dispatchEvent(new window.Event('change'))
   await new Promise(r=>setTimeout(r,0))
   assert.equal(calls.length,1)
-  assert.deepEqual(calls[0],{url:'/slack',method:'POST',body:{action:'notifications',enabled:true}})
+  assert.deepEqual(calls[0],{url:'/slack',method:'POST',body:{action:'notifications',enabled:true,language:'ko'}})
   assert.equal(accessAlerts.checked,true)
   assert.equal(toggle.checked,true)
 
@@ -191,7 +191,7 @@ test('mountNotifications is idempotent, local-only, and posts independent notifi
   toggle.dispatchEvent(new window.Event('change'))
   await new Promise(r=>setTimeout(r,0))
   assert.equal(calls.length,2)
-  assert.deepEqual(calls[1],{url:'/slack',method:'POST',body:{action:'notifications',enabled:false}})
+  assert.deepEqual(calls[1],{url:'/slack',method:'POST',body:{action:'notifications',enabled:false,language:'ko'}})
   assert.equal(toggle.checked,true,'failed toggle must revert checkbox state')
   assert.match(document.querySelector('#slackJobNotifyResult').textContent,/저장하지 못했습니다/)
 })
@@ -278,7 +278,13 @@ test('개별 이벤트 변경은 프로젝트 ID를 포함하고 기기 소유�
   quota.checked=true
   quota.dispatchEvent(new window.Event('change'))
   await new Promise(resolve=>setImmediate(resolve))
-  assert.deepEqual(calls,[{action:'notifications',projectId:'demo',enabled:true,events:{...events,quota:true}}])
+  assert.deepEqual(calls,[{action:'notifications',projectId:'demo',enabled:true,language:'ko',events:{...events,quota:true}}])
+  document.documentElement.lang='en'
+  quota.checked=true
+  quota.dispatchEvent(new window.Event('change'))
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(calls.at(-1).language,'en')
+  assert.equal(calls.length,2)
   mountNotifications({...state,device:{role:'owner'}})
   assert(document.querySelector('#slackJobNotifications').hidden)
 })

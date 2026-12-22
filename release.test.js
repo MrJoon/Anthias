@@ -39,7 +39,7 @@ test('jobs and OTP remain separated after settings reload',async t=>{
   const dir=fs.mkdtempSync(join(tmpdir(),'notify-'))
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
   const file=join(dir,'test.json'),sent=[]
-  const load=()=>new SlackAccess(file,async(...args)=>{sent.push(args);return true})
+  const load=()=>new SlackAccess(file,async(...args)=>{sent.push(args);return true},undefined,undefined,undefined,{systemLanguage:'ko'})
   const auth='https://discord.com/api/webhooks/123/abc'
   const jobs='https://example.com/jobs'
   const a=load()

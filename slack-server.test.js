@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {setTimeout as wait} from 'node:timers/promises'
 
-async function fixture(t){
+async function fixture(t,lang='ko_KR.UTF-8'){
   const cwd=mkdtempSync(tmpdir()+'/anthias-auth-')
   const port=20000+Math.floor(Math.random()*15000)
   writeFileSync(cwd+'/mock.mjs',`
@@ -19,7 +19,7 @@ async function fixture(t){
   `)
   writeFileSync(cwd+'/codex','#!/bin/sh\nif [ "$1" = login ]; then echo "Logged in using ChatGPT"; exit 0; fi\nexit 1\n',{mode:0o700})
   const child=spawn(process.execPath,['--import',cwd+'/mock.mjs',fileURLToPath(new URL('./server.js',import.meta.url))],{
-    cwd,env:{HOME:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}
+    cwd,env:{HOME:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port),LANG:lang,LC_ALL:lang}
   })
   t.after(()=>{child.kill();rmSync(cwd,{recursive:true,force:true})})
   await once(child.stdout,'data')
@@ -35,7 +35,7 @@ async function fixture(t){
 test('Slack 로그인, 조회와 승인 권한 분리, 한도 공유 및 회수',async t=>{
   const {request,url,cwd}=await fixture(t)
   await request(true,'/auth/code',{},403)
-  await request(false,'/slack',{action:'save',url,alerts:true,mode:'away'},200)
+  await request(false,'/slack',{action:'save',url,alerts:true,mode:'away',language:'ko'},200)
   const local=await request(false,'/state',null,200)
   assert(!JSON.stringify(local).includes(url))
   assert.equal((await request(true,'/state',null,401)).slack,true)
@@ -61,7 +61,7 @@ test('Slack 로그인, 조회와 승인 권한 분리, 한도 공유 및 회수'
 
 for(const mode of ['request','direct'])test('Slack 인증 후 연결 실행 권한 '+mode,async t=>{
   const {request,url,cwd}=await fixture(t)
-  await request(false,'/slack',{action:'save',url,alerts:true,mode},200)
+  await request(false,'/slack',{action:'save',url,alerts:true,mode,language:'ko'},200)
   const login=await request(true,'/auth/code',{},200)
   const code=readFileSync(cwd+'/out','utf8').match(/코드 (\d{8})/)[1]
   const {secret}=await request(true,'/auth/verify',{id:login.id,code},200)
@@ -88,7 +88,7 @@ for(const mode of ['request','direct'])test('Slack 인증 후 연결 실행 권�
 
 test('Cloudflare IP별 OTP 차단과 Slack 경보는 일반 알림 설정과 독립적이다',async t=>{
   const {request,url,cwd}=await fixture(t)
-  await request(false,'/slack',{action:'save',url,alerts:false,mode:'direct'},200)
+  await request(false,'/slack',{action:'save',url,alerts:false,mode:'direct',language:'ko'},200)
   const {id}=await request(true,'/auth/code',{},200,null,'192.0.2.20')
   for(let i=1;i<=5;i++)await request(true,'/auth/verify',{id,code:'bad'},i===5?429:401,null,'192.0.2.20')
   assert.equal((await request(true,'/auth/code',{},429,null,'192.0.2.20')).blocked,true)
@@ -102,7 +102,7 @@ test('Cloudflare IP별 OTP 차단과 Slack 경보는 일반 알림 설정과 독
 test('웹훅 테스트, 설정 및 이벤트 전송은 PC와 현재 프로젝트로 제한한다',async t=>{
   const {request,url,cwd}=await fixture(t)
   const projectId=(await request(false,'/state',null,200)).projectId
-  const body={action:'test',projectId,url,mode:'view',alerts:false}
+  const body={action:'test',projectId,url,mode:'view',alerts:false,language:'ko'}
   await request(false,'/slack',{...body,projectId:'different'},409)
   await request(false,'/slack',body,200)
   assert.equal((await request(false,'/state',null,200)).slack.registered,false)
@@ -116,4 +116,25 @@ test('웹훅 테스트, 설정 및 이벤트 전송은 PC와 현재 프로젝트
   assert.equal(remote.webhooks,undefined)
   await request(true,'/slack',body,403,local.key)
   assert.equal(readFileSync(cwd+'/out','utf8').trim().split('\n').length,2)
+})
+
+test('서버는 시스템 언어로 시작하고 요청에 담긴 알림 언어를 이후 전송에 쓴다',async t=>{
+  const {request,url,cwd}=await fixture(t,'en_US.UTF-8')
+  const last=()=>readFileSync(cwd+'/out','utf8').trim().split('\n').at(-1)
+  const body={action:'save',url,alerts:false,mode:'view'}
+  await request(false,'/slack',body,200)
+  // System language is Korean when the host Intl locale starts with ko.
+  assert.match(last(),/Connection check|접속 설정 확인/)
+  await request(false,'/slack',{...body,language:'en'},200)
+  assert.match(last(),/Connection check/)
+  await request(false,'/slack',{...body,language:'ko'},200)
+  assert.match(last(),/접속 설정 확인/)
+  const events={complete:true,failed:true,approval:true,quota:false,server:false}
+  await request(false,'/slack',{action:'notifications',enabled:true,events,language:'en'},200)
+  await request(false,'/slack',{...body,language:'fr'},200)
+  assert.match(last(),/Connection check/)
+  const {id}=await request(true,'/auth/code',{},200)
+  const code=last().match(/code (\d{8})/)[1]
+  assert.doesNotMatch(last(),/[가-힣]/)
+  await request(true,'/auth/verify',{id,code},200)
 })
