@@ -64,6 +64,10 @@ Select **EN** at the top of the screen to use English. Some messages from checks
 | Dashboard | See recorded tokens, estimated API costs, last quota check time and pause reasons with retry times. Account quota can include other apps. |
 | Settings → Quick start | Reopen the welcome guide. |
 
+The dashboard and automatic routing use Claude’s five-hour and weekly balances and reset times. Anthias reads Claude Code’s valid sign-in token without storing or refreshing it. Anthias checks at server startup, when a chat, development or review task that used Claude finishes, when a Claude stage hits a limit, and after a known five-hour or weekly reset. Otherwise it checks every 30 minutes. During a task, it checks once when reported input, output and cache-write tokens (cache reads excluded) since the last check reaches 200,000 tokens. Set the server environment variable `ANTHIAS_CLAUDE_QUOTA_TOKENS` to change that threshold.
+
+Checks are at least two minutes apart, including after a CLI limit error. Triggers within that interval share the next check. After authentication, rate limit or other request failures, retries wait 5, 10 and then 30 minutes. The dashboard keeps the last successful reading with its measurement time. Claude’s estimated quota use (≈) appears only when a fresh reading succeeds immediately after the task finishes.
+
 ## Troubleshooting
 
 - **Stop** by pressing Ctrl+C in the launcher window. Next time, double-click the same launcher. It may reopen your last project.
@@ -209,7 +213,9 @@ Select a tool, click **Save default**, then use **Check connection** after each 
 
 In **Settings → Phone access & alerts**, start the Cloudflare tunnel and copy its HTTPS address. Open it on your phone and authenticate using a private webhook code, a key or a registered device. Keep the local control port private. A stopped temporary tunnel loses its address. See [channel types](#webhook-addresses).
 
-Use the host to choose the authentication channel. **Test** sends a harmless message without changing your settings. **Test and save** verifies both channels and revokes existing webhook sessions. Choose a separate job channel before sharing notifications. Enable completion, failure or review, approval, low quota (10% or less), or server start and shutdown independently. Authentication codes and block alerts always go to the private channel.
+Use the host to choose the authentication channel. **Test** sends a harmless message without changing your settings. **Test and save** verifies both channels and revokes existing webhook sessions. Choose a separate job channel before sharing notifications. Enable completion, failure or review, approval, quota alerts, or server start and shutdown independently. Authentication codes and block alerts always go to the private channel.
+
+**Low quota (10% or less) and limit reached** sends separate alerts for low quota and for a zero balance or a limit hit during a task. Claude checks follow the schedule above. Other providers’ balances are checked during scans and around tasks. Each alert goes out once per AI until all measured balances exceed 10% or the reset time passes. Known reset times use the server’s local time.
 
 After a network interruption, check recent jobs first. If a submission did not receive a response, resubmit it unchanged within ten minutes in the same tab and session. The browser uses a one-time request ID to avoid duplicates. It keeps only a digest, timestamp and ID for that retry. Reload recovery requires browser session storage and Web Crypto.
 

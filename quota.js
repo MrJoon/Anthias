@@ -1,10 +1,143 @@
 import {command as cliCommand} from './platform.js'
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { cliEnv } from './runner.js'
 
 const TIMEOUT_MS = 15000, MAX_BUF = 1048576;
 const okPct = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100;
 const remain = (u) => (okPct(u) ? Math.round((100 - u) * 100) / 100 : undefined);
+
+export function parseClaudeUsage(json) {
+  const out = {};
+  for (const [key, window] of [["five", json?.five_hour], ["week", json?.seven_day]]) {
+    const value = remain(window?.utilization_precise ?? window?.utilization);
+    if (value === undefined) continue;
+    out[key] = value;
+    const at = typeof window.resets_at === "string" ? Date.parse(window.resets_at) : NaN;
+    if (Number.isFinite(at)) out[key+"ResetAt"] = at;
+  }
+  return out;
+}
+
+const execute = promisify(execFile);
+async function readClaudeToken() {
+  if (process.platform === "darwin" && process.env.USER) {
+    try {
+      const { stdout } = await execute("/usr/bin/security", [
+        "find-generic-password", "-a", process.env.USER, "-w", "-s", "Claude Code-credentials"
+      ], { timeout: 6000, maxBuffer: MAX_BUF });
+      const oauth = JSON.parse(stdout)?.claudeAiOauth;
+      if (oauth?.accessToken) return oauth;
+    } catch {} // Claude Code can also use its credentials file.
+  }
+  const dir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
+  return JSON.parse(await readFile(join(dir, ".credentials.json"), "utf8"))?.claudeAiOauth;
+}
+
+const minute = 60000;
+const backoff = [5, 10, 30].map(minutes => minutes * minute);
+
+// Cache reads have no side effects. All API requests pass through the same timer.
+export function createClaudeReader({
+  readToken=readClaudeToken, fetchImpl=fetch, now=Date.now,
+  setTimer=setTimeout, clearTimer=clearTimeout, onReading=()=>{}, canRead=()=>true, tokenThreshold=200000
+}={}) {
+  let active=false, requested=false, pending, timer, last;
+  let lastCallAt=-Infinity, retryAt=0, failures=0;
+  const empty=Object.freeze({});
+
+  async function load() {
+    try {
+      const {accessToken, expiresAt} = await readToken() || {};
+      if (typeof accessToken !== "string" || !accessToken.trim() ||
+          (expiresAt != null && (!Number.isFinite(expiresAt) || expiresAt <= now())) || !active || !canRead()) return;
+      lastCallAt=now();
+      const response = await fetchImpl("https://api.anthropic.com/api/oauth/usage", {
+        method: "GET", redirect: "error", signal: AbortSignal.timeout(6000),
+        headers: {Authorization: "Bearer " + accessToken, "anthropic-beta": "oauth-2025-04-20"}
+      });
+      if (response.ok) {
+        const reading = parseClaudeUsage(await response.json());
+        if (Object.keys(reading).length) return Object.freeze({...reading, checkedAt:now()});
+      }
+    } catch {} // Never propagate request details or credential errors.
+  }
+
+  function wake() {
+    clearTimer(timer);
+    if (!active || pending) return;
+    const resets=[last?.fiveResetAt, last?.weekResetAt].filter(at=>at>lastCallAt);
+    const due=requested ? now() : Math.min(lastCallAt+30*minute, ...resets);
+    const at=Math.max(due, lastCallAt+2*minute, retryAt);
+    if (at>now()) {
+      timer=setTimer(wake, at-now());
+      timer?.unref?.();
+      return;
+    }
+    if (!canRead()) {
+      timer=setTimer(wake, 30*minute);
+      timer?.unref?.();
+      return;
+    }
+    // Only the trigger that starts a request receives its fresh result.
+    requested=false;
+    pending=load().then(reading=>{
+      if (!active) return;
+      if (reading) {
+        last=reading;
+        failures=retryAt=0;
+        onReading(reading);
+      } else {
+        requested=true;
+        retryAt=now()+backoff[Math.min(failures++,backoff.length-1)];
+      }
+      return reading;
+    }).finally(()=>{
+      pending=undefined;
+      wake();
+    });
+    return pending;
+  }
+
+  function request() {
+    if (!active) return;
+    requested=true;
+    return wake();
+  }
+  return {
+    start() {
+      if (active) return;
+      active=true;
+      return request();
+    },
+    stop() {
+      active=false;
+      clearTimer(timer);
+    },
+    cached:()=>last ?? empty,
+    task() {
+      let callAt=lastCallAt, tokens=0, thresholdRequested=false;
+      return {
+        report(count, running) {
+          if (callAt!==lastCallAt) {
+            callAt=lastCallAt;
+            tokens=0;
+          }
+          tokens+=count;
+          if (running && !thresholdRequested && tokens>=tokenThreshold) {
+            thresholdRequested=true;
+            void request();
+          }
+        },
+        limited:request,
+        finish:request
+      };
+    }
+  };
+}
 
 export function parseGemini(text) {
   const out = {};
@@ -98,10 +231,11 @@ const readGrok = () => run("grok", ["--no-auto-update","usage","--json"], "ignor
   child.on("close",code=>finish(code===0?parseGrokQuota(buf):{}));
 });
 
-export async function readQuota(names=["Codex","Gemini","Grok"]) {
+export async function readQuota(names=["Codex","Claude","Gemini","Grok"], claude) {
   const readers={Codex:readCodex,Gemini:readGemini,Grok:readGrok};
   const rows=await Promise.all(Object.entries(readers).filter(([name])=>names.includes(name))
     .map(async([name,read])=>[name,await read()]));
+  if (claude && names.includes("Claude")) rows.push(["Claude",claude.cached()]);
   return Object.fromEntries(rows.filter(([,data])=>Object.keys(data).length));
 }
 

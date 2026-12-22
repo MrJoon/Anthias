@@ -16,14 +16,24 @@ async function check(cmd,args,cwd){
   }catch{return null}
 }
 
-export async function discover(enabled,verified){
+export function providerStatus(row, quota, accountStatus){
+  const {installed,enabled}=row
+  let status='확인 필요'
+  if(!installed)status='미설치'
+  else if(!enabled)status='사용 안 함'
+  else if([quota?.five,quota?.week,quota?.planRemaining].some(v=>Number.isFinite(v)&&v<=0))status='한도 소진'
+  else if(accountStatus)status=accountStatus
+  return {...row,status,ready:status==='사용 가능',canTest:status==='확인 필요'}
+}
+
+export async function discover(enabled,verified,claude){
   const rows=await Promise.all(Object.entries(agents).map(async ([name,[cmd]])=>{
     const path=process.platform==='win32'?cliCommand(cmd,[])[0]!==cmd:await check('which',[cmd])
     return {name,installed:!!path,enabled:enabled[name]!==false}
   }))
   const names=rows.filter(r=>r.installed&&r.enabled).map(r=>r.name)
   const [quota,statuses]=await Promise.all([
-    readQuota(names),
+    readQuota(names,claude),
     Promise.all(names.map(async name=>{
       const {cmd,statusArgs}=adapters[name]
       return [name,statusArgs?await check(cmd,statusArgs):null]
@@ -31,18 +41,13 @@ export async function discover(enabled,verified){
   ])
   const checkedAt=Date.now()
   const providers=rows.map(row=>{
-    const {name,installed,enabled}=row
-    const q=quota[name]
-    const tested=verified.has(name)
-    let status='확인 필요'
-    if(!installed)status='미설치'
-    else if(!enabled)status='사용 안 함'
-    else if(q?.five===0||q?.week===0||q?.planRemaining===0)status='한도 소진'
-    else if(adapters[name].status)status=adapters[name].status(statuses[name],q,tested)
-    else if(tested||q)status='사용 가능'
-    return {...row,status,ready:status==='사용 가능',canTest:status==='확인 필요'}
+    const name=row.name, q=quota[name], tested=verified.has(name)
+    const accountStatus=adapters[name].status?adapters[name].status(statuses[name],q,tested):
+      q||tested?'사용 가능':'확인 필요'
+    return providerStatus(row,q,accountStatus)
   })
-  return {quota,checkedAt,providers,available:providers.filter(p=>p.ready).map(p=>p.name)}
+  const claudeAccountStatus=adapters.Claude.status(statuses.Claude,undefined,true)
+  return {quota,checkedAt,providers,available:providers.filter(p=>p.ready).map(p=>p.name),claudeAccountStatus}
 }
 
 // Model calls are only made by the explicit local connection test.

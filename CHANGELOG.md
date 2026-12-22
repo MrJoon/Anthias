@@ -4,6 +4,8 @@
 
 ### Added
 
+- The dashboard and automatic routing use Claude’s five-hour and weekly balances and reset times when Claude Code has a valid sign-in.
+- Quota webhooks now report a reached limit during a task or a quota check, separately from the 10% warning. Each alert is sent once per AI until recovery or reset.
 - Each browser tab and owner phone can view a different project. The project used for remote access is chosen separately, so switching no longer expires access keys.
 - The terminal bridge finds the project from the current folder and adds `sessions`, `status`, `wait`, `--project` and `ask --continue`.
 - A follow-up request continues from the previous unapplied result by default, in a new copy that leaves the earlier result intact. **Start fresh** begins from the source instead.
@@ -23,6 +25,7 @@
 
 ### Changed
 
+- Claude quota is checked at server startup, at the end of tasks that use Claude, after a reported token threshold during a task, on CLI limit errors, after known resets and every 30 minutes otherwise. Checks are at least two minutes apart and failures retry after 5, 10 and then 30 minutes. The dashboard keeps the last successful balance and its timestamp. Task details show estimated Claude quota use only when a fresh reading is taken right after completion.
 - The conversation list shows what each conversation is doing, and **Needs attention** gathers approvals, open findings and results waiting to be applied.
 - You can send from any conversation while others run. Queued requests explain the wait and can be cancelled, and drafts and attachments stay with their conversation.
 - Settings start with AI tools, phone and screen; less common options moved under **Advanced**.

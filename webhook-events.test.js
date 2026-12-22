@@ -20,7 +20,7 @@ async function setup(t){
   const s=new SlackAccess(file,send,()=>time)
   assert.equal(await s.configure({...settings,notifyUrl:notify,separate:true}),200)
   sent.length=0
-  return {s,sent,file,send,now:()=>time}
+  return {s,sent,file,send,now:()=>time,advance:ms=>{time+=ms}}
 }
 
 test('테스트 전송은 지정 채널로만 가고 세션과 파일을 유지한다',async t=>{
@@ -133,4 +133,76 @@ test('7개 서비스의 알림 본문을 구분하고 HTTPS 리디렉션을 거�
     assert.equal(await deliver(url,'done',kind,async()=>new Response(null,{status:302})),false)
   }
   assert.equal(await deliver(channels.telegram,'done','telegram',async()=>new Response('{"ok":false}')),false)
+})
+
+test('Claude 잔여 경고와 한도 도달은 각각 한 번씩 보내고 모든 잔여율이 회복되면 다시 보낸다',async t=>{
+  const {s,sent,now}=await setup(t)
+  await s.configure({action:'notifications',enabled:true,events})
+  const reset=new Date(now()+3600000)
+  const hhmm=reset.toTimeString().slice(0,5)
+  const quota={five:55,week:0,fiveResetAt:now()+5000,weekResetAt:+reset,prompt:'private',path:'/secret',token:'mock',url:otp}
+  s.observeQuota({Claude:{five:10,week:40}})
+  s.observeQuota({Claude:quota})
+  s.observeQuota({Claude:{week:1,five:50}})
+  s.observeQuota({Claude:{}})
+  assert.equal(await s.notifyQuotaReached('Claude',quota),false)
+  s.observeQuota({Claude:quota})
+  const messages=['Claude · 구독 잔여 한도 10% 이하','Claude · 사용 한도 도달 · 주간 초기화 '+hhmm]
+  assert.deepEqual(sent.map(m=>m.message),messages)
+  s.observeQuota({Claude:{five:11,week:11}})
+  s.observeQuota({Claude:quota})
+  assert.deepEqual(sent.map(m=>m.message),[...messages,...messages])
+  assert.ok(sent.every(m=>m.target===notify))
+})
+
+test('실행 중 한도 도달과 측정값은 중복되지 않으며 초기화 시각이 지나면 다시 알린다',async t=>{
+  const {s,sent,now,advance}=await setup(t)
+  const at=now()+60000
+  const cached={five:30,week:80,fiveResetAt:at}
+  await s.configure({action:'notifications',enabled:true,events:{...events,quota:false}})
+  assert.equal(await s.notifyQuotaReached('Codex',cached),false)
+  s.observeQuota({Codex:{five:0}})
+  assert.equal(sent.length,0)
+  await s.configure({action:'notifications',enabled:true,events})
+  assert.equal(await s.notifyQuotaReached('Codex',cached),true)
+  s.observeQuota({Codex:cached})
+  assert.equal(await s.notifyQuotaReached('Codex'),false)
+  s.observeQuota({Codex:{five:0,fiveResetAt:at}})
+  assert.deepEqual(sent.map(m=>m.message),[
+    'Codex · 사용 한도 도달 · 5시간 초기화 '+new Date(at).toTimeString().slice(0,5),
+    'Codex · 구독 잔여 한도 10% 이하'
+  ])
+  advance(60001)
+  s.observeQuota({Codex:{five:0,fiveResetAt:at}})
+  assert.equal(sent.length,2)
+  s.observeQuota({Codex:{five:0,fiveResetAt:now()+60000}})
+  assert.equal(sent.length,4)
+  assert.equal(sent.filter(m=>m.message.includes('사용 한도 도달')).length,2)
+})
+
+test('측정값이 없는 실행과 요금제 소진도 AI별로 분리하고 전송 실패 후 재시도한다',async t=>{
+  const {s,sent,send}=await setup(t)
+  await s.configure({action:'notifications',enabled:true,events})
+  s.send=async()=>false
+  assert.equal(await s.notifyQuotaReached('Gemini'),false)
+  s.send=send
+  assert.equal(await s.notifyQuotaReached('Gemini'),true)
+  assert.equal(await s.notifyQuotaReached('Gemini'),false)
+  assert.equal(await s.notifyQuotaReached('private'),false)
+  s.observeQuota({Grok:{planRemaining:-1}})
+  s.observeQuota({Grok:{planRemaining:0}})
+  assert.deepEqual(sent.map(m=>m.message),[
+    'Gemini · 사용 한도 도달','Grok · 구독 잔여 한도 10% 이하','Grok · 사용 한도 도달'
+  ])
+})
+
+test('지난 5시간 값이 남아 있어도 주간 소진과 요금제 초기화를 각각 확인한다',async t=>{
+  const {s,sent,now,advance}=await setup(t)
+  await s.configure({action:'notifications',enabled:true,events})
+  const reset=now()+5000
+  s.observeQuota({Claude:{five:0,fiveResetAt:now()-1,week:0,weekResetAt:reset},Grok:{planRemaining:0,planResetAt:reset}})
+  assert.ok(sent.some(m=>m.message==='Claude · 사용 한도 도달 · 주간 초기화 '+new Date(reset).toTimeString().slice(0,5)))
+  advance(5000)
+  assert.equal(await s.notifyQuotaReached('Grok'),true)
+  assert.equal(await s.notifyQuotaReached('Grok'),false)
 })

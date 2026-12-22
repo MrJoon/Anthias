@@ -1,3 +1,11 @@
+// Cache reads barely move the subscription limit, so they do not count toward a mid-task reading.
+function tokens(usage){
+  const counts=[usage?.input_tokens,usage?.output_tokens,usage?.cache_creation_input_tokens??0]
+  if(!counts.every(n=>Number.isSafeInteger(n)&&n>=0))return 0
+  const total=counts.reduce((sum,count)=>sum+count,0)
+  return Number.isSafeInteger(total)?total:0
+}
+
 export default {
   cmd:'claude',
   args:readOnly=>['--no-session-persistence','--permission-mode','acceptEdits','--tools',
@@ -12,7 +20,7 @@ export default {
     return tested||quota||/^(pro|max|team|enterprise)$/i.test(account.subscriptionType||'')?'사용 가능':'확인 필요'
   },
   cacheSeparate:true,
-  consume(state,e,log){
+  consume(state,e,log,reportTokens){
     if(e.type==='result'||(!e.type&&typeof e.result==='string')){
       state.final=true
       state.failed=!!e.is_error||!!e.subtype&&e.subtype!=='success'
@@ -21,10 +29,22 @@ export default {
         state.failed=state.denied=true
         state.text='CLI가 도구 권한을 거부했습니다. '+(typeof state.text==='string'?state.text:'')
       }
+      if(reportTokens)reportTokens(Math.max(0,tokens(e.usage)-(state.streamTokens||0)),false)
       state.usage=e.usage
       state.model=Object.keys(e.modelUsage||{}).join(', ')||undefined
       if(Number.isFinite(e.total_cost_usd))state.cost=e.total_cost_usd
     }else if(e.type==='assistant'&&Array.isArray(e.message?.content)){
+      const {id,usage}=e.message
+      if(reportTokens&&id&&usage){
+        state.messageTokens??=new Map()
+        const previous=state.messageTokens.get(id)||0, current=tokens(usage)
+        if(current>previous){
+          state.messageTokens.set(id,current)
+          const delta=current-previous
+          state.streamTokens=(state.streamTokens||0)+delta
+          reportTokens(delta,true)
+        }
+      }
       for(const part of e.message.content){
         if(part.type==='tool_use'){
           const labels=new Map([['Read','파일 읽기'],['Write','파일 작성'],['Edit','파일 수정'],['Glob','파일 검색'],['Grep','내용 검색']])

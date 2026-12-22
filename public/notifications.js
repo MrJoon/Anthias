@@ -4,7 +4,7 @@ const eventNames={
   complete:['작업 완료','Completed jobs'],
   failed:['작업 실패 및 검토 필요','Failed jobs and review required'],
   approval:['원격 승인 요청','Remote approvals'],
-  quota:['구독 잔여 한도 10% 이하','10% quota remaining or less'],
+  quota:['한도 경고(잔여 10% 이하)·도달','Low quota (10% or less) and limit reached'],
   server:['서버 시작 및 종료','Server start and shutdown']
 }
 const defaults={complete:true,failed:true,approval:true,quota:false,server:false}

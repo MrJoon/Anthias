@@ -76,12 +76,13 @@ async function execute(name,prompt,cwd,selection,options){
   if(adapter.prompt)prompt=adapter.prompt(prompt,cwd,options)
   args.splice(adapter.flagIndex||0,0,...argumentsFor(name,selection))
   if(options.images?.length)args.splice(1,0,...imageArgs(name,options.images))
-  const reader=outputReader(name,selection.model,options.log,true)
+  const reader=outputReader(name,selection.model,options.log,true,options.reportTokens)
   // bridge.mjs refuses to start nested work when this is set.
   const env = {...cliEnv(),ANTHIAS_WORKER:'1'}
   let err = '', expired = false
   const code=await new Promise(resolve => {
     const child = spawn(...cliCommand(cmd,[...args,prompt]), {cwd, env, windowsHide:true, detached:process.platform!=='win32', stdio:['ignore','pipe','pipe']})
+    if(child.pid)options.onStart?.()
     child.stdout.setEncoding('utf8').on('data',reader.push)
     child.stderr.setEncoding('utf8').on('data',b=>err=(err+b).slice(-4000))
     let settled=false,grace

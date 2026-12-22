@@ -2,8 +2,17 @@ import {endpoint,deliver} from './webhooks.js'
 import {createHash,randomBytes,randomInt,timingSafeEqual} from 'node:crypto'
 import fs from 'node:fs'
 import {statusLabel} from './public/allocation.js'
+import {agents} from './providers/index.js'
 
 const minute=60000
+function quotaWindow(reading,now){
+  return [
+    {value:reading?.five,at:reading?.fiveResetAt,label:'5시간'},
+    {value:reading?.week,at:reading?.weekResetAt,label:'주간'},
+    {value:reading?.planRemaining,at:reading?.planResetAt}
+  ].filter(w=>Number.isFinite(w.value)&&(!Number.isFinite(w.at)||w.at>now))
+    .sort((a,b)=>a.value-b.value||(b.at||0)-(a.at||0))[0]
+}
 const blockDuration=24*60*minute
 const defaults=Object.freeze({complete:true,failed:true,approval:true,quota:false,server:false})
 const validEvents=value=>!!value&&typeof value==='object'&&!Array.isArray(value)&&
@@ -37,7 +46,7 @@ export class SlackAccess{
   kind='slack'
   notifyKind='slack'
   events=defaults
-  #low=new Set()
+  #quotaAlerts
   get separate(){return !!this.#notifyUrl}
   #codes=new Map()
   #attempts=new Map()
@@ -47,7 +56,8 @@ export class SlackAccess{
   #sent=[]
   #version=0
   #blockFile
-  constructor(file,send=deliver,now=Date.now,blockFile=file+'.blocks'){
+  constructor(file,send=deliver,now=Date.now,blockFile=file+'.blocks',quotaAlerts=new Map()){
+    this.#quotaAlerts=quotaAlerts
     this.#blockFile=blockFile
     let blockRows=[]
     if(fs.existsSync(blockFile)){
@@ -110,7 +120,7 @@ export class SlackAccess{
       this.alerts=false
       this.notifications=false
       this.events=defaults
-      this.#low.clear()
+      this.#quotaAlerts.clear()
       this.mode='off'
       this.#notified.clear()
       return 200
@@ -119,7 +129,7 @@ export class SlackAccess{
       if(typeof enabled!=='boolean'||!this.#url||!validEvents(events))return 400
       this.#persist({url:this.#url,alerts:this.alerts,mode:this.mode,notifications:enabled,events})
       this.events=Object.freeze({...events})
-      if(!enabled||!events.quota)this.#low.clear()
+      if(!enabled||!events.quota)this.#quotaAlerts.clear()
       this.notifications=enabled
       return 200
     }
@@ -137,7 +147,7 @@ export class SlackAccess{
     this.kind=kind
     this.notifyKind=notifyKind
     this.#notifyUrl=other
-    this.#low.clear()
+    this.#quotaAlerts.clear()
     this.clear()
     this.#url=hook
     this.alerts=alerts
@@ -164,19 +174,50 @@ export class SlackAccess{
     if(!this.notifications||!this.events.server||!['start','stop'].includes(event))return false
     return this.#sendEvent(event==='start'?'서버 시작':'서버 종료')
   }
-  async notifyQuota(name,low=true){
-    if(!safeMode(name))return false
-    if(!low){this.#low.delete(name);return false}
-    if(!this.notifications||!this.events.quota||this.#low.has(name))return false
-    this.#low.add(name)
-    const ok=await this.#sendEvent(name+' · 구독 잔여 한도 10% 이하')
-    if(!ok)this.#low.delete(name)
+  async #quotaEvent(name,reached,reading,window=quotaWindow(reading,this.now())){
+    if(!this.notifications||!this.events.quota||!Object.hasOwn(agents,name))return false
+    const key=name+(reached?':reached':':low')
+    const prior=this.#quotaAlerts.get(key)
+    const now=this.now()
+    const at=Number.isFinite(window?.at)?window.at:undefined
+    if(prior&&(!prior.at||prior.at>now)){
+      // A CLI failure can precede the first reading with a known reset.
+      if(!prior.at&&at&&window.value<=(reached?0:10))prior.at=at
+      return false
+    }
+    // A cached pre-call balance cannot establish recovery after a CLI failure.
+    const entry={at,cached:reached&&window?.value>10?reading:undefined}
+    this.#quotaAlerts.set(key,entry)
+    let text=name+(reached?' · 사용 한도 도달':' · 구독 잔여 한도 10% 이하')
+    if(reached&&at&&window.label){
+      const date=new Date(at)
+      const pad=n=>String(n).padStart(2,'0')
+      text+=' · '+window.label+' 초기화 '+pad(date.getHours())+':'+pad(date.getMinutes())
+    }
+    const ok=await this.#sendEvent(text)
+    if(!ok&&this.#quotaAlerts.get(key)===entry)this.#quotaAlerts.delete(key)
     return ok
+  }
+  async notifyQuota(name,low=true,reading){
+    if(!low){
+      this.#quotaAlerts.delete(name+':low')
+      if(!reading||this.#quotaAlerts.get(name+':reached')?.cached!==reading)this.#quotaAlerts.delete(name+':reached')
+      return false
+    }
+    return this.#quotaEvent(name,false,reading)
+  }
+  async notifyQuotaReached(name,reading){
+    return this.#quotaEvent(name,true,reading)
   }
   observeQuota(readings){
     for(const [name,reading] of Object.entries(readings)){
-      const values=[reading?.five,reading?.week,reading?.planRemaining].filter(Number.isFinite)
-      if(values.length)void this.notifyQuota(name,Math.min(...values)<=10)
+      const window=quotaWindow(reading,this.now())
+      if(!window)continue
+      if(window.value>10)void this.notifyQuota(name,false,reading)
+      else {
+        void this.#quotaEvent(name,false,reading,window)
+        if(window.value<=0)void this.#quotaEvent(name,true,reading,window)
+      }
     }
   }
   async notify(job){

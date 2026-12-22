@@ -213,6 +213,14 @@ export function renderMeters(parent, state) {
       bar.setAttribute('aria-label',name+' '+title+' '+value+'%')
       info.append(bar)
     }
+    const checked=measuredLabel(q?.checkedAt);
+    if(checked){
+      const stamp=meterElement(doc,'time','tide-checked',t(checked));
+      const date=new Date(q.checkedAt);
+      stamp.dateTime=date.toISOString();
+      stamp.title=date.toLocaleString(en?'en':'ko');
+      info.append(stamp);
+    }
     const effective=state.effectiveQuota?.[name]
     for(const [amount,label] of [[effective?.held,en?'Reserved for current jobs':'동시 작업 예상 사용'],[effective?.weekHeld,en?'Weekly estimate':'주간 예상 사용']]){
       if(amount)info.append(meterElement(doc,'small',null,label+' '+amount.toFixed(1)+(en?' pp':'%p')))

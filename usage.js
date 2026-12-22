@@ -5,14 +5,14 @@ export function argumentsFor(name,selection){
   return adapters[name].flags(selection)
 }
 
-export function outputReader(name,model,log=()=>{},strict=false){
+export function outputReader(name,model,log=()=>{},strict=false,reportTokens){
   const adapter=adapters[name]
   const state={failed:false,final:false}
   let buffer='',started=false,stream=strict||!adapter.legacyPlain
   function event(line){
     let parsed
     try{parsed=JSON.parse(line)}catch{return}
-    if(parsed&&typeof parsed==='object')adapter.consume(state,parsed,log)
+    if(parsed&&typeof parsed==='object')adapter.consume(state,parsed,log,reportTokens)
   }
   return {
     push(chunk){

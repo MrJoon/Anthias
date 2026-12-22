@@ -55,7 +55,8 @@ There is no Anthias account or hosted service. It uses each tool's own sign-in a
 ![Task details showing the request, Gemini's answer, Claude's review verdicts and check results](docs/detail-en.png)
 
 **Keep going**
-- **Quota and usage** — Remaining quota, reset times, tokens and estimated cost for each tool.
+- **Quota and usage** — See remaining quota, reset times, tokens and estimated costs. Automatic routing also uses Claude’s five-hour and weekly balances.
+- **Quota alerts** — Opt in to separate webhook alerts for each AI when 10% or less remains and when it reaches a limit.
 - **Session memory** — Passes a short summary of goals and decisions to the next task and the next AI.
 - **Phone access** — Send tasks, approve them and get notified without installing an app. Your phone and computer can view different projects.
 - **Terminal bridge** — Hand work to the current folder's project from another AI coding tool, and pick up a task after a disconnect.
@@ -107,7 +108,7 @@ Open **Details** under the answer to see the steps and checks. Read the change u
 **Not confirmed yet**
 - A full run on a physical Windows PC, and push or passkeys on a physical iPhone
 - Whether automatic routing saves quota compared with using one tool. You can [measure it yourself](docs/guide-en.md#measuring-subscription-quota-savings).
-- Claude does not report remaining quota, so it appears as unmeasured.
+- Claude quota checks and limit alerts have been tested with simulated responses only. A live Claude Code account and webhook channel remain unverified.
 - Some messages in the English interface are still in Korean.
 
 ## Documentation

@@ -67,3 +67,14 @@ test('지원하는 네 CLI를 표시하고 비활성 사유와 미측정 값을 
  assert.match(root.querySelector('[data-provider=Grok]').textContent,/미설치/)
  assert.doesNotMatch(root.querySelector('[data-provider=Claude]').textContent,/0%/)
 })
+
+test('Claude 카드에 전체 스캔 시각과 별도로 마지막 정상 측정 시각을 표시한다',()=>{
+ const root=mount()
+ root.ownerDocument.documentElement.lang='en'
+ const now=Date.now(), checkedAt=now-40*60000
+ renderMeters(root,{available:['Claude','Codex'],checkedAt:now,quota:{Claude:{five:60,checkedAt},Codex:{five:75}}})
+ const stamp=root.querySelector('[data-provider=Claude] time')
+ assert.equal(stamp.textContent,'Checked 40m ago')
+ assert.equal(stamp.dateTime,new Date(checkedAt).toISOString())
+ assert.equal(root.querySelector('[data-provider=Codex] time'),null)
+})

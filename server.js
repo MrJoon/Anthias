@@ -12,7 +12,7 @@ import {conclude,options as autonomyOptions,prioritize,canSpend,continuation,rec
 import {devices,ownerAction,needsPin} from './devices.js'
 import {basename,dirname} from 'node:path'
 import * as manage from './management.js'
-import {readQuota,quotaChange} from './quota.js'
+import {createClaudeReader,readQuota,quotaChange} from './quota.js'
 import {balance,recoveryCandidates} from './public/routing.js'
 import {devAction,stopAllPreviews} from './devtools.js'
 import {discoverCatalog,adapt} from './catalog.js'
@@ -27,9 +27,9 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import {workflow,over} from './workflow.js'
 import {prepare,prepareContinuation,readPatch,stamp,settle,unresolved,changes,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,WorkspaceError,project as register} from './workspace.js'
 import {metrics,isSynced} from './metrics.js'
-import {discover,verify} from './providers.js'
+import {discover,providerStatus,verify} from './providers.js'
 import {categories,learn,recommend,classify} from './public/routing.js'
-import {AgentHealth,agents,run,recentDialogue,REVIEW_LIMIT,invoke,stepLog} from './runner.js'
+import {AgentHealth,agents,run,recentDialogue,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
 import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock} from './public/planner.js'
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
@@ -60,22 +60,52 @@ function saveSettings(){
   fs.renameSync(settingsPath+'.tmp',settingsPath)
 }
 const verified=new Set()
-let available=[],providers=[],quota={},checkedAt=0,scanning,queue
+let available=[],providers=[],quota={},checkedAt=0,scanning,queue,claudeAccountStatus
 let catalog={models:{},versions:{}}
 const readingsPath=base+'/quota-history.json'
 let readings=fs.existsSync(readingsPath)?JSON.parse(fs.readFileSync(readingsPath,'utf8')):[]
+function saveReadings(values){
+  readings=recordQuota(readings,values)
+  try{fs.writeFileSync(readingsPath,JSON.stringify(readings),{mode:0o600})}catch{}
+}
+function updateClaude(reading){
+  providers=providers.map(p=>{
+    if(p.name!=='Claude'||!p.enabled||!p.installed)return p
+    quota.Claude=reading
+    return providerStatus(p,reading,claudeAccountStatus)
+  })
+  available=providers.filter(p=>p.ready).map(p=>p.name)
+}
+const claudeProjects=new Set()
+const tokenThreshold=Number(process.env.ANTHIAS_CLAUDE_QUOTA_TOKENS)
+const claudeQuota=createClaudeReader({
+  tokenThreshold:Number.isSafeInteger(tokenThreshold)&&tokenThreshold>0?tokenThreshold:undefined,
+  canRead:()=>settings.enabled.Claude!==false&&providers.some(p=>p.name==='Claude'&&p.installed),
+  onReading(reading){
+    verified.add('Claude')
+    updateClaude(reading)
+    const values={Claude:reading}
+    saveReadings(values)
+    const projectIds=new Set([config.selected,...claudeProjects])
+    claudeProjects.clear()
+    for(const id of projectIds)(id===config.selected?slack:slackForProject(id)).observeQuota(values)
+    queue?.pump()
+  }
+})
 function scan(){
   return view.exit(scanProviders)
 }
 function scanProviders(){
-  if(!scanning)scanning=discover(settings.enabled,verified).then(result=>{
-    ;({available,providers,quota,checkedAt}=result)
+  if(!scanning)scanning=discover(settings.enabled,verified,claudeQuota).then(result=>{
+    ;({available,providers,quota,checkedAt,claudeAccountStatus}=result)
+    const {Claude:cachedClaude,...otherQuota}=quota
+    const cached=claudeQuota.cached()
+    if(cached!==cachedClaude&&cached.checkedAt!==undefined)updateClaude(cached)
     for(const [name,q] of Object.entries(quota||{})){
       if(q&&Object.keys(q).length)verified.add(name)
     }
-    readings=recordQuota(readings,quota)
-    slack.observeQuota(quota)
-    try{fs.writeFileSync(readingsPath,JSON.stringify(readings),{mode:0o600})}catch{}
+    saveReadings(otherQuota)
+    slack.observeQuota(otherQuota)
     void discoverCatalog([...available]).then(c=>{catalog=c}).catch(()=>{})
   }).finally(()=>{
     scanning=null
@@ -101,7 +131,12 @@ const registry=base+'/projects.json'
 const config=fs.existsSync(registry)?JSON.parse(fs.readFileSync(registry)):{items:[{id:'default',name:basename(process.cwd()),root:process.cwd()}],selected:'default'}
 const viewId=()=>view.getStore()??config.selected
 const current=()=>config.items.find(p=>p.id===viewId())
-const slackForProject=id=>new SlackAccess(base+'/slack-'+id+'.json',undefined,Date.now,base+'/otp-blocks.json')
+// Background projects reload their webhook settings without sharing login sessions.
+const quotaAlerts=new Map()
+function slackForProject(id){
+  if(!quotaAlerts.has(id))quotaAlerts.set(id,new Map())
+  return new SlackAccess(base+'/slack-'+id+'.json',undefined,Date.now,base+'/otp-blocks.json',quotaAlerts.get(id))
+}
 let slack=slackForProject(config.selected)
 const jobNotifier=job=>job.projectId===config.selected?slack:slackForProject(job.projectId)
 const scoped=()=>jobs.filter(j=>j.projectId===viewId())
@@ -384,6 +419,36 @@ async function runVerify(job,signal=controllers.get(job.id)?.signal){
 
 async function start(job,controller,ticket){
   const project=config.items.find(p=>p.id===job.projectId)
+  const latest={}
+  let claudeTask
+  const measure=async names=>{
+    const readings=await readQuota(names,claudeQuota)
+    const {Claude,...otherQuota}=readings
+    Object.assign(latest,otherQuota)
+    jobNotifier(job).observeQuota(otherQuota)
+    return readings
+  }
+  const invoke=async(name,prompt,dir,selection,options)=>{
+    const result=await invokeAgent(name,prompt,dir,selection,name==='Claude'?{
+      ...options,
+      onStart(){
+        claudeTask??=claudeQuota.task()
+        claudeProjects.add(job.projectId)
+        claudeTask.report(0,true)
+      },
+      reportTokens:(count,running)=>claudeTask?.report(count,running)
+    }:options)
+    if(result.limited&&!result.policy){
+      if(name==='Claude'&&claudeTask&&!shuttingDown){
+        claudeProjects.add(job.projectId)
+        void claudeTask.limited()
+      }
+      if(!controller.signal.aborted){
+        void jobNotifier(job).notifyQuotaReached(name,name==='Claude'?quota.Claude:latest[name]??quota[name])
+      }
+    }
+    return result
+  }
   const rank=request=>route({...request,remote:job.remote,when:job.when,id:job.id,floor:job.floor,strategy:job.strategy},project)
   const timer=job.deadline?setTimeout(()=>controller.abort(),Math.max(0,job.deadline-Date.now())):null
   let before
@@ -433,9 +498,12 @@ async function start(job,controller,ticket){
     const sessBlock=sessMem?'\n'+sessMem+'\n':''
     const context=designContext+(project.policy?.rules?'\n프로젝트 작업 규칙\n'+project.policy.rules+'\n':'')+(memory&&!skipIndex?'\n프로젝트 공통 기억\n'+memory+'\n':'')+(skipIndex?sessBlock+recentDialogue(job,prior,sessBlock?'':undefined):sessBlock+(contextFor(job.dir,job.prompt,prior,{remote:!!job.remote,session:job.session,baseCommit:job.baseCommit,projectRoot:project.root,storeDir:base+'/memory'})||'')+resumeContext)
     if(ticket===measurement){
-      before=await readQuota(available)
+      before=await measure(available)
       if(controller.signal.aborted){job.status='중단';return}
-      if(ticket===measurement)Object.assign(quota,before)
+      if(ticket===measurement){
+        const {Claude,...otherQuota}=before
+        Object.assign(quota,otherQuota)
+      }
     }
     const ranked=rank(job)
     const manual=available.includes(job.mode)
@@ -472,7 +540,7 @@ async function start(job,controller,ticket){
       if(controller.signal.aborted||over(job))return {ok:false,policy:true,text:"작업 중단 또는 예산 도달"}
       const floor=Math.max(job.floor||0,manual?0:name===reserveFallback?settings.recoveryFloor?.[name]||0:settings.reserve[name]||0)
       if(floor){
-        const measured=await readQuota([name])
+        const measured=await measure([name])
         const effective=allowance(measured,jobs,job.id)
         if(!canSpend(effective[name],floor))return {ok:false,policy:true,limited:true,text:'보존 한도 도달 또는 잔여량 미확인'}
         if(controller.signal.aborted||over(job))return {ok:false,policy:true,text:'작업 중단 또는 예산 도달'}
@@ -507,7 +575,7 @@ async function start(job,controller,ticket){
       const eligible=()=>recoveryCandidates(permitted(job),quota,settings.reserve,settings.recoveryFloor,health.snapshot()).filter(n=>!pool.includes(n))
       const names=eligible()
       if(!names.length)return
-      const fresh=await readQuota(names)
+      const fresh=await measure(names)
       const [name]=recoveryCandidates(names,fresh,settings.reserve,settings.recoveryFloor,health.snapshot())
       if(name&&eligible().includes(name)){
         reserveFallback=name
@@ -662,15 +730,17 @@ async function start(job,controller,ticket){
     }
     if(job.steps.length)job.meter={reason:job.resuming?'재개·추가 지시':ticket!==measurement?'동시 실행':'조회 대기'}
     save()
+    if(claudeTask&&!shuttingDown)claudeProjects.add(job.projectId)
+    const claudeAfter=shuttingDown?undefined:claudeTask?.finish()
     if(before&&ticket===measurement&&!shuttingDown&&job.steps.length){
       const names=job.trial?measuredProviders:[...new Set(job.steps.map(s=>s.name))]
       const started=job.started
-      const finish=readQuota(names).then(after=>{
+      const finish=Promise.all([measure(names.filter(name=>name!=='Claude')),claudeAfter]).then(([after,freshClaude])=>{
         if(shuttingDown||job.started!==started)return
         if(ticket!==measurement){job.meter={reason:'동시 실행'};save();return}
-        job.meter=observe(job,before,after)
         Object.assign(quota,after)
-        jobNotifier(job).observeQuota(after)
+        if(freshClaude)after.Claude=freshClaude
+        job.meter=observe(job,before,after)
         job.quotaUsed=quotaChange(before,after,job.steps)
         job.weekUsed=quotaChange(before,after,job.steps,'week')
         save()
@@ -686,6 +756,7 @@ let shuttingDown=false
 function shutdown(){
   if(shuttingDown)return
   shuttingDown=true
+  claudeQuota.stop()
   queue.close()
   void closeScreens().catch(()=>{})
   tunnel.stop()
@@ -1599,4 +1670,5 @@ queue.pump()
 setInterval(tickSchedules,30000).unref()
 tickSchedules()
 console.log('Anthias http://127.0.0.1:'+port)
+void ready.then(()=>{if(!shuttingDown)return claudeQuota.start()})
 void slack.notifyServer('start')
