@@ -32,7 +32,7 @@ export function userGit(dir,args,input,temporary={}){
   })
 }
 // Keys may follow a section header on the same line, so match on word boundaries.
-const DANGEROUS_CONFIG=/\b(?:fsmonitor|hookspath|sshcommand|askpass|helper|clean|smudge|process)\s*(?:=|$)|\[\s*(?:filter|include|includeif)\b/im
+const DANGEROUS_CONFIG=/\b(?:fsmonitor|hookspath|sshcommand|askpass|helper|clean|smudge|process|driver)\s*(?:=|$)|\[\s*(?:filter|include|includeif)\b/im
 function configFiles(dir){
   const dotgit=join(dir,'.git')
   let st
@@ -51,8 +51,8 @@ function configFiles(dir){
   }catch{}
   return files
 }
-// Agents can write .git/config inside their copy; refuse to run `git add` (filters,
-// fsmonitor, credential helpers, includes) if it carries command-executing keys.
+// Agents can write .git/config inside their copy; refuse to run `git add` or a merge (filters,
+// merge drivers, fsmonitor, credential helpers, includes) if it carries command-executing keys.
 export function assertSafeConfig(dir){
   for(const file of configFiles(dir)){
     let text
@@ -83,20 +83,87 @@ function patch(dir,base,options={},extra=['--binary']){
   git(dir,['add','-A','--','.'],undefined,options)
   return git(dir,['diff','--cached','--no-ext-diff','--no-textconv',...extra,base,'--'],undefined,options)
 }
+const laneNumber=(part,i)=>(part.index??i)+1
+// Three-way merge of two lane trees inside a scratch worktree. No tree in the result means a conflict.
+function mergeLane(dir,base,ours,theirs){
+  if(theirs===base||theirs===ours)return {tree:ours,files:[]}
+  if(ours===base)return {tree:theirs,files:[]}
+  git(dir,['clean','-ffdqx'])
+  git(dir,['read-tree','--reset','-u',ours])
+  try{git(dir,['-c','merge.directoryRenames=false','merge-recursive',base,'--',ours,theirs])}
+  catch(error){
+    if(error.status!==1)throw error
+    return {files:[...new Set(unmerged(dir))]}
+  }
+  return {tree:git(dir,['write-tree']).trim(),files:[]}
+}
+function laneConflict(dir,base,lanes,failed,files){
+  const found=new Map()
+  const record=(file,...numbers)=>found.set(file,new Set([...(found.get(file)||[]),...numbers]))
+  // Compare every pair, so lanes that merged before the failure are not blamed for it.
+  lanes.forEach((a,i)=>{
+    for(const b of lanes.slice(i+1))for(const file of mergeLane(dir,base,a.tree,b.tree).files)record(file,a.number,b.number)
+  })
+  // Some conflicts only appear against the combined result of earlier lanes.
+  const touched=lane=>git(dir,['diff','--name-only','--no-renames','-z',base,lane.tree,'--']).split('\0').filter(Boolean)
+  const earlier=lanes.slice(0,lanes.indexOf(failed)).map(lane=>({number:lane.number,files:touched(lane)}))
+  for(const file of files.length||found.size?files:touched(failed).filter(file=>earlier.some(lane=>lane.files.includes(file)))){
+    if(!found.has(file))record(file,...earlier.filter(lane=>lane.files.includes(file)).map(lane=>lane.number),failed.number)
+  }
+  const conflicts=[...found].map(([file,numbers])=>({file,lanes:[...numbers].sort((a,b)=>a-b)}))
+  const name=number=>{
+    const title=lanes.find(lane=>lane.number===number).title
+    return '레인 '+number+(title?' ‘'+(title.length>40?title.slice(0,39)+'…':title)+'’':'')
+  }
+  const shown=conflicts.slice(0,5).map(({file,lanes})=>file+' ('+lanes.map(name).join(', ')+')').join(', ')
+  const error=new WorkspaceError('lane_conflict','통합 충돌로 작업 폴더를 보존했습니다: '+shown+(conflicts.length>5?' 외 '+(conflicts.length-5)+'개':''))
+  error.files=conflicts.map(({file})=>file)
+  error.conflicts=conflicts
+  return error
+}
+// Lanes may edit the same file. Everything is merged in a scratch worktree first, so job.dir
+// changes only after all lanes fit together and stays untouched on any failure.
 export function combine(job){
   assertSafeConfig(job.dir)
-  const patches=job.parts.map(p=>patch(p.dir,job.baseCommit)).join('')
-  if(patches){
-    const seen=new Set()
-    for(const p of job.parts){
-      for(const file of git(p.dir,['diff','--cached','--name-only','--no-renames','-z',job.baseCommit]).split('\0').filter(Boolean)){
-        if(seen.has(file)) throw Error('수정 파일이 겹칩니다.')
-        seen.add(file)
-      }
+  const base=git(job.dir,['rev-parse',job.baseCommit+'^{tree}']).trim()
+  const lanes=job.parts.map((part,i)=>{
+    assertSafeConfig(part.dir)
+    git(part.dir,['add','-A','--','.'])
+    return {number:laneNumber(part,i),title:part.title,tree:git(part.dir,['write-tree']).trim()}
+  })
+  if(lanes.every(lane=>lane.tree===base))return
+  const dir=branch(job)
+  let merged
+  try{
+    let tree=base
+    for(const lane of lanes){
+      const result=mergeLane(dir,base,tree,lane.tree)
+      if(!result.tree)throw laneConflict(dir,base,lanes,lane,result.files)
+      tree=result.tree
     }
-    git(job.dir,['apply','--check','-'],patches)
-    git(job.dir,['apply','-'],patches)
+    merged=git(dir,['diff','--binary','--full-index','--no-renames','--no-ext-diff','--no-textconv',base,tree,'--'],undefined,{encoding:'buffer'})
+  }finally{
+    try{
+      rmSync(dir,{recursive:true,force:true})
+      git(job.dir,['worktree','prune'])
+    }catch{/* a leftover scratch folder must not hide the merge result */}
   }
+  // git apply checks the whole patch before writing any file.
+  if(merged.length)git(job.dir,['apply','-'],merged)
+}
+// Tasks saved before baseCommit was recorded per lane still have it as the detached HEAD.
+const laneSource=part=>({dir:part.dir,baseCommit:part.baseCommit||git(part.dir,['rev-parse','HEAD']).trim()})
+export function lanePatch(job,number){
+  const part=job.parts?.find((part,i)=>laneNumber(part,i)===number)
+  if(part?.dir&&existsSync(part.dir))return readPatch(laneSource(part)).toString('utf8')
+}
+export function holdReport(job,conflicts=[]){
+  const lanes=(job.parts||[]).map((part,i)=>{
+    let files=null
+    try{files=readPatch(laneSource(part),['--name-only','--no-renames','-z']).toString('utf8').split('\0').filter(Boolean)}catch{/* shown as unknown */}
+    return {lane:laneNumber(part,i),title:part.title||'작업 '+laneNumber(part,i),dir:part.dir,files}
+  })
+  return {conflicts,lanes:lanes.sort((a,b)=>a.lane-b.lane)}
 }
 export function currentPatch(job){
   if(!job.baseCommit||!existsSync(job.dir)||!statSync(job.dir).isDirectory())throw Error('작업 폴더 없음')

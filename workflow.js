@@ -1,6 +1,6 @@
 import {openPrompt} from './verify.js'
 import {run,invoke,REVIEW_LIMIT,stepLog} from './runner.js'
-import {git,branch,combine,assertSafeConfig,reviewDiff} from './workspace.js'
+import {git,branch,combine,holdReport,assertSafeConfig,reviewDiff} from './workspace.js'
 import {classify} from './public/routing.js'
 import {authorsOf,reviewRequest,plan,needsReview} from './public/planner.js'
 
@@ -281,6 +281,13 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
     })):[])]
     save()
   }
+  // Record what each lane left behind, so a stopped merge never looks like an empty result.
+  function hold(note,conflicts){
+    job.note=note
+    job.hold=holdReport(job,conflicts)
+    save()
+    return '통합 보류'
+  }
 
   for(let w=0;w<waves.length;w++){
     if(signal?.aborted)return '중단'
@@ -290,7 +297,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
     }
     if(w>0||job.parentId){
       try{checkpoint=snapshot(job.dir,checkpoint)}
-      catch{job.note='중간 상태 저장에 실패해 작업 폴더를 보존했습니다.';return '통합 보류'}
+      catch{return hold('중간 상태 저장에 실패해 작업 폴더를 보존했습니다.')}
     }
     const wave=waves[w]
     const waveParts=[]
@@ -316,11 +323,10 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
           steps:[],
           prompt:`${prefix}${task.prompt}\n공통 목표(본인에게 할당된 범위만 구현) ${job.prompt}`
         }
+        // Set after the lane copy: the runner treats a lane's baseCommit as review context.
+        part.baseCommit=checkpoint
       }
-    }catch{
-      job.note='작업 폴더 생성에 실패해 작업을 보류했습니다.'
-      return '통합 보류'
-    }
+    }catch{return hold('작업 폴더 생성에 실패해 작업을 보류했습니다.')}
     const waveLanes=wave.map(idx=>lanes[idx])
     const wavePaused=health?.snapshot?.()||{}
     const wavePool=pool.filter(name=>!wavePaused[name])
@@ -342,11 +348,12 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
         job.note='인증이 필요해 작업을 중단하고 작업 폴더를 보존했습니다.'
         return '인증 필요'
       }
-      job.note='일부 작업이 미완료되어 별도 폴더를 보존했습니다.'
-      return '통합 보류'
+      return hold('일부 작업이 미완료되어 별도 폴더를 보존했습니다.')
     }
     try{combine({dir:job.dir,baseCommit:checkpoint,parts:waveParts})}
-    catch{job.note='수정 파일 충돌 또는 통합 오류로 작업 폴더를 보존했습니다.';return '통합 보류'}
+    catch(error){
+      return error.code==='lane_conflict'?hold(error.message,error.conflicts):hold('통합 오류로 작업 폴더를 보존했습니다.')
+    }
   }
 
   job.baseCommit=baseCommit

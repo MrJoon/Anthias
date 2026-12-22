@@ -25,7 +25,7 @@ import fs from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import {workflow,over} from './workflow.js'
-import {prepare,prepareContinuation,readPatch,stamp,settle,unresolved,changes,comparison,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,WorkspaceError,project as register} from './workspace.js'
+import {prepare,prepareContinuation,readPatch,lanePatch,holdReport,stamp,settle,unresolved,changes,comparison,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,WorkspaceError,project as register} from './workspace.js'
 import {metrics,isSynced} from './metrics.js'
 import {discover,providerStatus,verify} from './providers.js'
 import {categories,learn,recommend,classify} from './public/routing.js'
@@ -345,7 +345,7 @@ function history(remote,includeChat=false){
     const owner=job.status===pending&&approvableSession(job)
     return owner?{...job,sessionApprovalUntil:owner.expires}:job
   })
-  return recent.map(({dir,steps,parts,ports,receipt,routing,meter,trial,parentPrompt,conflictFiles,startStamp,attachments,...j})=>({
+  return recent.map(({dir,steps,parts,hold,ports,receipt,routing,meter,trial,parentPrompt,conflictFiles,startStamp,attachments,...j})=>({
     ...j,...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),steps:steps.map(({rating,...s})=>({...s,text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))
   }))
 }
@@ -354,6 +354,8 @@ const port=Number(process.env.PORT||4317)
 const localKey=process.env.ANTHIAS_LOCAL_AUTH==='off'?'':ensureLocalKey()
 const loginCodes=localCodes()
 const tunnel=createTunnel({remotePort:port+1})
+// Folder paths on this computer stay local.
+const withoutFolders=hold=>hold&&{...hold,lanes:hold.lanes.map(({dir,...lane})=>lane)}
 const integrationActions=new Set(['apply','commit','publish'])
 const integrationBusy={error:'busy',reason:'작업이 처리 중입니다. 잠시 후 다시 시도하세요.'}
 const integrationUnavailable={error:'unavailable',reason:'현재 작업 상태에서는 요청을 처리할 수 없습니다.'}
@@ -924,14 +926,22 @@ function handler(external){
       return reply(200,{projectId:job.projectId})
     }
     if(!remote&&req.method==='GET'&&req.url.startsWith('/diff/')){
-      const job=scoped().find(j=>j.id===req.url.slice(6))
+      const [,jobId,lane]=/^\/diff\/([^/]+)(?:\/lane\/(\d+))?$/.exec(req.url)||[]
+      const job=scoped().find(j=>j.id===jobId)
       if(!job||job.status==='실행 중')return reply(409)
       if(porting.has(job.id))return reply(409,integrationBusy)
+      if(lane){
+        try{
+          const diff=lanePatch(job,Number(lane))
+          return diff===undefined?reply(404,{reason:'레인 '+lane+'의 작업 폴더를 찾을 수 없습니다.'}):reply(200,{lane:Number(lane),diff})
+        }catch{return reply(409,{reason:'레인 '+lane+'의 변경을 읽을 수 없습니다.'})}
+      }
       const root=current().root
+      const held=job.status==='통합 보류'&&job.parts?job.hold??holdReport(job):undefined
       try{
         const patch=comparison(job,root),source=sourceState(job,root)
         const appliedDirty=Boolean(job.applied&&!job.commit&&!source.moved&&appliedSourceDirty(job,root))
-        return reply(200,{...patch,target:destination(root),source,appliedDirty,
+        return reply(200,{...patch,target:destination(root),source,appliedDirty,hold:external?withoutFolders(held):held,
           validation:job.validation,quality:job.quality,unmet:unmetVerdicts(job)})
       }catch{return reply(409)}
     }
@@ -1006,7 +1016,7 @@ function handler(external){
       if(trusted){
         for(const field of ['key','grant','tunnel','slack','notifications'])delete data[field]
         data.projects=config.items.map(({id,name,favorite})=>({id,name,favorite}))
-        data.jobs=data.jobs.map(({dir,parts,...j})=>({...j,parts:parts?.map(({dir,...part})=>part)}))
+        data.jobs=data.jobs.map(({dir,parts,hold,...j})=>({...j,parts:parts?.map(({dir,...part})=>part),hold:withoutFolders(hold)}))
       }
       if(requester&&!data.requestsBlocked) data.grant={expires:Math.min(access.expires,slackSession?.expires??Infinity),remaining:access.remaining,...(access.direct?{direct:true}:{})}
       return reply(200,data)

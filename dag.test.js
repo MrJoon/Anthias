@@ -283,6 +283,11 @@ test('handles wave file conflicts, budget exhaustion, and cancellation robustly'
       const status=await workflow(job,()=>{},['claude','codex'],makeHealth(),new AbortController().signal,'',call)
       assert.equal(status,'통합 보류')
       assert.notEqual(job.merged,true)
+      assert.match(job.note,/same\.txt \(레인 1 ‘작업 1’, 레인 2 ‘작업 2’\)/)
+      assert.deepEqual(job.hold.conflicts,[{file:'same.txt',lanes:[1,2]}])
+      assert.deepEqual(job.hold.lanes,job.parts.map((part,i)=>({lane:i+1,title:'작업 '+(i+1),dir:part.dir,files:['same.txt']})))
+      assert(job.parts.every(part=>existsSync(join(part.dir,'same.txt'))))
+      assert.equal(existsSync(join(job.dir,'same.txt')),false)
     }finally{cleanup()}
   }
   // 2. Budget stops before wave 2
@@ -331,6 +336,48 @@ test('handles wave file conflicts, budget exhaustion, and cancellation robustly'
       assert.equal(status,'중단')
     }finally{cleanup()}
   }
+})
+
+test('같은 단계의 레인이 한 파일의 다른 위치를 고치면 통합을 마친다',async t=>{
+  const {job,cleanup}=setupRepo()
+  t.after(cleanup)
+  job.mode='Parallel'
+  job.prompt='목록 정리'
+  const list=Array.from({length:12},(_,i)=>'item '+(i+1))
+  const call=async(name,prompt,dir)=>{
+    if(prompt.includes('작업 DAG'))return {ok:true,usage:okUsage,text:JSON.stringify([
+      {title:'목록',prompt:'CREATE-LIST',dependsOn:[]},
+      {title:'처음',prompt:'EDIT-FIRST',dependsOn:[0]},
+      {title:'끝',prompt:'EDIT-LAST',dependsOn:[0]},
+    ])}
+    const write=rows=>writeFileSync(join(dir,'list.txt'),rows.join('\n')+'\n')
+    if(prompt.includes('CREATE-LIST'))write(list)
+    if(prompt.includes('EDIT-FIRST'))write(['first',...list.slice(1)])
+    if(prompt.includes('EDIT-LAST'))write([...list.slice(0,-1),'last'])
+    return {ok:true,text:'ok',usage:okUsage}
+  }
+  const status=await workflow(job,()=>{},['claude','codex'],makeHealth(),new AbortController().signal,'',call)
+  assert.equal(status,'완료',job.note)
+  assert.equal(job.merged,true)
+  assert.equal(job.hold,undefined)
+  assert.equal(readFileSync(join(job.dir,'list.txt'),'utf8'),['first',...list.slice(1,-1),'last'].join('\n')+'\n')
+})
+
+test('레인이 실패해도 끝난 레인의 결과를 기록한다',async t=>{
+  const {job,cleanup}=setupRepo()
+  t.after(cleanup)
+  job.mode='Parallel'
+  job.prompt='부분 실패'
+  job.fallback=false
+  const call=async(name,prompt,dir)=>{
+    if(prompt.includes('작업 DAG'))return {ok:true,text:JSON.stringify(['DONE-LANE','BROKEN-LANE']),usage:okUsage}
+    if(prompt.includes('BROKEN-LANE'))return {ok:false,text:'실패',usage:okUsage}
+    writeFileSync(join(dir,'done.txt'),'done\n')
+    return {ok:true,text:'ok',usage:okUsage}
+  }
+  assert.equal(await workflow(job,()=>{},['claude','codex'],makeHealth(),new AbortController().signal,'',call),'통합 보류')
+  assert.deepEqual(job.hold.conflicts,[])
+  assert.deepEqual(job.hold.lanes.map(l=>l.files),[['done.txt'],[]])
 })
 
 test('blocks planner when budget already exhausted and guards malformed usage/baseCommit',async()=>{

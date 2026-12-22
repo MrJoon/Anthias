@@ -112,6 +112,8 @@ Anthias blocks a push while an item is unmet or when a risky task has no indepen
 
 **Auto** also plans and splits a request when you ask for parallel work or the request is complex: 220 characters or more, two or more list items, several files, different areas such as backend and UI, or several actions in a stated order ("step by step", "after that"). If it names one target file and has no list or ordering words, the length limit is 400 characters. Test files and adding tests do not count as a separate file or area.
 
+Split tasks (lanes) may edit the same file as long as the edits are in different places. If two lanes change the same part differently, or a lane fails, the task stops as **Merge on hold** and every lane folder is kept. Task details list the conflicting files and each lane's changed files and folder.
+
 Routing learns from your ratings. If you do not rate, it uses whether you applied or undid the change, test results and unmet items at half weight. Sign-in, permission, command option and network failures do not count against an AI. In discussions, participants rate each other and those scores have a small effect on similar work.
 
 Each chat keeps a short **Session memory** of its goal, decisions and open issues and passes it to the next task. You can edit or clear it under **Task options**.
@@ -162,7 +164,8 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 | `node bridge.mjs ask --continue "request"` | Continue from the last result in the same conversation. |
 | `node bridge.mjs sessions` | List conversations with their state and latest task ID. |
 | `node bridge.mjs status <task ID>` · `wait <task ID>` | Check progress or wait for the end, also after a disconnect. |
-| `node bridge.mjs diff <task ID>` | Show the change and its checks. |
+| `node bridge.mjs diff <task ID>` | Show the change and its checks. For a task with its merge on hold, show the reason and each lane's changed files and folder. |
+| `node bridge.mjs diff <task ID> --lane <number>` | Print the patch of one lane of a split task. |
 | `node bridge.mjs apply <task ID>` | Apply a change you have read. It does not commit. |
 | `node bridge.mjs pull` · `sync` | Read session memory, or record work done in another tool. |
 

@@ -58,9 +58,12 @@
 
 ### Fixed
 
+- Split tasks no longer stop just because two lanes edited the same file. Edits in different places are merged. Only a real conflict puts the merge on hold, and the combined folder then stays as it was.
+- A split task whose merge is on hold no longer looks empty. The task note names the conflicting files and lanes, and task details, `bridge.mjs status` and `bridge.mjs diff` list each lane's changed files and folder. `diff <task ID> --lane N` prints one lane's patch.
 - Verification no longer passes a broken `.js` file that uses `import` or `export` in a project without `"type": "module"`. Node 24 accepted such files in its syntax check.
 - Small automatic requests that change one file and its tests are no longer split into a plan and several steps. Words such as "capacity" no longer count as a deployment keyword.
 
 ### Security
 
+- Anthias refuses to stage or merge a task copy whose Git config defines a merge driver, because a driver can run commands.
 - Project tests on macOS cannot reach the local key or the control port.

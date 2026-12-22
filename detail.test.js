@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
-import {finalStep,rememberOpen,renderAnswer,renderStageText,renderSummary,renderVerdicts} from './public/detail.js'
+import {finalStep,rememberOpen,renderAnswer,renderHold,renderStageText,renderSummary,renderVerdicts} from './public/detail.js'
 import {renderReply} from './public/prose.js'
 
 const dom=t=>{
@@ -145,6 +145,28 @@ test('보완 필요·미검증 배지는 경고 톤을 쓰고 미확인 항목�
   assert.equal(card.querySelector('.detail-status').textContent,'Needs fixes')
   assert.equal(card.querySelector('.detail-alert.is-soft b').textContent,'5 unconfirmed items')
   assert.equal(card.querySelector('.detail-alert.is-soft p').textContent,'and 2 more')
+})
+
+test('통합 보류 작업은 충돌 파일과 레인별 변경 파일, 폴더를 한/영으로 보여 준다',t=>{
+  const card=dom(t)
+  const held={...job,status:'통합 보류',note:'통합 충돌로 작업 폴더를 보존했습니다: a.js (레인 1 ‘화면’, 레인 2 ‘문서’)',hold:{
+    conflicts:[{file:'a.js',lanes:[1,2]}],
+    lanes:[{lane:1,title:'화면',dir:'/work/1',files:['a.js','<b>.js']},{lane:2,title:'문서',files:[]},{lane:3,title:'기타',files:null}]}}
+  assert.equal(renderHold(card,job),undefined)
+  assert.equal(renderHold(card,{...held,hold:undefined}),undefined)
+  const box=renderHold(card,held)
+  assert.equal(box.querySelector('li').textContent,'a.js · 레인 1, 레인 2')
+  assert.match(box.textContent,/레인 1 · 화면변경 파일 2개: a\.js, <b>\.js\/work\/1/)
+  assert.match(box.textContent,/레인 2 · 문서변경된 파일이 없습니다\./)
+  assert.match(box.textContent,/변경 파일을 확인할 수 없습니다/)
+  assert.equal(box.querySelectorAll('code').length,1)
+
+  document.documentElement.lang='en'
+  card.replaceChildren()
+  renderSummary(card,held)
+  assert.equal(card.querySelector('.detail-status').textContent,'Merge on hold')
+  assert.equal(card.querySelector('.detail-alert p').textContent,'Merge conflict. The task folders were kept: a.js (lane 1 ‘화면’, lane 2 ‘문서’)')
+  assert.match(renderHold(card,held).textContent,/^Conflicting filesa\.js · Lane 1, Lane 2Lane results that were not mergedLane 1 · 화면2 changed files: a\.js/)
 })
 
 test('작업 상세 요약은 실행된 작업 강도(job.depth)를 한/영으로 표시한다',t=>{

@@ -122,6 +122,27 @@ export function renderSummary(card,job,{tokens}={}){
   fold(ask,job.id+':q',text,job.prompt.length>140||job.prompt.split('\n').length>3)
 }
 
+// Work split into lanes stays in separate folders until it merges; list it instead of an empty result.
+export function renderHold(card,job){
+  if(job.status!=='통합 보류'||!job.hold?.lanes?.length)return
+  const {conflicts=[],lanes}=job.hold
+  const box=add(card,'section','detail-alert detail-hold')
+  if(conflicts.length){
+    add(box,'b','',tr('충돌 파일'))
+    const list=add(box,'ul')
+    for(const {file,lanes} of conflicts)add(list,'li','',file+' · '+lanes.map(n=>tr('레인 '+n)).join(', '))
+  }
+  add(box,'b','',tr('통합하지 못한 레인별 결과'))
+  const list=add(box,'ul')
+  for(const {lane,title,dir,files} of lanes){
+    const li=add(list,'li')
+    add(li,'b','',tr('레인 '+lane)+' · '+title)
+    add(li,'span','',!files?tr('변경 파일을 확인할 수 없습니다.'):files.length?tr('변경 파일 '+files.length+'개')+': '+files.join(', '):tr('변경된 파일이 없습니다.'))
+    if(dir)add(li,'code','',dir)
+  }
+  return box
+}
+
 export function renderAnswer(card,job){
   const step=finalStep(job)
   if(!step||job.status==='실행 중')return

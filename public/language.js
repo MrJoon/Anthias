@@ -217,12 +217,24 @@ Object.assign(en,{
   '지금 기본값':'Current default',
   '모든 개발 작업을 다른 AI가 검토하고 두 번까지 고칩니다':'Another AI reviews every dev task and fixes up to twice',
   '작업 강도 저장 완료':'Work depth saved',
-  '사용 가능한 AI가 1개뿐이어서 추론 강도와 자동 수정 횟수만 바뀝니다.':'Only one AI is available, so this changes only reasoning effort and automatic fix passes.'
+  '사용 가능한 AI가 1개뿐이어서 추론 강도와 자동 수정 횟수만 바뀝니다.':'Only one AI is available, so this changes only reasoning effort and automatic fix passes.',
+  '통합 보류':'Merge on hold',
+  '충돌 파일':'Conflicting files',
+  '통합하지 못한 레인별 결과':'Lane results that were not merged',
+  '변경 파일을 확인할 수 없습니다.':'Changed files could not be read.',
+  '통합 오류로 작업 폴더를 보존했습니다.':'Merging failed. The task folders were kept.',
+  '일부 작업이 미완료되어 별도 폴더를 보존했습니다.':'Some lanes did not finish. Their folders were kept.',
+  '중간 상태 저장에 실패해 작업 폴더를 보존했습니다.':'Could not save the intermediate state. The task folders were kept.',
+  '작업 폴더 생성에 실패해 작업을 보류했습니다.':'Could not create a lane folder. The task is on hold.'
 })
 export function translate(value){
   if(typeof value!=='string')return value
   if(Object.hasOwn(en,value))return en[value]
   let m
+  // File names and lane titles are user content, so only the words around them change.
+  if((m=/^통합 충돌로 작업 폴더를 보존했습니다: ([\s\S]+?)(?: 외 (\d+)개)?$/.exec(value)))return 'Merge conflict. The task folders were kept: '+m[1].replace(/([(,] ?)레인 (\d+)(?= ‘|, 레인|\))/g,'$1lane $2')+(m[2]?' and '+m[2]+' more':'')
+  if((m=/^레인 (\d+)$/.exec(value)))return 'Lane '+m[1]
+  if((m=/^변경 파일 (\d+)개$/.exec(value)))return m[1]==='1'?'1 changed file':m[1]+' changed files'
   if((m=/^웹훅 등록됨 · 웹훅 인증 연결 (\d+)개$/.exec(value)))return 'Webhook configured · '+m[1]+' authenticated sessions'
   if((m=/^작업 보드 · (\d+)$/.exec(value)))return 'Task board · '+m[1]
   if((m=/^(\d+)시간$/.exec(value)))return m[1]+' h'

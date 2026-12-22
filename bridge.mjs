@@ -18,14 +18,14 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
   sessions           대화의 상태와 최근 작업 ID 보기
   status <작업 ID>   담당 AI, 단계, 대기 이유 및 미충족 수 보기
   wait   <작업 ID> [--timeout <초>] [--json]   작업이 끝날 때까지 기다리기
-  diff   <작업 ID>   작업이 만든 변경과 검증 결과 보기
+  diff   <작업 ID> [--lane <번호>]   작업이 만든 변경과 검증 결과 보기 (--lane은 나눠 진행한 레인 하나의 패치)
   apply  <작업 ID>   확인한 변경을 원본에 반영 (커밋하지 않음)
   open   이 PC의 브라우저를 로그인된 상태로 열기
   memory [--url <주소>] [--session <이름>] [--goal <텍스트>] [--summary <텍스트>] [--clear] [--json]
 프로젝트 옵션: --project <이름|ID|경로> (로컬에서는 현재 폴더로 자동 선택)
 환경 변수: ANTHIAS_URL (원격 HTTPS 또는 로컬), ANTHIAS_KEY (원격 Bearer 키), ANTHIAS_PORT 또는 PORT (기본 4317)`
 
-const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project'])
+const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project','lane'])
 const MULTI_FLAGS=new Set(['decision','issue','resolve'])
 const BOOL_FLAGS=new Set(['json','no-timeline','clear','help'])
 const MODES=['Discuss','Auto','Review','Chat']
@@ -98,6 +98,19 @@ function jobStatus(job){
   if(!steps.length&&job.steps?.length)steps.push(job.steps.at(-1))
   return {id:job.id,projectId:job.projectId,session:job.session||'기본',status:job.status,label:statusLabel(job),mode:job.mode,
     steps:steps.map(({name,role,status})=>({name,role,status})),waiting:waitingReason(job),unmet:unmetCount(job)}
+}
+
+const isHeld=job=>job.status==='통합 보류'
+function holdText(job,hold){
+  const lines=['보류 이유 · '+(job.note||'나눠 진행한 결과를 통합하지 못했습니다.')]
+  for(const {file,lanes} of hold?.conflicts||[])lines.push('충돌 파일 · '+file+' ('+lanes.map(n=>'레인 '+n).join(', ')+')')
+  if(!hold?.lanes?.length)return [...lines,'확인할 수 있는 레인 결과가 없습니다.'].join('\n')
+  for(const {lane,title,dir,files} of hold.lanes){
+    lines.push(`레인 ${lane} · ${title} · ${files?'변경 파일 '+files.length+'개':'변경 파일 확인 불가'}`)
+    if(dir)lines.push('  폴더: '+dir)
+    for(const file of files||[])lines.push('  - '+file)
+  }
+  return [...lines,'레인별 패치 보기: node bridge.mjs diff '+job.id+' --lane <번호>'].join('\n')
 }
 
 function sessionList(state){
@@ -201,6 +214,12 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     return job
   }
 
+  // The merged folder of a held task may be unreadable while its lanes are still intact.
+  async function heldChange(job){
+    try{return await request('/diff/'+job.id)}
+    catch(error){if(error.status!==409)throw error;return {}}
+  }
+
   async function waitForJob(id,timeout,job){
     const deadline=now()+timeout*1000
     for(;;){
@@ -230,6 +249,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   const idCommand=['diff','apply','status','wait'].includes(command)
   const timeout=args.timeout===undefined?180:Number(args.timeout)
   if(idCommand&&!JOB_ID.test(rest[0]||''))return fail('작업 ID가 필요합니다.\n'+USAGE,2)
+  if(args.lane!==undefined&&(command!=='diff'||!/^[1-9]\d{0,2}$/.test(args.lane)))return fail('--lane은 diff에서 1 이상의 레인 번호와 함께 사용하세요.',2)
   if(['ask','wait'].includes(command)&&(!Number.isFinite(timeout)||timeout<=0))return fail('--timeout은 양수(초)여야 합니다.',2)
   if(args.continue!==undefined&&(command!=='ask'||args.continue!==true&&!JOB_ID.test(args.continue)))return fail('--continue는 ask에서 작업 ID와 함께 또는 단독으로 사용하세요.',2)
   if(!['pull','sync','diff','apply','status','wait','sessions','ask','memory','open'].includes(command))return fail('알 수 없는 명령: '+command+'\n'+USAGE,2)
@@ -301,12 +321,28 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       if(command==='wait')return await waitForJob(id,timeout,job)
       if(command==='status'){
         const status=jobStatus(job)
-        if(args.json)print(JSON.stringify(status,null,2))
+        const hold=isHeld(job)?job.hold??(await heldChange(job)).hold:undefined
+        if(args.json)print(JSON.stringify(isHeld(job)?{...status,note:job.note||'',hold}:status,null,2))
         else{
           print(`[${status.label}] ${status.session} · ${status.mode||'-'} · ${id} · 미충족 ${status.unmet}건`)
           for(const step of status.steps)print(`- ${step.name||'-'} · ${step.role||'-'} · ${step.status}`)
           if(status.waiting)print('대기 이유 · '+(waitingLabel[status.waiting]||status.waiting))
+          if(isHeld(job))print(holdText(job,hold))
         }
+        return 0
+      }
+      if(command==='diff'&&args.lane!==undefined){
+        const {diff}=await request('/diff/'+id+'/lane/'+args.lane)
+        if(args.json)print(JSON.stringify({id,lane:Number(args.lane),diff},null,2))
+        else print(diff||'이 레인에서 변경된 파일이 없습니다.')
+        return 0
+      }
+      if(command==='diff'&&isHeld(job)){
+        const change=await heldChange(job),hold=job.hold??change.hold
+        if(args.json){print(JSON.stringify({id,status:job.status,note:job.note||'',hold,diff:change.diff||''},null,2));return 0}
+        print(`[${job.status}] ${id}`)
+        print(holdText(job,hold))
+        if(change.diff)print('\n--- 보류 전에 통합된 변경 ---\n'+change.diff)
         return 0
       }
       const change=await request('/diff/'+id)

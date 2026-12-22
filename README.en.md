@@ -114,6 +114,7 @@ Open **Details** under the answer to see the steps and checks. Read the change u
 - UI regression tests use synthetic data. Browser and physical device checks are still pending across Korean and English, phone and desktop layouts, and light and dark themes.
 - The UI regression checks ran in an environment that blocks local port binding. A passing full `npm test` run and a server restart from this checkout remain unconfirmed.
 - Receiving Korean or English webhook alerts on a live channel, and push language on a physical device, remain unverified. Following the language of recent requests when none is saved has not been confirmed on a live channel or device either. Language selection and message text are covered by mock tests only.
+- Merging overlapping lane edits was checked with tests and with the lane folders of a task that had really stopped: edits to different parts of one file merge, and only edits to the same lines are reported as conflicts. A merge during a live AI task and the on-hold view in the browser remain unconfirmed.
 - Some messages in the English interface are still in Korean.
 
 ## Documentation

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,writeFileSync,readFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {git,prepare,branch,combine,changes,comparison,apply,project} from './workspace.js'
+import {git,prepare,branch,combine,holdReport,lanePatch,changes,comparison,apply,project} from './workspace.js'
 
 for(const overlap of [true,false])test('병렬 워크트리 통합 및 원본 보호 '+overlap,t=>{
   const dir=mkdtempSync(tmpdir()+'/anthias-git-')
@@ -33,6 +33,88 @@ for(const overlap of [true,false])test('병렬 워크트리 통합 및 원본 �
   apply(job,root,hash)
   assert.equal(readFileSync(root+'/b','utf8'),'new')
   assert.throws(()=>apply(job,root,hash))
+})
+
+const lines=(changes={})=>Array.from({length:12},(_,i)=>changes[i+1]??'line '+(i+1)).join('\n')+'\n'
+function laneJob(t,count){
+  const dir=mkdtempSync(tmpdir()+'/anthias-lanes-')
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  git(dir,['init','-q','source'])
+  const root=dir+'/source'
+  writeFileSync(root+'/shared.txt',lines())
+  writeFileSync(root+'/old.txt','old\n')
+  git(root,['add','.'])
+  git(root,['-c','commit.gpgsign=false','-c','user.name=test','-c','user.email=a@b','commit','-qm','base'])
+  const job={dir:dir+'/copy',status:'완료'}
+  prepare(job,root)
+  job.parts=Array.from({length:count},(_,index)=>({index,title:'단계 '+(index+1),dir:branch(job)}))
+  return job
+}
+const worktrees=job=>git(job.dir,['worktree','list','--porcelain']).match(/^worktree /gm).length
+
+test('같은 파일의 다른 위치를 고친 레인은 통합한다',t=>{
+  const job=laneJob(t,3)
+  const [a,b,c]=job.parts.map(p=>p.dir)
+  writeFileSync(a+'/shared.txt',lines({1:'first'}))
+  writeFileSync(b+'/shared.txt',lines({12:'last'}))
+  writeFileSync(b+'/new.txt','same\n')
+  // An identical edit in two lanes is not a conflict either.
+  writeFileSync(c+'/shared.txt',lines({12:'last'}))
+  writeFileSync(c+'/new.txt','same\n')
+  writeFileSync(c+'/data.bin',Buffer.from([0,255,1,128]))
+  rmSync(c+'/old.txt')
+  combine(job)
+  assert.equal(readFileSync(job.dir+'/shared.txt','utf8'),lines({1:'first',12:'last'}))
+  assert.equal(readFileSync(job.dir+'/new.txt','utf8'),'same\n')
+  assert.deepEqual(readFileSync(job.dir+'/data.bin'),Buffer.from([0,255,1,128]))
+  assert(!existsSync(job.dir+'/old.txt'))
+  assert.equal(worktrees(job),4)
+})
+
+test('실제 충돌이면 작업 폴더를 그대로 두고 파일과 해당 레인만 알린다',t=>{
+  const job=laneJob(t,3)
+  const [a,b,c]=job.parts.map(p=>p.dir)
+  writeFileSync(a+'/shared.txt',lines({1:'first'}))
+  writeFileSync(a+'/added.txt','added\n')
+  writeFileSync(b+'/shared.txt',lines({12:'two'}))
+  writeFileSync(c+'/shared.txt',lines({12:'three'}))
+  assert.throws(()=>combine(job),error=>{
+    assert.equal(error.code,'lane_conflict')
+    assert.deepEqual(error.conflicts,[{file:'shared.txt',lanes:[2,3]}])
+    assert.match(error.message,/shared\.txt \(레인 2 ‘단계 2’, 레인 3 ‘단계 3’\)/)
+    return true
+  })
+  assert.equal(git(job.dir,['status','--porcelain']),'')
+  assert.equal(readFileSync(job.dir+'/shared.txt','utf8'),lines())
+  assert.equal(worktrees(job),4)
+  const {lanes}=holdReport(job)
+  assert.deepEqual(lanes.map(l=>[l.lane,l.title,l.dir,l.files]),[
+    [1,'단계 1',a,['added.txt','shared.txt']],[2,'단계 2',b,['shared.txt']],[3,'단계 3',c,['shared.txt']],
+  ])
+  assert.match(lanePatch(job,3),/^\+three$/m)
+  assert.equal(lanePatch(job,4),undefined)
+})
+
+test('한 레인이 지운 파일을 다른 레인이 고치면 충돌이다',t=>{
+  const job=laneJob(t,2)
+  rmSync(job.parts[0].dir+'/old.txt')
+  writeFileSync(job.parts[1].dir+'/old.txt','edited\n')
+  assert.throws(()=>combine(job),error=>{
+    assert.deepEqual(error.conflicts,[{file:'old.txt',lanes:[1,2]}])
+    return true
+  })
+  assert.equal(git(job.dir,['status','--porcelain']),'')
+})
+
+test('레인이 설정한 병합 드라이버는 실행하지 않는다',t=>{
+  const job=laneJob(t,2)
+  for(const [i,part] of job.parts.entries()){
+    writeFileSync(part.dir+'/shared.txt',lines({1:'edit '+i}))
+    writeFileSync(part.dir+'/.gitattributes','* merge=custom\n')
+  }
+  git(job.parts[0].dir,['config','merge.custom.driver','touch '+job.dir+'/ran'])
+  assert.throws(()=>combine(job),/Git 설정/)
+  assert(!existsSync(job.dir+'/ran'))
 })
 
 import {workflow,over} from './workflow.js'

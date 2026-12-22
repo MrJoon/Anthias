@@ -642,6 +642,7 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #jobs .detail-alert li b{display:block;font-size:14px}
 #jobs .detail-alert p{margin:6px 0 0;color:var(--ink)}
 #jobs .detail-alert.is-soft :is(b,li,p){color:var(--quiet)}
+#jobs .detail-hold :is(li,span,code){overflow-wrap:anywhere}
 #jobs .detail-prompt{margin:0;font-size:15px;color:var(--ink);white-space:pre-wrap}
 #jobs .detail-prompt.is-clamped{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 #jobs .detail-answer .prose.is-clamped{max-height:320px;overflow:hidden}

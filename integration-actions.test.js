@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {git,prepare} from './workspace.js'
+import {branch,git,prepare} from './workspace.js'
 import {runBridge} from './bridge.mjs'
 
 test('반영 관문과 최신 원본 옮기기',async t=>{
@@ -63,6 +63,13 @@ test('반영 관문과 최신 원본 옮기기',async t=>{
   const empty=task(change('first.js',2))
   const failed=task(change('second.js',4),{status:'검증 실패',validation:{ok:false}})
   const history=task(change('first.js',3))
+  // Saved before lane results were recorded: only the folders are known.
+  const held=task(()=>{},{status:'통합 보류',note:'이전 버전에서 보류됨'})
+  held.parts=[0,1].map(index=>{
+    const dir=branch(held)
+    change('first.js',index+20)(dir)
+    return {index,title:'단계 '+(index+1),dir}
+  })
   // An unrelated history omits even the original blob needed to merge first.js.
   g('checkout','--orphan','alternate')
   write(root,'first.js','export const value = 8\n')
@@ -107,6 +114,11 @@ test('반영 관문과 최신 원본 옮기기',async t=>{
   const control=(job,action,extra,status)=>request('/control',{id:job.id,action,...extra},status)
   const state=async job=>(await request('/state')).jobs.find(item=>item.id===job.id)
 
+  const heldDiff=await diff(held)
+  assert.equal(heldDiff.diff,'')
+  assert.deepEqual(heldDiff.hold,{conflicts:[],lanes:held.parts.map(({index,title,dir})=>({lane:index+1,title,dir,files:['first.js']}))})
+  assert.match((await request('/diff/'+held.id+'/lane/2')).diff,/^\+export const value = 21$/m)
+  await request('/diff/'+held.id+'/lane/3',undefined,404)
   const failedHash=(await diff(failed)).hash
   for(const action of ['apply','commit'])assert.equal((await control(failed,action,{hash:failedHash,acceptUnmet:true},409)).error,'validation_failed')
   const old=await diff(second)

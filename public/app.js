@@ -7,7 +7,7 @@ import {statusLabel,priority,deferDenied} from './allocation.js'
 import {connectSession,authorized,pendingRequest} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId} from './conversation.js'
-import {elapsed,rememberOpen,renderAnswer,renderStageText,renderSummary,renderVerdicts} from './detail.js'
+import {elapsed,rememberOpen,renderAnswer,renderHold,renderStageText,renderSummary,renderVerdicts} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
@@ -573,7 +573,8 @@ function controls(card,job,data,running,byId){
   }
   if(job.parts)for(const [i,p] of job.parts.entries()){
     element(card,'p','작업 '+(i+1)+' · '+p.prompt)
-    if(!job.merged&&p.dir)element(card,'code',p.dir)
+    // A held task already lists each folder with its changed files above.
+    if(!job.merged&&!job.hold&&p.dir)element(card,'code',p.dir)
   }
   if(data.remote||!job.baseCommit||job.chat&&job.status!=='실행 중')return
   const council=job.mode==='Discuss'&&job.status!=='실행 중'
@@ -837,6 +838,7 @@ function draw(data){
     const priced=known.filter(s=>s.usage.usd!=null)
     renderSummary(card,j,{tokens:known.length&&count(known.reduce((sum,s)=>sum+s.usage.input+s.usage.output,0))+' '+uiLabel('토큰')+
       (priced.length?' · '+money(priced.reduce((sum,s)=>sum+s.usage.usd,0)):'')+(priced.length<j.steps.length?' ('+uiLabel('일부만 집계')+')':'')})
+    renderHold(card,j)
     if(j.status==='승인 대기')element(card,'p',(j.model||'모델 자동')+' · '+(j.effort||'auto'))
     if(j.status==='승인 대기'&&!data.remote){
       const actions=element(card,'section','')
