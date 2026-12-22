@@ -6,10 +6,15 @@ function tokens(usage){
   return Number.isSafeInteger(total)?total:0
 }
 
+// Edit jobs may run commands such as tests, but only inside the OS sandbox: writes stay in the work folder,
+// outbound network is blocked, and local ports may open so server tests can run instead of hanging.
+export const SANDBOX=JSON.stringify({sandbox:{enabled:true,autoAllowBashIfSandboxed:true,allowUnsandboxedCommands:false,network:{allowLocalBinding:true}}})
+
 export default {
   cmd:'claude',
-  args:readOnly=>['--no-session-persistence','--permission-mode','acceptEdits','--tools',
-    readOnly?'Read,Glob,Grep':'Read,Edit,Write,Glob,Grep','-p'],
+  args:readOnly=>readOnly
+    ?['--no-session-persistence','--permission-mode','acceptEdits','--tools','Read,Glob,Grep','-p']
+    :['--no-session-persistence','--permission-mode','acceptEdits','--tools','Read,Edit,Write,Glob,Grep,Bash','--settings',SANDBOX,'-p'],
   flags:({effort})=>['--output-format','stream-json','--effort',effort,'--verbose'],
   testArgs:['--no-session-persistence','--tools','','--max-turns','1','-p'],
   statusArgs:['auth','status','--json'],
@@ -47,7 +52,7 @@ export default {
       }
       for(const part of e.message.content){
         if(part.type==='tool_use'){
-          const labels=new Map([['Read','파일 읽기'],['Write','파일 작성'],['Edit','파일 수정'],['Glob','파일 검색'],['Grep','내용 검색']])
+          const labels=new Map([['Read','파일 읽기'],['Write','파일 작성'],['Edit','파일 수정'],['Glob','파일 검색'],['Grep','내용 검색'],['Bash','명령 실행']])
           log((labels.get(part.name)||'도구 호출')+' 요청')
         }else if(part.type==='text')log('응답 작성')
       }

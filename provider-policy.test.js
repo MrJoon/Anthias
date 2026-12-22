@@ -133,3 +133,14 @@ test('배정 목록은 중복을 제거하고 잘못된 키·이름을 거부한
     assert.throws(()=>policy({excluded:[name]}))
   }
 })
+
+test('Claude는 수정 작업에서만 샌드박스 안 명령 실행을 받는다', async () => {
+  const {default:claude,SANDBOX}=await import('./providers/claude.js')
+  const edit=claude.args(false), read=claude.args(true)
+  assert.match(edit[edit.indexOf('--tools')+1],/(^|,)Bash(,|$)/)
+  const sandbox=JSON.parse(edit[edit.indexOf('--settings')+1]).sandbox
+  assert.deepEqual(sandbox,JSON.parse(SANDBOX).sandbox)
+  assert.deepEqual([sandbox.enabled,sandbox.allowUnsandboxedCommands,sandbox.network.allowLocalBinding],[true,false,true])
+  assert.equal(read[read.indexOf('--tools')+1],'Read,Glob,Grep')
+  assert.ok(!read.includes('--settings'))
+})
