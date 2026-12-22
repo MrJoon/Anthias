@@ -109,7 +109,7 @@ Open **Details** under the answer to see the steps and checks. Read the change u
 **Not confirmed yet**
 - A full run on a physical Windows PC, and push or passkeys on a physical iPhone
 - Whether automatic routing saves quota compared with using one tool. You can [measure it yourself](docs/guide-en.md#measuring-subscription-quota-savings).
-- Actual token savings and defect rates across Work depth presets (Lean, Standard, Thorough); current checks use simulated runs only.
+- Real savings by Work depth. In a pilot on 2026-12-22 (8 small tasks, Lean and Standard twice each), both passed all 16 runs. Lean used 11% more tokens and cost 17% less in API-equivalent terms; the difference came from which AI was assigned rather than the depth. Thorough and larger tasks were not measured.
 - Claude quota reading was confirmed with a live Claude Code sign-in. Limit alerts on a real webhook channel have been tested with simulated responses only.
 - UI regression tests use synthetic data. Browser and physical device checks are still pending across Korean and English, phone and desktop layouts, and light and dark themes.
 - The UI regression checks ran in an environment that blocks local port binding. A passing full `npm test` run and a server restart from this checkout remain unconfirmed.
