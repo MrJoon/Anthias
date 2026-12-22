@@ -30,6 +30,8 @@
 
 ### Changed
 
+- Balanced routing now favors quota that is about to expire. Among AIs of similar skill, the one with plenty left shortly before a five-hour or weekly reset goes first. What counts as similar is wider for simple tasks and Economy, and narrower for risky or complex tasks and Quality. Grok’s plan limit now counts as a weekly window. Quota reserves, pauses, exhausted limits and running load still take precedence. When this changes the order, the request preview, dashboard and task details show **Resets soon · quota to spare**.
+
 - Automatic repairs can switch AIs once per task. The first repair after failed validation goes to the highest-ranked eligible alternative. After an unmet review, the developer handles the first fix and an alternative can take the second in Thorough. Task details show why the assignment changed. An automatically assigned correction that continues an earlier result avoids that result's last developer or fixer when another AI is available.
 
 - The Lean description now says what it does: it picks lower-cost AIs first and reviews only risky tasks. It does not promise fewer tokens.

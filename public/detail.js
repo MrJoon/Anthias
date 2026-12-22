@@ -1,5 +1,5 @@
 import {renderReply} from './prose.js'
-import {statusLabel} from './allocation.js'
+import {statusLabel,SPARE_REASON} from './allocation.js'
 import {english,label as tr} from './language.js'
 import {publishBlock} from './planner.js'
 import {depthLabel} from './depth.js'
@@ -69,6 +69,7 @@ export function renderSummary(card,job,{tokens}={}){
   facts.push(new Date(job.date).toLocaleString(english()?'en':'ko',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))
   if(job.remote)facts.push(tr('원격'))
   if(job.risky)facts.push(tr('위험 작업'))
+  if(job.routing?.resetsSoon)facts.push(job.routing.name+' · '+tr(SPARE_REASON))
   for(const f of facts)add(head,'span','',f)
 
   const verdicts=verdictsOf(job),open=verdicts.filter(v=>v.status==='미충족')

@@ -1,4 +1,4 @@
-import {plan,estimate,models,forecast,readOnlyRequest,classify,fixRequest} from './planner.js'
+import {plan,estimate,models,forecast,readOnlyRequest,classify,fixRequest,workLevel} from './planner.js'
 export {forecast,classify}
 
 export const categories={
@@ -275,6 +275,35 @@ function providerLoads(jobs,now){
   return loads
 }
 
+// A plan-period limit (Grok) has no five-hour part, so it is read as the weekly window.
+function weeklyWindow(q,now){
+  const week=readWindow(q,'week','secondary',WEEK_MS,now)
+  if(week.pct!=null||!Number.isFinite(q?.planRemaining))return week
+  return {pct:clamp(q.planRemaining,0,100),resetMs:parseResetMs(q.planResetAt,now,WEEK_MS)}
+}
+
+// How far below the best quality an AI may be and still count as similar.
+// On the quality scale one plain success is worth about .03, and an untested AI trails a long
+// flawless record by about .10. So hard work tolerates about one success of difference, normal work
+// treats an untested AI as similar, and simple work, where results barely differ, goes further.
+// The cap stays under the .19 of a user's category preference, so quota alone never overrides it.
+const MARGIN={hard:.04,normal:.1,simple:.15}
+const MARGIN_SCALE={quality:.5,economy:1.5}
+const MARGIN_CAP=.18
+export const skillMargin=job=>Math.min(MARGIN_CAP,MARGIN[workLevel(job)]*(MARGIN_SCALE[job?.strategy]??1))
+
+// The full bonus outweighs a 30-point quota gap (.10) plus the default AI boost (.09), but stays below
+// the maximum load (.32), unsupported model (.35) and nearly empty quota (.4) penalties.
+const SPARE_BONUS=.3
+// About 60% left with an hour of the five-hour window to go, or 40% with half a day of the week to go.
+const SPARE_FULL=.35
+// Share of a window likely to expire unused. Squared, because early in a window there is still time to
+// spend it. A reset time already in the past means the reading is stale, not that quota is expiring.
+function expiring({pct,resetMs},windowMs){
+  if(pct==null||!(resetMs>0))return 0
+  return pct/100*(1-clamp(resetMs/windowMs,0,1))**2
+}
+
 export function balance(rows,job={},quota={},main=null,jobs=[]){
   if(!Array.isArray(rows)||!rows.length)return []
   const now=Number.isFinite(job?.now)?job.now:Date.now()
@@ -288,7 +317,7 @@ export function balance(rows,job={},quota={},main=null,jobs=[]){
     if(!row?.name)continue
     const q=quota?.[row.name]
     const five=readWindow(q,'five','primary',FIVE_MS,now)
-    const week=readWindow(q,'week','secondary',WEEK_MS,now)
+    const week=weeklyWindow(q,now)
     if(five.pct===0||week.pct===0)continue
 
     const known=[five.pct,week.pct].filter(Number.isFinite)
@@ -303,12 +332,13 @@ export function balance(rows,job={},quota={},main=null,jobs=[]){
       windowDelta-=((20-week.pct)/20)*.12
     }
 
+    // Quota being used faster than its window passes counts against everyone, similar or not.
     let headroom=0
     if(five.pct!=null&&five.resetMs!=null){
-      headroom+=(five.pct/100-clamp(five.resetMs/FIVE_MS,0,1))*.14
+      headroom+=Math.min(0,five.pct/100-clamp(five.resetMs/FIVE_MS,0,1))*.14
     }
     if(week.pct!=null&&week.resetMs!=null){
-      headroom+=(week.pct/100-clamp(week.resetMs/WEEK_MS,0,1))*.16
+      headroom+=Math.min(0,week.pct/100-clamp(week.resetMs/WEEK_MS,0,1))*.16
     }
 
     const ld=loads[row.name]||{active:0,recent:0}
@@ -321,12 +351,27 @@ export function balance(rows,job={},quota={},main=null,jobs=[]){
       remaining:minPct,
       baseScore,
       headroom:Math.round(headroom*10000)/10000,
+      expiring:Math.max(expiring(five,FIVE_MS),expiring(week,WEEK_MS)),
+      spare:0,
       load:Math.round((ld.active+ld.recent)*1000)/1000,
       score:baseScore+windowDelta+headroom-loadPenalty-capPenalty,
       preferredDefault:false,
       defaultBoost:0,
       protected:false
     })
+  }
+
+  // Compare skill by quality: baseScore already contains remaining quota, which would push out the
+  // very AIs whose quota is about to reset. An AI this task cannot use neither sets the bar nor gains.
+  const skill=row=>Number.isFinite(row.quality)?row.quality:row.baseScore
+  const usable=candidates.filter(r=>capable(r.name)&&(!job?.floor||r.remaining>job.floor))
+  const bar=Math.max(...usable.map(skill))-skillMargin(job)
+  for(const row of usable){
+    // The epsilon keeps a gap of exactly the margin inside despite rounding.
+    if(skill(row)<bar-1e-9)continue
+    row.spare=SPARE_BONUS*Math.min(1,row.expiring/SPARE_FULL)
+    row.score+=row.spare
+    row.headroom=Math.round((row.headroom+row.spare)*10000)/10000
   }
 
   if(mainName&&candidates.length>1){

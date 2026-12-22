@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {classify,learn,recommend,balance,peerScores,forecast as routingForecast} from './public/routing.js'
+import {classify,learn,recommend,balance,skillMargin,peerScores,forecast as routingForecast} from './public/routing.js'
+import {priority,decision} from './public/allocation.js'
+import {translate} from './public/language.js'
+import {canSpend,prioritize} from './autonomy.js'
 import {plan,forecast,fixRequest} from './public/planner.js'
 
 test('모델별 재작업률과 실패 이력을 학습해 품질 점수에 반영',()=>{
@@ -155,6 +158,133 @@ test('balance는 5시간·주간 두 윈도우와 리셋 헤드룸, 실행 부�
   const loadBalanced=balance(baseRows,{prompt:'일반 개발',now},{Codex:{five:80,week:80},Gemini:{five:80,week:80}},null,busyJobs)
   assert.equal(loadBalanced[0].name,'Gemini')
   assert(loadBalanced.find(r=>r.name==='Codex').load>0)
+})
+
+const NOW=Date.UTC(2026,11,13,12,0,0),HOUR=3600*1000
+const five=(pct,hours)=>({five:pct,fiveResetAt:NOW+hours*HOUR})
+const week=(pct,hours)=>({week:pct,weekResetAt:NOW+hours*HOUR})
+const plain={prompt:'일반 개발',now:NOW}
+// Codex leads by `gap` in skill, while Gemini holds quota that is about to expire.
+const contest=(gap,job={},quota={Codex:five(90,4.5),Gemini:five(60,1)},jobs=[])=>
+  balance([{name:'Codex',quality:.4,score:.4},{name:'Gemini',quality:.4-gap,score:.4-gap}],{...plain,...job},quota,null,jobs)
+const rowOf=(rows,name)=>rows.find(r=>r.name===name)
+
+test('실력이 비슷하면 곧 초기화되어 버려질 5시간·주간 한도를 먼저 쓴다',()=>{
+  for(const quota of [
+    {Codex:five(90,4.5),Gemini:five(60,1)},
+    {Codex:week(90,120),Gemini:week(50,6)},
+    {Codex:{...five(90,4.5),...week(90,120)},Gemini:{...five(60,4.5),...week(50,6)}}
+  ]){
+    const rows=recommend(['Codex','Gemini'],{},quota,plain)
+    assert.equal(rows[0].name,'Codex')
+    const ranked=balance(rows,plain,quota)
+    assert.equal(ranked[0].name,'Gemini')
+    assert(ranked[0].spare>.25)
+  }
+  // A 30-point quota gap plus the default AI boost does not cancel it.
+  const quota={Codex:five(90,4.5),Gemini:five(60,1)}
+  assert.equal(balance(recommend(['Codex','Gemini'],{},quota,plain),plain,quota,'Codex')[0].name,'Gemini')
+  // A reset time in the past is a stale reading, and an unknown one proves nothing.
+  for(const stale of [five(60,-1),{five:60}])assert.equal(rowOf(contest(0,{},{Codex:five(90,4.5),Gemini:stale}),'Gemini').spare,0)
+})
+
+test('Grok의 기간 한도는 주간 창으로 읽어 초기화 여유를 반영한다',()=>{
+  const quota={Codex:week(90,120),Grok:{planRemaining:50,planResetAt:NOW+6*HOUR}}
+  const ranked=balance(recommend(['Codex','Grok'],{},quota,plain),plain,quota)
+  assert.equal(ranked[0].name,'Grok')
+  assert.equal(ranked[0].remaining,50)
+  const asWeek=balance(recommend(['Grok'],{},quota,plain),plain,{Grok:week(50,6)})[0]
+  assert.equal(ranked[0].spare,asWeek.spare)
+  assert.deepEqual(balance([{name:'Grok',score:1}],plain,{Grok:{planRemaining:0}}),[])
+})
+
+test('실력 차이가 허용 범위를 넘으면 초기화 여유 가산을 받지 않는다',()=>{
+  const near=contest(.08),far=contest(.12)
+  assert.equal(near[0].name,'Gemini')
+  assert.equal(far[0].name,'Codex')
+  assert.equal(rowOf(far,'Gemini').spare,0)
+  assert.equal(rowOf(far,'Gemini').score,rowOf(far,'Gemini').baseScore)
+})
+
+test('허용 범위는 단순·절약일수록 넓고 위험·성능 우선일수록 좁다',()=>{
+  const margin=(prompt,strategy)=>skillMargin({prompt,strategy})
+  assert(margin('문구 수정')>margin('일반 개발')&&margin('일반 개발')>margin('결제 모듈 수정'))
+  assert.equal(margin('동시성 구조 개선'),margin('로그인 권한 처리 변경'))
+  assert.equal(skillMargin({prompt:'일반 개발',risky:true}),margin('결제 모듈 수정'))
+  for(const prompt of ['문구 수정','일반 개발','결제 모듈 수정']){
+    assert(margin(prompt,'economy')>margin(prompt,'balanced')&&margin(prompt,'balanced')>margin(prompt,'quality'),prompt)
+    // A category preference is worth .19 and must survive every margin.
+    assert(margin(prompt,'economy')<.19)
+  }
+  const first=(gap,job)=>contest(gap,job)[0].name
+  assert.deepEqual([first(.08,{strategy:'balanced'}),first(.08,{strategy:'quality'})],['Gemini','Codex'])
+  assert.deepEqual([first(.12,{strategy:'balanced'}),first(.12,{strategy:'economy'}),first(.12,{prompt:'문구 수정'})],['Codex','Gemini','Gemini'])
+  assert.equal(first(.08,{prompt:'결제 모듈 수정'}),'Codex')
+})
+
+test('최소 잔여 한도·한도 소진·실행 부하·모델 지정은 초기화 여유보다 우선한다',()=>{
+  const quota={Codex:five(90,4.5),Gemini:five(60,1)}
+  const floored=contest(0,{floor:70})
+  assert.equal(rowOf(floored,'Gemini').spare,0)
+  assert.deepEqual(prioritize(floored,{floor:70},quota).map(r=>r.name),['Codex'])
+  // An AI below the floor must not raise the bar for the rest.
+  const barred=balance([{name:'Codex',quality:.9,score:.9},{name:'Gemini',quality:.4,score:.4}],{...plain,floor:50},{Codex:five(40,4),Gemini:five(60,1)})
+  assert(rowOf(barred,'Gemini').spare>0)
+
+  const drained={Codex:{five:90,week:90},Gemini:{...five(60,1),...week(8,72)}}
+  assert.equal(balance(recommend(['Codex','Gemini'],{},drained,plain),plain,drained)[0].name,'Codex')
+  assert.deepEqual(contest(0,{},{Codex:five(90,4.5),Gemini:{...five(60,1),week:0}}).map(r=>r.name),['Codex'])
+
+  const busy=Array(3).fill({status:'실행 중',steps:[{name:'Gemini',role:'개발',status:'실행 중'}]})
+  assert.equal(contest(0,{},quota,busy)[0].name,'Codex')
+  const pinned=contest(0,{model:'gpt-6.2-sol'})
+  assert.equal(pinned[0].name,'Codex')
+  assert.equal(rowOf(pinned,'Gemini').spare,0)
+})
+
+test('AI별 보존 한도(reserve)는 곧 초기화될 한도보다 우선한다',()=>{
+  // Same order as route() in server.js: reserved AIs leave the pool before balance runs.
+  const assign=(names,quota,reserve,strategy='balanced')=>{
+    const job={...plain,strategy}
+    const pool=names.filter(n=>!reserve[n]||canSpend(quota[n],reserve[n]))
+    return prioritize(balance(recommend(pool,{},quota,job),job,quota),job,quota,reserve)
+  }
+  const order=rows=>rows.map(r=>r.name)
+  const quota={Codex:five(90,4.5),Gemini:five(60,1)}
+  assert.equal(assign(['Codex','Gemini'],quota,{})[0].name,'Gemini')
+  assert.equal(assign(['Codex','Gemini'],quota,{Gemini:59})[0].name,'Gemini')
+  assert.deepEqual(order(assign(['Codex','Gemini'],quota,{Gemini:60})),['Codex'])
+
+  const grok={Codex:week(90,120),Grok:{planRemaining:50,planResetAt:NOW+6*HOUR}}
+  assert.equal(assign(['Codex','Grok'],grok,{Grok:49})[0].name,'Grok')
+  assert.deepEqual(order(assign(['Codex','Grok'],grok,{Grok:50})),['Codex'])
+
+  // The quota strategy compares what is left above the reserve, whatever is about to reset.
+  const close={Codex:five(50,4.5),Gemini:five(60,1)}
+  assert.equal(assign(['Codex','Gemini'],close,{},'quota')[0].name,'Gemini')
+  const kept=assign(['Codex','Gemini'],close,{Gemini:30},'quota')
+  assert.deepEqual(order(kept),['Codex','Gemini'])
+  assert(rowOf(kept,'Gemini').spare>0)
+  assert(kept.every(r=>!r.resetsSoon))
+})
+
+test('초기화 여유로 순위가 바뀐 때만 배정 이유에 남기고 영어로도 표시한다',()=>{
+  const quota={Codex:five(90,4.5),Gemini:five(60,1)}
+  const moved=priority(contest(.05),'balanced',quota)
+  assert.equal(moved[0].name,'Gemini')
+  assert(moved[0].reason.endsWith(' · 곧 초기화 · 한도 여유'))
+  assert(!moved[1].reason.includes('곧 초기화'))
+  const chosen=decision(moved,false)
+  assert.equal(chosen.resetsSoon,true)
+  assert.equal(chosen.reason,moved[0].reason)
+  assert.equal(translate('곧 초기화 · 한도 여유'),'Resets soon · quota to spare')
+  assert(translate(chosen.reason).endsWith(' · Resets soon · quota to spare'))
+
+  // Gemini would have come first anyway.
+  const ahead=decision(priority(contest(-.05),'balanced',quota),false)
+  assert.equal(ahead.name,'Gemini')
+  assert.equal(ahead.resetsSoon,undefined)
+  assert(!ahead.reason.includes('곧 초기화'))
 })
 
 test('forecast는 사전 예상 토큰과 비용을 산출하고 관측 이력을 반영',()=>{

@@ -195,7 +195,14 @@ Use the model label **→ Autonomy, overnight work and routing** to set a deadli
 
 In development mode open the model label **→ Autonomy, overnight work and routing → Commute · 1 hour**. This selects Auto and queues the job with a deadline one hour from now, including queue time. If both budgets are empty, it sets 50,000 tokens. In-flight calls can exceed the budget. Eligible single development jobs without attachments can resume once after server restart. The preset never triggers publishing.
 
-Balanced routing considers past performance, load and quota resets. Quality mode prioritizes task fit. Economy compares average tokens when every candidate has enough measurements, then API-equivalent cost when comparable, otherwise balanced ranking. Quota mode prioritizes available headroom after reserves. Estimates are not subscription charges.
+| Routing strategy | Behavior |
+|---|---|
+| Balanced | Considers past performance, rework, load, remaining quota and resets. Among AIs of similar skill, it first uses the one with plenty of five-hour or weekly quota left shortly before a reset. Grok’s plan limit counts as weekly quota. |
+| Quality | Prioritizes task fit and ratings. |
+| Economy | Compares average tokens when every candidate has enough measurements, then API-equivalent cost when comparable, otherwise balanced ranking. Estimates are not subscription charges. |
+| Remaining quota | Compares the lower of the known five-hour and weekly balances after reserves. |
+
+The range that counts as similar skill is wider for simple tasks and Economy, and narrower for risky or complex tasks and Quality. Minimum remaining quota, pauses, exhausted limits and running load still take precedence. Outside Balanced, reset timing changes the order only when the strategy’s own comparison is tied. Economy without enough data to compare works like Balanced. When this changes the order, the request preview, dashboard and task details show **Resets soon · quota to spare**.
 
 Under **Dashboard → Task efficiency**, average tokens per completion include only fully measured jobs. **Successful failovers** means a fallback succeeded. **Needs review** asks you to inspect the result, for example when a requested edit produced no Git changes. After a tool denial, Auto favors alternatives for that role in the same project for up to 15 minutes. Check recent jobs before resending an interrupted request from the same tab.
 

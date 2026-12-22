@@ -104,6 +104,12 @@ export function riskyPrompt(prompt){
   const text=String(prompt||'')
   return RISKY.test(text)||SENSITIVE.test(text)&&!(text.length<=60&&WORDING.test(text)&&!LOGIC.test(text))
 }
+// How much the choice of AI is likely to matter for this request.
+export function workLevel(job){
+  const prompt=String(job?.prompt||'')
+  if(job?.risky||riskyPrompt(prompt)||complexPrompt(prompt))return 'hard'
+  return simplePrompt(prompt)||smallTalk(prompt)||explainOnly(prompt)?'simple':'normal'
+}
 export function needsReview(job){
   return job?.mode==='Review'||(job?.mode==='Auto'&&(job.crossReview??riskyPrompt(job?.prompt)))
 }

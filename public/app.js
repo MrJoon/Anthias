@@ -3,7 +3,7 @@ import {mountLanguage,english as inEnglish,label as uiLabel} from './language.js
 import {mountDesign} from './design-ui.js'
 import {mountHub,setupPasskey} from './hub-ui.js'
 import {smallTalk,explainOnly} from './planner.js'
-import {statusLabel,priority,deferDenied} from './allocation.js'
+import {statusLabel,priority,deferDenied,SPARE_REASON} from './allocation.js'
 import {connectSession,authorized,pendingRequest} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId} from './conversation.js'
@@ -128,6 +128,7 @@ function monitor(data){
       meta.className='monitor-meta'
       const text=element(info,'p',item.prompt)
       text.className='monitor-prompt'
+      if(item.routing?.resetsSoon)element(info,'small',item.routing.name+' · '+uiLabel(SPARE_REASON))
       const open=element(li,'button',uiLabel('상세'))
       open.type='button'
       open.className='light'
@@ -146,6 +147,7 @@ function monitor(data){
   if(job) element(signal,'p',job.prompt)
   else element(signal,'p',en?'Start a task to see the assigned agent and live stages here.':'작업을 요청하면 담당 에이전트와 진행 단계가 여기에 표시됩니다.')
   if(job){
+    if(job.routing?.resetsSoon)element(signal,'small',job.routing.name+' · '+uiLabel(SPARE_REASON))
     const stages=[['요청',job.remote?'원격':'로컬']]
     if(job.status==='승인 대기') stages.push(['승인','대기 중'])
     else {
@@ -188,7 +190,7 @@ function preview(){
   const effective=context.effectiveQuota||context.quota
   const floor=context.remote?0:Number($('#minQuota')?.value||0)
   const ranked=category=>{
-    const rows=balance(recommend(context.order,context.stats||{},effective,{...job,category},context.preferred),job,effective,defaultName,context.jobs)
+    const rows=balance(recommend(context.order,context.stats||{},effective,{...job,category},context.preferred),{...job,strategy:effectiveStrategy,floor},effective,defaultName,context.jobs)
     const list=priority(rows.filter(r=>!floor||r.remaining>floor),effectiveStrategy,effective,context.reserve,context.routingPolicy?.weights)
     return category==='review'||smallTalk(job.prompt)||explainOnly(job.prompt)?list:deferDenied(list,context.deferred||[])
   }
@@ -932,7 +934,7 @@ function technical(card,j,keep){
   element(box,'p',uiLabel('세션')+' · '+(j.session||'기본')+' · '+j.mode)
   if(j.depth)element(box,'p',(inEnglish()?'Work depth':'작업 강도')+' · '+depthLabel(j.depth,inEnglish()))
   if(j.trial)element(box,'p','구독 한도 비교 · '+(j.trial.arm==='auto'?'최적화 Auto':'기준 배정'))
-  if(j.routing)element(box,'p','최초 추천 '+j.routing.name+' · '+j.routing.reason+
+  if(j.routing)element(box,'p','최초 추천 '+j.routing.name+' · '+uiLabel(j.routing.reason)+
     (j.routing.held?' · 다른 작업 예상 사용량 '+j.routing.held.toFixed(1)+'%p 반영':''))
   const rated=(j.steps||[]).filter(step=>step.scores)
   if(rated.length)element(box,'p',uiLabel('논의 상호 평가')+' · '+rated.map(step=>step.name+' → '+Object.entries(step.scores).map(([name,v])=>name+' '+v+'/5').join(', ')).join(' · '))

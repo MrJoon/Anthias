@@ -180,6 +180,21 @@ test('통합 보류 작업은 충돌 파일과 레인별 변경 파일, 폴더�
   assert.match(renderHold(card,held).textContent,/^Conflicting filesa\.js · Lane 1, Lane 2Lane results that were not mergedLane 1 · 화면2 changed files: a\.js/)
 })
 
+test('곧 초기화될 한도로 배정이 바뀐 작업만 상세 요약에 이유를 한/영으로 표시한다',t=>{
+  const card=dom(t)
+  const routed={...job,routing:{name:'Grok',reason:'작업 적합도·잔여 한도·실행 부하 · 곧 초기화 · 한도 여유',resetsSoon:true}}
+  renderSummary(card,routed)
+  assert.match(card.querySelector('.detail-head').textContent,/Grok · 곧 초기화 · 한도 여유/)
+  card.replaceChildren()
+  renderSummary(card,{...job,routing:{name:'Grok',reason:'작업 적합도·잔여 한도·실행 부하'}})
+  assert(!card.querySelector('.detail-head').textContent.includes('Grok'))
+
+  document.documentElement.lang='en'
+  card.replaceChildren()
+  renderSummary(card,routed)
+  assert.match(card.querySelector('.detail-head').textContent,/Grok · Resets soon · quota to spare/)
+})
+
 test('작업 상세 요약은 실행된 작업 강도(job.depth)를 한/영으로 표시한다',t=>{
   const card=dom(t)
   renderSummary(card,{...job,depth:'lean'})

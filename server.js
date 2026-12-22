@@ -244,7 +244,8 @@ function route(job,project=current()){
   const capped=prefs.unknownLimit&&prefs.usageDay===new Date().toDateString()&&prefs.unknownCalls>=prefs.unknownLimit
   const pool=permitted(job).filter(n=>!paused[n]&&!reserved(n,effective)&&(!capped||Number.isFinite(effective[n]?.five)||Number.isFinite(effective[n]?.week)||Number.isFinite(effective[n]?.planRemaining)))
   const rows=recommend(pool,learn(jobs),effective,job,{...settings.preferred,...center.get(project.id).roles})
-  const ranked=prioritize(balance(rows,job,effective,preferredDefault,jobs),{...job,strategy:job.strategy||settings.routing.strategy,weights:settings.routing.weights},effective,settings.reserve)
+  const request={...job,strategy:job.strategy||settings.routing.strategy,weights:settings.routing.weights}
+  const ranked=prioritize(balance(rows,request,effective,preferredDefault,jobs),request,effective,settings.reserve)
   if(!job.prompt||job.chat||smallTalk(job.prompt)||explainOnly(job.prompt)||job.category==='architecture')return ranked
   const role=job.category==='review'?'검토':'개발'
   return deferDenied(ranked,deniedRecently(jobs.filter(j=>j.projectId===project.id),role))

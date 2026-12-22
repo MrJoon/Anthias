@@ -24,6 +24,15 @@ export function allowance(quota,jobs,exclude){
   return result
 }
 
+export const SPARE_REASON='곧 초기화 · 한도 여유'
+// Name the expiring quota only where it moved an AI up in the final order.
+function explainSpare(sorted){
+  if(!sorted.some(r=>r.spare>0))return sorted
+  const plain=r=>r.score-(r.spare||0)
+  const without=[...sorted].sort((a,b)=>b.priority-a.priority||plain(b)-plain(a))
+  return sorted.map((r,i)=>r.spare>0&&without.indexOf(r)>i?{...r,reason:r.reason+' · '+SPARE_REASON,resetsSoon:true}:r)
+}
+
 export function priority(rows,strategy,quota,reserve={},weights={}){
   if(!rows.length)return []
   const comparable=k=>rows.every(r=>Number.isFinite(r[k])&&r[k]>=0)
@@ -53,13 +62,13 @@ export function priority(rows,strategy,quota,reserve={},weights={}){
     else if(r.n>=5&&best-(r.quality??0)>.15)priority=-1
     return {...r,priority,unit:mode==='economy'?unit:null,score:base,reason,headroom,held:q.held||0}
   })
-  return list.sort((a,b)=>b.priority-a.priority||b.score-a.score)
+  return explainSpare(list.sort((a,b)=>b.priority-a.priority||b.score-a.score))
 }
 
 export function decision(rows,manual){
   if(manual||!rows.length)return
-  const {name,reason,headroom,held,n,unit}=rows[0]
-  return {name,reason,headroom,held,n,unit,previous:rows.reduce((a,b)=>a.score>=b.score?a:b).name}
+  const {name,reason,headroom,held,n,unit,resetsSoon}=rows[0]
+  return {name,reason,headroom,held,n,unit,...(resetsSoon?{resetsSoon}:{}),previous:rows.reduce((a,b)=>a.score>=b.score?a:b).name}
 }
 
 export function displayStatus(job){

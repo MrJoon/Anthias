@@ -116,6 +116,7 @@ Open **Details** under the answer to see the steps and checks. Read the change u
 - Receiving Korean or English webhook alerts on a live channel, and push language on a physical device, remain unverified. Following the language of recent requests when none is saved has not been confirmed on a live channel or device either. Language selection and message text are covered by mock tests only.
 - Merging overlapping lane edits was checked with tests and with the lane folders of a task that had really stopped: edits to different parts of one file merge, and only edits to the same lines are reported as conflicts. A merge during a live AI task and the on-hold view in the browser remain unconfirmed.
 - The rules that recognize a follow-up as a correction request are covered by example phrases only. How accurate they are on real task history, and whether routing gives better results with correction requests and outside grades, remain unconfirmed.
+- Routing that uses soon-to-reset quota first passes tests with synthetic data. Whether it reduces expired quota in practice, and whether the similar-skill range is right, remain unconfirmed.
 - Some messages in the English interface are still in Korean.
 
 ## Documentation
