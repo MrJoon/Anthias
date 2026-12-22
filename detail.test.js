@@ -146,3 +146,15 @@ test('보완 필요·미검증 배지는 경고 톤을 쓰고 미확인 항목�
   assert.equal(card.querySelector('.detail-alert.is-soft b').textContent,'5 unconfirmed items')
   assert.equal(card.querySelector('.detail-alert.is-soft p').textContent,'and 2 more')
 })
+
+test('작업 상세 요약은 실행된 작업 강도(job.depth)를 한/영으로 표시한다',t=>{
+  const card=dom(t)
+  renderSummary(card,{...job,depth:'lean'})
+  assert(card.querySelector('.detail-head').textContent.includes('절약'))
+
+  document.documentElement.lang='en'
+  card.replaceChildren()
+  renderSummary(card,{...job,depth:'lean'})
+  assert(card.querySelector('.detail-head').textContent.includes('Lean'))
+  assert(!card.querySelector('.detail-head').textContent.includes('Economy'))
+})

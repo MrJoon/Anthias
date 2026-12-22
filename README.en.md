@@ -47,7 +47,8 @@ There is no Anthias account or hosted service. It uses each tool's own sign-in a
 - **Multi-LLM Discuss** — Up to three AIs give opinions, challenge each other and settle on a conclusion.
 
 **Trust results**
-- **Develop + review** — One AI builds, another judges each requirement. Problems get one automatic fix.
+- **Work depth (Lean · Standard · Thorough)** — Adjust cross-review coverage, automatic fix passes, Discuss participant cap, default reasoning effort and routing strategy in one place. Risky tasks such as authentication, payments, security or migrations keep cross-review even in Lean, and per-request modes always take precedence.
+- **Develop + review** — One AI builds, another judges each requirement. Unmet items get one automatic fix in Standard (risky-only in Lean) and up to two in Thorough, with the same reviewer checking each fix.
 - **Blocked pushes** — Stops a push while a review item is unmet, or when risky work such as authentication or payments has no independent review.
 - **Unverified changes** — Changes that could not be checked are never shown as passed.
 - **Move to latest HEAD** — When your source has moved on, the result is ported and checked again. Conflicts can be given to an AI.
@@ -108,6 +109,7 @@ Open **Details** under the answer to see the steps and checks. Read the change u
 **Not confirmed yet**
 - A full run on a physical Windows PC, and push or passkeys on a physical iPhone
 - Whether automatic routing saves quota compared with using one tool. You can [measure it yourself](docs/guide-en.md#measuring-subscription-quota-savings).
+- Actual token savings and defect rates across Work depth presets (Lean, Standard, Thorough); current checks use simulated runs only.
 - Claude quota reading was confirmed with a live Claude Code sign-in. Limit alerts on a real webhook channel have been tested with simulated responses only.
 - UI regression tests use synthetic data. Browser and physical device checks are still pending across Korean and English, phone and desktop layouts, and light and dark themes.
 - Some messages in the English interface, including AI roles and progress updates, are still in Korean. Quota cards show the same message for unsupported checks and failed lookups.

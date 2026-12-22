@@ -191,8 +191,20 @@ body:has(#login:not([hidden])) header{visibility:hidden}
 #toolsPage .dev-check{white-space:nowrap}
 #surface:has(#chatPage[hidden]){background:var(--canvas)}
 #surface #prefsPage details{border-radius:0;border:0;border-top:1px solid var(--line);margin:0;padding:14px 17px}
-#surface #prefsPage h2+details{border-radius:16px 16px 0 0;border:none}
+#surface #prefsPage h2+details,#surface #prefsPage #conductor{border-radius:16px 16px 0 0;border:none}
 #surface #prefsPage :is(#access,#providers){border-radius:0 0 16px 16px}
+.depth-panel{display:grid;gap:10px;margin-bottom:10px}
+.depth-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.depth-head strong{font-size:16px;font-weight:600;color:var(--ink)}
+.depth-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#surface #prefsPage .depth-option{display:grid;gap:4px;align-content:start;text-align:left;white-space:normal;min-height:44px;padding:12px 13px;border-radius:13px;border:1px solid var(--line);background:var(--mist);color:var(--ink);font-weight:400}
+#surface #prefsPage .depth-option[aria-pressed=true]{border-color:var(--brand);background:var(--pill);box-shadow:inset 0 0 0 1px var(--brand)}
+.depth-name{font-size:15px;font-weight:600;color:var(--ink);margin:0}
+#surface #prefsPage .depth-option[aria-pressed=true] .depth-name{color:var(--brand)}
+.depth-desc{font-size:12px;line-height:1.4;color:var(--quiet);font-weight:400;letter-spacing:0;text-transform:none}
+.depth-note,.depth-status{margin:0;font-size:13px;color:var(--quiet)}
+.depth-status:empty{display:none}
+@media(max-width:640px){.depth-presets{grid-template-columns:1fr}}
 #surface #prefsPage summary{font-weight:500}
 #login{background:var(--paper);border-radius:20px}
 #surface #prefsPage .cd-summary{flex-wrap:wrap}

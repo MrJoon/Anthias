@@ -31,6 +31,7 @@ import {discover,providerStatus,verify} from './providers.js'
 import {categories,learn,recommend,classify} from './public/routing.js'
 import {AgentHealth,agents,run,recentDialogue,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
 import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock} from './public/planner.js'
+import {applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from './public/depth.js'
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
@@ -55,6 +56,8 @@ settings.enabled??={}
 settings.preferred??={}
 settings.reserve??={}
 settings.recoveryFloor??={}
+settings.effort=normalizeEffort(settings.effort)
+settings.depth=resolveDepth(settings)
 function saveSettings(){
   fs.writeFileSync(settingsPath+'.tmp',JSON.stringify(settings),{mode:0o600})
   fs.renameSync(settingsPath+'.tmp',settingsPath)
@@ -306,7 +309,7 @@ function enqueueFor(project){
     if(!permitted({when:0}).length)return null
     const job={id:randomUUID(),projectId:project.id,session:session.slice(0,60),prompt,
       tokens:Math.min(tokens,project.policy?.tokens||tokens),usd:project.policy?.usd||0,
-      mode:'Auto',strategy:settings.routing.strategy,effort:'auto',remote:false,steps:[],date:Date.now(),
+      mode:'Auto',strategy:settings.routing.strategy,depth:resolveDepth(settings),effort:'auto',remote:false,steps:[],date:Date.now(),
       requestedBy:actor,deadline:Date.now()+3600000,rounds:1,boardTasks,recover:!boardTasks}
     return queue.enqueue(job,0)?job:null
   }
@@ -507,6 +510,8 @@ async function start(job,controller,ticket){
     }
     const ranked=rank(job)
     const manual=available.includes(job.mode)
+    job.depth??=resolveDepth(settings)
+    const depthPolicy=depthBehavior(job.depth)
     const nonEdit=job.chat||job.mode==='Discuss'||!job.resolve&&(smallTalk(job.prompt)||explainOnly(job.prompt))
     const risky=!nonEdit&&[job.prompt,...(job.directives||[]),...(job.boardTasks||[]).flatMap(t=>[t.title,t.prompt])].some(riskyPrompt)
     if(risky)job.risky=true
@@ -531,8 +536,7 @@ async function start(job,controller,ticket){
       return
     }
     job.round=job.recovered&&job.resuming?job.round||1:1
-    if(!manual&&job.strategy==='quality'&&job.effort==='auto')job.effort='high'
-    if(!manual&&job.strategy==='economy'&&job.effort==='auto')job.effort='low'
+    job.effort=resolveJobEffort({...job,manual},settings)
     let reserveFallback
     // Check budgets and charge unmetered calls only when the CLI can start.
     const authorize=async name=>{
@@ -568,6 +572,7 @@ async function start(job,controller,ticket){
       // Read-only council: no worktree diff, verification, or continuation rounds.
       job.rounds=1
       job.status=await runDiscussion(job,save,pool,call,health,{signal:controller.signal,context,over:()=>over(job),stats:learn(jobs),
+        maxParticipants:depthPolicy.discussMax,
         preferredSynthesizer:job.defaultLlm||settings.mainChat?.name})
       return
     }
@@ -589,12 +594,12 @@ async function start(job,controller,ticket){
       const held=available.filter(n=>reserved(n)).map(n=>n+' '+settings.reserve[n]+'%')
       if(held.length)job.note='자동 전환 불가 · 보존 한도 적용 중 ('+held.join(', ')+')'
     }
-    // One bounded fix pass for [미충족] review findings, then a read-only re-review.
+    // Bounded fix passes for [미충족] review findings, each followed by a read-only re-review.
     const lastReview=status==='완료'&&!controller.signal.aborted&&job.steps.slice(runStart).findLast(s=>s.role==='검토'&&s.status==='완료')
     const open=job.openVerdicts||[]
-    const judged=lastReview?stepVerdicts(lastReview,open):open
-    const recheck=async reviewer=>{
-      if(controller.signal.aborted||over(job)||!reviewer||!permittedFor(job,reviewer))return
+    let judged=lastReview?stepVerdicts(lastReview,open):open
+    const recheck=async(reviewer,priorVerdicts)=>{
+      if(controller.signal.aborted||over(job)||!reviewer||!permittedFor(job,reviewer))return null
       const choice=plan(job,reviewer,true)
       const step={...choice,name:reviewer,category:'review',role:'재검토',status:'실행 중',started:Date.now()}
       job.steps.push(step)
@@ -606,7 +611,7 @@ async function start(job,controller,ticket){
         '도구나 명령을 실행하지 마세요. 이전 교차 검토의 모든 항목을 현재 변경 기준으로 다시 판정하세요. 수정 때문에 기존 [충족]이 깨졌는지도 확인하세요.',
         '번호마다 한 줄씩 "[충족] #번호 근거" 형식으로 쓰고 [충족], [미충족], [미확인] 중 하나를 고르세요. 번호를 바꾸거나 합치거나 빠뜨리지 마세요. 새로 발견한 문제는 번호 없이 [미충족]으로 쓰고, 없으면 아무것도 쓰지 마세요.',
         diff.truncated?'현재 변경의 일부가 생략되었습니다. 생략된 부분에 근거가 필요한 항목은 [충족]이 아니라 [미확인]으로 쓰세요.':'',
-        '[이전 판정]\n'+judged.map((v,i)=>'#'+(i+1)+' ['+v.status+'] '+v.reason).join('\n'),'[수정 요약]\n'+summary.slice(-1500),diff.text?'[현재 변경]\n'+diff.text:'','[원래 요청]\n'+reviewRequest(job)
+        '[이전 판정]\n'+priorVerdicts.map((v,i)=>'#'+(i+1)+' ['+v.status+'] '+v.reason).join('\n'),'[수정 요약]\n'+summary.slice(-1500),diff.text?'[현재 변경]\n'+diff.text:'','[원래 요청]\n'+reviewRequest(job)
       ].filter(Boolean).join('\n\n'),job.dir,choice,{signal:controller.signal,chat:true,log:stepLog(step,save)})
       step.finished=Date.now()
       if(result.model)step.model=result.model
@@ -617,24 +622,31 @@ async function start(job,controller,ticket){
         step.status=result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'
         step.text=result.text
         // Merged by item number: missing or downgraded answers never release an open item.
-        if(result.ok)step.verdicts=mergeVerdicts(judged,result.text)
+        if(result.ok)step.verdicts=mergeVerdicts(priorVerdicts,result.text)
       }
       save()
+      return !controller.signal.aborted&&result.ok?step.verdicts:null
     }
-    if(lastReview&&judged.some(v=>v.status==='미충족')&&(!job.remote||job.directRequest)&&!over(job)){
+    const fixLimit=maxFixPasses(job.depth,Boolean(job.risky))
+    if(lastReview&&fixLimit>0&&judged.some(v=>v.status==='미충족')&&(!job.remote||job.directRequest)&&!over(job)){
       const fixer=job.steps.findLast(s=>s.role==='개발'&&s.status==='완료')?.name||followProvider(job,rank(job))
       if(fixer&&permittedFor(job,fixer)){
-        const critique=judged.filter(v=>v.status==='미충족').map(v=>'[미충족] '+v.reason).join('\n').slice(0,4000)
-        const mark=job.steps.length
-        const fixed=await run({...job,mode:fixer,resuming:true,prompt:job.prompt+'\n\n교차 검토에서 아래 [미충족] 사항이 지적되었습니다. 해당 부분만 정확히 수정하세요:\n'+critique},
-          save,[fixer],call,health,{signal:controller.signal,context,over:()=>over(job)})
-        for(const s of job.steps.slice(mark))if(s.role==='개발')s.role='수정'
-        save()
-        if(fixed==='완료')await recheck(lastReview.name)
+        for(let pass=0;pass<fixLimit&&judged.some(v=>v.status==='미충족')&&!controller.signal.aborted&&!over(job);pass++){
+          const critique=judged.filter(v=>v.status==='미충족').map(v=>'[미충족] '+v.reason).join('\n').slice(0,4000)
+          const mark=job.steps.length
+          const fixed=await run({...job,mode:fixer,resuming:true,prompt:job.prompt+'\n\n교차 검토에서 아래 [미충족] 사항이 지적되었습니다. 해당 부분만 정확히 수정하세요:\n'+critique},
+            save,[fixer],call,health,{signal:controller.signal,context,over:()=>over(job)})
+          for(const s of job.steps.slice(mark))if(s.role==='개발')s.role='수정'
+          save()
+          if(fixed!=='완료')break
+          const nextVerdicts=await recheck(lastReview.name,judged)
+          if(!nextVerdicts)break
+          judged=nextVerdicts
+        }
       }
     }else if(status==='완료'&&!lastReview&&open.length&&!controller.signal.aborted&&job.steps.slice(runStart).some(s=>s.role==='개발'&&s.status==='완료')){
       // The new work had no review of its own, so ask whether the earlier findings are resolved.
-      await recheck(job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료')?.name)
+      await recheck(job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료')?.name,open)
     }
     if(status==='완료'&&!controller.signal.aborted){
       job.validation=await runVerify(job)
@@ -643,17 +655,24 @@ async function start(job,controller,ticket){
         status='중단'
       }else if(!job.validation.ok){
         const provider=followProvider(job,rank(job))
-        if(!job.remote&&job.repair===true&&provider&&!over(job)){
-          const repairJob={...job,mode:provider,prompt:job.prompt+'\n\n자동 검증 실패 — 아래 문제를 수정하세요:\n'+(job.validation.summary||''),steps:job.steps}
-          const repairResult=await run(repairJob,save,[provider],call,health,{signal:controller.signal,over:()=>over(job)})
-          if(controller.signal.aborted){
-            status='중단'
-          }else{
+        // A failing test is worth one repair at every depth; Thorough allows a second.
+        const repairLimit=Math.max(1,maxFixPasses(job.depth,Boolean(job.risky)))
+        if(!job.remote&&job.repair===true&&repairLimit>0&&provider&&!over(job)){
+          let repaired=false
+          for(let pass=0;pass<repairLimit&&!job.validation.ok&&!controller.signal.aborted&&!over(job);pass++){
+            const repairJob={...job,mode:provider,prompt:job.prompt+'\n\n자동 검증 실패 — 아래 문제를 수정하세요:\n'+(job.validation.summary||''),steps:job.steps}
+            const repairResult=await run(repairJob,save,[provider],call,health,{signal:controller.signal,over:()=>over(job)})
+            if(controller.signal.aborted){
+              status='중단'
+              break
+            }
             const retested=await runVerify(job)
-            job.validation={...retested,repaired:repairResult==='완료',retested:true}
+            repaired=repairResult==='완료'
+            job.validation={...retested,repaired,retested:true}
             save()
-            status=controller.signal.aborted?'중단':repairResult==='완료'&&job.validation.ok?'완료':'검증 실패'
+            if(repairResult!=='완료')break
           }
+          if(!controller.signal.aborted)status=repaired&&job.validation.ok?'완료':'검증 실패'
         }else{
           status='검증 실패'
         }
@@ -769,7 +788,7 @@ function shutdown(){
 process.on('SIGTERM',shutdown)
 process.on('SIGINT',shutdown)
 const assets={
-  ...Object.fromEntries(['language.js','design-ui.js','design-flow.js','hub-ui.js','auth.js','station.js','manage.js','conversation.js','conversation.css','prose.js','detail.js','studio.js','conductor.js','devui.js','attach.js','notifications.js','sw.js','studio.css','conductor.css','devui.css'].map(p=>['/'+p,['/'+p,p.endsWith('.css')?'text/css':'text/javascript']])),
+  ...Object.fromEntries(['language.js','design-ui.js','design-flow.js','hub-ui.js','auth.js','station.js','manage.js','conversation.js','conversation.css','prose.js','detail.js','depth.js','studio.js','conductor.js','devui.js','attach.js','notifications.js','sw.js','studio.css','conductor.css','devui.css'].map(p=>['/'+p,['/'+p,p.endsWith('.css')?'text/css':'text/javascript']])),
   '/manifest.webmanifest':['/manifest.webmanifest','application/manifest+json'],
   ...Object.fromEntries([180,192,512].map(size=>['/icon-'+size+'.png',['/icon-'+size+'.png','image/png']])),
   '/icon.svg':['/icon.svg','image/svg+xml'],
@@ -916,7 +935,7 @@ function handler(external){
     if(remote&&!device&&(slackSession?slack.session(secret)!==slackSession:!sameSecret(secret,key)&&!sameSecret(secret,currentGrant()?.secret)))return reply(401,{slack:slack.mode!=='off'})
     if(req.method==='GET' && req.url==='/state'){
       const directShared=Boolean(shareDirectChat&&slackSession?.direct)
-      const data={routingPolicy:settings.routing,project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
+      const data={routingPolicy:settings.routing,depth:resolveDepth(settings),effort:normalizeEffort(settings.effort),project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
         order:route({prompt:'',remote}).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared)}
       if(remote){
         const {auto,crossReview,fallback,strategy}=settings.routing
@@ -1130,6 +1149,9 @@ function handler(external){
           if(jobs.some(j=>j.status==='실행 중'))return reply(409)
           if(body.backup?.version!==1)return reply(400)
           Object.assign(settings,manage.backup(body.backup.settings))
+          settings.routing=routingPolicy(settings.routing)
+          settings.effort=normalizeEffort(settings.effort)
+          settings.depth=resolveDepth(settings)
           saveSettings()
           await scan()
         }else if(action==='thread'){
@@ -1210,8 +1232,24 @@ function handler(external){
     if(!remote&&req.url==='/routing'){
       if(jobs.some(j=>j.status==='실행 중'))return reply(409)
       try{
+        if(Object.hasOwn(body,'depth')&&Object.keys(body).every(k=>k==='depth')){
+          const applied=applyDepthPreset(settings,body.depth)
+          settings.routing=routingPolicy(applied.routing)
+          settings.effort=applied.effort
+          settings.depth=applied.depth
+          saveSettings()
+          queue.pump()
+          return reply(200)
+        }
         if(!Object.hasOwn(body,'auto')||!Object.hasOwn(body,'fallback')||!Object.hasOwn(body,'excluded'))return reply(400)
-        settings.routing=routingPolicy({...settings.routing,...body})
+        if(Object.hasOwn(body,'effort')&&!efforts.includes(body.effort))return reply(400)
+        const {effort:nextEffort,depth:_ignored,...routingBody}=body
+        const prev={routing:{...settings.routing},effort:settings.effort,depth:settings.depth}
+        const nextRouting=routingPolicy({...settings.routing,...routingBody})
+        const effort=Object.hasOwn(body,'effort')?nextEffort:settings.effort
+        settings.routing=nextRouting
+        settings.effort=effort
+        settings.depth=depthAfterAdvanced(prev,nextRouting,effort)
         saveSettings()
         queue.pump()
         return reply(200)
@@ -1619,6 +1657,7 @@ function handler(external){
     }
     if(remote&&slackSession?.direct)job.directRequest=true
     job.strategy=settings.routing.strategy
+    job.depth=resolveDepth(settings)
     if(!remote&&!chat){
       try{Object.assign(job,autonomyOptions({strategy:settings.routing.strategy,...body,tokens:job.tokens,usd:job.usd}))}catch{return reply(400)}
     }

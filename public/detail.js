@@ -2,6 +2,7 @@ import {renderReply} from './prose.js'
 import {statusLabel} from './allocation.js'
 import {english,label as tr} from './language.js'
 import {publishBlock} from './planner.js'
+import {depthLabel} from './depth.js'
 
 // The task detail page reads conclusion first, then evidence, then technical data.
 const EVIDENCE=['계획','검토','재검토']
@@ -62,6 +63,7 @@ export function renderSummary(card,job,{tokens}={}){
   const head=add(card,'div','detail-head')
   add(head,'em','detail-status '+tone(job),tr(statusLabel(job)))
   const facts=[modeLabel(job)]
+  if(job.depth&&!job.chat)facts.push(depthLabel(job.depth,english()))
   if(job.started&&job.finished)facts.push(elapsed(job.finished-job.started))
   if(tokens)facts.push(tokens)
   facts.push(new Date(job.date).toLocaleString(english()?'en':'ko',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))

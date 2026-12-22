@@ -204,3 +204,23 @@ describe('verifyChanges', () => {
     }
   });
 });
+
+test('import·export를 쓰는 깨진 .js 파일을 구문 오류로 잡는다',async t=>{
+  const {mkdtempSync,writeFileSync,rmSync}=await import('node:fs')
+  const {tmpdir}=await import('node:os')
+  const {execFileSync}=await import('node:child_process')
+  const dir=mkdtempSync(tmpdir()+'/anthias-esm-')
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const git=(...a)=>execFileSync('git',a,{cwd:dir})
+  git('init','-q');git('config','user.email','t@example.invalid');git('config','user.name','t')
+  writeFileSync(dir+'/keep.txt','x\n');git('add','.');git('commit','-qm','base')
+  const base=execFileSync('git',['rev-parse','HEAD'],{cwd:dir,encoding:'utf8'}).trim()
+  writeFileSync(dir+'/good.js','export const ok = 1;\n')
+  writeFileSync(dir+'/cjs.js','module.exports = { ok: 1 };\n')
+  writeFileSync(dir+'/bad.js','export const broken = (;\n')
+  const {verifyChanges}=await import('./verify.js')
+  const result=await verifyChanges(dir,base)
+  assert.equal(result.ok,false)
+  assert.match(result.summary,/bad\.js/)
+  assert.doesNotMatch(result.summary,/good\.js|cjs\.js/)
+})

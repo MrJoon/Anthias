@@ -17,6 +17,7 @@ import {classify,categories,recommend,balance} from './routing.js'
 import {mountManagement} from './manage.js'
 import {dashboard,usageView} from './dashboard.js'
 import {estimate,models,plan,needsReview,publishBlock} from './planner.js'
+import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthBehavior,depthLabel,normalizeEffort,resolveDepth,resolveJobEffort} from './depth.js'
 import {mountExtras} from './extras.js'
 import {showBrowser} from './browser.js'
 const $=s=>document.querySelector(s)
@@ -175,9 +176,12 @@ const specification=s=>[s.model,s.effort].filter(Boolean).join(' · ')
 let context
 function preview(){
   if(!context)return
-  const job={...selection(),prompt:$('#compose textarea').value,crossReview:context.order.length>1?(context.routingPolicy?.crossReview||undefined):false}
-  const discuss=job.mode==='Discuss'
-  const auto=['Auto','Review','Parallel','Discuss'].includes(job.mode)
+  const raw=selection()
+  const discuss=raw.mode==='Discuss'
+  const auto=['Auto','Review','Parallel','Discuss'].includes(raw.mode)
+  const effectiveStrategy=(!context.remote&&$('#strategy')?.value)||context.routingPolicy?.strategy
+  const effectiveEffort=resolveJobEffort({...raw,manual:!auto,strategy:effectiveStrategy},{effort:context.effort})
+  const job={...raw,effort:effectiveEffort,prompt:$('#compose textarea').value,crossReview:context.order.length>1?(context.routingPolicy?.crossReview||undefined):false}
   const parallel=job.mode==='Parallel'||job.mode==='Auto'&&/병렬|동시에|in parallel/i.test(job.prompt)
   const defaultLlm=context.remote?readRemoteDefaultLlm():context.mainChat
   const defaultName=defaultLlm?.name&&context.available.includes(defaultLlm.name)?defaultLlm.name:null
@@ -185,13 +189,14 @@ function preview(){
   const floor=context.remote?0:Number($('#minQuota')?.value||0)
   const ranked=category=>{
     const rows=balance(recommend(context.order,context.stats||{},effective,{...job,category},context.preferred),job,effective,defaultName,context.jobs)
-    const list=priority(rows.filter(r=>!floor||r.remaining>floor),(!context.remote&&$('#strategy')?.value)||context.routingPolicy?.strategy,effective,context.reserve,context.routingPolicy?.weights)
+    const list=priority(rows.filter(r=>!floor||r.remaining>floor),effectiveStrategy,effective,context.reserve,context.routingPolicy?.weights)
     return category==='review'||smallTalk(job.prompt)||explainOnly(job.prompt)?list:deferDenied(list,context.deferred||[])
   }
   const kind=classify(job.prompt)
   const rows=ranked(kind)
   const first=rows[0]
-  const names=discuss?(context.remote?context.order:rows.map(r=>r.name)).slice(0,3):auto?(context.remote?context.order:rows.map(r=>r.name)).slice(0,1):[job.mode]
+  const discussMax=depthBehavior(context.depth||resolveDepth({routing:context.routingPolicy,effort:context.effort})).discussMax
+  const names=discuss?(context.remote?context.order:rows.map(r=>r.name)).slice(0,discussMax):auto?(context.remote?context.order:rows.map(r=>r.name)).slice(0,1):[job.mode]
   if(auto&&!discuss&&(parallel||job.mode==='Review'||(needsReview(job)&&!smallTalk(job.prompt)&&!explainOnly(job.prompt)))){
     const second=parallel?context.order.find(n=>n!==names[0]):ranked('review').find(r=>r.name!==names[0])?.name
     if(second)names.push(second)
@@ -269,9 +274,61 @@ function notify(data){
   seenJobs=running
 }
 const reserveOptions=[0,10,20,30,50,100]
+function depthPanel(data){
+  const panel=$('#workDepthPanel')
+  if(!panel)return
+  panel.hidden=data.remote
+  if(data.remote)return
+  const en=inEnglish()
+  const depth=data.depth||resolveDepth({routing:data.routingPolicy,effort:data.effort})
+  const disabled=data.jobs.some(j=>j.status==='실행 중')
+  const badgeEl=$('#workDepthBadge')
+  if(badgeEl)badgeEl.textContent=depthLabel(depth,en)
+  for(const button of panel.querySelectorAll('[data-depth]')){
+    const key=button.dataset.depth
+    const meta=DEPTH_LABELS[key]
+    button.setAttribute('aria-pressed',String(depth===key))
+    button.disabled=disabled
+    const nameEl=button.querySelector('.depth-name')
+    const descEl=button.querySelector('.depth-desc')
+    if(nameEl&&meta)nameEl.textContent=en?meta.en:meta.ko
+    if(descEl&&meta)descEl.textContent=en?meta.descEn:meta.descKo
+    button.onclick=async()=>{
+      if(button.disabled)return
+      const status=$('#workDepthStatus')
+      if(status)status.textContent=en?'Saving…':'저장 중…'
+      if(await post('/routing',{depth:key})){
+        if(status)status.textContent=en?'Work depth saved':'작업 강도 저장 완료'
+        last=''
+        await refresh()
+      }else if(status)status.textContent=''
+    }
+  }
+  const singleNote=$('#workDepthSingleNote')
+  if(singleNote){
+    const single=data.available.length===1
+    singleNote.hidden=!single
+    singleNote.textContent=en
+      ?'Only one AI is available, so this changes only reasoning effort and automatic fix passes.'
+      :'사용 가능한 AI가 1개뿐이어서 추론 강도와 자동 수정 횟수만 바뀝니다.'
+  }
+  const strategyNote=$('#workDepthStrategyNote')
+  if(strategyNote){
+    const strategy=data.routingPolicy?.strategy
+    const kept=PRESERVED_STRATEGIES.includes(strategy)&&depth!=='custom'
+    strategyNote.hidden=!kept
+    if(kept){
+      const label=strategy==='quota'?(en?'Remaining quota':'잔여 한도'):(en?'Custom':'사용자 정의')
+      strategyNote.textContent=en
+        ?`Routing strategy (${label}) is kept as configured.`
+        :`배정 전략(${label})은 그대로 유지됩니다.`
+    }
+  }
+}
 function providerPanel(data){
   const panel=$('#providers')
   panel.hidden=data.remote
+  if($('#routingAdvanced'))$('#routingAdvanced').hidden=data.remote
   if(data.remote)return
   const disabled=data.jobs.some(j=>j.status==='실행 중')
   const countReady=data.available.length
@@ -279,7 +336,8 @@ function providerPanel(data){
     countReady+' CLIs ready · '+(countReady<1?'Install and sign in to one CLI to start.':countReady===1?'One CLI can run tasks. Connect another for collaboration.':'Multi-agent tasks available.'):
     '연결된 도구 '+countReady+'개 · '+(countReady<1?'도구 하나를 설치하고 로그인하세요.':countReady===1?'작업 실행 가능 · 협업하려면 도구 하나를 더 연결하세요.':'여러 AI가 함께 작업할 수 있습니다.')
   const rules=data.routingPolicy||{auto:true,fallback:true,excluded:[]}
-  const stamp=JSON.stringify([rules,data.providers.map(p=>[p.name,p.installed,p.enabled])])
+  const currentEffort=normalizeEffort(data.effort)
+  const stamp=JSON.stringify([rules,currentEffort,data.providers.map(p=>[p.name,p.installed,p.enabled])])
   const choices=$('#routeCandidates')
   const tr=(ko,en)=>document.documentElement.lang==='en'?en:ko
   if(choices.dataset.stamp!==stamp){
@@ -287,14 +345,22 @@ function providerPanel(data){
     const auto=$('#autoRoute'),fallback=$('#autoFallback')
     auto.checked=rules.auto
     fallback.checked=rules.fallback
-    const strategyBox=$('#routeStrategy'),reviewBox=$('#reviewOptions')
+    const strategyBox=$('#routeStrategy'),effortBox=$('#routeEffort'),reviewBox=$('#reviewOptions')
     strategyBox.replaceChildren()
+    effortBox?.replaceChildren()
     reviewBox.replaceChildren()
     const strategy=element(element(strategyBox,'label',tr('기본 배정 전략','Default strategy')),'select','')
     strategy.id='routeStrategySelect'
     for(const [id,ko,en] of [['balanced','균형','Balanced'],['economy','절약','Economy'],['quality','성능','Quality'],['quota','잔여 한도','Remaining quota'],['custom','사용자 정의','Custom']])
       strategy.add(new Option(tr(ko,en),id))
     strategy.value=rules.strategy||'balanced'
+    if(effortBox){
+      const effortSel=element(element(effortBox,'label',tr('기본 추론 강도','Default effort')),'select','')
+      effortSel.id='routeEffortSelect'
+      for(const [id,ko,en] of [['auto','자동 선택','Auto'],['low','low','low'],['medium','medium','medium'],['high','high','high'],['xhigh','xhigh','xhigh']])
+        effortSel.add(new Option(tr(ko,en),id))
+      effortSel.value=currentEffort
+    }
     const reviewLabel=element(reviewBox,'label',tr('개발 후 다른 AI에게 교차 검토 요청','Ask a second AI to review development work'))
     const review=element(reviewLabel,'input','')
     review.type='checkbox'
@@ -339,15 +405,18 @@ function providerPanel(data){
   $('#saveRouting').onclick=async()=>{
     const auto=$('#autoRoute').checked,fallback=$('#autoFallback').checked
     const strategy=$('#routeStrategySelect').value,crossReview=$('#crossReview').checked
+    const effort=$('#routeEffortSelect')?.value||'auto'
     const weights=Object.fromEntries([...choices.querySelectorAll('select')].map(n=>[n.name,Number(n.value)]))
     const blocked=field=>[...choices.querySelectorAll('input[name="'+field+'"]:not(:checked)')].map(n=>n.value)
     const excluded=blocked('excluded'),remoteExcluded=blocked('remoteExcluded'),queueExcluded=blocked('queueExcluded')
+    const notice=$('#routingSaving')||$('#saving')
     if(auto&&data.available.length&&data.available.every(name=>excluded.includes(name))){
-      $('#saving').textContent=tr('자동 배정할 AI를 선택하세요.','Choose an available AI for automatic routing.')
+      notice.textContent=tr('자동 배정할 AI를 선택하세요.','Choose an available AI for automatic routing.')
       return
     }
-    if(await post('/routing',{auto,fallback,excluded,remoteExcluded,queueExcluded,strategy,crossReview,weights})){
-      $('#saving').textContent=tr('배정 설정 저장 완료','Routing preferences saved')
+    if(await post('/routing',{auto,fallback,excluded,remoteExcluded,queueExcluded,strategy,crossReview,weights,effort})){
+      notice.textContent=tr('배정 설정 저장 완료','Routing preferences saved')
+      if($('#workDepthStatus'))$('#workDepthStatus').textContent=''
       last=''
       await refresh()
     }
@@ -439,6 +508,7 @@ function rate(parent,job,step,index){
 }
 
 function preferences(data){
+  depthPanel(data)
   providerPanel(data)
   mountDesign(data,refresh)
   notify(data)
@@ -846,6 +916,7 @@ function technical(card,j,keep){
   keep(box)
   element(box,'summary',uiLabel('기술 정보'))
   element(box,'p',uiLabel('세션')+' · '+(j.session||'기본')+' · '+j.mode)
+  if(j.depth)element(box,'p',(inEnglish()?'Work depth':'작업 강도')+' · '+depthLabel(j.depth,inEnglish()))
   if(j.trial)element(box,'p','구독 한도 비교 · '+(j.trial.arm==='auto'?'최적화 Auto':'기준 배정'))
   if(j.routing)element(box,'p','최초 추천 '+j.routing.name+' · '+j.routing.reason+
     (j.routing.held?' · 다른 작업 예상 사용량 '+j.routing.held.toFixed(1)+'%p 반영':''))

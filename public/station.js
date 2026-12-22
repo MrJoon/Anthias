@@ -187,7 +187,7 @@ export function mountStation(state,post,refresh){
   delivery(state)
   trend(state)
   if(state.device?.role==='owner'){
-    for(const s of ['#providers','#settingsBackup','#creationSettings','#slackPanel','#access','#addRepo','#tunnelPanel'])if($(s))$(s).hidden=true
+    for(const s of ['#providers','#routingAdvanced','#settingsBackup','#creationSettings','#slackPanel','#access','#addRepo','#tunnelPanel'])if($(s))$(s).hidden=true
   }
   const approvals=$('#approvalBox')
   approvals.replaceChildren()

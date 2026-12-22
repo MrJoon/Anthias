@@ -73,17 +73,22 @@
 <button type="button" class="light" id="designClear" hidden>로컬 시안 지우기</button>
 </div></details><div id="delivery"></div><div id="workspaceHub"></div>
 </section>
-<section id="prefsPage" hidden><h1>설정</h1><h2 id="modelSection">AI 도구</h2><details class="panel" id="providers" hidden>
+<section id="prefsPage" hidden><h1>설정</h1><h2 id="modelSection">AI 도구</h2>
+<section id="workDepthPanel" class="panel depth-panel" hidden>
+<div class="depth-head"><strong>작업 강도</strong><span id="workDepthBadge" class="cd-badge" translate="no"></span></div>
+<div id="workDepthGroup" class="depth-presets" role="group" aria-label="작업 강도">
+<button type="button" class="light depth-option" data-depth="lean" aria-pressed="false"><strong class="depth-name" translate="no">절약</strong><small class="depth-desc">위험한 작업만 다른 AI가 검토합니다</small></button>
+<button type="button" class="light depth-option" data-depth="standard" aria-pressed="false"><strong class="depth-name" translate="no">표준</strong><small class="depth-desc">지금 기본값</small></button>
+<button type="button" class="light depth-option" data-depth="thorough" aria-pressed="false"><strong class="depth-name" translate="no">꼼꼼</strong><small class="depth-desc">모든 개발 작업을 다른 AI가 검토하고 두 번까지 고칩니다</small></button>
+</div>
+<p id="workDepthSingleNote" class="depth-note" hidden></p>
+<p id="workDepthStrategyNote" class="depth-note" hidden></p>
+<p id="workDepthStatus" class="depth-status" role="status" aria-live="polite"></p>
+</section>
+<details class="panel" id="providers" hidden>
 <summary>에이전트 연결 및 자동 선택</summary>
 <div class="strip"><b>이 컴퓨터의 CLI</b><span id="saving" role="status"></span><button class="light" id="rescan">다시 확인</button></div>
-<div id="routingOptions" class="panel">
-<label><input type="checkbox" id="autoRoute" role="switch"> AI 자동 배정</label>
-<div id="routeStrategy"></div>
-<label><input type="checkbox" id="autoFallback" role="switch"> 실패·한도 도달 시 다른 AI로 전환</label>
-<div id="reviewOptions"></div>
-<div id="routeCandidates"></div>
-<button type="button" id="saveRouting">배정 설정 저장</button>
-</div><p id="setupCheck"></p><div id="connections"></div>
+<p id="setupCheck"></p><div id="connections"></div>
 <p>사용을 허용하고 연결이 확인된 CLI만 실행합니다. 로그인이나 설치 후 다시 확인하세요. 실행 중에는 설정을 바꿀 수 없습니다.</p>
 <h3>작업별 선호 에이전트</h3>
 <div id="preferred" class="choices"></div>
@@ -160,6 +165,17 @@
 </details>
 <h2>화면 및 설치</h2><div id="appearance"></div><h2 id="permissionTitle">접속 권한</h2><div id="permissions"><p id="hint"></p><button id="leave" class="light" hidden>연결 끊기</button><button id="changeKey" class="light" hidden>키 변경</button></div>
 <details id="advancedSettings" class="panel"><summary>고급</summary>
+<details class="panel" id="routingAdvanced" hidden><summary>배정 · 검토 세부 설정</summary>
+<div id="routingOptions">
+<label><input type="checkbox" id="autoRoute" role="switch"> AI 자동 배정</label>
+<div id="routeStrategy"></div>
+<div id="routeEffort"></div>
+<label><input type="checkbox" id="autoFallback" role="switch"> 실패·한도 도달 시 다른 AI로 전환</label>
+<div id="reviewOptions"></div>
+<div id="routeCandidates"></div>
+<div class="actions"><button type="button" id="saveRouting">배정 설정 저장</button><span id="routingSaving" role="status"></span></div>
+</div>
+</details>
 <details class="panel" id="pcPanel"><summary>다른 PC · 저장한 PC</summary>
 <p>이 브라우저의 현재 사이트에 이름과 HTTPS 주소만 저장합니다. PC마다 별도로 로그인하세요. 목록에서 삭제해도 열린 세션은 유지됩니다.</p>
 <form id="pcForm" autocomplete="off">

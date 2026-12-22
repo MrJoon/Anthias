@@ -19,7 +19,8 @@ const excerpt=(text,n)=>{
 
 export async function runDiscussion(job,save,pool,call,health,options={}){
   const paused=health?.snapshot?.()||{}
-  const names=[...new Set(pool||[])].filter(name=>!paused[name]).slice(0,MAX_PARTICIPANTS)
+  const limit=Number.isInteger(options.maxParticipants)&&options.maxParticipants>0?Math.min(MAX_PARTICIPANTS,options.maxParticipants):MAX_PARTICIPANTS
+  const names=[...new Set(pool||[])].filter(name=>!paused[name]).slice(0,limit)
   if(!names.length){
     job.steps.push({name:'Discuss',role:'선택',status:'보류',text:'토론에 참여할 수 있는 CLI가 없습니다. 인증 또는 사용량을 확인한 뒤 다시 요청하세요.'})
     save()

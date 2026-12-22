@@ -78,6 +78,25 @@ Checks are at least two minutes apart, including after a CLI limit error. Trigge
 
 Windows command handling has been tested with simulated paths. A full run on a Windows PC is still pending.
 
+## Work depth
+
+At the top of **Settings → AI tools**, choose a **Work depth** preset. **Standard** matches the default behavior, and each task records the depth it ran under (`job.depth`) in task history and task details.
+
+| Behavior | Lean | Standard | Thorough |
+| --- | --- | --- | --- |
+| Cross-review on normal tasks | Off | Default (off) | On for all dev tasks |
+| Risky tasks (auth, payments, security, migrations) | Always kept | Kept | Kept |
+| Automatic fixes after unmet findings | Risky tasks only (1) | 1 | Up to 2 (same reviewer re-checks) |
+| Automatic fix after failing tests (when requested) | Once | Once | Up to 2 |
+| Multi-LLM Discuss participants | Up to 2 | Up to 3 | Up to 3 |
+| Reasoning effort when `auto` | `low` | Existing rules | `high` |
+| Routing strategy | `economy` | `balanced` | `quality` |
+
+- Per-request modes (**Chat · Auto · Develop + review · Multi-LLM Discuss**) and effort selections always take precedence over the preset. Choosing **Develop + review** still runs a review in **Lean**.
+- When only one AI is available, cross-review and Discuss participant caps do not apply, so Work depth changes only reasoning effort and automatic fix passes.
+- Detailed controls (cross-review toggle, routing strategy, default effort and failover) remain under **Settings → Advanced → Routing & review details**. Changing them away from the preset shows **Custom**.
+- If your routing strategy is **Remaining quota** or **Custom**, selecting a Work depth preset keeps that routing strategy intact. Existing preferences files migrate to **Standard** (or **Custom** when values differ) without breaking compatibility.
+
 ## Review, checks and pushing
 
 Choose how a task runs from **Task options**, opened from the model label in the message box.
@@ -85,9 +104,9 @@ Choose how a task runs from **Task options**, opened from the model label in the
 | Mode | What happens |
 |---|---|
 | Auto | Anthias picks an AI. Risky requests, such as authentication, payments, security or migrations, are also reviewed by a second AI when one is available. |
-| Develop + review | One AI builds and another judges each requirement as met, unmet or unconfirmed. Unmet items get one automatic fix and a second review. |
+| Develop + review | One AI builds and another judges each requirement as met, unmet or unconfirmed. Unmet items get automatic fixes and re-reviews by the same reviewer according to Work depth (risky-only 1 in Lean, 1 in Standard, up to 2 in Thorough). |
 | Parallel | A plan splits the work into two to five tasks and combines the changes. |
-| Multi-LLM Discuss | Up to three AIs give opinions, respond to each other and settle on a conclusion. No files change. |
+| Multi-LLM Discuss | Up to three AIs (up to two in Lean) give opinions, respond to each other and settle on a conclusion. No files change. |
 
 Anthias blocks a push while an item is unmet or when a risky task has no independent review. A review in which nothing could be confirmed does not count. Unmet items stay open when you continue the task, until a new review confirms each one. **Unverified** means no tests ran and some changes could not be syntax-checked: no supported file, code such as Python or TypeScript, or more than 100 files, so pushing asks you to confirm once more. Completed tasks with unmet review items appear as **Needs fixes** and unverified ones as **Unverified** across chat, recent status, task details and notifications. Pending approval details explain that approving runs the AI in a separate working copy, and explain when approval has to wait, and up to three unconfirmed review items are summarized without expanding. Applying to your own files follows the rules in [Apply a result](#apply-a-result).
 

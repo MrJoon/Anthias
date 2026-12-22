@@ -4,6 +4,9 @@
 
 ### Added
 
+- Three **Work depth** presets (**Lean**, **Standard**, **Thorough**) at the top of **Settings → AI tools** to control cross-review, automatic fix passes (risky-only 1 / 1 / up to 2 with the same reviewer re-checking), Multi-LLM Discuss participant cap (2 / 3 / 3), default `auto` reasoning effort (`low` / existing rules / `high`), and routing strategy (`economy` / `balanced` / `quality`, while preserving `quota` and `custom` strategies).
+- Each task records the Work depth it ran under (`job.depth`) in task history and task details. Existing settings migrate to **Standard** or **Custom** without breaking the preferences file format, and single-AI setups note that only reasoning effort and automatic fix passes change.
+
 - The dashboard and automatic routing use Claude’s five-hour and weekly balances and reset times when Claude Code has a valid sign-in.
 - Quota webhooks now report a reached limit during a task or a quota check, separately from the 10% warning. Each alert is sent once per AI until recovery or reset.
 - Webhook notifications are sent in Korean or English. The default is the server computer’s system language. The language chosen in the web screen takes priority and applies as soon as it changes. Phone push notifications use the same languages: the default is the system language, and turning on push stores the screen language for that device.
@@ -30,7 +33,7 @@
 - Claude quota is checked at server startup, at the end of tasks that use Claude, after a reported token threshold during a task, on CLI limit errors, after known resets and every 30 minutes otherwise. Checks are at least two minutes apart and failures retry after 5, 10 and then 30 minutes. The dashboard keeps the last successful balance and its timestamp. Task details show estimated Claude quota use only when a fresh reading is taken right after completion.
 - The conversation list shows what each conversation is doing, and **Needs attention** gathers approvals, open findings and results waiting to be applied.
 - You can send from any conversation while others run. Queued requests explain the wait and can be cancelled, and drafts and attachments stay with their conversation.
-- Settings start with AI tools, phone and screen; less common options moved under **Advanced**.
+- Settings start with AI tools, phone and screen; detailed routing, cross-review, default effort and fallback options moved under **Settings → Advanced** and switch the Work depth indicator to **Custom** when changed away from a preset.
 - Applying a change with unmet review items now needs an explicit confirmation in the browser, and every refusal explains why.
 - A single AI call can run for up to 30 minutes instead of 10.
 - Review findings are recognized in more formats, survive a resumed task and can no longer be cut off by a long review. A review without a readable verdict counts as unconfirmed.
@@ -47,6 +50,10 @@
 - Routing ignores sign-in, permission, command option and network failures, and learns from applied or undone changes and test results.
 - Reviewers receive the whole change, including new files, up to a size limit.
 - Notes synced from other terminals no longer count as AI usage.
+
+### Fixed
+
+- Verification no longer passes a broken `.js` file that uses `import` or `export` in a project without `"type": "module"`. Node 24 accepted such files in its syntax check.
 
 ### Security
 

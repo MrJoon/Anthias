@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { constants as fsConstants, realpathSync } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
+import { lstat, open, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { hasIndependentReview } from './public/planner.js';
 
@@ -95,7 +95,7 @@ function runGit(args, options) {
   });
 }
 
-function runCommand(command, args, { cwd, timeoutMs, signal, killProcessGroup = false, extraEnv }) {
+function runCommand(command, args, { cwd, timeoutMs, signal, killProcessGroup = false, extraEnv, input }) {
   if (signal?.aborted) {
     return Promise.resolve({
       aborted: true,
@@ -124,9 +124,13 @@ function runCommand(command, args, { cwd, timeoutMs, signal, killProcessGroup = 
       cwd,
       shell: false,
       detached: useGroup,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       env: { ...buildSafeEnv(), ...extraEnv },
     });
+    if (input !== undefined) {
+      child.stdin.on('error', () => {});
+      child.stdin.end(input);
+    }
 
     const killTarget = (sig) => {
       if (useGroup && child.pid) {
@@ -313,12 +317,21 @@ async function validateJsonFile(absPath) {
   }
 }
 
+// Node 24 module detection lets `node --check` accept a broken .js file that uses
+// import or export outside a "type": "module" package. Check those files strictly.
+async function checkJs(absPath, rootRealPath, timeoutMs, signal) {
+  const options = { cwd: rootRealPath, timeoutMs, signal };
+  const res = await runCommand(process.execPath, ['--check', absPath], options);
+  if (res.code !== 0 || !absPath.endsWith('.js')) return res;
+  const strict = await runCommand(process.execPath, ['--no-experimental-detect-module', '--check', absPath], options);
+  if (strict.code === 0 || strict.aborted || strict.timedOut || strict.error) return strict;
+  let source;
+  try { source = await readFile(absPath, 'utf8'); } catch { return res; }
+  return runCommand(process.execPath, ['--input-type=module', '--check'], { ...options, input: source });
+}
+
 async function validateJsFile(absPath, rootRealPath, timeoutMs, signal) {
-  const res = await runCommand(process.execPath, ['--check', absPath], {
-    cwd: rootRealPath,
-    timeoutMs,
-    signal,
-  });
+  const res = await checkJs(absPath, rootRealPath, timeoutMs, signal);
 
   if (res.aborted) return { aborted: true };
   if (res.timedOut) return { timedOut: true };
@@ -958,12 +971,13 @@ export function parseVerdicts(text) {
 export function mergeVerdicts(prior, text) {
   const answers = parseVerdicts(text);
   const merged = prior.map((old, i) => {
+    const title = old.item || old.reason;
     const rows = answers.filter((a) => a.id === i + 1);
     const failed = rows.find((a) => a.status === '미충족');
-    if (failed) return { status: '미충족', reason: failed.reason || old.reason, item: old.reason };
+    if (failed) return { status: '미충족', reason: failed.reason || old.reason, item: title };
     const met = rows.length > 0 && rows.every((a) => a.status === '충족' && a.reason);
-    if (met) return { status: '충족', reason: rows[0].reason, item: old.reason };
-    return { status: old.status === '미충족' ? '미충족' : '미확인', reason: old.reason, item: old.reason };
+    if (met) return { status: '충족', reason: rows[0].reason, item: title };
+    return { status: old.status === '미충족' ? '미충족' : '미확인', reason: old.reason, item: title };
   });
   // Problems the reviewer found outside the numbered list are new open items.
   const extra = answers.filter((a) => a.status === '미충족' && !(a.id >= 1 && a.id <= prior.length))

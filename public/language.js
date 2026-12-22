@@ -187,7 +187,15 @@ Object.assign(en,{
   '이 대화의 앞 작업이 끝난 뒤 보낼 수 있습니다.':'Wait for the earlier task in this chat to finish.',
   '이 대화의 앞 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.':'An earlier task in this chat is running. You can approve once it finishes.',
   '대기열에 추가 ↗':'Add to queue ↗',
-  '승인 요청 ↗':'Request approval ↗'
+  '승인 요청 ↗':'Request approval ↗',
+  '작업 강도':'Work depth',
+  '배정 · 검토 세부 설정':'Routing & review details',
+  '기본 추론 강도':'Default effort',
+  '위험한 작업만 다른 AI가 검토합니다':'Only risky tasks are reviewed by another AI',
+  '지금 기본값':'Current default',
+  '모든 개발 작업을 다른 AI가 검토하고 두 번까지 고칩니다':'Another AI reviews every dev task and fixes up to twice',
+  '작업 강도 저장 완료':'Work depth saved',
+  '사용 가능한 AI가 1개뿐이어서 추론 강도와 자동 수정 횟수만 바뀝니다.':'Only one AI is available, so this changes only reasoning effort and automatic fix passes.'
 })
 export function translate(value){
   if(typeof value!=='string')return value

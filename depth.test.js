@@ -1,0 +1,517 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {spawn,execFileSync} from 'node:child_process'
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {once} from 'node:events'
+import {setTimeout as delay} from 'node:timers/promises'
+import {fileURLToPath} from 'node:url'
+import {JSDOM} from 'jsdom'
+import {
+  DEPTH_PRESETS,
+  applyDepthPreset,
+  depthAfterAdvanced,
+  depthBehavior,
+  depthLabel,
+  maxFixPasses,
+  resolveDepth,
+  resolveJobEffort
+} from './public/depth.js'
+import {plan} from './public/planner.js'
+import {runDiscussion} from './discuss.js'
+import {backup} from './management.js'
+
+test('작업 강도 3단계 프리셋 표와 표준 기본 동작 일치 확인',()=>{
+  assert.deepEqual(DEPTH_PRESETS.lean,{crossReview:false,effort:'low',strategy:'economy',fixPasses:'risky',discussMax:2})
+  assert.deepEqual(DEPTH_PRESETS.standard,{crossReview:false,effort:'auto',strategy:'balanced',fixPasses:1,discussMax:3})
+  assert.deepEqual(DEPTH_PRESETS.thorough,{crossReview:true,effort:'high',strategy:'quality',fixPasses:2,discussMax:3})
+
+  assert.equal(maxFixPasses('lean',false),0)
+  assert.equal(maxFixPasses('lean',true),1)
+  assert.equal(maxFixPasses('standard',false),1)
+  assert.equal(maxFixPasses('standard',true),1)
+  assert.equal(maxFixPasses('thorough',false),2)
+  assert.equal(maxFixPasses('thorough',true),2)
+  assert.equal(maxFixPasses('custom',false),1)
+
+  assert.equal(depthBehavior('lean').discussMax,2)
+  assert.equal(depthBehavior('standard').discussMax,3)
+  assert.equal(depthBehavior('thorough').discussMax,3)
+  assert.equal(depthBehavior('custom').discussMax,3)
+
+  // effort가 auto일 때 절약=low, 표준=현재 규칙, 꼼꼼=high이며 요청별 지정이 우선한다.
+  const normalPrompt='기능 구현해 줘'
+  const leanEffort=resolveJobEffort({effort:'auto',strategy:'economy'},{effort:'low'})
+  const standardEffort=resolveJobEffort({effort:'auto',strategy:'balanced'},{effort:'auto'})
+  const thoroughEffort=resolveJobEffort({effort:'auto',strategy:'quality'},{effort:'high'})
+  assert.equal(leanEffort,'low')
+  assert.equal(standardEffort,'auto')
+  assert.equal(thoroughEffort,'high')
+  assert.equal(plan({prompt:normalPrompt,effort:leanEffort},'Codex').effort,'low')
+  assert.equal(plan({prompt:normalPrompt,effort:standardEffort},'Codex').effort,plan({prompt:normalPrompt},'Codex').effort)
+  assert.equal(plan({prompt:normalPrompt,effort:thoroughEffort},'Codex').effort,'high')
+  assert.equal(resolveJobEffort({effort:'xhigh',strategy:'economy'},{effort:'low'}),'xhigh')
+  assert.equal(resolveJobEffort({effort:'auto',strategy:'quota'},{effort:'low'}),'low')
+  assert.equal(resolveJobEffort({effort:'auto',strategy:'custom'},{effort:'high'}),'high')
+  assert.equal(resolveJobEffort({effort:'auto',strategy:'economy',manual:false},{effort:'auto'}),'low')
+  assert.equal(resolveJobEffort({effort:'auto',strategy:'quality',manual:false},{effort:'auto'}),'high')
+
+  assert.equal(depthLabel('lean',false),'절약')
+  assert.equal(depthLabel('lean',true),'Lean')
+  assert.equal(depthLabel('standard',false),'표준')
+  assert.equal(depthLabel('standard',true),'Standard')
+  assert.equal(depthLabel('thorough',false),'꼼꼼')
+  assert.equal(depthLabel('thorough',true),'Thorough')
+  assert.equal(depthLabel('custom',false),'사용자 정의')
+  assert.equal(depthLabel('custom',true),'Custom')
+})
+
+test('기존 설정 이전, 잔여 한도/사용자 정의 전략 보존, 고급 변경 시 사용자 정의 전환',()=>{
+  // 기존 preferences.json (depth, effort 없음)
+  assert.equal(resolveDepth({routing:{auto:true,fallback:true,crossReview:false,strategy:'balanced'}}),'standard')
+  assert.equal(resolveDepth({routing:{crossReview:true,strategy:'balanced'}}),'custom')
+  assert.equal(resolveDepth({routing:{crossReview:false,strategy:'economy'}}),'custom')
+  assert.equal(resolveDepth({routing:{crossReview:false,strategy:'quality'}}),'custom')
+  assert.equal(resolveDepth({routing:{crossReview:false,strategy:'quota'}}),'custom')
+  assert.equal(resolveDepth({routing:{crossReview:false,strategy:'custom'}}),'custom')
+
+  // 잔여 한도(quota)·사용자 정의(custom) 전략은 프리셋 선택 시 덮어쓰지 않는다.
+  for(const kept of ['quota','custom']){
+    const base={routing:{auto:true,fallback:true,crossReview:false,strategy:kept},effort:'auto'}
+    for(const preset of ['lean','standard','thorough']){
+      const next=applyDepthPreset(base,preset)
+      assert.equal(next.depth,preset)
+      assert.equal(next.routing.strategy,kept)
+      assert.equal(next.routing.crossReview,DEPTH_PRESETS[preset].crossReview)
+      assert.equal(next.effort,DEPTH_PRESETS[preset].effort)
+      assert.equal(resolveDepth(next),preset)
+    }
+  }
+
+  // 일반 전략은 프리셋 전략으로 바뀐다.
+  const std={routing:{auto:true,fallback:true,crossReview:false,strategy:'balanced'},effort:'auto',depth:'standard'}
+  const lean=applyDepthPreset(std,'lean')
+  assert.equal(lean.routing.strategy,'economy')
+  assert.equal(lean.effort,'low')
+  const thorough=applyDepthPreset(lean,'thorough')
+  assert.equal(thorough.routing.strategy,'quality')
+  assert.equal(thorough.routing.crossReview,true)
+  assert.equal(thorough.effort,'high')
+
+  // 고급 값을 프리셋과 다르게 바꾸면 사용자 정의가 된다.
+  assert.equal(depthAfterAdvanced(std,{...std.routing,crossReview:true},'auto'),'custom')
+  assert.equal(depthAfterAdvanced(std,{...std.routing,strategy:'quota'},'auto'),'custom')
+  assert.equal(depthAfterAdvanced(std,std.routing,'medium'),'custom')
+  assert.equal(depthAfterAdvanced(thorough,{...thorough.routing,crossReview:false},'high'),'custom')
+  // 이미 보존된 quota 전략을 유지한 채 무관한 필드(excluded)만 바꾸면 프리셋이 유지된다.
+  const leanQuota=applyDepthPreset({routing:{auto:true,fallback:true,crossReview:false,strategy:'quota'}},'lean')
+  assert.equal(depthAfterAdvanced(leanQuota,{...leanQuota.routing,excluded:['Grok']},'low'),'lean')
+  assert.equal(depthAfterAdvanced(leanQuota,{...leanQuota.routing,strategy:'custom'},'low'),'custom')
+  // 표준 기본값으로 되돌리면 다시 standard가 된다.
+  assert.equal(depthAfterAdvanced({routing:{crossReview:true,strategy:'balanced'},effort:'auto',depth:'custom'},{crossReview:false,strategy:'balanced'},'auto'),'standard')
+
+  // 백업 하위 호환: 기존 설정도 통과하고 depth/effort도 보존·검증한다.
+  const baseBackup={enabled:{Codex:true},reserve:{Codex:0},recoveryFloor:{},preferred:{}}
+  assert.equal(backup(baseBackup).depth,undefined)
+  assert.equal(backup({...baseBackup,depth:'lean',effort:'low'}).depth,'lean')
+  assert.throws(()=>backup({...baseBackup,depth:'invalid'}))
+  assert.throws(()=>backup({...baseBackup,effort:'extreme'}))
+})
+
+test('Discuss 참여 인원은 절약 최대 2, 표준·꼼꼼 최대 3을 따른다',async()=>{
+  const pool=['Codex','Claude','Gemini','Grok']
+  for(const [depth,expected] of [['lean',2],['standard',3],['thorough',3],[undefined,3]]){
+    const job={prompt:'구조 논의',mode:'Discuss',steps:[]}
+    const round1=[]
+    const status=await runDiscussion(job,()=>{},pool,async(name,prompt)=>{
+      if(prompt.includes('토론의 1라운드입니다'))round1.push(name)
+      return {ok:true,text:'## 합의된 결론\n[결정] 완료'}
+    },null,depth?{maxParticipants:depthBehavior(depth).discussMax}:{})
+    assert.equal(status,'완료')
+    assert.equal(round1.length,expected,String(depth))
+  }
+})
+
+async function startMockServer(t,{providers,preferences}){
+  const cwd=mkdtempSync(tmpdir()+'/anthias-depth-')
+  const git=(...args)=>execFileSync('git',args,{cwd})
+  git('init','-q')
+  git('-c','user.name=Test','-c','user.email=test@localhost','-c','commit.gpgsign=false','commit','--allow-empty','-qm','init')
+  if(preferences){
+    mkdirSync(cwd+'/.anthias',{recursive:true})
+    writeFileSync(cwd+'/.anthias/preferences.json',JSON.stringify(preferences))
+  }
+  const emitScript=`#!/bin/sh
+NAME="$0"
+NAME="\${NAME##*/}"
+if [ "$NAME" = "codex" ] && [ "$1" = "login" ]; then echo "Logged in using ChatGPT"; exit 0; fi
+if [ "$NAME" = "codex" ] && [ "$1" = "app-server" ]; then exit 1; fi
+if [ "$NAME" = "claude" ] && [ "$1" = "auth" ]; then echo '{"loggedIn":true,"subscriptionType":"pro"}'; exit 0; fi
+if [ "$NAME" = "agy" ] && [ "$1" = "usage" ]; then printf 'Gemini Models\\tFive Hour Limit Remaining\\t90%%\\t\\n'; exit 0; fi
+PROMPT=""
+for arg in "$@"; do PROMPT="$arg"; done
+emit() {
+  TEXT="$1"
+  if [ "$NAME" = "codex" ]; then
+    printf '{"type":"item.completed","item":{"type":"agent_message","text":"%s"}}\\n' "$TEXT"
+  elif [ "$NAME" = "claude" ]; then
+    printf '{"type":"result","subtype":"success","is_error":false,"result":"%s"}\\n' "$TEXT"
+  else
+    printf '{"event":"result","result":{"status":"SUCCESS","is_error":false,"result":"%s"}}\\n' "$TEXT"
+  fi
+}
+case "$PROMPT" in
+  *"토론의 1라운드"*|*"토론 2라운드"*|*"토론 결과를 중립적으로 종합"*)
+    emit "## 합의된 결론\\n[결정] 완료"
+    exit 0
+    ;;
+  *"이전 교차 검토의 모든 항목을"*)
+    COUNT_FILE="$HOME/recheck.count"
+    N=$(cat "$COUNT_FILE" 2>/dev/null || echo 0)
+    N=$((N + 1))
+    echo "$N" > "$COUNT_FILE"
+    case "$PROMPT" in
+      *"두번수정"*)
+        if [ "$N" -eq 1 ]; then
+          emit "[미충족] #1 아직 누락"
+        else
+          emit "[충족] #1 두 번째 수정으로 해결됨"
+        fi
+        ;;
+      *)
+        emit "[충족] #1 해결됨"
+        ;;
+    esac
+    exit 0
+    ;;
+  *"개발자 요약"*)
+    emit "[미충족] 예외 처리 누락"
+    exit 0
+    ;;
+esac
+case "$PROMPT" in
+  *"구문오류"*)
+    COUNT_FILE="$HOME/repair.count"
+    N=$(cat "$COUNT_FILE" 2>/dev/null || echo 0)
+    N=$((N + 1))
+    echo "$N" > "$COUNT_FILE"
+    if [ "$N" -le 2 ]; then
+      printf 'export const broken = (;\\n' > bad.js
+    else
+      printf 'export const broken = 1;\\n' > bad.js
+    fi
+    emit "수정 시도 $N"
+    ;;
+  *)
+    printf 'export const ok = 1;\\n' > ok.js
+    emit "개발 완료"
+    ;;
+esac
+`
+  for(const bin of providers)writeFileSync(cwd+'/'+bin,emitScript,{mode:0o700})
+  const port=22000+Math.floor(Math.random()*18000)
+  const proc=spawn(process.execPath,[fileURLToPath(new URL('./server.js',import.meta.url))],{
+    cwd,env:{HOME:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}
+  })
+  t.after(()=>{
+    proc.kill()
+    rmSync(cwd,{recursive:true,force:true})
+  })
+  await once(proc.stdout,'data')
+  const base='http://127.0.0.1:'+port
+  const request=async(path,body,expected=200)=>{
+    const res=await fetch(base+path,{
+      method:body?'POST':'GET',
+      body:body?JSON.stringify(body):undefined,
+      headers:{origin:base,'content-type':'application/json'}
+    })
+    assert.equal(res.status,expected,path)
+    return res.json()
+  }
+  const waitJob=async id=>{
+    for(let i=0;i<150;i++){
+      const job=(await request('/state')).jobs.find(j=>j.id===id)
+      if(job&&!['실행 중','대기열','승인 대기'].includes(job.status))return job
+      await delay(30)
+    }
+    assert.fail('작업 미완료: '+id)
+  }
+  const resetCount=name=>rmSync(cwd+'/'+name,{force:true})
+  return {cwd,request,waitJob,resetCount}
+}
+
+test('서버 통합: 기존 설정 이전, 단계별 교차 검토·자동 수정·Discuss·effort·전략·고급 전환 검증',async t=>{
+  // 1. 기존 사용자 설정(crossReview:true, depth 없음)은 사용자 정의로 이전된다.
+  const migrated=await startMockServer(t,{
+    providers:['codex'],
+    preferences:{enabled:{},preferred:{},reserve:{},routing:{auto:true,fallback:true,crossReview:true,strategy:'balanced'}}
+  })
+  const migState=await migrated.request('/state')
+  assert.equal(migState.depth,'custom')
+  assert.equal(migState.routingPolicy.crossReview,true)
+
+  // 2. 기본 기존 설정(depth 없음)은 표준으로 이전되며 3개 AI로 전 단계 동작을 검증한다.
+  const srv=await startMockServer(t,{
+    providers:['codex','claude','agy'],
+    preferences:{enabled:{},preferred:{},reserve:{},routing:{auto:true,fallback:true,crossReview:false,strategy:'balanced'}}
+  })
+  const initial=await srv.request('/state')
+  assert.equal(initial.depth,'standard')
+  assert.equal(initial.effort,'auto')
+  assert.equal(initial.available.length,3)
+
+  // [표준] 일반 작업: 교차 검토 없음, 표준 effort 규칙(medium), 전략 balanced, job.depth 기록
+  const stdNormal=await srv.waitJob((await srv.request('/jobs',{prompt:'화면 버튼 추가해 줘',mode:'Auto',session:'std1'},202)).id)
+  assert.equal(stdNormal.depth,'standard')
+  assert.equal(stdNormal.strategy,'balanced')
+  assert.equal(stdNormal.steps.filter(s=>s.role==='검토').length,0)
+  assert.equal(stdNormal.steps[0].effort,'medium')
+
+  // [표준] 위험 작업: 교차 검토 + 자동 수정 1회 + 재검토 1회
+  srv.resetCount('recheck.count')
+  const stdRisky=await srv.waitJob((await srv.request('/jobs',{prompt:'결제 검증 로직 수정해 줘',mode:'Auto',session:'std2'},202)).id)
+  assert.equal(stdRisky.depth,'standard')
+  assert.equal(stdRisky.risky,true)
+  assert.equal(stdRisky.steps.filter(s=>s.role==='검토').length,1)
+  assert.equal(stdRisky.steps.filter(s=>s.role==='수정').length,1)
+  assert.equal(stdRisky.steps.filter(s=>s.role==='재검토').length,1)
+
+  // [표준] Discuss: 최대 3개 참여
+  const stdDiscuss=await srv.waitJob((await srv.request('/jobs',{prompt:'아키텍처 비교',mode:'Discuss',session:'std3'},202)).id)
+  assert.equal(stdDiscuss.depth,'standard')
+  assert.equal(stdDiscuss.steps.filter(s=>s.role==='의견').length,3)
+
+  // [절약] 프리셋 선택
+  await srv.request('/routing',{depth:'lean'})
+  const leanState=await srv.request('/state')
+  assert.equal(leanState.depth,'lean')
+  assert.equal(leanState.effort,'low')
+  assert.equal(leanState.routingPolicy.strategy,'economy')
+  assert.equal(leanState.routingPolicy.crossReview,false)
+
+  // [절약] 일반 Auto: 교차 검토 없음, effort=low
+  const leanNormal=await srv.waitJob((await srv.request('/jobs',{prompt:'버튼 스타일 변경해 줘',mode:'Auto',session:'lean1'},202)).id)
+  assert.equal(leanNormal.depth,'lean')
+  assert.equal(leanNormal.strategy,'economy')
+  assert.equal(leanNormal.steps.filter(s=>s.role==='검토').length,0)
+  assert.equal(leanNormal.steps[0].effort,'low')
+
+  // [절약] 요청별 Review 선택은 프리셋보다 우선(검토 실행), 일반 작업이므로 자동 수정은 0회
+  const leanReview=await srv.waitJob((await srv.request('/jobs',{prompt:'일반 목록 정렬 수정해 줘',mode:'Review',session:'lean2'},202)).id)
+  assert.equal(leanReview.depth,'lean')
+  assert.equal(leanReview.steps.filter(s=>s.role==='검토').length,1)
+  assert.equal(leanReview.steps.filter(s=>s.role==='수정').length,0)
+
+  // [절약] 위험 작업: 절약에서도 검토 유지 + 자동 수정 1회
+  srv.resetCount('recheck.count')
+  const leanRisky=await srv.waitJob((await srv.request('/jobs',{prompt:'인증 토큰 보안 수정해 줘',mode:'Auto',session:'lean3'},202)).id)
+  assert.equal(leanRisky.depth,'lean')
+  assert.equal(leanRisky.risky,true)
+  assert.equal(leanRisky.steps.filter(s=>s.role==='검토').length,1)
+  assert.equal(leanRisky.steps.filter(s=>s.role==='수정').length,1)
+  assert.equal(leanRisky.steps.filter(s=>s.role==='재검토').length,1)
+
+  // [절약] Discuss: 최대 2개 참여
+  const leanDiscuss=await srv.waitJob((await srv.request('/jobs',{prompt:'설계 비교',mode:'Discuss',session:'lean4'},202)).id)
+  assert.equal(leanDiscuss.depth,'lean')
+  assert.equal(leanDiscuss.steps.filter(s=>s.role==='의견').length,2)
+
+  // [꼼꼼] 프리셋 선택
+  await srv.request('/routing',{depth:'thorough'})
+  const thoroughState=await srv.request('/state')
+  assert.equal(thoroughState.depth,'thorough')
+  assert.equal(thoroughState.effort,'high')
+  assert.equal(thoroughState.routingPolicy.strategy,'quality')
+  assert.equal(thoroughState.routingPolicy.crossReview,true)
+
+  // [꼼꼼] 일반 개발 작업도 교차 검토, effort=high, 미충족 2회 자동 수정 + 같은 검토자 2회 재검토
+  srv.resetCount('recheck.count')
+  const thoroughJob=await srv.waitJob((await srv.request('/jobs',{prompt:'일반 유틸 함수 추가해 줘 두번수정',mode:'Auto',session:'tho1'},202)).id)
+  assert.equal(thoroughJob.depth,'thorough')
+  assert.equal(thoroughJob.strategy,'quality')
+  assert.equal(thoroughJob.steps[0].effort,'high')
+  const reviews=thoroughJob.steps.filter(s=>s.role==='검토')
+  const fixes=thoroughJob.steps.filter(s=>s.role==='수정')
+  const rechecks=thoroughJob.steps.filter(s=>s.role==='재검토')
+  assert.equal(reviews.length,1)
+  assert.equal(fixes.length,2)
+  assert.equal(rechecks.length,2)
+  assert.equal(rechecks[0].name,reviews[0].name)
+  assert.equal(rechecks[1].name,reviews[0].name)
+  assert.equal(thoroughJob.quality.evidence.verdicts.every(v=>v.status==='충족'),true)
+
+  // [꼼꼼] Discuss: 최대 3개 참여
+  const thoroughDiscuss=await srv.waitJob((await srv.request('/jobs',{prompt:'방안 비교',mode:'Discuss',session:'tho2'},202)).id)
+  assert.equal(thoroughDiscuss.steps.filter(s=>s.role==='의견').length,3)
+
+  // [고급 변경 -> 사용자 정의] 및 [잔여 한도 전략 보존]
+  await srv.request('/routing',{auto:true,fallback:true,excluded:[],remoteExcluded:[],queueExcluded:[],strategy:'quota',crossReview:true,weights:{},effort:'high'})
+  assert.equal((await srv.request('/state')).depth,'custom')
+  await srv.request('/routing',{depth:'lean'})
+  const keptQuota=await srv.request('/state')
+  assert.equal(keptQuota.depth,'lean')
+  assert.equal(keptQuota.routingPolicy.strategy,'quota')
+  assert.equal(keptQuota.routingPolicy.crossReview,false)
+  assert.equal(keptQuota.effort,'low')
+  // 고급에서 교차 검토만 다르게 바꾸면 사용자 정의로 전환
+  await srv.request('/routing',{auto:true,fallback:true,excluded:[],remoteExcluded:[],queueExcluded:[],strategy:'quota',crossReview:true,weights:{},effort:'low'})
+  assert.equal((await srv.request('/state')).depth,'custom')
+})
+
+test('서버 통합: AI가 1개일 때 effort와 자동 수정 횟수만 바뀌고 교차 검토는 생략한다',async t=>{
+  const srv=await startMockServer(t,{providers:['codex']})
+  assert.deepEqual((await srv.request('/state')).available,['Codex'])
+
+  // 절약: effort=low, 테스트 실패 자동 수정은 모든 단계에서 1회
+  await srv.request('/routing',{depth:'lean'})
+  srv.resetCount('repair.count')
+  const leanNormal=await srv.waitJob((await srv.request('/jobs',{prompt:'일반 코드 구문오류 수정',mode:'Auto',repair:true,session:'s1'},202)).id)
+  assert.equal(leanNormal.depth,'lean')
+  assert.equal(leanNormal.steps.length,2)
+  assert.equal(leanNormal.steps[0].effort,'low')
+  assert.equal(leanNormal.status,'검증 실패')
+
+  // 절약 + 위험 작업: 자동 수정 1회 (총 2단계)
+  srv.resetCount('repair.count')
+  const leanRisky=await srv.waitJob((await srv.request('/jobs',{prompt:'보안 인증 구문오류 수정',mode:'Auto',repair:true,session:'s2'},202)).id)
+  assert.equal(leanRisky.steps.length,2)
+  assert.equal(leanRisky.steps[0].effort,'low')
+  assert.equal(leanRisky.status,'검증 실패')
+
+  // 꼼꼼: effort=high, 최대 2회 자동 수정 (3번째 시도에서 정상 수정 -> 완료), 교차 검토 없음
+  await srv.request('/routing',{depth:'thorough'})
+  srv.resetCount('repair.count')
+  const thorough=await srv.waitJob((await srv.request('/jobs',{prompt:'일반 코드 구문오류 수정',mode:'Auto',repair:true,session:'s3'},202)).id)
+  assert.equal(thorough.depth,'thorough')
+  assert.equal(thorough.steps.filter(s=>s.role==='검토').length,0)
+  assert.equal(thorough.steps.length,3)
+  assert.equal(thorough.steps[0].effort,'high')
+  assert.equal(thorough.status,'완료')
+})
+
+let uiBootCount=0
+async function bootSettings(t,{lang='ko',available=['Codex','Claude'],depth='standard',effort='auto',routingPolicy,jobs=[]}){
+  const {window}=new JSDOM(readFileSync('public/index.html','utf8'),{url:'http://localhost:4317'})
+  window.localStorage.setItem('anthias.intro.v1','done')
+  window.localStorage.setItem('anthias.language',lang)
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+  window.HTMLDialogElement.prototype.close=function(){this.open=false}
+  const state={
+    jobs,remote:false,available,order:available,quota:{},checkedAt:Date.now(),
+    projectId:'p',project:'demo',projects:[],preferred:{},stats:{},slack:{},
+    depth,effort,
+    routingPolicy:routingPolicy||{auto:true,fallback:true,crossReview:false,strategy:'balanced',weights:{},excluded:[],remoteExcluded:[],queueExcluded:[]},
+    providers:['Codex','Claude','Gemini','Grok'].map(name=>({
+      name,installed:available.includes(name),enabled:available.includes(name),
+      ready:available.includes(name),status:available.includes(name)?'사용 가능':'미설치'
+    }))
+  }
+  const sent=[]
+  const bindings={
+    window,document:window.document,Option:window.Option,Node:window.Node,
+    localStorage:window.localStorage,MutationObserver:window.MutationObserver,setInterval:()=>0,
+    fetch:async(url,options)=>{
+      if(options?.method==='POST'){
+        const body=JSON.parse(options.body)
+        sent.push({url,body})
+        if(url==='/routing'){
+          if(Object.hasOwn(body,'depth')){
+            const applied=applyDepthPreset({routing:state.routingPolicy,effort:state.effort,depth:state.depth},body.depth)
+            state.routingPolicy={...state.routingPolicy,...applied.routing}
+            state.effort=applied.effort
+            state.depth=applied.depth
+          }else{
+            const prev={routing:{...state.routingPolicy},effort:state.effort,depth:state.depth}
+            const {effort:nextEffort,...routingBody}=body
+            state.routingPolicy={...state.routingPolicy,...routingBody}
+            state.effort=nextEffort??state.effort
+            state.depth=depthAfterAdvanced(prev,state.routingPolicy,state.effort)
+          }
+        }
+        return Response.json({})
+      }
+      return Response.json(state)
+    }
+  }
+  const old=Object.keys(bindings).map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])
+  for(const [k,v] of Object.entries(bindings))Object.defineProperty(globalThis,k,{configurable:true,writable:true,value:v})
+  t.after(async()=>{
+    await delay(20)
+    for(const [k,d] of old){
+      if(d)Object.defineProperty(globalThis,k,d)
+      else delete globalThis[k]
+    }
+    window.close()
+  })
+  const el=s=>window.document.querySelector(s)
+  await import('./public/app.js?depth-ui-'+(++uiBootCount))
+  for(let i=0;i<100&&!el('#connection').textContent.startsWith('●');i++)await delay(10)
+  assert(el('#connection').textContent.startsWith('●'))
+  el('[data-screen=prefs]').click()
+  return {window,state,sent,el}
+}
+
+test('설정 화면 UI(한국어 · AI 2개): 3단 프리셋, 한 줄 설명, 고급 변경 시 사용자 정의, 상세 depth 표시',async t=>{
+  const ko=await bootSettings(t,{
+    lang:'ko',
+    available:['Codex','Claude'],
+    jobs:[{id:'j1',prompt:'작업',mode:'Auto',depth:'lean',status:'완료',date:100,steps:[{name:'Codex',role:'개발',status:'완료',text:'ok'}]}]
+  })
+  assert.equal(ko.el('#workDepthPanel').hidden,false)
+  assert.equal(ko.el('#workDepthPanel').previousElementSibling.id,'modelSection')
+  assert.equal(ko.el('#workDepthBadge').textContent,'표준')
+  assert.equal(ko.el('[data-depth=standard]').getAttribute('aria-pressed'),'true')
+  assert.equal(ko.el('#workDepthSingleNote').hidden,true)
+  assert.equal(ko.el('[data-depth=lean] .depth-desc').textContent,'위험한 작업만 다른 AI가 검토합니다')
+  assert.equal(ko.el('[data-depth=standard] .depth-desc').textContent,'지금 기본값')
+  assert.equal(ko.el('[data-depth=thorough] .depth-desc').textContent,'모든 개발 작업을 다른 AI가 검토하고 두 번까지 고칩니다')
+  assert.doesNotMatch(ko.el('#workDepthPanel').textContent,/%/)
+  // 세부 설정은 '고급' 안에 있다.
+  assert(ko.el('#advancedSettings').contains(ko.el('#routingOptions')))
+  assert(ko.el('#advancedSettings').contains(ko.el('#routeEffortSelect')))
+
+  // 절약 클릭 -> /routing {depth:'lean'} 전송 및 반영
+  await ko.el('[data-depth=lean]').onclick()
+  assert.deepEqual(ko.sent.at(-1),{url:'/routing',body:{depth:'lean'}})
+  assert.equal(ko.el('#workDepthBadge').textContent,'절약')
+  assert.equal(ko.el('[data-depth=lean]').getAttribute('aria-pressed'),'true')
+
+  // 고급에서 교차 검토 토글을 바꾸고 저장 -> 사용자 정의
+  ko.el('#crossReview').checked=true
+  await ko.el('#saveRouting').onclick()
+  assert.equal(ko.sent.at(-1).body.effort,'low')
+  assert.equal(ko.el('#workDepthBadge').textContent,'사용자 정의')
+  assert.equal(ko.el('[data-depth=lean]').getAttribute('aria-pressed'),'false')
+  assert.equal(ko.el('[data-depth=standard]').getAttribute('aria-pressed'),'false')
+  assert.equal(ko.el('[data-depth=thorough]').getAttribute('aria-pressed'),'false')
+
+  // 작업 상세 요약 및 기술 정보에 job.depth 표시
+  assert(ko.el('#jobs .detail-head').textContent.includes('절약'))
+  assert(ko.el('#jobs .detail-tech').textContent.includes('작업 강도 · 절약'))
+})
+
+test('설정 화면 UI(한국어 · AI 1개): 1개 AI 안내 한 줄 표시',async t=>{
+  const koSingle=await bootSettings(t,{lang:'ko',available:['Codex']})
+  assert.equal(koSingle.el('#workDepthSingleNote').hidden,false)
+  assert.match(koSingle.el('#workDepthSingleNote').textContent,/추론 강도와 자동 수정 횟수만/)
+})
+
+test('설정 화면 UI(영어 · AI 1개): Lean 표기, 1개 AI 안내, 상세 depth 영어 표시',async t=>{
+  const enSingle=await bootSettings(t,{
+    lang:'en',
+    available:['Codex'],
+    depth:'lean',
+    effort:'low',
+    routingPolicy:{auto:true,fallback:true,crossReview:false,strategy:'economy',weights:{},excluded:[],remoteExcluded:[],queueExcluded:[]},
+    jobs:[{id:'j2',prompt:'task',mode:'Auto',depth:'lean',status:'완료',date:100,steps:[{name:'Codex',role:'개발',status:'완료',text:'ok'}]}]
+  })
+  assert.equal(enSingle.el('#workDepthBadge').textContent,'Lean')
+  assert.equal(enSingle.el('[data-depth=lean] .depth-name').textContent,'Lean')
+  assert.equal(enSingle.el('[data-depth=standard] .depth-name').textContent,'Standard')
+  assert.equal(enSingle.el('[data-depth=thorough] .depth-name').textContent,'Thorough')
+  assert.equal(enSingle.el('#workDepthSingleNote').hidden,false)
+  assert.match(enSingle.el('#workDepthSingleNote').textContent,/Only one AI is available.*reasoning effort and automatic fix passes/)
+  assert(enSingle.el('#jobs .detail-head').textContent.includes('Lean'))
+  assert(!enSingle.el('#jobs .detail-head').textContent.includes('Economy'))
+  assert(enSingle.el('#jobs .detail-tech').textContent.includes('Work depth · Lean'))
+})
