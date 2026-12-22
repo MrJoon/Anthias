@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { candidates, policy, followProvider } from './providers/index.js'
+import { candidates, policy, followProvider, continuationExclusion, repairAssignment } from './providers/index.js'
+import { plan } from './public/planner.js'
 
 test('자동 배정 OFF일 때 automatic=true이면 빈 배열을 반환한다', () => {
   const available = ['Codex', 'Claude', 'Gemini']
@@ -79,6 +80,47 @@ test('자동 전환 OFF는 검토 뒤 재검증과 후속 회차에서도 개발
   assert.equal(followProvider(job,rows),'Grok')
   assert.equal(followProvider(job,rows.slice(0,1)),undefined)
   assert.equal(followProvider({...job,fallback:true},rows),'Claude')
+})
+
+const ranked=['Claude','Codex','Gemini','Grok'].map(name=>({name}))
+const editors=[{role:'개발',name:'Claude',status:'완료'},{role:'검토',name:'Grok',status:'완료'}]
+const permitAll=()=>true
+
+test('첫 테스트 수리는 순위가 가장 높은 허용 대안으로 넘기고 기존 모델 상향을 유지한다',()=>{
+  const job={mode:'Auto',prompt:'Fix the parser bug',steps:editors,validation:{ok:false,tests:{ran:true,ok:false}}}
+  const assignment=repairAssignment(job,ranked,permitAll)
+  assert.deepEqual(assignment,{name:'Codex',handoff:{from:'Claude',reason:'테스트 실패',repair:true}})
+  assert.notEqual(plan(job,'Codex').model,plan({...job,validation:{ok:true}},'Codex').model)
+  assert.equal(repairAssignment(job,ranked,name=>name!=='Codex').name,'Gemini')
+  assert.deepEqual(repairAssignment(job,ranked.slice(0,1),permitAll),{name:'Claude'})
+  assert.deepEqual(repairAssignment(job,ranked,name=>name==='Claude'),{name:'Claude'})
+  assert.deepEqual(repairAssignment({...job,fallback:false},ranked,permitAll),{name:'Claude'})
+  assert.deepEqual(repairAssignment(job,ranked,permitAll,{pass:1}),{name:'Claude'})
+})
+
+test('검토 첫 수정은 개발자가 맡고 두 번째 수정만 넘기며 이후 검증 수리도 같은 AI를 유지한다',()=>{
+  const job={mode:'Review',steps:[...editors,{role:'수정',name:'Claude',status:'완료'}]}
+  assert.deepEqual(repairAssignment(job,ranked,permitAll,{review:true}),{name:'Claude'})
+  assert.deepEqual(repairAssignment(job,ranked,name=>name==='Claude',{review:true,pass:1}),{name:'Claude'})
+  assert.deepEqual(repairAssignment(job,ranked.slice(0,1),permitAll,{review:true,pass:1}),{name:'Claude'})
+  const assignment=repairAssignment(job,ranked,permitAll,{review:true,pass:1})
+  assert.deepEqual(assignment,{name:'Codex',handoff:{from:'Claude',reason:'재검토 후 미충족',repair:true}})
+  job.steps.push({...assignment,role:'수정',status:'완료'})
+  assert.deepEqual(repairAssignment(job,ranked,permitAll),{name:'Codex'})
+  assert.deepEqual(repairAssignment(job,ranked,permitAll,{pass:1}),{name:'Codex'})
+  assert.equal(repairAssignment(job,ranked,name=>name!=='Codex'),undefined)
+})
+
+test('이어서 고치기는 마지막 수정 AI를 피하고 직접 지정과 유일한 후보는 유지한다',()=>{
+  const job={mode:'Auto',continueFrom:'parent',prompt:'Fix the parser bug'}
+  const parent={steps:[...editors,{role:'수정',name:'Codex',status:'완료'},
+    {role:'재검토',name:'Grok',status:'완료'}]}
+  assert.equal(continuationExclusion(job,parent,ranked),'Codex')
+  assert.equal(continuationExclusion(job,parent,[{name:'Codex'}]),undefined)
+  assert.equal(continuationExclusion({...job,mode:'Codex'},parent,ranked),undefined)
+  assert.equal(continuationExclusion({...job,prompt:'Add an error page'},parent,ranked),undefined)
+  assert.equal(continuationExclusion({...job,resolve:true},parent,ranked),undefined)
+  assert.equal(continuationExclusion({...job,continueFrom:undefined},parent,ranked),undefined)
 })
 
 test('배정 목록은 중복을 제거하고 잘못된 키·이름을 거부한다',()=>{

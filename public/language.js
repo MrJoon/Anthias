@@ -225,7 +225,10 @@ Object.assign(en,{
   '통합 오류로 작업 폴더를 보존했습니다.':'Merging failed. The task folders were kept.',
   '일부 작업이 미완료되어 별도 폴더를 보존했습니다.':'Some lanes did not finish. Their folders were kept.',
   '중간 상태 저장에 실패해 작업 폴더를 보존했습니다.':'Could not save the intermediate state. The task folders were kept.',
-  '작업 폴더 생성에 실패해 작업을 보류했습니다.':'Could not create a lane folder. The task is on hold.'
+  '작업 폴더 생성에 실패해 작업을 보류했습니다.':'Could not create a lane folder. The task is on hold.',
+  '테스트 실패':'Tests failed',
+  '자동 검증 실패':'Automatic validation failed',
+  '재검토 후 미충족':'Requirements still unmet after re-review'
 })
 export function translate(value){
   if(typeof value!=='string')return value

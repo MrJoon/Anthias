@@ -1,5 +1,5 @@
 import {designBoard,designOptions} from './design-board.js'
-import {policy as routingPolicy,candidates,followProvider} from './providers/index.js'
+import {policy as routingPolicy,candidates,followProvider,continuationExclusion,repairAssignment,repairOwner} from './providers/index.js'
 import {designTools,validDesign} from './design.js'
 import {upload,includeUploads} from './uploads.js'
 import {assignTrial,observe,report,providers as measuredProviders} from './savings.js'
@@ -528,6 +528,9 @@ async function start(job,controller,ticket){
     }
     const ranked=rank(job)
     const manual=available.includes(job.mode)
+    const previousEditor=continuationExclusion(job,job.continueFrom&&jobs.find(j=>j.id===job.continueFrom),ranked)
+    const editRanked=ranked.filter(row=>row.name!==previousEditor)
+    const reviewOnly=ranked.find(row=>row.name===previousEditor)?.name
     job.depth??=resolveDepth(settings)
     const depthPolicy=depthBehavior(job.depth)
     const nonEdit=job.chat||job.mode==='Discuss'||!job.resolve&&(smallTalk(job.prompt)||explainOnly(job.prompt))
@@ -539,13 +542,13 @@ async function start(job,controller,ticket){
     job.category=classify(job.prompt)
     const experiment=center.get(project.id).experiment
     if(experiment?.active&&ticket===measurement&&!job.trial){
-      const trial=assignTrial(job,ranked,experiment.baseline,jobs,before)
+      const trial=assignTrial(job,editRanked,experiment.baseline,jobs,before)
       if(trial)job.trial=trial
     }
-    const pool=manual?[job.mode]:ranked.map(r=>r.name)
+    const pool=manual?[job.mode]:editRanked.map(r=>r.name)
     if(!pool.length){job.status='중단';job.note=job.floor?'최소 잔여량을 충족하는 AI가 없거나 한도 미확인입니다.':'사용 가능한 CLI를 확인하세요.';return}
-    job.routing=decision(ranked,manual)
-    job.selection=manual?'직접 지정':ranked[0]?.name
+    job.routing=decision(editRanked,manual)
+    job.selection=manual?'직접 지정':editRanked[0]?.name
     if(job.chat){
       const fallbackPool=job.fallback?[...new Set([...pool,...ranked.map(r=>r.name)])]:pool
       const files=job.attachments
@@ -560,14 +563,15 @@ async function start(job,controller,ticket){
     const authorize=async name=>{
       if(!permittedFor(job,name))return {ok:false,policy:true,text:'배정 권한이 없습니다.'}
       if(controller.signal.aborted||over(job))return {ok:false,policy:true,text:"작업 중단 또는 예산 도달"}
-      const floor=Math.max(job.floor||0,manual?0:name===reserveFallback?settings.recoveryFloor?.[name]||0:settings.reserve[name]||0)
+      const selectedManually=manual&&name===job.mode
+      const floor=Math.max(job.floor||0,selectedManually?0:name===reserveFallback?settings.recoveryFloor?.[name]||0:settings.reserve[name]||0)
       if(floor){
         const measured=await measure([name])
         const effective=allowance(measured,jobs,job.id)
         if(!canSpend(effective[name],floor))return {ok:false,policy:true,limited:true,text:'보존 한도 도달 또는 잔여량 미확인'}
         if(controller.signal.aborted||over(job))return {ok:false,policy:true,text:'작업 중단 또는 예산 도달'}
       }
-      if(!manual&&center.get(project.id).unknownLimit&&!Number.isFinite(quota[name]?.five)&&!Number.isFinite(quota[name]?.week)&&!Number.isFinite(quota[name]?.planRemaining)){
+      if(!selectedManually&&center.get(project.id).unknownLimit&&!Number.isFinite(quota[name]?.five)&&!Number.isFinite(quota[name]?.week)&&!Number.isFinite(quota[name]?.planRemaining)){
         if(!center.charge(project.id))return {ok:false,policy:true,limited:true,text:'오늘 미측정 AI 호출 상한 도달'}
       }
     }
@@ -595,7 +599,7 @@ async function start(job,controller,ticket){
       return
     }
     const recover=async()=>{
-      const eligible=()=>recoveryCandidates(permitted(job),quota,settings.reserve,settings.recoveryFloor,health.snapshot()).filter(n=>!pool.includes(n))
+      const eligible=()=>recoveryCandidates(permitted(job),quota,settings.reserve,settings.recoveryFloor,health.snapshot()).filter(n=>n!==previousEditor&&!pool.includes(n))
       const names=eligible()
       if(!names.length)return
       const fresh=await measure(names)
@@ -607,7 +611,7 @@ async function start(job,controller,ticket){
       }
     }
     const runStart=job.steps.length
-    let status=await workflow(job,save,pool,health,controller.signal,context,call,rank,manual?undefined:learn(jobs),manual?undefined:recover)
+    let status=await workflow(job,save,pool,health,controller.signal,context,call,rank,manual?undefined:learn(jobs),manual?undefined:recover,reviewOnly)
     if(status==='중단'&&!manual&&job.steps.at(-1)?.status==='실패'){
       const held=available.filter(n=>reserved(n)).map(n=>n+' '+settings.reserve[n]+'%')
       if(held.length)job.note='자동 전환 불가 · 보존 한도 적용 중 ('+held.join(', ')+')'
@@ -646,21 +650,22 @@ async function start(job,controller,ticket){
       return !controller.signal.aborted&&result.ok?step.verdicts:null
     }
     const fixLimit=maxFixPasses(job.depth,Boolean(job.risky))
+    const assignRepair=(review,pass)=>{
+      const paused=health.snapshot()
+      return repairAssignment(job,rank(job),name=>permittedFor(job,name)&&!paused[name],{review,pass})
+    }
     if(lastReview&&fixLimit>0&&judged.some(v=>v.status==='미충족')&&(!job.remote||job.directRequest)&&!over(job)){
-      const fixer=job.steps.findLast(s=>s.role==='개발'&&s.status==='완료')?.name||followProvider(job,rank(job))
-      if(fixer&&permittedFor(job,fixer)){
-        for(let pass=0;pass<fixLimit&&judged.some(v=>v.status==='미충족')&&!controller.signal.aborted&&!over(job);pass++){
-          const critique=judged.filter(v=>v.status==='미충족').map(v=>'[미충족] '+v.reason).join('\n').slice(0,4000)
-          const mark=job.steps.length
-          const fixed=await run({...job,mode:fixer,resuming:true,prompt:job.prompt+'\n\n교차 검토에서 아래 [미충족] 사항이 지적되었습니다. 해당 부분만 정확히 수정하세요:\n'+critique},
-            save,[fixer],call,health,{signal:controller.signal,context,over:()=>over(job)})
-          for(const s of job.steps.slice(mark))if(s.role==='개발')s.role='수정'
-          save()
-          if(fixed!=='완료')break
-          const nextVerdicts=await recheck(lastReview.name,judged)
-          if(!nextVerdicts)break
-          judged=nextVerdicts
-        }
+      for(let pass=0;pass<fixLimit&&judged.some(v=>v.status==='미충족')&&!controller.signal.aborted&&!over(job);pass++){
+        const assignment=assignRepair(true,pass)
+        if(!assignment)break
+        const {name,handoff}=assignment
+        const critique=judged.filter(v=>v.status==='미충족').map(v=>'[미충족] '+v.reason).join('\n').slice(0,4000)
+        const fixed=await run({...job,mode:name,resuming:true,prompt:job.prompt+'\n\n교차 검토에서 아래 [미충족] 사항이 지적되었습니다. 해당 부분만 정확히 수정하세요:\n'+critique},
+          save,[name],call,health,{signal:controller.signal,context,handoff,editRole:'수정',over:()=>over(job)})
+        if(fixed!=='완료')break
+        const nextVerdicts=await recheck(lastReview.name,judged)
+        if(!nextVerdicts)break
+        judged=nextVerdicts
       }
     }else if(status==='완료'&&!lastReview&&open.length&&!controller.signal.aborted&&job.steps.slice(runStart).some(s=>s.role==='개발'&&s.status==='완료')){
       // The new work had no review of its own, so ask whether the earlier findings are resolved.
@@ -672,14 +677,16 @@ async function start(job,controller,ticket){
       if(controller.signal.aborted){
         status='중단'
       }else if(!job.validation.ok){
-        const provider=followProvider(job,rank(job))
         // A failing test is worth one repair at every depth; Thorough allows a second.
         const repairLimit=Math.max(1,maxFixPasses(job.depth,Boolean(job.risky)))
-        if(!job.remote&&job.repair===true&&repairLimit>0&&provider&&!over(job)){
+        if(!job.remote&&job.repair===true&&!over(job)){
           let repaired=false
           for(let pass=0;pass<repairLimit&&!job.validation.ok&&!controller.signal.aborted&&!over(job);pass++){
-            const repairJob={...job,mode:provider,prompt:job.prompt+'\n\n자동 검증 실패 — 아래 문제를 수정하세요:\n'+(job.validation.summary||''),steps:job.steps}
-            const repairResult=await run(repairJob,save,[provider],call,health,{signal:controller.signal,over:()=>over(job)})
+            const assignment=assignRepair(false,pass)
+            if(!assignment)break
+            const {name,handoff}=assignment
+            const repairJob={...job,mode:name,prompt:job.prompt+'\n\n자동 검증 실패 — 아래 문제를 수정하세요:\n'+(job.validation.summary||'')}
+            const repairResult=await run(repairJob,save,[name],call,health,{signal:controller.signal,handoff,over:()=>over(job)})
             if(controller.signal.aborted){
               status='중단'
               break
@@ -701,7 +708,7 @@ async function start(job,controller,ticket){
       if(!next)break
       delete job.instruction
       job.round++
-      const agent=next.mode||followProvider(job,rank(job))
+      const agent=next.mode||repairOwner(job)||followProvider(job,rank(job).filter(row=>row.name!==previousEditor))
       if(!agent||!permittedFor(job,agent)){status='중단';job.note='실행 가능한 도구가 없습니다.';break}
       job.directives??=[]
       if(next.text)job.directives.push(next.text)

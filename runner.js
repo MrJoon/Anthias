@@ -199,7 +199,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     return '중단'
   }
   let draft = ''
-  let retry=false, recovered=false, handoff
+  let retry=false, recovered=false, handoff=options.handoff
   while(queue.length) {
     if(options.signal?.aborted)return '중단'
     if(options.over?.())return '예산 도달'
@@ -208,7 +208,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     const files=!!job.attachments?.length
     const talk=!draft&&(job.chat||(!job.resolve&&!review&&!files&&smallTalk(job.prompt)))
     const explain=!talk&&!draft&&!review&&!job.resolve&&!job.resuming&&explainOnly(job.prompt)
-    const step = {...selection,name,category:draft?'review':job.category, started:Date.now(), role:talk?'대화':explain?'설명':draft?'검토':'개발', status:'실행 중'}
+    const step = {...selection,name,category:draft?'review':job.category, started:Date.now(), role:talk?'대화':explain?'설명':draft?'검토':options.editRole||'개발', status:'실행 중'}
     if(handoff){step.handoff=handoff;handoff=null}
     job.steps.push(step)
     save()
@@ -230,7 +230,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
       context=brief+'\n인계 사유 '+step.handoff.reason+' · 기존 변경을 보존하고 미완료 부분만 이어서 처리하세요.\n'+(files||'').slice(0,600)
     }
     const suffix=talk||explain?'':' 한국어로 결과와 검증 여부를 간단히 보고하세요.'
-    const before=step.role==='개발'?stamp(job.dir):undefined
+    const before=['개발','수정'].includes(step.role)?stamp(job.dir):undefined
     const result = await call(name, instruction+context+suffix+'\n요청\n'+(draft?reviewRequest(job):job.prompt), job.dir, selection,{signal:options.signal,log,chat:talk||explain||!!draft,explain})
     if(result.denied)step.denied=true
     if(result.model) step.model=result.model
@@ -276,6 +276,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     draft = result.text
     // The review phase gets its own single generic retry.
     retry=false
+    if(options.reviewOnly&&!health.snapshot()[options.reviewOnly])queue.push(options.reviewOnly)
     if(options.reviewers||job.parentAuthors){
       const authors=authorsOf(job.steps,job.parentAuthors)
       const preferred=options.reviewers?.()||[]

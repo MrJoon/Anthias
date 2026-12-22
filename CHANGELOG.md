@@ -30,6 +30,8 @@
 
 ### Changed
 
+- Automatic repairs can switch AIs once per task. The first repair after failed validation goes to the highest-ranked eligible alternative. After an unmet review, the developer handles the first fix and an alternative can take the second in Thorough. Task details show why the assignment changed. An automatically assigned correction that continues an earlier result avoids that result's last developer or fixer when another AI is available.
+
 - The Lean description now says what it does: it picks lower-cost AIs first and reviews only risky tasks. It does not promise fewer tokens.
 
 - English chat translates AI roles and work-in-progress messages. The approval inbox explains where approved tasks run.

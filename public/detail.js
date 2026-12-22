@@ -175,6 +175,7 @@ export function renderVerdicts(card,job){
 
 // The answer shown above is not repeated inside its own stage.
 export function renderStageText(row,step,isFinal){
+  if(step.handoff)add(row,'p','detail-note',step.handoff.from+' · '+tr(step.handoff.reason)+' → '+step.name)
   if(isFinal){add(row,'p','detail-note',tr('답변은 위에 표시했습니다.'));return}
   if(!step.text)return
   const body=add(row,'div','prose')

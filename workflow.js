@@ -215,9 +215,9 @@ function selectReviewers(pool,health,route,job,authors,lastWaveAuthors){
   return [...independent,...nonLast,...rest]
 }
 
-export async function workflow(job,save,pool,health,signal,context,call=invoke,route,stats,recover){
+export async function workflow(job,save,pool,health,signal,context,call=invoke,route,stats,recover,reviewOnly){
   let recoveryUsed=false
-  const options={signal,context,stats,fallback:job.fallback,retry:true,over:()=>over(job),recover:async()=>{
+  const options={signal,context,stats,reviewOnly,fallback:job.fallback,retry:true,over:()=>over(job),recover:async()=>{
     if(!recover||recoveryUsed||signal?.aborted||over(job))return
     recoveryUsed=true
     return recover()
@@ -363,7 +363,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
   const authors=authorsOf(job.steps,job.parentAuthors)
   const lastWave=waves.at(-1)||[]
   const lastWaveAuthors=new Set(lastWave.flatMap(idx=>(lanes[idx]?.steps||[]).filter(s=>s.role==='개발'&&s.status==='완료').map(s=>s.name)))
-  const reviewers=selectReviewers(pool,health,route,job,authors,lastWaveAuthors)
+  const reviewers=selectReviewers(reviewOnly?[...pool,reviewOnly]:pool,health,route,job,authors,lastWaveAuthors)
   const unusedReviewers=reviewers.filter(name=>!authors.has(name))
   const shouldCrossReview=job.crossReview??(job.review!==false&&(job.review===true||needsReview(job)||Boolean(route)||unusedReviewers.length>0))
 

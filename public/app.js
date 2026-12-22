@@ -905,8 +905,7 @@ function draw(data){
       if(specification(s))element(title,'small',specification(s))
       const state=element(summary,'em',uiLabel(s.status)+(s.finished?' · '+elapsed(s.finished-s.started):''))
       if(!['완료','실행 중'].includes(s.status))state.className='is-bad'
-      if(s.handoff)element(row,'p',s.handoff.from+' · '+s.handoff.reason+' → '+s.name).className='detail-note'
-      if(!s.text&&!s.usage&&!s.events?.length) row.className+=' noText'
+      if(!s.handoff&&!s.text&&!s.usage&&!s.events?.length) row.className+=' noText'
       renderStageText(row,s,s===final)
       if(s.events?.length){
         const log=element(row,'section','')

@@ -21,6 +21,17 @@ test('최종 답변은 검토가 아니라 마지막 작업 결과이며 논의�
   assert.equal(finalStep({steps:[]}),undefined)
 })
 
+test('수리 인계 이유를 한국어와 영어로 단계에 표시한다',t=>{
+  const card=dom(t)
+  const step={name:'Codex',handoff:{from:'Claude',reason:'테스트 실패',repair:true}}
+  renderStageText(card,step,false)
+  assert.equal(card.textContent,'Claude · 테스트 실패 → Codex')
+  card.replaceChildren()
+  document.documentElement.lang='en'
+  renderStageText(card,step,false)
+  assert.equal(card.textContent,'Claude · Tests failed → Codex')
+})
+
 test('차단 사유와 판정은 서버 평가만 쓰고 판정이 없으면 충족으로 표시하지 않는다',t=>{
   const card=dom(t)
   renderSummary(card,job)

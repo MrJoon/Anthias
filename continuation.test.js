@@ -152,8 +152,23 @@ esac
 for arg do prompt="$arg"; done
 answer=done
 case "$prompt" in
+  *'이전 교차 검토의 모든 항목'*TAG-review*)
+    if test -f "$HOME/rechecked"; then answer='[충족] #1 확인'; else
+      touch "$HOME/rechecked"
+      answer='[미충족] #1 여전히 누락'
+    fi
+    ;;
   *'발췌 자료와 개발자 요약만으로'*|*'이전 교차 검토의 모든 항목'*) answer=$(cat "$HOME/verdict");;
   *'해당 부분만 정확히'*) ;;
+  *TAG-repair*)
+    if grep -q 'second attempt' bad.js 2>/dev/null; then
+      echo 'const repaired = 1' > bad.js
+    elif test -f bad.js; then
+      echo 'const = // second attempt' > bad.js
+    else
+      echo 'const =' > bad.js
+    fi
+    ;;
   *'[충돌 파일]'*)
     echo "$prompt" > "$HOME/conflict"
     grep -q '<<<<<<<' app.js || exit 1
@@ -161,6 +176,7 @@ case "$prompt" in
     ;;
   *TAG-third) echo 'const third = 3' > third.js;;
   *TAG-first) echo 'const first = 2' > app.js;;
+  *TAG-review) echo 'const reviewed = 2' > app.js;;
   *TAG-bad) echo 'const =' > app.js;;
   *TAG-fresh) grep -q 'base = 1' app.js || exit 1; echo 'const fresh = 1' > fresh.js;;
   *TAG-wait)
@@ -218,6 +234,43 @@ fi
   return {...fixture,request,submit,find,wait,diff,control,boot,stop}
 }
 const unix={skip:process.platform==='win32',timeout:30000}
+
+test('검증 수리는 다른 AI로 한 번만 넘기고 두 번째 수리도 같은 AI가 수행한다',unix,async t=>{
+  const {request,submit,wait}=await server(t)
+  await request('/routing',{depth:'thorough'})
+  const job=await wait(await submit('repair',{repair:true}))
+  assert.deepEqual(job.steps.map(step=>step.name),['Codex','Claude','Claude'])
+  assert.deepEqual(job.steps[1].handoff,{from:'Codex',reason:'자동 검증 실패',repair:true})
+  assert.equal(job.steps[2].handoff,undefined)
+  assert.equal(job.validation.ok,true)
+})
+
+test('교차 검토는 첫 수정을 개발자에게 맡기고 재확인 후 두 번째 수정을 넘긴다',unix,async t=>{
+  const {home,request,submit,wait}=await server(t)
+  await request('/routing',{depth:'thorough'})
+  write(home,'verdict','[미충족] #1 예외 처리')
+  const job=await wait(await submit('review',{mode:'Review'}))
+  const [developer,reviewer,firstFix,firstRecheck,secondFix,secondRecheck]=job.steps
+  assert.equal(firstFix.role,'수정')
+  assert.equal(firstFix.name,developer.name)
+  assert.equal(secondFix.role,'수정')
+  assert.notEqual(secondFix.name,developer.name)
+  assert.equal(secondFix.handoff.reason,'재검토 후 미충족')
+  assert.equal(firstRecheck.name,reviewer.name)
+  assert.equal(secondRecheck.name,reviewer.name)
+  assert.equal(job.quality.evidence.verdicts[0].status,'충족')
+})
+
+test('자동 후속 수정에서 이전 개발자는 제외하고 직접 지정하면 그대로 사용한다',unix,async t=>{
+  const {home,submit,wait}=await server(t)
+  const parent=await wait(await submit('first'))
+  write(home,'verdict','[충족] 수정 확인')
+  for(const mode of ['Review','Codex']){
+    const next=await wait(await submit('next',{mode,prompt:'이전 오류를 고쳐 주세요 TAG-next',continueFrom:parent.id}))
+    assert.equal(next.steps.find(step=>step.role==='개발').name,mode==='Review'?'Claude':'Codex')
+    assert.equal(next.steps.find(step=>step.role==='검토')?.name,mode==='Review'?'Codex':undefined)
+  }
+})
 
 test('실패한 후속 작업은 앞 변경 반영을 막지 않고 새로 시작은 HEAD를 사용한다',unix,async t=>{
   const {root,submit,request,wait,find,diff,control}=await server(t)
