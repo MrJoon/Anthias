@@ -57,6 +57,7 @@
 ### Fixed
 
 - Verification no longer passes a broken `.js` file that uses `import` or `export` in a project without `"type": "module"`. Node 24 accepted such files in its syntax check.
+- Small automatic requests that change one file and its tests are no longer split into a plan and several steps. Words such as "capacity" no longer count as a deployment keyword.
 
 ### Security
 

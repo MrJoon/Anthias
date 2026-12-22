@@ -26,9 +26,60 @@ const makeHealth=()=>new AgentHealth()
 test('shouldPlan triggers on Parallel, keywords, long Auto, and multi-bullet Auto',()=>{
   assert.equal(shouldPlan({mode:'Parallel',prompt:'간단 작업'}),'parallel')
   assert.equal(shouldPlan({mode:'Auto',prompt:'두 파일을 동시에 수정해줘'}),'parallel')
-  assert.equal(shouldPlan({mode:'Auto',prompt:'- a.js 수정\n- b.js 수정'}),'complex')
+  assert.equal(shouldPlan({mode:'Auto',prompt:'a.js와 b.js 수정'}),'complex')
+  assert.equal(shouldPlan({mode:'Auto',prompt:'- a.js 수정\n- 예시 추가'}),'complex')
+  assert.equal(shouldPlan({mode:'Auto',prompt:'서버에서 응답을 추가하고 화면에도 표시해줘'}),'complex')
+  assert.equal(shouldPlan({mode:'Auto',prompt:'Add an API endpoint and a UI component'}),'complex')
+  assert.equal(shouldPlan({mode:'Auto',prompt:'먼저 구조를 분리하고 그 다음 테스트도 작성해줘'}),'complex')
   assert.equal(shouldPlan({mode:'Auto',prompt:'가'.repeat(230)}),'complex')
   assert.equal(shouldPlan({mode:'Auto',prompt:'단일 파일 오타 수정'}),false)
+})
+
+test('shouldPlan keeps implementation and its tests in one task',()=>{
+  const prompt='src/lru.js에 LRUCache 클래스를 만들어라. constructor(capacity)는 양의 정수가 아니면 RangeError. get(key)는 없으면 undefined이고 조회한 항목을 최근 사용으로 만든다. set(key, value)는 용량을 넘으면 가장 오래 사용하지 않은 항목을 지운다. has(key)와 size 속성도 제공한다. 테스트도 추가하라.'
+  assert.equal(shouldPlan({mode:'Auto',prompt}),false)
+  assert.equal(shouldPlan({mode:'Auto',prompt:'Add server support for capacity'}),false)
+  assert.equal(shouldPlan({mode:'Auto',prompt:'Add an integration test for the server'}),false)
+  assert.equal(shouldPlan({mode:'Auto',prompt:'Update server.js and add tests in ui/auth.test.js, ui/auth.test.mjs, and ui/auth.spec.vue'}),false)
+  assert.equal(shouldPlan({mode:'Auto',prompt:'Then address the latest feedback'}),false)
+  assert.equal(shouldPlan({mode:'Auto',prompt:'Then add and test the cache'}),'complex')
+})
+
+test('shouldPlan relaxes the length threshold only for one source file without bullets or phases',()=>{
+  const atLength=(length,prefix)=>prefix+'가'.repeat(length-prefix.length)
+  const auto=prompt=>shouldPlan({mode:'Auto',prompt})
+  assert.equal(auto(atLength(399,'lru.js와 lru.test.js 수정: ')),false)
+  assert.equal(auto(atLength(400,'lru.js 수정: ')),'complex')
+  assert.equal(auto(atLength(219,'lru.test.js 수정: ')),false)
+  assert.equal(auto(atLength(220,'lru.test.js 수정: ')),'complex')
+  assert.equal(auto(atLength(220,'- lru.js 수정: ')),'complex')
+  assert.equal(auto(atLength(220,'먼저 lru.js 수정: ')),'complex')
+})
+
+test('shouldPlan avoids single-file false positives and keeps real complex cases',()=>{
+  const lruPrompt='src/lru.js에 LRUCache 클래스를 만들어라. constructor(capacity)는 양의 정수가 아니면 RangeError. get(key)는 없으면 undefined이고 조회한 항목을 최근 사용으로 만든다. set(key, value)는 용량을 넘으면 가장 오래 사용하지 않은 항목을 지운다. has(key)와 size 속성도 제공한다. 테스트도 추가하라.'
+  assert.equal(shouldPlan({mode:'Auto',prompt:lruPrompt}),false)
+
+  // 영어 키워드·동사의 부분 문자열 오탐 방지 (capacity->ci, author->auth, address->add, latest->test)
+  assert.equal(shouldPlan({mode:'Auto',prompt:'src/cache.js에서 capacity와 author 처리를 구현해줘'}),false)
+  assert.equal(shouldPlan({mode:'Auto',prompt:'먼저 address와 latest 상태를 확인해줘'}),false)
+  assert.equal(shouldPlan({mode:'Auto',prompt:'먼저 address 필드의 latest 값을 수정해줘'}),false)
+
+  // 구현 파일과 해당 테스트 파일 요청은 단일 작업으로 판정
+  assert.equal(shouldPlan({mode:'Auto',prompt:'src/lru.js에 캐시를 구현하고 src/lru.test.js에 테스트를 추가해줘'}),false)
+  assert.equal(shouldPlan({mode:'Auto',prompt:'src/auth.js에 토큰 검증을 추가하고 src/auth.test.js에 단위 테스트를 작성해줘'}),false)
+
+  // 단일 대상 파일(불릿·단계 표현 없음)은 400자 기준 적용
+  assert.equal(shouldPlan({mode:'Auto',prompt:`src/lru.js ${'가'.repeat(300)}`}),false)
+  assert.equal(shouldPlan({mode:'Auto',prompt:`src/lru.js 구현과 src/lru.test.js 테스트 추가 ${'가'.repeat(260)}`}),false)
+  assert.equal(shouldPlan({mode:'Auto',prompt:`src/lru.js ${'가'.repeat(400)}`}),'complex')
+  assert.equal(shouldPlan({mode:'Auto',prompt:`src/lru.js를 먼저 정리하고 ${'가'.repeat(220)}`}),'complex')
+
+  // 기존 complex 사례 유지 (여러 구현 파일, 불릿 2개, 백엔드+프론트)
+  assert.equal(shouldPlan({mode:'Auto',prompt:'src/a.js와 src/b.js를 수정해줘'}),'complex')
+  assert.equal(shouldPlan({mode:'Auto',prompt:'src/lru.js 수정\n- get 구현\n- set 구현'}),'complex')
+  assert.equal(shouldPlan({mode:'Auto',prompt:'백엔드 API와 프론트 화면을 함께 수정해줘'}),'complex')
+  assert.equal(shouldPlan({mode:'Auto',prompt:'서버에서 응답을 바꾸고 화면도 갱신해줘'}),'complex')
 })
 
 test('parsePlan validates two-string fallback, DAG objects, and detects cycles',()=>{

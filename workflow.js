@@ -11,17 +11,17 @@ const PLAN_PROMPT=`도구와 파일을 사용하지 마세요. 다음 요청을 
 - 공통 분석은 한 번만 수행하고 필요한 작업들이 해당 분석에 의존하게 하세요.
 - 나눌 수 없으면 []만 반환하세요.\n`
 
-const FILE_TOKEN_RE=/\b[\w./-]+\.(?:js|mjs|cjs|ts|tsx|jsx|json|css|html|py|go|rs|md|sql|yaml|yml)\b/gi
+const FILE_TOKEN_RE=/\b[\w./-]+\.(?:(?:test|spec)\.[\w-]+|js|mjs|cjs|ts|tsx|jsx|json|css|html|py|go|rs|md|sql|yaml|yml)\b/gi
+const TEST_FILE_RE=/\.(?:test|spec)\.[\w-]+$/i
 const DOMAIN_PATTERNS=[
-  /백엔드|서버|api|엔드포인트|라우트|미들웨어|데이터베이스|db|스키마|backend|server|endpoint|database|schema/i,
-  /프론트|화면|ui|ux|레이아웃|컴포넌트|스타일|css|frontend|component|page/i,
-  /테스트|검증|spec|e2e|단위\s*테스트|통합\s*테스트|unit\s*test|integration\s*test/i,
-  /인증|권한|보안|oauth|jwt|세션|auth|security/i,
-  /마이그레이션|아키텍처|설계|리팩터링|분리|모듈화|migration|architecture|refactor/i,
-  /문서|readme|설정|배포|파이프라인|ci|config/i
+  /백엔드|서버|엔드포인트|라우트|미들웨어|데이터베이스|스키마|\b(?:api|db|backend|server|endpoint|database|schema)\b/i,
+  /프론트|화면|레이아웃|컴포넌트|스타일|\b(?:ui|ux|css|frontend|component|page)\b/i,
+  /인증|권한|보안|세션|\b(?:oauth|jwt|auth|security)\b/i,
+  /마이그레이션|아키텍처|설계|리팩터링|분리|모듈화|\b(?:migration|architecture|refactor)\b/i,
+  /문서|설정|배포|파이프라인|\b(?:readme|ci|config)\b/i
 ]
 const PHASE_CUE_RE=/먼저|그\s*다음|이후|후에|단계별|1단계|2단계|차례로|순차적으로|and then|after that|step by step|then\s+(?:add|update|write|run|test|integrate)/i
-const ACTION_VERB_RE=/구현|작성|추가|수정|연동|검증|테스트|분리|적용|리팩터링|생성|개선|설계|통합|implement|add|update|write|build|refactor|integrate|test|design|migrate/gi
+const ACTION_VERB_RE=/구현|작성|추가|수정|연동|검증|테스트|분리|적용|리팩터링|생성|개선|설계|통합|\b(?:implement|add|update|write|build|refactor|integrate|test|design|migrate)\b/gi
 const TRIVIAL_EDIT_RE=/^(?:단일\s*파일\s*)?(?:오타|문구|번역|요약|색상|주석|typo|copy|color).{0,24}$/i
 
 // Steps that never consumed a provider call (rate limit, deferred, failed with no usage)
@@ -43,15 +43,24 @@ export function shouldPlan(job){
   if(job.mode==='Parallel')return 'parallel'
   if(job.mode!=='Auto')return false
   if(/병렬|동시에|in parallel/i.test(prompt))return 'parallel'
+  if(prompt.length>=400)return 'complex'
   const bullets=(prompt.match(/^\s*(?:[-*•]|\d+[.)])\s+\S/gm)||[]).length
-  if(prompt.length>=220||bullets>=2)return 'complex'
+  if(bullets>=2)return 'complex'
   if(!prompt||TRIVIAL_EDIT_RE.test(prompt))return false
-  const files=new Set((prompt.match(FILE_TOKEN_RE)||[]).map(f=>f.toLowerCase()))
+  const files=new Set()
+  const domainPrompt=prompt.replace(FILE_TOKEN_RE,file=>{
+    if(TEST_FILE_RE.test(file))return ' '
+    files.add(file.toLowerCase())
+    return file
+  })
   if(files.size>=2)return 'complex'
-  const domainHits=DOMAIN_PATTERNS.reduce((n,re)=>n+(re.test(prompt)?1:0),0)
+  const hasPhaseCue=PHASE_CUE_RE.test(prompt)
+  const singleFileWithoutSteps=files.size===1&&bullets===0&&!hasPhaseCue
+  if(prompt.length>=220&&!singleFileWithoutSteps)return 'complex'
+  const domainHits=DOMAIN_PATTERNS.reduce((n,re)=>n+(re.test(domainPrompt)?1:0),0)
   const verbs=new Set((prompt.match(ACTION_VERB_RE)||[]).map(v=>v.toLowerCase()))
   if(domainHits>=2&&(verbs.size>=1||prompt.length>=18))return 'complex'
-  if(PHASE_CUE_RE.test(prompt)&&verbs.size>=2)return 'complex'
+  if(hasPhaseCue&&verbs.size>=2)return 'complex'
   return false
 }
 
