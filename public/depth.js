@@ -1,4 +1,4 @@
-import {efforts} from './planner.js'
+import {efforts,workLevel} from './planner.js'
 
 export const DEPTHS = Object.freeze(['lean', 'standard', 'thorough'])
 export const PRESERVED_STRATEGIES = Object.freeze(['quota', 'custom'])
@@ -31,20 +31,20 @@ export const DEPTH_LABELS = Object.freeze({
   lean: Object.freeze({
     ko: '절약',
     en: 'Lean',
-    descKo: '단가가 낮은 AI를 먼저 고르고, 위험한 작업만 다른 AI가 검토합니다',
-    descEn: 'Picks lower-cost AIs first; only risky tasks get a second AI review'
+    descKo: '모델과 추론 강도를 한 단계 낮추고 위험한 작업만 검토합니다',
+    descEn: 'Lowers the model tier and effort by one step and reviews only risky tasks'
   }),
   standard: Object.freeze({
     ko: '표준',
     en: 'Standard',
-    descKo: '지금 기본값',
-    descEn: 'Current default'
+    descKo: '난이도에 맞춰 배정하고 위험한 작업과 여러 파일에 걸친 어려운 작업을 검토합니다',
+    descEn: 'Matches the model and effort to difficulty and reviews risky tasks and hard tasks spanning multiple files'
   }),
   thorough: Object.freeze({
     ko: '꼼꼼',
     en: 'Thorough',
-    descKo: '모든 개발 작업을 다른 AI가 검토하고 두 번까지 고칩니다',
-    descEn: 'Another AI reviews every dev task and fixes up to twice'
+    descKo: '최상위 모델에 맡기고 모든 개발 작업을 검토합니다',
+    descEn: 'Uses the top model tier and reviews every development task'
   }),
   custom: Object.freeze({
     ko: '사용자 정의',
@@ -55,6 +55,12 @@ export const DEPTH_LABELS = Object.freeze({
 export function depthLabel(depth, en = false) {
   const entry = DEPTH_LABELS[depth]
   return entry ? (en ? entry.en : entry.ko) : ''
+}
+
+export function difficultyLabel(job, en = false) {
+  const level = job.routing?.level || workLevel(job)
+  return en ? 'Difficulty · ' + (level === 'simple' ? 'easy' : level)
+    : '난이도 · ' + ({simple:'쉬움',normal:'보통',hard:'어려움'})[level]
 }
 
 export function normalizeEffort(value) {
@@ -140,6 +146,9 @@ export function maxFixPasses(depth, risky = false) {
 export function resolveJobEffort(job, settings = {}) {
   const requested = normalizeEffort(job?.effort)
   if (requested !== 'auto') return requested
+  // Presets store their old defaults for settings compatibility. Leave auto
+  // intact so plan() can account for difficulty and later failures on each call.
+  if (DEPTHS.includes(job?.depth ?? settings?.depth)) return 'auto'
   const configured = normalizeEffort(settings?.effort)
   if (configured !== 'auto') return configured
   const manual = Boolean(job?.manual)

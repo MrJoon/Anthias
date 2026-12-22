@@ -84,16 +84,20 @@ At the top of **Settings → AI tools**, choose a **Work depth** preset. **Stand
 
 | Behavior | Lean | Standard | Thorough |
 | --- | --- | --- | --- |
-| Cross-review on normal tasks | Off | Default (off) | On for all dev tasks |
-| Risky tasks (auth, payments, security, migrations) | Always kept | Kept | Kept |
+| Initial model tier (easy / normal / hard) | 0 / 0 / 1 | 0 / 1 / 2 | 2 / 2 / 2 |
+| Initial automatic effort (same order) | low / low / medium | low / medium / high | high for all |
+| Automatic cross-review | Risky tasks only | Risky tasks and hard tasks spanning multiple files | Every development task |
 | Automatic fixes after unmet findings | Risky tasks only (1) | 1 | Up to 2 (same reviewer re-checks) |
 | Automatic fix after failing tests (when requested) | Once | Once | Up to 2 |
 | Multi-LLM Discuss participants | Up to 2 | Up to 3 | Up to 3 |
-| Reasoning effort when `auto` | `low` | Existing rules | `high` |
 | Routing strategy | `economy` | `balanced` | `quality` |
 
-- Per-request modes (**Chat · Auto · Develop + review · Multi-LLM Discuss**) and effort selections always take precedence over the preset. Choosing **Develop + review** still runs a review in **Lean**.
-- When only one AI is available, cross-review and Discuss participant caps do not apply, so Work depth changes only reasoning effort and automatic fix passes.
+The preview, dashboard and task details show **difficulty**. Short typo and wording fixes are easy. Development requests naming two or more distinct files are at least normal. Test files and duplicate paths do not count. Hard tasks include money and rounding, path normalization and traversal, query and CSV parsing, encoding, dates and time zones, concurrency and reentrancy, and event listener cleanup. For example, Standard reviews a rounding change in `price.js` and `cart.js`, but skips review for `price.js` and `price.test.js`. Risky tasks such as authentication, payments, security and migrations get reviewed at any file count.
+
+Tiers 0, 1 and 2 use Terra, Sol and Astra for Codex, and Hydrogen, Neon and Neon for Gemini. Claude keeps its CLI model and uses the selected effort. Grok keeps both CLI defaults. Failure history and retries can raise the automatic model tier up to 2 and effort up to `xhigh`.
+
+- Per-request modes (**Chat · Auto · Develop + review · Multi-LLM Discuss**) and explicit model and effort selections always take precedence over the preset. Choosing **Develop + review** still runs a review in **Lean**.
+- With one available AI, Anthias skips cross-review. Model tier and effort still change where supported, along with automatic fix limits.
 - Detailed controls (cross-review toggle, routing strategy, default effort and failover) remain under **Settings → Advanced → Routing & review details**. Changing them away from the preset shows **Custom**.
 - If your routing strategy is **Remaining quota** or **Custom**, selecting a Work depth preset keeps that routing strategy intact. Existing preferences files migrate to **Standard** (or **Custom** when values differ) without breaking compatibility.
 
@@ -103,7 +107,7 @@ Choose how a task runs from **Task options**, opened from the model label in the
 
 | Mode | What happens |
 |---|---|
-| Auto | Anthias picks an AI. Risky requests, such as authentication, payments, security or migrations, are also reviewed by a second AI when one is available. |
+| Auto | Anthias picks an AI. When a second AI is available, [Work depth](#work-depth) and difficulty determine which tasks it reviews. |
 | Develop + review | One AI builds and another judges each requirement as met, unmet or unconfirmed. Unmet items get automatic fixes and re-reviews by the same reviewer according to Work depth (risky-only 1 in Lean, 1 in Standard, up to 2 in Thorough). |
 | Parallel | A plan splits the work into two to five tasks and combines the changes. |
 | Multi-LLM Discuss | Up to three AIs (up to two in Lean) give opinions, respond to each other and settle on a conclusion. No files change. |

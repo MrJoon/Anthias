@@ -34,7 +34,30 @@ const actionPatterns=[
 ]
 export const classify=prompt=>[...actionPatterns,...categoryPatterns].find(([,re])=>re.test(prompt||''))?.[0]||'general'
 const detectCategory=classify
-const complexPrompt=prompt=>/보안|결제|인증|마이그레이션|아키텍처|병렬|동시성|security|migration|architecture/i.test(prompt||'')
+const complexPrompt=prompt=>/보안|결제|인증|마이그레이션|아키텍처|병렬|\b(?:security|migrations?|architecture)\b/i.test(prompt||'')
+const trickyAreas=[
+  /금액|화폐|반올림|소수점|\b(?:money|monetary|amounts?|currenc(?:y|ies)|prices?|cents?|rounding|decimals?)\b|\bround\s*\(/i,
+  /경로.{0,16}(?:정규화|탈출|이탈|순회)|\b(?:path|directory)[ .-]+(?:normali[sz](?:e|ation)|traversal|escapes?)\b|\b(?:normali[sz](?:e|ing)|escap(?:e|ing))\s+(?:the\s+)?(?:file\s+)?paths?\b/i,
+  /쿼리|질의\s*문자열|\b(?:query|queries|querystring|csv|URLSearchParams)\b/i,
+  /인코딩|디코딩|\b(?:encod(?:e|ing)|decod(?:e|ing)|utf-?(?:8|16|32)|unicode|base64)\b/i,
+  /날짜|시간대|타임존|서머타임|\b(?:dates?|datetime|time[ -]?zones?|DST|daylight saving time)\b/i,
+  /동시성|재진입|경쟁\s*상태|\b(?:concurren(?:t|cy|tly)|re-?entr(?:y|ant|ancy)|race conditions?)\b/i,
+  /리스너.{0,16}(?:해제|제거|정리)|\bremoveEventListener\b|\b(?:remov(?:e|ing|al)|detach|clean[ -]?up|unregister)\b.{0,24}\blisteners?\b|\blisteners?\s+(?:removal|cleanup|teardown)\b/i
+]
+
+// Planning and difficulty should agree about repeated paths and supporting tests.
+const FILE_TOKEN=/(?<![\w가-힣./\\-])[\w가-힣./\\-]+\.(?:[cm]?[jt]sx?|json|s?css|html?|vue|svelte|py|go|rs|md|sql|ya?ml|java|kt|swift|rb|php|[ch](?:pp)?|cs|sh|txt|csv)\b/gi
+const TEST_FILE=/(?:^|\/)(?:__tests__|tests?|specs?)\/|(?:^|\/)test_|(?:^|[./_-])(?:tests?|spec)\.[^./]+$/i
+export function fileScope(prompt){
+  const files=new Set()
+  const domainPrompt=prompt.replace(FILE_TOKEN,file=>{
+    const path=file.replaceAll('\\','/').replace(/^\.\//,'')
+    if(TEST_FILE.test(path))return ' '
+    files.add(path.toLowerCase())
+    return file
+  })
+  return {count:files.size,domainPrompt}
+}
 // Keep greetings and capability questions narrow so an edit request never becomes chat.
 export function followUp(prompt){
   return /^(?:그래서(?:요|\s*어떻게\s*(?:된거야|됐어))?|그럼(?:요)?|그\s*다음은?|왜(?:요|지|그런데|그런거야)?|무슨\s*(?:뜻|말)(?:이야|인가요)?|좀\s*더\s*자세히|다시\s*설명해\s*줘|what next|why|so what)[.?!？~\s]*$/i.test(String(prompt||'').trim())
@@ -58,10 +81,9 @@ export function estimate(model,{input,output,cached=0,write=0}){
 export function plan(job,name,reviewer=false,options={}){
   if(name==='Grok')return {effort:'CLI 기본값'}
   const prompt=String(job?.prompt||'')
-  const complex=complexPrompt(prompt)
-  const light=!complex&&!reviewer&&(smallTalk(prompt)||explainOnly(prompt)||(job?.chat&&prompt.length<=100&&detectCategory(prompt)==='general'))
-  const simple=light||simplePrompt(prompt)
-  const baseTier=complex?2:simple&&!reviewer?0:1
+  const level=workLevel(job)
+  const light=level==='simple'&&!reviewer&&(job?.chat||smallTalk(prompt)||explainOnly(prompt))
+  const baseTier=initialTier(level,job?.depth)
   const steps=Array.isArray(job?.steps)?job.steps:[]
   const failedSteps=steps.filter(s=>s&&!s.denied&&isFailureStatus(s.status)&&(reviewer?['검토','재검토'].includes(s.role):!['검토','재검토','계획'].includes(s.role)))
   const validationFail=!reviewer&&job?.validation?.ok===false&&!failedSteps.some(s=>s.status==='검증 실패')?1:0
@@ -104,14 +126,30 @@ export function riskyPrompt(prompt){
   const text=String(prompt||'')
   return RISKY.test(text)||SENSITIVE.test(text)&&!(text.length<=60&&WORDING.test(text)&&!LOGIC.test(text))
 }
-// How much the choice of AI is likely to matter for this request.
-export function workLevel(job){
+// Keep workLevel's string interface for routing, with file scope available for review.
+export function workProfile(job){
   const prompt=String(job?.prompt||'')
-  if(job?.risky||riskyPrompt(prompt)||complexPrompt(prompt))return 'hard'
-  return simplePrompt(prompt)||smallTalk(prompt)||explainOnly(prompt)?'simple':'normal'
+  const multiFile=!job?.chat&&job?.mode!=='Discuss'&&fileScope(prompt).count>=2&&!readOnlyRequest(prompt)
+  const hard=job?.risky||riskyPrompt(prompt)||complexPrompt(prompt)||trickyAreas.some(re=>re.test(prompt))
+  const simple=!multiFile&&(simplePrompt(prompt)||smallTalk(prompt)||explainOnly(prompt)||
+    (job?.chat&&prompt.length<=100&&detectCategory(prompt)==='general'))
+  return {level:hard?'hard':simple?'simple':'normal',multiFile}
+}
+export const workLevel=job=>workProfile(job).level
+function initialTier(level,depth){
+  const tier={simple:0,normal:1,hard:2}[level]
+  return depth==='thorough'?2:depth==='lean'?Math.max(0,tier-1):tier
+}
+export const nonEditJob=job=>job?.chat||job?.mode==='Discuss'||!job?.resolve&&(smallTalk(job?.prompt)||explainOnly(job?.prompt))
+export function autoReview(job){
+  if(nonEditJob(job))return false
+  if(job?.risky||riskyPrompt(job?.prompt)||job?.depth==='thorough')return true
+  if(job?.depth&&job.depth!=='standard')return false
+  const {level,multiFile}=workProfile(job)
+  return level==='hard'&&multiFile
 }
 export function needsReview(job){
-  return job?.mode==='Review'||(job?.mode==='Auto'&&(job.crossReview??riskyPrompt(job?.prompt)))
+  return job?.mode==='Review'||(job?.mode==='Auto'&&(job.crossReview??autoReview(job)))
 }
 export function canContinue(job,{projectId,session,remote}){
   return Boolean(job&&job.projectId===projectId&&(job.session||'기본')===session&&(!remote||job.remote)&&
@@ -217,7 +255,7 @@ export function forecast(job={},jobs=[]){
   const review=Boolean(safeJob.review??needsReview(safeJob))
   const parallel=safeJob.mode==='Parallel'||(safeJob.mode==='Auto'&&/병렬|동시에|in parallel/i.test(prompt))
 
-  const baseTier=complexPrompt(prompt)?2:simplePrompt(prompt)?0:1
+  const baseTier=initialTier(workLevel(safeJob),safeJob.depth)
   const promptTok=Math.ceil(prompt.length/2.5)
   const scale=categoryScale[category]??1
   const tierIn=[4500,12000,24000][baseTier]

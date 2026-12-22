@@ -387,7 +387,8 @@ function renderForecast() {
   const effort = document.getElementById('effort')?.value || 'auto'
   const jobs = Array.isArray(state.jobs) ? state.jobs : []
 
-  const workEstimate = safeForecast({prompt, mode, model, effort}, jobs)
+  const workEstimate = safeForecast({prompt, mode, model, effort, depth: state.depth,
+    crossReview: state.order?.length < 2 ? false : state.routingPolicy?.crossReview || undefined}, jobs)
 
   const savedMain = normalizeMainChat(state.mainChat)
   const selectedMainName = ui.providerSelect?.value || savedMain?.name || ''

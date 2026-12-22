@@ -4,8 +4,8 @@
 
 ### Added
 
-- Three **Work depth** presets (**Lean**, **Standard**, **Thorough**) at the top of **Settings → AI tools** to control cross-review, automatic fix passes (risky-only 1 / 1 / up to 2 with the same reviewer re-checking), Multi-LLM Discuss participant cap (2 / 3 / 3), default `auto` reasoning effort (`low` / existing rules / `high`), and routing strategy (`economy` / `balanced` / `quality`, while preserving `quota` and `custom` strategies).
-- Each task records the Work depth it ran under (`job.depth`) in task history and task details. Existing settings migrate to **Standard** or **Custom** without breaking the preferences file format, and single-AI setups note that only reasoning effort and automatic fix passes change.
+- Three **Work depth** presets (**Lean**, **Standard**, **Thorough**) at the top of **Settings → AI tools** to control cross-review, automatic fix passes (risky-only 1 / 1 / up to 2 with the same reviewer re-checking), Multi-LLM Discuss participant cap (2 / 3 / 3), initial model tier and reasoning effort, and routing strategy (`economy` / `balanced` / `quality`, while preserving `quota` and `custom` strategies).
+- Each task records the Work depth it ran under (`job.depth`) in task history and task details. Existing settings migrate to **Standard** or **Custom** without breaking the preferences file format, and single-AI setups explain which settings still apply.
 
 - The dashboard and automatic routing use Claude’s five-hour and weekly balances and reset times when Claude Code has a valid sign-in.
 - Quota webhooks now report a reached limit during a task or a quota check, separately from the 10% warning. Each alert is sent once per AI until recovery or reset.
@@ -30,11 +30,12 @@
 
 ### Changed
 
+- Automatic assignment now matches the first model tier and reasoning effort to task difficulty. Lean lowers both by one step, Standard uses the estimated difficulty, and Thorough starts at the highest tier with high effort. Explicit model and effort choices take priority. Failed attempts can still raise automatic settings.
+- Standard adds a second AI review for hard development tasks that name at least two distinct files, excluding tests. Risky tasks still get reviewed at every depth. The preview, dashboard and task details show the difficulty used for assignment.
+
 - Balanced routing now favors quota that is about to expire. Among AIs of similar skill, the one with plenty left shortly before a five-hour or weekly reset goes first. What counts as similar is wider for simple tasks and Economy, and narrower for risky or complex tasks and Quality. Grok’s plan limit now counts as a weekly window. Quota reserves, pauses, exhausted limits and running load still take precedence. When this changes the order, the request preview, dashboard and task details show **Resets soon · quota to spare**.
 
 - Automatic repairs can switch AIs once per task. The first repair after failed validation goes to the highest-ranked eligible alternative. After an unmet review, the developer handles the first fix and an alternative can take the second in Thorough. Task details show why the assignment changed. An automatically assigned correction that continues an earlier result avoids that result's last developer or fixer when another AI is available.
-
-- The Lean description now says what it does: it picks lower-cost AIs first and reviews only risky tasks. It does not promise fewer tokens.
 
 - English chat translates AI roles and work-in-progress messages. The approval inbox explains where approved tasks run.
 - Compare changes lists each file and its added and deleted lines above the diff. Before Apply, it shows the original branch, file count and whether Apply creates a commit.

@@ -30,7 +30,7 @@ import {metrics,isSynced} from './metrics.js'
 import {discover,providerStatus,verify} from './providers.js'
 import {categories,learn,recommend,classify} from './public/routing.js'
 import {AgentHealth,agents,run,recentDialogue,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
-import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock} from './public/planner.js'
+import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock,autoReview,nonEditJob,workLevel} from './public/planner.js'
 import {applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from './public/depth.js'
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
@@ -527,19 +527,20 @@ async function start(job,controller,ticket){
         Object.assign(quota,otherQuota)
       }
     }
+    job.depth??=resolveDepth(settings)
+    const depthPolicy=depthBehavior(job.depth)
+    const nonEdit=nonEditJob(job)
+    const risky=!nonEdit&&[job.prompt,...(job.directives||[]),...(job.boardTasks||[]).flatMap(t=>[t.title,t.prompt])].some(riskyPrompt)
+    if(risky)job.risky=true
     const ranked=rank(job)
     const manual=available.includes(job.mode)
     const previousEditor=continuationExclusion(job,job.continueFrom&&jobs.find(j=>j.id===job.continueFrom),ranked)
     const editRanked=ranked.filter(row=>row.name!==previousEditor)
     const reviewOnly=ranked.find(row=>row.name===previousEditor)?.name
-    job.depth??=resolveDepth(settings)
-    const depthPolicy=depthBehavior(job.depth)
-    const nonEdit=job.chat||job.mode==='Discuss'||!job.resolve&&(smallTalk(job.prompt)||explainOnly(job.prompt))
-    const risky=!nonEdit&&[job.prompt,...(job.directives||[]),...(job.boardTasks||[]).flatMap(t=>[t.title,t.prompt])].some(riskyPrompt)
-    if(risky)job.risky=true
     job.fallback=settings.routing.auto&&settings.routing.fallback
     const canReview=!manual&&ranked.length>1&&!nonEdit
-    job.crossReview=job.mode==='Review'||(canReview&&(settings.routing.crossReview||Boolean(job.risky||job.parentId&&job.openVerdicts?.length)))
+    const reviewAll=job.depth==='custom'&&settings.routing.crossReview
+    job.crossReview=job.mode==='Review'||(canReview&&(reviewAll||autoReview(job)||Boolean(job.parentId&&job.openVerdicts?.length)))
     job.category=classify(job.prompt)
     const experiment=center.get(project.id).experiment
     if(experiment?.active&&ticket===measurement&&!job.trial){
@@ -549,6 +550,7 @@ async function start(job,controller,ticket){
     const pool=manual?[job.mode]:editRanked.map(r=>r.name)
     if(!pool.length){job.status='중단';job.note=job.floor?'최소 잔여량을 충족하는 AI가 없거나 한도 미확인입니다.':'사용 가능한 CLI를 확인하세요.';return}
     job.routing=decision(editRanked,manual)
+    if(job.routing)job.routing.level=workLevel(job)
     job.selection=manual?'직접 지정':editRanked[0]?.name
     if(job.chat){
       const fallbackPool=job.fallback?[...new Set([...pool,...ranked.map(r=>r.name)])]:pool

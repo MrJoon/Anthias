@@ -17,9 +17,90 @@ import {
   resolveDepth,
   resolveJobEffort
 } from './public/depth.js'
-import {plan} from './public/planner.js'
+import {plan,models,needsReview,workLevel,workProfile} from './public/planner.js'
 import {runDiscussion} from './discuss.js'
 import {backup} from './management.js'
+
+test('놓치기 쉬운 영역은 어려움, 영어는 단어 일부로 일치하지 않는다',()=>{
+  for(const term of [
+    '금액','반올림','money','currency','rounding','amount',
+    '경로 정규화','경로 탈출','path normalization','normalize paths','directory traversal','path escape',
+    '쿼리 파싱','CSV 파싱','query string','parse csv','인코딩','encoding','UTF-8',
+    '날짜','시간대','date','time zone','timezone','동시성','재진입','concurrency','re-entrancy','reentrant',
+    '이벤트 리스너 해제','remove event listeners','event listener cleanup','removeEventListener'
+  ])assert.equal(workLevel({prompt:term+' 문구 수정'}),'hard',term)
+  for(const term of ['update','validate','candidate','surrounding','paramount','jQuery','myCSVFile',
+    'transcoding','author','capacity','dateless','path label','event listener label']){
+    assert.equal(workLevel({prompt:'Fix typo in '+term}),'simple',term)
+  }
+})
+
+test('개발 대상 파일만 중복 없이 세고 두 파일부터 최소 보통으로 배정한다',()=>{
+  for(const prompt of [
+    'src/a.js와 ./src/a.js 문구 수정',
+    'src\\a.js와 src/a.js, tests\\a.js 문구 수정',
+    'src/a.js와 a.test.js, a.spec.tsx, tests/b.js, __tests__/c.js 문구 수정',
+    'a.py와 test_a.py, a_test.py 문구 수정',
+    'a.js와 b.js 요약해 줘'
+  ])assert.deepEqual(workProfile({prompt}),{level:'simple',multiFile:false},prompt)
+  const prompt='src/a.js와 lib/a.js 문구 수정'
+  assert.deepEqual(workProfile({prompt}),{level:'normal',multiFile:true})
+  assert.equal(workProfile({prompt:'목록.js와 상세.js 문구 수정'}).multiFile,true)
+  assert.deepEqual(workProfile({prompt:'금액 '+prompt}),{level:'hard',multiFile:true})
+  assert.equal(workProfile({prompt,chat:true}).multiFile,false)
+  assert.equal(workProfile({prompt,mode:'Discuss'}).multiFile,false)
+})
+
+test('난이도와 작업 강도에 따른 최초 모델과 추론 강도는 프리셋 저장값에 고정되지 않는다',()=>{
+  const prompts=['오타 수정','기능 구현','금액 계산']
+  for(const [depth,tiers] of Object.entries({lean:[0,0,1],standard:[0,1,2],thorough:[2,2,2]})){
+    const settings=applyDepthPreset({},depth)
+    for(const [i,tier] of tiers.entries()){
+      const job={prompt:prompts[i],depth,strategy:settings.routing.strategy,effort:'auto'}
+      job.effort=resolveJobEffort(job,settings)
+      const effort=['low','medium','high'][tier]
+      for(const name of ['Codex','Gemini']){
+        const pick={model:models[name][tier],effort}
+        assert.deepEqual(plan(job,name),pick,depth+' '+job.prompt)
+        assert.deepEqual(plan(job,name,true),pick)
+      }
+      assert.deepEqual(plan(job,'Claude'),{model:undefined,effort})
+      assert.deepEqual(plan(job,'Grok'),{effort:'CLI 기본값'})
+    }
+  }
+})
+
+test('절약 보정 후 해당 모델의 실패 이력과 재시도를 합산하고 명시한 설정을 우선한다',()=>{
+  const stats={general:{Codex:{models:{'gpt-6.1-terra':{n:2,pass:0}}}}}
+  const job={prompt:'기능 구현',depth:'lean',stats}
+  assert.deepEqual(plan(job,'Codex'),{model:'gpt-6.2-sol',effort:'medium'})
+  assert.deepEqual(plan({...job,retry:true},'Codex'),{model:'gpt-6.3-astra',effort:'high'})
+  assert.deepEqual(plan({...job,retries:4},'Codex'),{model:'gpt-6.3-astra',effort:'xhigh'})
+  const pinned={...job,depth:'thorough',effort:'low',model:'gpt-6.1-terra',failures:2}
+  assert.equal(resolveJobEffort(pinned,applyDepthPreset({},'thorough')),'low')
+  assert.deepEqual(plan(pinned,'Codex'),{model:'gpt-6.1-terra',effort:'low'})
+  assert.deepEqual(plan({...job,effort:'xhigh',model:'gpt-6.3-astra'},'Codex'),{model:'gpt-6.3-astra',effort:'xhigh'})
+  assert.equal(plan({...pinned,effort:'auto'},'Codex').effort,'xhigh')
+  assert.equal(plan(pinned,'Claude').effort,'low')
+  assert.deepEqual(plan(pinned,'Grok'),{effort:'CLI 기본값'})
+})
+
+test('표준은 위험 작업 외에 어려운 다중 파일 작업만 자동 검토한다',()=>{
+  const multi='a.js와 b.js 금액 반올림 수정'
+  for(const [prompt,expected] of [
+    ['인증 로직 수정',[true,true,true]],
+    [multi,[false,true,true]],
+    ['a.js와 a.test.js 금액 수정',[false,false,true]],
+    ['a.js와 b.js 문구 수정',[false,false,true]]
+  ]){
+    assert.deepEqual(['lean','standard','thorough'].map(depth=>needsReview({prompt,depth,mode:'Auto'})),expected)
+  }
+  assert.equal(needsReview({prompt:multi,mode:'Auto'}),true)
+  assert.equal(needsReview({prompt:multi,depth:'standard',mode:'Auto',crossReview:false}),false)
+  assert.equal(needsReview({prompt:multi,depth:'thorough',mode:'Codex'}),false)
+  assert.equal(needsReview({prompt:'목록 구조 설명해 줘',depth:'thorough',mode:'Auto'}),false)
+  assert.equal(needsReview({prompt:multi,depth:'lean',mode:'Review'}),true)
+})
 
 test('작업 강도 3단계 프리셋 표와 표준 기본 동작 일치 확인',()=>{
   assert.deepEqual(DEPTH_PRESETS.lean,{crossReview:false,effort:'low',strategy:'economy',fixPasses:'risky',discussMax:2})
@@ -39,7 +120,7 @@ test('작업 강도 3단계 프리셋 표와 표준 기본 동작 일치 확인'
   assert.equal(depthBehavior('thorough').discussMax,3)
   assert.equal(depthBehavior('custom').discussMax,3)
 
-  // effort가 auto일 때 절약=low, 표준=현재 규칙, 꼼꼼=high이며 요청별 지정이 우선한다.
+  // depth가 없는 이전 호출과 사용자 정의 설정은 저장된 강도와 전략을 계속 따른다.
   const normalPrompt='기능 구현해 줘'
   const leanEffort=resolveJobEffort({effort:'auto',strategy:'economy'},{effort:'low'})
   const standardEffort=resolveJobEffort({effort:'auto',strategy:'balanced'},{effort:'auto'})
@@ -267,6 +348,13 @@ test('서버 통합: 기존 설정 이전, 단계별 교차 검토·자동 수�
   assert.equal(stdNormal.steps.filter(s=>s.role==='검토').length,0)
   assert.equal(stdNormal.steps[0].effort,'medium')
 
+  // 두 구현 파일의 금액 계산은 위험 작업으로 분류하지 않아도 표준에서 검토한다.
+  const stdMulti=await srv.waitJob((await srv.request('/jobs',{prompt:'a.js와 b.js 금액 반올림 수정',mode:'Auto',session:'multi'},202)).id)
+  assert.equal(stdMulti.routing.level,'hard')
+  assert(!stdMulti.risky)
+  assert.equal(stdMulti.steps.filter(s=>s.role==='검토').length,1)
+  assert.equal(stdMulti.steps.find(s=>s.role==='개발').effort,'high')
+
   // [표준] 위험 작업: 교차 검토 + 자동 수정 1회 + 재검토 1회
   srv.resetCount('recheck.count')
   const stdRisky=await srv.waitJob((await srv.request('/jobs',{prompt:'결제 검증 로직 수정해 줘',mode:'Auto',session:'std2'},202)).id)
@@ -358,7 +446,7 @@ test('서버 통합: 기존 설정 이전, 단계별 교차 검토·자동 수�
   assert.equal((await srv.request('/state')).depth,'custom')
 })
 
-test('서버 통합: AI가 1개일 때 effort와 자동 수정 횟수만 바뀌고 교차 검토는 생략한다',async t=>{
+test('서버 통합: AI가 1개면 모델·추론 강도·자동 수정 횟수가 바뀌고 검토는 생략한다',async t=>{
   const srv=await startMockServer(t,{providers:['codex']})
   assert.deepEqual((await srv.request('/state')).available,['Codex'])
 
@@ -368,6 +456,7 @@ test('서버 통합: AI가 1개일 때 effort와 자동 수정 횟수만 바뀌�
   const leanNormal=await srv.waitJob((await srv.request('/jobs',{prompt:'일반 코드 구문오류 수정',mode:'Auto',repair:true,session:'s1'},202)).id)
   assert.equal(leanNormal.depth,'lean')
   assert.equal(leanNormal.steps.length,2)
+  assert.equal(leanNormal.steps[0].model,'gpt-6.1-terra')
   assert.equal(leanNormal.steps[0].effort,'low')
   assert.equal(leanNormal.status,'검증 실패')
 
@@ -375,7 +464,9 @@ test('서버 통합: AI가 1개일 때 effort와 자동 수정 횟수만 바뀌�
   srv.resetCount('repair.count')
   const leanRisky=await srv.waitJob((await srv.request('/jobs',{prompt:'보안 인증 구문오류 수정',mode:'Auto',repair:true,session:'s2'},202)).id)
   assert.equal(leanRisky.steps.length,2)
-  assert.equal(leanRisky.steps[0].effort,'low')
+  // 위험 작업은 어려움이므로 절약에서도 한 단계만 낮춘 Sol과 medium으로 시작한다.
+  assert.equal(leanRisky.steps[0].model,'gpt-6.2-sol')
+  assert.equal(leanRisky.steps[0].effort,'medium')
   assert.equal(leanRisky.status,'검증 실패')
 
   // 꼼꼼: effort=high, 최대 2회 자동 수정 (3번째 시도에서 정상 수정 -> 완료), 교차 검토 없음
@@ -385,6 +476,7 @@ test('서버 통합: AI가 1개일 때 effort와 자동 수정 횟수만 바뀌�
   assert.equal(thorough.depth,'thorough')
   assert.equal(thorough.steps.filter(s=>s.role==='검토').length,0)
   assert.equal(thorough.steps.length,3)
+  assert.equal(thorough.steps[0].model,'gpt-6.3-astra')
   assert.equal(thorough.steps[0].effort,'high')
   assert.equal(thorough.status,'완료')
 })
@@ -462,19 +554,30 @@ test('설정 화면 UI(한국어 · AI 2개): 3단 프리셋, 한 줄 설명, �
   assert.equal(ko.el('#workDepthBadge').textContent,'표준')
   assert.equal(ko.el('[data-depth=standard]').getAttribute('aria-pressed'),'true')
   assert.equal(ko.el('#workDepthSingleNote').hidden,true)
-  assert.equal(ko.el('[data-depth=lean] .depth-desc').textContent,'단가가 낮은 AI를 먼저 고르고, 위험한 작업만 다른 AI가 검토합니다')
-  assert.equal(ko.el('[data-depth=standard] .depth-desc').textContent,'지금 기본값')
-  assert.equal(ko.el('[data-depth=thorough] .depth-desc').textContent,'모든 개발 작업을 다른 AI가 검토하고 두 번까지 고칩니다')
+  // 프리셋은 이제 모델 단계도 바꾸며 표준은 어려운 다중 파일 작업을 검토한다.
+  assert.equal(ko.el('[data-depth=lean] .depth-desc').textContent,'모델과 추론 강도를 한 단계 낮추고 위험한 작업만 검토합니다')
+  assert.equal(ko.el('[data-depth=standard] .depth-desc').textContent,'난이도에 맞춰 배정하고 위험한 작업과 여러 파일에 걸친 어려운 작업을 검토합니다')
+  assert.equal(ko.el('[data-depth=thorough] .depth-desc').textContent,'최상위 모델에 맡기고 모든 개발 작업을 검토합니다')
   assert.doesNotMatch(ko.el('#workDepthPanel').textContent,/%/)
   // 세부 설정은 '고급' 안에 있다.
   assert(ko.el('#advancedSettings').contains(ko.el('#routingOptions')))
   assert(ko.el('#advancedSettings').contains(ko.el('#routeEffortSelect')))
+  assert.match(ko.el('#signal').textContent,/난이도 · 보통/)
+  assert.match(ko.el('#jobs .detail-head').textContent,/난이도 · 보통/)
+  const input=ko.el('#compose textarea')
+  input.value='a.js와 b.js 금액 반올림 수정'
+  input.oninput()
+  assert.match(ko.el('#preview').textContent,/난이도 · 어려움/)
+  assert.equal(ko.window.document.querySelectorAll('#preview b').length,2)
 
   // 절약 클릭 -> /routing {depth:'lean'} 전송 및 반영
   await ko.el('[data-depth=lean]').onclick()
   assert.deepEqual(ko.sent.at(-1),{url:'/routing',body:{depth:'lean'}})
   assert.equal(ko.el('#workDepthBadge').textContent,'절약')
   assert.equal(ko.el('[data-depth=lean]').getAttribute('aria-pressed'),'true')
+  input.oninput()
+  assert.equal(ko.window.document.querySelectorAll('#preview b').length,1)
+  assert.match(ko.el('#preview b').textContent,/medium/)
 
   // 고급에서 교차 검토 토글을 바꾸고 저장 -> 사용자 정의
   ko.el('#crossReview').checked=true
@@ -493,7 +596,8 @@ test('설정 화면 UI(한국어 · AI 2개): 3단 프리셋, 한 줄 설명, �
 test('설정 화면 UI(한국어 · AI 1개): 1개 AI 안내 한 줄 표시',async t=>{
   const koSingle=await bootSettings(t,{lang:'ko',available:['Codex']})
   assert.equal(koSingle.el('#workDepthSingleNote').hidden,false)
-  assert.match(koSingle.el('#workDepthSingleNote').textContent,/추론 강도와 자동 수정 횟수만/)
+  // AI가 하나여도 지원되는 모델 단계는 바뀐다.
+  assert.match(koSingle.el('#workDepthSingleNote').textContent,/교차 검토는 생략.*모델 단계와 추론 강도/)
 })
 
 test('설정 화면 UI(영어 · AI 1개): Lean 표기, 1개 AI 안내, 상세 depth 영어 표시',async t=>{
@@ -503,14 +607,18 @@ test('설정 화면 UI(영어 · AI 1개): Lean 표기, 1개 AI 안내, 상세 d
     depth:'lean',
     effort:'low',
     routingPolicy:{auto:true,fallback:true,crossReview:false,strategy:'economy',weights:{},excluded:[],remoteExcluded:[],queueExcluded:[]},
-    jobs:[{id:'j2',prompt:'task',mode:'Auto',depth:'lean',status:'완료',date:100,steps:[{name:'Codex',role:'개발',status:'완료',text:'ok'}]}]
+    jobs:[{id:'j2',prompt:'task',mode:'Auto',depth:'lean',routing:{name:'Codex',level:'hard',reason:'작업 적합도·평가·재작업 이력'},status:'완료',date:100,steps:[{name:'Codex',role:'개발',status:'완료',text:'ok'}]}]
   })
   assert.equal(enSingle.el('#workDepthBadge').textContent,'Lean')
   assert.equal(enSingle.el('[data-depth=lean] .depth-name').textContent,'Lean')
   assert.equal(enSingle.el('[data-depth=standard] .depth-name').textContent,'Standard')
   assert.equal(enSingle.el('[data-depth=thorough] .depth-name').textContent,'Thorough')
   assert.equal(enSingle.el('#workDepthSingleNote').hidden,false)
-  assert.match(enSingle.el('#workDepthSingleNote').textContent,/Only one AI is available.*reasoning effort and automatic fix passes/)
+  assert.match(enSingle.el('#workDepthSingleNote').textContent,/Only one AI is available.*Model tier and effort/)
+  // Preserve the difficulty at assignment even if the visible prompt changes.
+  assert.match(enSingle.el('#signal').textContent,/Difficulty · hard/)
+  assert.match(enSingle.el('#jobs .detail-head').textContent,/Difficulty · hard/)
+  assert.match(enSingle.el('#jobs .detail-tech').textContent,/Initial pick Codex · Difficulty · hard/)
   assert(enSingle.el('#jobs .detail-head').textContent.includes('Lean'))
   assert(!enSingle.el('#jobs .detail-head').textContent.includes('Economy'))
   assert(enSingle.el('#jobs .detail-tech').textContent.includes('Work depth · Lean'))

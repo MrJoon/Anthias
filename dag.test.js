@@ -411,6 +411,9 @@ test('보드 묶음은 추가 계획 호출 없이 한 모델에서도 선행 �
   const {job,cleanup}=setupRepo()
   t.after(cleanup)
   job.prompt='작업 보드 통합'
+  job.depth='thorough'
+  job.effort='auto'
+  job.crossReview=false
   job.boardTasks=[{title:'선행',prompt:'첫 문서 작성'},{title:'후속',prompt:'둘째 문서 작성',dependsOn:[0]}]
   const calls=[]
   const status=await workflow(job,()=>{},['Codex'],makeHealth(),new AbortController().signal,'',async(name,prompt,dir)=>{
@@ -421,5 +424,10 @@ test('보드 묶음은 추가 계획 호출 없이 한 모델에서도 선행 �
   })
   assert.equal(status,'완료')
   assert.equal(calls.length,2)
+  // Both lanes inherit the parent's depth, even when the board skips planning.
+  for(const step of job.steps){
+    assert.equal(step.model,'gpt-6.3-astra')
+    assert.equal(step.effort,'high')
+  }
   assert.equal(readFileSync(join(job.dir,'two.txt'),'utf8'),'onetwo')
 })

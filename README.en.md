@@ -47,7 +47,7 @@ There is no Anthias account or hosted service. It uses each tool's own sign-in a
 - **Multi-LLM Discuss** — Up to three AIs give opinions, challenge each other and settle on a conclusion.
 
 **Trust results**
-- **Work depth (Lean · Standard · Thorough)** — Adjust cross-review coverage, automatic fix passes, Discuss participant cap, default reasoning effort and routing strategy in one place. Lean picks lower-cost AIs first. Risky tasks such as authentication, payments, security or migrations keep cross-review even in Lean, and per-request modes always take precedence.
+- **Work depth (Lean · Standard · Thorough)** — Standard matches the model and effort to difficulty and reviews risky tasks and hard tasks spanning multiple files. Lean lowers the model tier and effort by one step and reviews only risky tasks. Thorough starts with the top tier and reviews every development task. Per-request mode, model and effort choices take priority.
 - **Develop + review** — One AI builds, another judges each requirement. Unmet items get one automatic fix in Standard (risky-only in Lean) and up to two in Thorough, with the same reviewer checking each fix.
 - **Blocked pushes** — Stops a push while a review item is unmet, or when risky work such as authentication or payments has no independent review.
 - **Unverified changes** — Changes that could not be checked are never shown as passed.
@@ -107,6 +107,7 @@ Open **Details** under the answer to see the steps and checks. Read the change u
 - **Never expose port 4317.** Remote access uses the authenticated port 4318. See [Security](SECURITY.md).
 
 **Not confirmed yet**
+- Unit tests and mock CLIs covered difficulty-based assignment and automatic review. Changes in accuracy and retries with live models remain unverified.
 - A full run on a physical Windows PC, and push or passkeys on a physical iPhone
 - Whether automatic routing saves quota compared with using one tool. You can [measure it yourself](docs/guide-en.md#measuring-subscription-quota-savings).
 - Real savings by Work depth. In a pilot on 2026-12-22 (8 small tasks, Lean and Standard twice each), both passed all 16 runs. Lean used 11% more tokens and cost 17% less in API-equivalent terms; the difference came from which AI was assigned rather than the depth. After the small-task split fix the same day, Standard and Thorough ran once each: both passed all 8. Thorough used 37% more tokens, about 2.2 times the API-equivalent cost and 68% more time, and its reviews found nothing to fix. Standard used 17% fewer tokens per task after the fix (about 60% fewer on the cache task). A follow-up with six tasks hiding commonly missed cases, run twice each, passed the hidden checks 10/12 in Standard and 12/12 in Thorough. Both Standard failures were built by Grok, which Thorough picked less often under quality-first routing. A second AI's review found and fixed a real problem only in the two-file money task. Thorough used 25% more tokens, 2.2 times the time and about 5 times the API-equivalent cost (Standard is undercounted because Grok cost is not recorded). The sample is too small to generalize.

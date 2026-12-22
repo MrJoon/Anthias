@@ -17,7 +17,7 @@ import {classify,categories,recommend,balance} from './routing.js'
 import {mountManagement} from './manage.js'
 import {dashboard,usageView} from './dashboard.js'
 import {estimate,models,plan,needsReview,publishBlock} from './planner.js'
-import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthBehavior,depthLabel,normalizeEffort,resolveDepth,resolveJobEffort} from './depth.js'
+import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthBehavior,depthLabel,difficultyLabel,normalizeEffort,resolveDepth,resolveJobEffort} from './depth.js'
 import {mountExtras} from './extras.js'
 import {showBrowser} from './browser.js'
 const $=s=>document.querySelector(s)
@@ -128,7 +128,7 @@ function monitor(data){
       meta.className='monitor-meta'
       const text=element(info,'p',item.prompt)
       text.className='monitor-prompt'
-      if(item.routing?.resetsSoon)element(info,'small',item.routing.name+' · '+uiLabel(SPARE_REASON))
+      showAssignment(info,item)
       const open=element(li,'button',uiLabel('상세'))
       open.type='button'
       open.className='light'
@@ -147,7 +147,7 @@ function monitor(data){
   if(job) element(signal,'p',job.prompt)
   else element(signal,'p',en?'Start a task to see the assigned agent and live stages here.':'작업을 요청하면 담당 에이전트와 진행 단계가 여기에 표시됩니다.')
   if(job){
-    if(job.routing?.resetsSoon)element(signal,'small',job.routing.name+' · '+uiLabel(SPARE_REASON))
+    showAssignment(signal,job)
     const stages=[['요청',job.remote?'원격':'로컬']]
     if(job.status==='승인 대기') stages.push(['승인','대기 중'])
     else {
@@ -171,6 +171,12 @@ function monitor(data){
     if(previous.length && last) element(signal,'small',previous.map(s=>s.name+' '+s.status).join(' · ')+' → '+last.name)
   }
 }
+function showAssignment(parent,job){
+  if(job.chat)return
+  const reasons=[difficultyLabel(job,inEnglish())]
+  if(job.routing?.resetsSoon)reasons.push(job.routing.name,uiLabel(SPARE_REASON))
+  element(parent,'small',reasons.join(' · '))
+}
 const money=n=>n==null?'비용 미제공':'≈ $'+n.toFixed(4)
 const count=n=>Number.isFinite(n)?n.toLocaleString('ko'):'—'
 const selection=()=>({mode:$('#mode').value,model:$('#model').value,effort:$('#effort').value})
@@ -182,8 +188,9 @@ function preview(){
   const discuss=raw.mode==='Discuss'
   const auto=['Auto','Review','Parallel','Discuss'].includes(raw.mode)
   const effectiveStrategy=(!context.remote&&$('#strategy')?.value)||context.routingPolicy?.strategy
-  const effectiveEffort=resolveJobEffort({...raw,manual:!auto,strategy:effectiveStrategy},{effort:context.effort})
-  const job={...raw,effort:effectiveEffort,prompt:$('#compose textarea').value,crossReview:context.order.length>1?(context.routingPolicy?.crossReview||undefined):false}
+  const depth=context.depth||resolveDepth({routing:context.routingPolicy,effort:context.effort})
+  const effectiveEffort=resolveJobEffort({...raw,depth,manual:!auto,strategy:effectiveStrategy},context)
+  const job={...raw,depth,effort:effectiveEffort,prompt:$('#compose textarea').value,crossReview:context.order.length>1?(context.routingPolicy?.crossReview||undefined):false}
   const parallel=job.mode==='Parallel'||job.mode==='Auto'&&/병렬|동시에|in parallel/i.test(job.prompt)
   const defaultLlm=context.remote?readRemoteDefaultLlm():context.mainChat
   const defaultName=defaultLlm?.name&&context.available.includes(defaultLlm.name)?defaultLlm.name:null
@@ -197,7 +204,7 @@ function preview(){
   const kind=classify(job.prompt)
   const rows=ranked(kind)
   const first=rows[0]
-  const discussMax=depthBehavior(context.depth||resolveDepth({routing:context.routingPolicy,effort:context.effort})).discussMax
+  const discussMax=depthBehavior(depth).discussMax
   const names=discuss?(context.remote?context.order:rows.map(r=>r.name)).slice(0,discussMax):auto?(context.remote?context.order:rows.map(r=>r.name)).slice(0,1):[job.mode]
   if(auto&&!discuss&&(parallel||job.mode==='Review'||(needsReview(job)&&!smallTalk(job.prompt)&&!explainOnly(job.prompt)))){
     const second=parallel?context.order.find(n=>n!==names[0]):ranked('review').find(r=>r.name!==names[0])?.name
@@ -206,7 +213,7 @@ function preview(){
   const box=$('#preview')
   box.replaceChildren()
   if(first&&auto){
-    const factors=[categories[kind]]
+    const factors=[categories[kind],difficultyLabel(job,inEnglish())]
     if(!context.remote)factors.push(first.reason)
     if(context.remote){
       if(defaultName)factors.push('기본 LLM · '+defaultName)
@@ -226,7 +233,7 @@ function preview(){
     if(discuss)element(box,'small','가용 AI가 독립 의견 · 교차 반박 후 합의안을 정리합니다.')
   }
   for(const [i,name] of names.entries()){
-    const pick=plan(job,name,i>0&&!parallel&&!discuss)
+    const pick=plan(job,name,i>0&&!parallel&&!discuss,{stats:auto?context.stats:undefined})
     const role=discuss?'의견':i&&!parallel?'검토':'개발'
     element(box,'b',role+' · '+(pick.model||name)+' · '+pick.effort)
     const samples=context.jobs.flatMap(j=>j.steps).filter(s=>s.status==='완료'&&s.role===role&&s.name===name&&s.effort===pick.effort&&s.model===pick.model&&s.usage?.usd!=null).slice(0,5)
@@ -311,8 +318,8 @@ function depthPanel(data){
     const single=data.available.length===1
     singleNote.hidden=!single
     singleNote.textContent=en
-      ?'Only one AI is available, so this changes only reasoning effort and automatic fix passes.'
-      :'사용 가능한 AI가 1개뿐이어서 추론 강도와 자동 수정 횟수만 바뀝니다.'
+      ?'Only one AI is available, so cross-review is skipped. Model tier and effort still change where supported, along with automatic fix limits.'
+      :'사용 가능한 AI가 1개여서 교차 검토는 생략합니다. 지원하는 모델 단계와 추론 강도, 자동 수정 횟수는 바뀝니다.'
   }
   const strategyNote=$('#workDepthStrategyNote')
   if(strategyNote){
@@ -934,7 +941,7 @@ function technical(card,j,keep){
   element(box,'p',uiLabel('세션')+' · '+(j.session||'기본')+' · '+j.mode)
   if(j.depth)element(box,'p',(inEnglish()?'Work depth':'작업 강도')+' · '+depthLabel(j.depth,inEnglish()))
   if(j.trial)element(box,'p','구독 한도 비교 · '+(j.trial.arm==='auto'?'최적화 Auto':'기준 배정'))
-  if(j.routing)element(box,'p','최초 추천 '+j.routing.name+' · '+uiLabel(j.routing.reason)+
+  if(j.routing)element(box,'p',(inEnglish()?'Initial pick ':'최초 추천 ')+j.routing.name+' · '+difficultyLabel(j,inEnglish())+' · '+uiLabel(j.routing.reason)+
     (j.routing.held?' · 다른 작업 예상 사용량 '+j.routing.held.toFixed(1)+'%p 반영':''))
   const rated=(j.steps||[]).filter(step=>step.scores)
   if(rated.length)element(box,'p',uiLabel('논의 상호 평가')+' · '+rated.map(step=>step.name+' → '+Object.entries(step.scores).map(([name,v])=>name+' '+v+'/5').join(', ')).join(' · '))

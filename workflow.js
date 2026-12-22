@@ -2,7 +2,7 @@ import {openPrompt} from './verify.js'
 import {run,invoke,REVIEW_LIMIT,stepLog} from './runner.js'
 import {git,branch,combine,holdReport,assertSafeConfig,reviewDiff} from './workspace.js'
 import {classify} from './public/routing.js'
-import {authorsOf,reviewRequest,plan,needsReview} from './public/planner.js'
+import {authorsOf,reviewRequest,plan,needsReview,autoReview,fileScope} from './public/planner.js'
 
 const PLAN_PROMPT=`도구와 파일을 사용하지 마세요. 다음 요청을 2~5개의 작업 DAG로 나눌 수 있으면 JSON 배열만 반환하세요.
 형식: [{"title":"짧은 제목","prompt":"구체적 지시 및 담당 파일","dependsOn":[0]}]
@@ -11,8 +11,6 @@ const PLAN_PROMPT=`도구와 파일을 사용하지 마세요. 다음 요청을 
 - 공통 분석은 한 번만 수행하고 필요한 작업들이 해당 분석에 의존하게 하세요.
 - 나눌 수 없으면 []만 반환하세요.\n`
 
-const FILE_TOKEN_RE=/\b[\w./-]+\.(?:(?:test|spec)\.[\w-]+|js|mjs|cjs|ts|tsx|jsx|json|css|html|py|go|rs|md|sql|yaml|yml)\b/gi
-const TEST_FILE_RE=/\.(?:test|spec)\.[\w-]+$/i
 const DOMAIN_PATTERNS=[
   /백엔드|서버|엔드포인트|라우트|미들웨어|데이터베이스|스키마|\b(?:api|db|backend|server|endpoint|database|schema)\b/i,
   /프론트|화면|레이아웃|컴포넌트|스타일|\b(?:ui|ux|css|frontend|component|page)\b/i,
@@ -47,15 +45,10 @@ export function shouldPlan(job){
   const bullets=(prompt.match(/^\s*(?:[-*•]|\d+[.)])\s+\S/gm)||[]).length
   if(bullets>=2)return 'complex'
   if(!prompt||TRIVIAL_EDIT_RE.test(prompt))return false
-  const files=new Set()
-  const domainPrompt=prompt.replace(FILE_TOKEN_RE,file=>{
-    if(TEST_FILE_RE.test(file))return ' '
-    files.add(file.toLowerCase())
-    return file
-  })
-  if(files.size>=2)return 'complex'
+  const {count,domainPrompt}=fileScope(prompt)
+  if(count>=2)return 'complex'
   const hasPhaseCue=PHASE_CUE_RE.test(prompt)
-  const singleFileWithoutSteps=files.size===1&&bullets===0&&!hasPhaseCue
+  const singleFileWithoutSteps=count===1&&bullets===0&&!hasPhaseCue
   if(prompt.length>=220&&!singleFileWithoutSteps)return 'complex'
   const domainHits=DOMAIN_PATTERNS.reduce((n,re)=>n+(re.test(domainPrompt)?1:0),0)
   const verbs=new Set((prompt.match(ACTION_VERB_RE)||[]).map(v=>v.toLowerCase()))
@@ -136,7 +129,8 @@ export function selectAgentCount(tasks,poolSize,job={}){
   if(upper<=1)return 1
   if(job.mode==='Parallel')return upper
   if((job.tokens>0&&job.tokens<=1500)||(job.usd>0&&job.usd<=0.01))return 1
-  if(job.effort==='low')return Math.min(2,upper)
+  // Lean used to store low on the job. Keep its concurrency cap with automatic effort.
+  if(job.effort==='low'||job.depth==='lean'&&job.effort==='auto')return Math.min(2,upper)
   if((job.tokens>0&&job.tokens<=4000)||(job.usd>0&&job.usd<=0.05))return Math.min(2,upper)
   const totalChars=tasks.reduce((sum,t)=>sum+String(t.prompt||'').length,0)
   if(tasks.length<=2&&totalChars<120)return Math.min(2,upper)
@@ -240,7 +234,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
     if(!parsed.ok){job.note='보드 작업의 중복과 의존성을 확인하세요.';return '통합 보류'}
   }else{
     const first=route?.({...job,category:'architecture'}).find(r=>activePool.includes(r.name))?.name||activePool[0]
-    const choice=plan({...job,effort:'low'},first)
+    const choice=plan(job,first)
     const planStep={...choice,name:first,role:'계획',status:'실행 중',started:Date.now()}
     job.steps.push(planStep)
     save()
@@ -318,6 +312,8 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
           category:classify(task.prompt),
           mode:'Auto',
           crossReview:false,
+          depth:job.depth,
+          model:job.model,
           effort:job.effort,
           defaultLlm:job.defaultLlm,
           steps:[],
@@ -365,7 +361,8 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
   const lastWaveAuthors=new Set(lastWave.flatMap(idx=>(lanes[idx]?.steps||[]).filter(s=>s.role==='개발'&&s.status==='완료').map(s=>s.name)))
   const reviewers=selectReviewers(reviewOnly?[...pool,reviewOnly]:pool,health,route,job,authors,lastWaveAuthors)
   const unusedReviewers=reviewers.filter(name=>!authors.has(name))
-  const shouldCrossReview=job.crossReview??(job.review!==false&&(job.review===true||needsReview(job)||Boolean(route)||unusedReviewers.length>0))
+  const defaultReview=job.depth?autoReview(job):needsReview(job)||Boolean(route)||unusedReviewers.length>0
+  const shouldCrossReview=job.crossReview??job.review??defaultReview
 
   if(shouldCrossReview&&reviewers.length){
     if(signal?.aborted)return '중단'
