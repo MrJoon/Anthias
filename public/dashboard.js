@@ -169,6 +169,7 @@ export function renderMeters(parent, state) {
   const grid = meterElement(doc, 'div', 'tide-grid');
   for (const name of names) {
     const q = state?.quota?.[name];
+    const reason=state?.quotaReasons?.[name];
     const five = pctOf(q?.five), week = pctOf(q?.week),plan=pctOf(q?.planRemaining);
     const active = activeLabel(state, name), paused = Boolean(state?.paused?.[name]);
     const unavailable=!available.includes(name)
@@ -186,9 +187,12 @@ export function renderMeters(parent, state) {
     const summary=unavailable&&week===null?t(status):t('주간')+' '+weekLabel+' · '+t(status)
     info.append(meterElement(doc,'strong',null,name),meterElement(doc,'small','tide-summary',summary))
     info.append(meterElement(doc,'span','tide-status',t(status)))
+    if(reason==='unsupported'||reason==='failed'){
+      info.append(meterElement(doc,'small','quota-missing',t(reason==='unsupported'?'한도 조회 미지원':'한도 조회 실패')))
+    }
     if(five===null&&week===null&&plan===null){
       meter.classList.add('unmeasured')
-      if(!unavailable)info.append(meterElement(doc,'small','quota-missing',en?'No quota reading':'한도 미측정'))
+      if(!unavailable&&!reason)info.append(meterElement(doc,'small','quota-missing',t('한도 미측정')))
     }else for(const [key,value,label] of plan!==null?[['plan',plan,'요금제']]:[['five',five,'5시간'],['week',week,'주간']]){
       const at=q?.[key+'ResetAt']
       const caption=meterElement(doc,'div','quota-caption')

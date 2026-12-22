@@ -28,20 +28,12 @@ These criteria help contributors and maintainers catch UI regressions before mer
 
 ## Automated Test Mapping
 
-Only existing tests are listed. `todo` items mark criteria not yet enforced by the current UI.
+Automated tests use synthetic data to check the UI and its state branches.
 
 ### Covered today
 
-- **Task 1 (Request & progress)**: `design-regression.test.js` (1/2/4 AIs × KO/EN submit, progress, assigned AIs), `conversation.test.js` (navigation, thread switch during submit), `concurrency-ui.test.js` (thread priority, queueing/cancel, drafts & attachments).
+- **Task 1 (Request & progress)**: `design-regression.test.js` (1/2/4 AIs × KO/EN submit, progress, assigned AIs, English chat roles and progress text), `conversation.test.js` (navigation, thread switch during submit), `concurrency-ui.test.js` (thread priority, queueing/cancel, drafts & attachments).
 - **Task 2 (Result & verification)**: `design-regression.test.js` (1/2/4 AIs × KO/EN four-state distinction, evidence, unconfirmed items), `detail.test.js` (verdicts, unverified/risky warnings, up to 3 unconfirmed items), `conversation.test.js` (cross-view status consistency), `judgment.test.js` & `review-gate.test.js` (verdict parsing/merging, risky & unverified push blocks).
-- **Task 3 (Approval & apply)**: `design-regression.test.js` (1/2/4 AIs × KO/EN approval details target/impact/actions, inbox prompt/buttons, diff review, apply confirmation & hash-matched apply), `conversation.test.js` & `concurrency-ui.test.js` (approval details impact note and disabled reasons under concurrency limits).
-- **Task 4 (Quota status)**: `design-regression.test.js` (1/2/4 AIs × KO/EN measured/unmeasured/disconnected labels & timestamps), `dashboard-usage.test.js` (plan vs 5h/weekly, pause messages in KO/EN), `tide.test.js` (4 CLIs, inactive vs unmeasured, per-card Claude timestamp).
+- **Task 3 (Approval & apply)**: `design-regression.test.js` (1/2/4 AIs × KO/EN approval details target/impact/actions, inbox impact and actions, filename and line counts above the diff, branch/file count/commit behavior before Apply, apply confirmation & hash-matched apply), `conversation.test.js` & `concurrency-ui.test.js` (approval details impact note and disabled reasons under concurrency limits).
+- **Task 4 (Quota status)**: `design-regression.test.js` (1/2/4 AIs × KO/EN measured/unmeasured/unsupported/failed/disconnected labels & timestamps), `dashboard-usage.test.js` (plan vs 5h/weekly, pause messages in KO/EN), `tide.test.js` (4 CLIs, inactive vs unmeasured, per-card Claude timestamp).
 - **Language & mobile static rules**: `i18n.test.js` (EN static/dynamic labels, user content preserved), `mobile-style.test.js` (44px mobile targets, static 4.5:1 light/dark contrast), `mobile-layout.test.js` (remote iPhone dark mode hints/guide/usage).
-
-### Not yet covered (`design-regression.test.js` `todo`)
-
-- **Task 1**: English chat progress text still contains Korean (`timeline()` in `public/conversation.js` does not translate roles or `"진행 중…"`).
-- **Task 3**: Approval inbox does not explain what approving changes (`public/station.js` omits the impact note shown in details).
-- **Task 3**: Compare changes dialog has no separate target file list outside `#patch`.
-- **Task 3**: Compare changes dialog only shows impact on original files in the confirmation prompt after clicking Apply.
-- **Task 4**: Quota cards do not distinguish unsupported providers from failed checks (`readQuota()` in `quota.js` drops the reason, so both show "No quota reading").

@@ -29,6 +29,9 @@
 
 ### Changed
 
+- English chat translates AI roles and work-in-progress messages. The approval inbox explains where approved tasks run.
+- Compare changes lists each file and its added and deleted lines above the diff. Before Apply, it shows the original branch, file count and whether Apply creates a commit.
+- Quota cards distinguish unsupported checks from failed lookups. Claude still shows the last successful balance and its timestamp after a failed check.
 - Replaced the design scorecard with pass/block criteria for pre-merge UI reviews and added regression tests for setups with one, two or four AIs.
 - Claude quota is checked at server startup, at the end of tasks that use Claude, after a reported token threshold during a task, on CLI limit errors, after known resets and every 30 minutes otherwise. Checks are at least two minutes apart and failures retry after 5, 10 and then 30 minutes. The dashboard keeps the last successful balance and its timestamp. Task details show estimated Claude quota use only when a fresh reading is taken right after completion.
 - The conversation list shows what each conversation is doing, and **Needs attention** gathers approvals, open findings and results waiting to be applied.

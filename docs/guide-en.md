@@ -66,7 +66,7 @@ Select **EN** at the top of the screen to use English. Some messages from checks
 
 The dashboard and automatic routing use Claude’s five-hour and weekly balances and reset times. Anthias reads Claude Code’s valid sign-in token without storing or refreshing it. Anthias checks at server startup, when a chat, development or review task that used Claude finishes, when a Claude stage hits a limit, and after a known five-hour or weekly reset. Otherwise it checks every 30 minutes. During a task, it checks once when reported input, output and cache-write tokens (cache reads excluded) since the last check reaches 200,000 tokens. Set the server environment variable `ANTHIAS_CLAUDE_QUOTA_TOKENS` to change that threshold.
 
-Checks are at least two minutes apart, including after a CLI limit error. Triggers within that interval share the next check. After authentication, rate limit or other request failures, retries wait 5, 10 and then 30 minutes. The dashboard keeps the last successful reading with its measurement time. Claude’s estimated quota use (≈) appears only when a fresh reading succeeds immediately after the task finishes.
+Checks are at least two minutes apart, including after a CLI limit error. Triggers within that interval share the next check. After authentication, rate limit or other request failures, retries wait 5, 10 and then 30 minutes. Quota cards distinguish **Quota check unsupported** from **Quota check failed**. For Claude, the dashboard keeps the last successful reading and its measurement time when a check fails. Claude’s estimated quota use (≈) appears only when a fresh reading succeeds immediately after the task finishes.
 
 ## Troubleshooting
 
@@ -108,7 +108,7 @@ Choose how a task runs from **Task options**, opened from the model label in the
 | Parallel | A plan splits the work into two to five tasks and combines the changes. |
 | Multi-LLM Discuss | Up to three AIs (up to two in Lean) give opinions, respond to each other and settle on a conclusion. No files change. |
 
-Anthias blocks a push while an item is unmet or when a risky task has no independent review. A review in which nothing could be confirmed does not count. Unmet items stay open when you continue the task, until a new review confirms each one. **Unverified** means no tests ran and some changes could not be syntax-checked: no supported file, code such as Python or TypeScript, or more than 100 files, so pushing asks you to confirm once more. Completed tasks with unmet review items appear as **Needs fixes** and unverified ones as **Unverified** across chat, recent status, task details and notifications. Pending approval details explain that approving runs the AI in a separate working copy, and explain when approval has to wait, and up to three unconfirmed review items are summarized without expanding. Applying to your own files follows the rules in [Apply a result](#apply-a-result).
+Anthias blocks a push while an item is unmet or when a risky task has no independent review. A review in which nothing could be confirmed does not count. Unmet items stay open when you continue the task, until a new review confirms each one. **Unverified** means no tests ran and some changes could not be syntax-checked: no supported file, code such as Python or TypeScript, or more than 100 files, so pushing asks you to confirm once more. Completed tasks with unmet review items appear as **Needs fixes** and unverified ones as **Unverified** across chat, recent status, task details and notifications. The approval inbox and task details explain that approval runs the AI in a separate working copy. Details also explain when approval has to wait and summarize up to three unconfirmed review items. Applying to your own files follows the rules in [Apply a result](#apply-a-result).
 
 Routing learns from your ratings. If you do not rate, it uses whether you applied or undid the change, test results and unmet items at half weight. Sign-in, permission, command option and network failures do not count against an AI. In discussions, participants rate each other and those scores have a small effect on similar work.
 
@@ -138,7 +138,7 @@ A follow-up development request in the same conversation starts from the earlier
 
 ## Apply a result
 
-Open **Details → Compare changes** and read the change first.
+Open **Details → Compare changes** to see each file’s added and deleted lines above the diff. Above **Apply**, review the original branch, file count and whether applying creates a commit.
 
 | Button | Result |
 |---|---|

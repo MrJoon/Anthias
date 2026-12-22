@@ -111,6 +111,15 @@ test('반영 관문과 최신 원본 옮기기',async t=>{
   for(const action of ['apply','commit'])assert.equal((await control(failed,action,{hash:failedHash,acceptUnmet:true},409)).error,'validation_failed')
   const old=await diff(second)
   assert.deepEqual(old.source,{clean:true,moved:false})
+  assert.equal(old.sourceBranch,null)
+  assert.equal(old.target,null)
+  assert.deepEqual(old.files,[
+    {path:'binary.dat',added:null,deleted:null},
+    {path:'delete.js',added:0,deleted:1},
+    {path:'new.js',added:1,deleted:0},
+    {path:'renamed.js',added:0,deleted:0},
+    {path:'second.js',added:1,deleted:1},
+  ])
   const blocked=await control(second,'apply',{hash:old.hash},409)
   assert.equal(blocked.error,'unmet_verdict')
   assert.equal((await control(second,'apply',{hash:old.hash,acceptUnmet:'true'},409)).error,'unmet_verdict')

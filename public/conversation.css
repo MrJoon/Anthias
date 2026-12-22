@@ -446,6 +446,9 @@ body:has(#login:not([hidden])) header{visibility:hidden}
 #approvalBox{background:var(--mist);padding:10px 20px;max-height:35dvh;overflow:auto;flex:none;overflow-wrap:anywhere}
 #approvalBox summary{font-weight:600;color:var(--brand)}
 #approvalBox .manage-row strong{font-size:14px;white-space:pre-wrap}
+#approvalBox .detail-note{flex-basis:100%;margin:0;font-size:13px;color:var(--quiet)}
+#approvalBox summary,#approvalBox button{min-height:44px;min-width:44px}
+#approvalBox summary{align-content:center}
 #teamSettings,#delivery{margin-block:12px;overflow-wrap:anywhere}
 #delivery .manage-row{padding-top:0}
 #teamSettings p,.execution p,#quotaChart small,.station p{font-size:14px;color:var(--quiet);line-height:1.55}

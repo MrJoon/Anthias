@@ -406,7 +406,7 @@ function timeline(rows){
     const prompt=add(pair,'div','request')
     if(j.attachments?.length){
       const files=add(prompt,'ul','sent-files')
-      files.setAttribute('aria-label','첨부 파일')
+      files.setAttribute('aria-label',tr('첨부 파일'))
       for(const f of j.attachments)add(files,'li','',f.name)
     }
     const q=add(prompt,'div','question',j.prompt)
@@ -415,7 +415,7 @@ function timeline(rows){
       const sync=()=>{
         const open=expanded.has(j.id)
         q.classList.toggle('excerpt',!open)
-        toggle.textContent=open?'접기':'전체 보기'
+        toggle.textContent=tr(open?'접기':'전체 보기')
         toggle.setAttribute('aria-expanded',String(open))
       }
       toggle.onclick=()=>{expanded.has(j.id)?expanded.delete(j.id):expanded.add(j.id);sync()}
@@ -427,13 +427,13 @@ function timeline(rows){
     head.hidden=status==='완료'
     if(!head.hidden)add(head,'span','phase',tr(status))
     const last=finalStep(j)
-    const running=j.steps.filter(s=>s.status==='실행 중').map(s=>s.name+' · '+s.role)
+    const running=j.steps.filter(s=>s.status==='실행 중').map(s=>s.role?s.name+' · '+tr(s.role):s.name)
     const body=add(reply,'div','prose')
     if(j.status==='대기열'){
       const why=waitReasonText(j.waiting,data.limits,j)
       const whenNote=j.when&&j.when>Date.now()?(english()?` · Scheduled ${new Date(j.when).toLocaleString('en')}`:` · 예약 ${new Date(j.when).toLocaleString('ko')}`):''
       body.textContent=english()?`Queued · Waiting: ${why}${whenNote}`:`대기열에 등록됨 · ${why} 대기 중${whenNote}`
-    }else if(running.length)body.textContent=running.join(' / ')+' 진행 중…'
+    }else if(running.length)body.textContent=running.join(' / ')+' '+tr('진행 중…')
     else {
       const lanes=j.steps.filter(s=>s.role==='개발'&&s.status==='완료'&&s.text)
         .filter(s=>s.lane||s.task||j.parts?.length>1||j.plan?.length>1)
@@ -442,14 +442,14 @@ function timeline(rows){
           add(body,'h3','',step.taskTitle||step.name)
           renderReply(body,step.text)
         }
-      }else renderReply(body,last?.text||j.note||j.status)
+      }else renderReply(body,last?.text||j.note||tr(j.status))
     }
     if(j.status==='검토 필요'&&j.note&&last?.text)add(reply,'p','footnote',j.note)
     const transfer=j.steps.findLast(s=>s.handoff)
-    if(transfer)add(reply,'p','footnote',transfer.handoff.from+' · '+transfer.handoff.reason+' → '+transfer.name)
+    if(transfer)add(reply,'p','footnote',transfer.handoff.from+' · '+tr(transfer.handoff.reason)+' → '+transfer.name)
     const meta=add(reply,'div','footnote')
-    if(j.source==='orca')add(meta,'span','sourceBadge','Orca 동기화')
-    if(j.mode==='Discuss')add(meta,'span','sourceBadge','다중 논의')
+    if(j.source==='orca')add(meta,'span','sourceBadge',tr('Orca 동기화'))
+    if(j.mode==='Discuss')add(meta,'span','sourceBadge',tr('다중 논의'))
     const line=usageLine(j)
     if(line)for(const item of line.split('  /  '))add(meta,'span','usageItem',item)
     if(j.status==='대기열'&&!data.remote){
@@ -463,15 +463,15 @@ function timeline(rows){
         }finally{cancel.disabled=false}
       }
     }
-    const button=add(meta,'button','light openDetails',j.status==='승인 대기'?(data.remote?'승인 대기':'승인 검토'):'상세')
+    const button=add(meta,'button','light openDetails',tr(j.status==='승인 대기'?(data.remote?'승인 대기':'승인 검토'):'상세'))
     button.onclick=()=>show('detail',j.id)
     if(!running.length&&last?.text&&navigator.clipboard?.writeText){
-      const copy=add(meta,'button','light copyReply','복사')
-      copy.setAttribute('aria-label','답변 복사')
+      const copy=add(meta,'button','light copyReply',tr('복사'))
+      copy.setAttribute('aria-label',tr('답변 복사'))
       copy.onclick=async()=>{
-        try{await navigator.clipboard.writeText(body.innerText);copy.textContent='복사됨';copy.classList.add('copied')}
-        catch{copy.textContent='복사 실패';copy.classList.add('copied')}
-        setTimeout(()=>{copy.classList.remove('copied');copy.textContent='복사'},1600)
+        try{await navigator.clipboard.writeText(body.innerText);copy.textContent=tr('복사됨');copy.classList.add('copied')}
+        catch{copy.textContent=tr('복사 실패');copy.classList.add('copied')}
+        setTimeout(()=>{copy.classList.remove('copied');copy.textContent=tr('복사')},1600)
       }
     }
   }

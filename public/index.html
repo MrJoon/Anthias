@@ -196,6 +196,10 @@
 <dialog id="review">
   <form method="dialog"><div class="strip"><b>변경 비교</b><button>닫기</button></div></form>
   <button type="button" class="light" id="reviewLatest" hidden>최신 결과 보기</button>
+  <div id="reviewFiles" hidden>
+    <b id="reviewFilesLabel">대상 파일</b>
+    <ul aria-labelledby="reviewFilesLabel"></ul>
+  </div>
   <pre id="patch"></pre>
   <p id="reviewStatus" class="detail-note" role="status" hidden></p>
   <ul id="reviewConflicts" hidden></ul>
@@ -209,8 +213,9 @@
     <input id="commitMessage" type="text" maxlength="180">
     <p class="detail-note">커밋 훅은 실행되지 않습니다.</p>
   </div>
+  <p id="reviewImpact" class="detail-note" translate="no" hidden></p>
   <div class="actions">
-    <button id="apply" type="button">반영</button>
+    <button id="apply" type="button" aria-describedby="reviewImpact">반영</button>
     <button id="commit" type="button" hidden>반영하고 커밋</button>
     <button id="publish" type="button" hidden>푸시</button>
     <button id="port" type="button" hidden>최신 원본에 맞추기</button>

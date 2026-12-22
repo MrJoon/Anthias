@@ -41,6 +41,12 @@ test('모바일 터치 영역과 입력 행 높이를 유지하는 스타일을 
   assert.equal(parseInt(send.height)+2*parseInt(send.margin),parseInt(input.height))
   assert.equal(style('#quickOptions',rules).position,'fixed')
   assert.equal(style('.range-tabs',rules)['flex-wrap'],'wrap')
+  const review=postcss.parse(readFileSync(new URL('./public/style.css',import.meta.url),'utf8')).nodes
+  assert.equal(style('#reviewFiles li span',review)['min-width'],'0')
+  assert.equal(style('#reviewFiles li span',review)['overflow-wrap'],'anywhere')
+  assert.equal(style('#reviewFiles small',review).flex,'none')
+  assert.equal(style('#review button',review)['min-height'],'44px')
+  assert.equal(style('#approvalBox button')['min-height'],'44px')
 })
 
 test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 이상이다',()=>{
@@ -61,6 +67,7 @@ test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 �
     check('개발 중',style('#meters .tide-meter.active .tide-status').color,'var(--st-card)',chip.background)
     const dashSurface=style(theme+' #surface:has(#dashPage:not([hidden]))').background||'var(--canvas)'
     check('승인 요청함',style('#approvalBox summary').color,dashSurface,'var(--mist)')
+    check('승인 영향 안내',style('#approvalBox .detail-note').color,dashSurface,'var(--mist)')
     check('대시보드 버튼',style('#surface :is(#toolsPage,#prefsPage,#dashPage) button.light:not([aria-pressed])').color,dashSurface,'var(--pill)')
     check('설정 안내문',style('#hint').color,'var(--paper)')
     check('파란 버튼','#ffffff','var(--bubble)')

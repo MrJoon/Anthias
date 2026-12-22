@@ -25,7 +25,7 @@ import fs from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import {workflow,over} from './workflow.js'
-import {prepare,prepareContinuation,readPatch,stamp,settle,unresolved,changes,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,WorkspaceError,project as register} from './workspace.js'
+import {prepare,prepareContinuation,readPatch,stamp,settle,unresolved,changes,comparison,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,WorkspaceError,project as register} from './workspace.js'
 import {metrics,isSynced} from './metrics.js'
 import {discover,providerStatus,verify} from './providers.js'
 import {categories,learn,recommend,classify} from './public/routing.js'
@@ -63,7 +63,7 @@ function saveSettings(){
   fs.renameSync(settingsPath+'.tmp',settingsPath)
 }
 const verified=new Set()
-let available=[],providers=[],quota={},checkedAt=0,scanning,queue,claudeAccountStatus
+let available=[],providers=[],quota={},quotaReasons={},checkedAt=0,scanning,queue,claudeAccountStatus
 let catalog={models:{},versions:{}}
 const readingsPath=base+'/quota-history.json'
 let readings=fs.existsSync(readingsPath)?JSON.parse(fs.readFileSync(readingsPath,'utf8')):[]
@@ -100,7 +100,7 @@ function scan(){
 }
 function scanProviders(){
   if(!scanning)scanning=discover(settings.enabled,verified,claudeQuota).then(result=>{
-    ;({available,providers,quota,checkedAt,claudeAccountStatus}=result)
+    ;({available,providers,quota,quotaReasons,checkedAt,claudeAccountStatus}=result)
     const {Claude:cachedClaude,...otherQuota}=quota
     const cached=claudeQuota.cached()
     if(cached!==cachedClaude&&cached.checkedAt!==undefined)updateClaude(cached)
@@ -425,7 +425,7 @@ async function start(job,controller,ticket){
   const latest={}
   let claudeTask
   const measure=async names=>{
-    const readings=await readQuota(names,claudeQuota)
+    const {quota:readings}=await readQuota(names,claudeQuota)
     const {Claude,...otherQuota}=readings
     Object.assign(latest,otherQuota)
     jobNotifier(job).observeQuota(otherQuota)
@@ -915,7 +915,7 @@ function handler(external){
       if(porting.has(job.id))return reply(409,integrationBusy)
       const root=current().root
       try{
-        const patch=changes(job),source=sourceState(job,root)
+        const patch=comparison(job,root),source=sourceState(job,root)
         const appliedDirty=Boolean(job.applied&&!job.commit&&!source.moved&&appliedSourceDirty(job,root))
         return reply(200,{...patch,target:destination(root),source,appliedDirty,
           validation:job.validation,quality:job.quality,unmet:unmetVerdicts(job)})
@@ -936,6 +936,7 @@ function handler(external){
     if(req.method==='GET' && req.url==='/state'){
       const directShared=Boolean(shareDirectChat&&slackSession?.direct)
       const data={routingPolicy:settings.routing,depth:resolveDepth(settings),effort:normalizeEffort(settings.effort),project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
+        quotaReasons:{...quotaReasons,Claude:providers.some(p=>p.name==='Claude'&&p.installed&&p.enabled)?claudeQuota.reason():undefined},
         order:route({prompt:'',remote}).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared)}
       if(remote){
         const {auto,crossReview,fallback,strategy}=settings.routing

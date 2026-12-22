@@ -110,6 +110,21 @@ export function changes(job){
   const {diff,hash}=currentPatch(job)
   return {diff:diff.toString('utf8'),hash}
 }
+export function comparison(job,root){
+  const {diff,hash}=currentPatch(job)
+  const stats=diff.length?git(job.dir,['apply','--numstat','-z','-'],diff):''
+  // With -z, a rename prints "added\tdeleted\t" and then the old and new paths as separate fields.
+  const fields=stats.split('\0'),files=[]
+  for(let i=0;i<fields.length;i++){
+    const row=/^([\d-]+)\t([\d-]+)\t([\s\S]*)$/.exec(fields[i])
+    if(!row)continue
+    let path=row[3]
+    if(!path){path=fields[i+2];i+=2}
+    if(path)files.push({path,added:row[1]==='-'?null:Number(row[1]),deleted:row[2]==='-'?null:Number(row[2])})
+  }
+  const sourceBranch=userGit(root,['branch','--show-current']).trim()||null
+  return {diff:diff.toString('utf8'),hash,files,sourceBranch}
+}
 // Tells whether a failed call still left edits behind.
 export function stamp(dir){
   if(!dir)return

@@ -12,14 +12,14 @@ const cases=[1,2,4].flatMap(count=>['ko','en'].map(lang=>({count,lang,
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 let boots=0
 
-async function boot(t,{count,lang,jobs=[],quota={},checkedAt,diff,onPost}){
+async function boot(t,{count,lang,jobs=[],quota={},quotaReasons={},checkedAt,diff,onPost}){
   const {window}=new JSDOM(readFileSync('public/index.html','utf8'),{url:'http://localhost:4317'})
   window.localStorage.setItem('anthias.intro.v1','done')
   window.localStorage.setItem('anthias.language',lang)
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
   window.HTMLDialogElement.prototype.close=function(){this.open=false}
   const names=NAMES.slice(0,count)
-  const state={jobs,quota,checkedAt,remote:false,available:names,order:names,projectId:'p',project:'demo',projects:[],
+  const state={jobs,quota,quotaReasons,checkedAt,remote:false,available:names,order:names,projectId:'p',project:'demo',projects:[],
     limits:{session:1,project:2,server:3,provider:2},preferred:{},stats:{},slack:{},
     providers:NAMES.map((name,i)=>i<count
       ?{name,installed:true,enabled:true,ready:true,status:'사용 가능'}
@@ -74,11 +74,6 @@ function shown(node,label){
   assert.notEqual(text,'',label+' 문구 없음')
   return text
 }
-function visibleText(root,skip){
-  const copy=root.cloneNode(true)
-  for(const node of copy.querySelectorAll('[hidden]'+(skip?','+skip:'')))node.remove()
-  return copy.textContent
-}
 const buttonNamed=(root,...labels)=>[...root.querySelectorAll('button')].find(b=>labels.includes(b.textContent.trim()))
 
 // 1. Send a request and see who is working on it.
@@ -120,12 +115,10 @@ for(const {count,lang,title} of cases)test('요청을 보내면 진행 상태와
   })
 })
 
-test('영어 화면의 대화 진행 문구에 한국어가 남지 않는다',{
-  todo:'public/conversation.js의 timeline()이 역할과 "진행 중…"을 번역하지 않는다',
-},async t=>{
-  const {el}=await boot(t,{count:1,lang:'en',jobs:[{id:'run',prompt:'Fix the readme',status:'실행 중',mode:'Auto',date:100,
-    steps:[{name:'Codex',role:'개발',status:'실행 중'}]}]})
-  assert.doesNotMatch(shown(el('#messages .reply .prose'),'진행 문구'),/[가-힣]/)
+test('영어 화면의 대화 진행 문구에 한국어가 남지 않는다',async t=>{
+  const {el}=await boot(t,{count:2,lang:'en',jobs:[{id:'run',prompt:'Fix the readme',status:'실행 중',mode:'Auto',date:100,
+    steps:[{name:'Codex',role:'개발',status:'실행 중'},{name:'Claude',role:'검토',status:'실행 중'}]}]})
+  assert.equal(shown(el('#messages .reply .prose'),'진행 문구'),'Codex · Develop / Claude · Review in progress…')
 })
 
 // 2. Tell finished, needs fixes, unverified and failed apart, with the evidence for each.
@@ -192,11 +185,18 @@ for(const {count,lang,title} of cases)test('실행 승인 화면에 대상·담�
   }
 })
 
-test('승인 요청함에서도 승인하면 무엇이 바뀌는지 보인다',{
-  todo:'public/station.js의 승인 요청함은 요청과 버튼만 있고 영향 안내가 없다. 상세 화면에는 있다',
-},async t=>{
-  const {el}=await boot(t,{count:1,lang:'ko',jobs:[waiting(1)]})
-  assert.match(visibleText(el('#approvalBox')),/원본/)
+for(const lang of ['ko','en'])test('승인 요청함에서도 승인하면 무엇이 바뀌는지 보인다 · '+lang,async t=>{
+  const job=waiting(1)
+  const {el,all,sent}=await boot(t,{count:1,lang,jobs:[job,{...job,id:'other',prompt:'README 수정',date:99}]})
+  el('#approvalBox details').open=true
+  for(const row of all('#approvalBox .manage-row')){
+    const approve=row.querySelector('button')
+    const note=row.querySelector('.detail-note')
+    assert.equal(approve.getAttribute('aria-describedby'),note.id)
+    assert.match(shown(note,'실행 영향'),lang==='ko'?/별도 작업 복사본.*원본은 반영/:/separate copy.*Apply to update the original files/)
+  }
+  await el('#approvalBox .manage-row button').onclick()
+  assert.deepEqual(sent.at(-1),{url:'/decision',body:{id:job.id,action:'approve'}})
 })
 
 // 3b. Apply exactly the change that was shown.
@@ -220,10 +220,12 @@ deleted file mode 100644
 @@ -1 +0,0 @@
 -export {}
 `
-async function compare(t,{count,lang}){
+async function compare(t,{count,lang,sourceBranch='main'}){
   const names=NAMES.slice(0,count)
   const app=await boot(t,{count,lang,
-    diff:{hash:'shown-hash',diff:patch,target:{branch:'main'},source:{clean:true,moved:false},validation:{ok:true}},
+    diff:{hash:'shown-hash',diff:patch,files:[
+      {path:files[0],added:1,deleted:1},{path:files[1],added:1,deleted:0},{path:files[2],added:0,deleted:1}
+    ],sourceBranch,target:null,source:{clean:true,moved:false},validation:{ok:true}},
     jobs:[{id:'pay',prompt:'수수료 변경',status:'완료',mode:'Auto',date:100,baseCommit:'base',changed:true,validation:{ok:true},
       steps:names.map((name,i)=>({name,role:i?'검토':'개발',status:'완료',text:'완료'}))}]})
   await buttonNamed(app.el('#jobs'),'변경 비교','Compare changes').onclick()
@@ -251,19 +253,21 @@ for(const {count,lang,title} of cases)test('변경 비교는 모든 대상 파�
   assert.equal(review.open,false)
 })
 
-test('변경 비교에 diff와 별도로 대상 파일 목록이 있다',{
-  todo:'#review에는 diff 원문만 있고 파일 목록이 없다. 긴 diff에서는 끝까지 읽어야 범위를 알 수 있다',
-},async t=>{
-  const {el}=await compare(t,{count:1,lang:'ko'})
-  const text=visibleText(el('#review'),'#patch')
-  for(const file of files)assert(text.includes(file),file)
+test('변경 비교에 diff 위로 대상 파일 이름과 추가·삭제 줄 수가 보인다',async t=>{
+  const {el,all,window}=await compare(t,{count:1,lang:'ko'})
+  assert(el('#reviewFiles').compareDocumentPosition(el('#patch'))&window.Node.DOCUMENT_POSITION_FOLLOWING)
+  const rows=all('#reviewFiles li')
+  assert.deepEqual(rows.map(row=>shown(row.querySelector('span'),'파일 이름')),files)
+  assert.deepEqual(rows.map(row=>shown(row.querySelector('small'),'추가·삭제 줄 수')),['+1 / −1','+1 / −0','+0 / −1'])
 })
 
-test('변경 비교에서 반영 버튼을 누르기 전에 원본에 미치는 영향이 보인다',{
-  todo:'영향은 반영 버튼을 누른 뒤 확인 창에서만 안내한다',
-},async t=>{
-  const {el}=await compare(t,{count:1,lang:'ko'})
-  assert.match(visibleText(el('#review'),'#patch'),/원본/)
+for(const lang of ['ko','en'])test('변경 비교에서 반영 버튼을 누르기 전에 원본에 미치는 영향이 보인다 · '+lang,async t=>{
+  const {el,asked,window}=await compare(t,{count:1,lang,sourceBranch:lang==='en'?'개발':'main'})
+  const impact=el('#reviewImpact'),apply=el('#apply')
+  assert(impact.compareDocumentPosition(apply)&window.Node.DOCUMENT_POSITION_FOLLOWING)
+  assert.equal(apply.getAttribute('aria-describedby'),impact.id)
+  assert.match(shown(impact,'반영 영향'),lang==='ko'?/원본.*main.*파일 3개.*커밋 생성 안 함/:/Original working tree.*개발.*3 files.*No commit/)
+  assert.equal(asked.length,0)
 })
 
 // 4. Read each AI's limit, or why there is no reading.
@@ -309,6 +313,12 @@ for(const {count,lang,title} of cases)test('한도 카드는 측정값·미측�
   }
 })
 
-test('한도 카드는 미지원과 조회 실패를 서로 다른 문구로 구분한다',{
-  todo:'quota.js의 readQuota()가 빈 결과의 원인을 버려 화면은 둘 다 "한도 미측정"으로 표시한다. 상태 데이터에 원인이 생기면 본문을 작성한다',
+for(const lang of ['ko','en'])test('한도 카드는 미지원과 조회 실패를 서로 다른 문구로 구분한다 · '+lang,async t=>{
+  const {el,all}=await boot(t,{count:4,lang,quota:{Claude:{five:80,checkedAt:Date.now()}},
+    quotaReasons:{Codex:'unsupported',Claude:'failed',Gemini:'failed'}})
+  el('[data-screen=dash]').click()
+  const labels=all('#meters .quota-missing').map(node=>shown(node,'조회 상태'))
+  assert.deepEqual(labels,lang==='ko'?['한도 조회 미지원','한도 조회 실패','한도 조회 실패','한도 미측정']
+    :['Quota check unsupported','Quota check failed','Quota check failed','No quota reading'])
+  assert.equal(shown(el('#meters [data-provider=Claude] .quota-caption b'),'마지막 잔량'),'80%')
 })

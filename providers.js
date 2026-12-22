@@ -32,7 +32,7 @@ export async function discover(enabled,verified,claude){
     return {name,installed:!!path,enabled:enabled[name]!==false}
   }))
   const names=rows.filter(r=>r.installed&&r.enabled).map(r=>r.name)
-  const [quota,statuses]=await Promise.all([
+  const [{quota,quotaReasons},statuses]=await Promise.all([
     readQuota(names,claude),
     Promise.all(names.map(async name=>{
       const {cmd,statusArgs}=adapters[name]
@@ -47,7 +47,7 @@ export async function discover(enabled,verified,claude){
     return providerStatus(row,q,accountStatus)
   })
   const claudeAccountStatus=adapters.Claude.status(statuses.Claude,undefined,true)
-  return {quota,checkedAt,providers,available:providers.filter(p=>p.ready).map(p=>p.name),claudeAccountStatus}
+  return {quota,quotaReasons,checkedAt,providers,available:providers.filter(p=>p.ready).map(p=>p.name),claudeAccountStatus}
 }
 
 // Model calls are only made by the explicit local connection test.

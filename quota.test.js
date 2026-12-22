@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {createClaudeReader,parseClaudeUsage,parseGrokQuota,quotaChange,readQuota} from './quota.js'
 import {outputReader} from './usage.js'
 
@@ -16,7 +19,33 @@ test('Grok missing or invalid usage does not count as exhausted',async()=>{
     assert.deepEqual(parseGrokQuota(JSON.stringify(input)),{})
   }
   assert.deepEqual(parseGrokQuota('not JSON'),{})
-  assert.deepEqual(await readQuota([]),{})
+  assert.deepEqual(await readQuota([]),{quota:{},quotaReasons:{}})
+})
+
+test('한도 조회는 CLI 미지원과 실행 실패를 잔량과 별도로 반환한다',{skip:process.platform==='win32'},async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'anthias-quota-'))
+  const savedPath=process.env.PATH
+  process.env.PATH=dir
+  t.after(()=>{
+    process.env.PATH=savedPath
+    rmSync(dir,{recursive:true,force:true})
+  })
+  const cli=(name,script)=>writeFileSync(join(dir,name),'#!/bin/sh\n'+script,{mode:0o700})
+  cli('codex',`printf '%s\\n' '{"id":2,"error":{"code":-32601}}'`)
+  cli('agy',`printf '%s\\n' "error: unrecognized command 'usage'" >&2; exit 2`)
+  cli('grok','exit 1')
+  assert.deepEqual(await readQuota(['Codex','Gemini','Grok','No reader']),{
+    quota:{},quotaReasons:{Codex:'unsupported',Gemini:'unsupported',Grok:'failed','No reader':'unsupported'}
+  })
+  cli('grok',`printf '%s\\n' '{"status":"ok","usedPercent":100}'`)
+  assert.deepEqual(await readQuota(['Grok']),{quota:{Grok:{planRemaining:0}},quotaReasons:{}})
+  for(const [message,reason] of [
+    ['Invalid request: unknown variant "account/rateLimits/read", expected one of "initialize"','unsupported'],
+    ['authentication required to read rate limits','failed']
+  ]){
+    cli('codex',`printf '%s\\n' '${JSON.stringify({id:2,error:{code:-32600,message}})}'`)
+    assert.deepEqual(await readQuota(['Codex']),{quota:{},quotaReasons:{Codex:reason}})
+  }
 })
 
 test('Claude는 정밀 사용률을 우선하고 유효한 잔여율과 초기화 시각만 반환한다',()=>{
@@ -80,15 +109,15 @@ test('Claude 서버 시작은 한 번만 조회하고 일반 스캔과 Claude �
     assert.deepEqual(opts.headers,{Authorization:'Bearer mock','anthropic-beta':'oauth-2025-04-20'})
     return Response.json({five_hour:{utilization:1},secret:'private'})
   })
-  assert.deepEqual(await readQuota(['Claude'],reader),{})
+  assert.deepEqual(await readQuota(['Claude'],reader),{quota:{},quotaReasons:{}})
   const startup=reader.start()
   const duplicate=reader.start()
   assert.equal(duplicate,undefined)
   assert.deepEqual(await startup,{five:99,checkedAt:0})
   for(const time of [2,5,10,29.99]){
     await advance(time*minute)
-    assert.deepEqual(await readQuota(['Claude'],reader),{Claude:{five:99,checkedAt:0}})
-    assert.deepEqual(await readQuota([],reader),{})
+    assert.deepEqual(await readQuota(['Claude'],reader),{quota:{Claude:{five:99,checkedAt:0}},quotaReasons:{}})
+    assert.deepEqual(await readQuota([],reader),{quota:{},quotaReasons:{}})
   }
   assert.deepEqual(calls,[0])
   await advance(30*minute)
@@ -198,12 +227,14 @@ test('Claude 인증·요청 제한·네트워크 실패의 5·10·30분 백오�
       await advance(due*minute-1)
       reader.task().limited()
       assert.equal(reader.cached(),original)
+      assert.deepEqual(await readQuota(['Claude'],reader),{quota:{Claude:original},quotaReasons:{Claude:'failed'}})
       assert.ok(calls.at(-1)<due*minute)
       await advance(due*minute)
       assert.equal(calls.at(-1),due*minute)
     }
     assert.deepEqual(calls,[0,2,7,17,47,77].map(n=>n*minute))
     assert.deepEqual(reader.cached(),{five:94,checkedAt:77*minute})
+    assert.deepEqual((await readQuota(['Claude'],reader)).quotaReasons,{})
     await advance(79*minute)
     assert.equal(await reader.task().limited(),undefined)
     await advance(84*minute)

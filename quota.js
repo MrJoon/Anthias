@@ -118,6 +118,7 @@ export function createClaudeReader({
       clearTimer(timer);
     },
     cached:()=>last ?? empty,
+    reason:()=>failures?'failed':undefined,
     task() {
       let callAt=lastCallAt, tokens=0, thresholdRequested=false;
       return {
@@ -155,23 +156,30 @@ export function parseGemini(text) {
   return out;
 }
 
-function run(cmd, args, stdin, setup) {
+function run(cmd, args, stdin, setup, subcommand=args[0]) {
   return new Promise((resolve) => {
     let child, done = false;
-    const finish = (res = {}) => {
+    let stderr='';
+    const finish = (reading = {}, reason) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
-      for (const s of [child?.stdin, child?.stdout]) try { s?.destroy(); } catch {}
+      for (const s of [child?.stdin, child?.stdout, child?.stderr]) try { s?.destroy(); } catch {}
       try { if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); } catch {}
-      resolve(res);
+      resolve({reading,reason:reason ?? (Object.keys(reading).length?undefined:'failed')});
     };
     const timer = setTimeout(finish, TIMEOUT_MS);
     timer.unref?.();
-    try { child = spawn(...cliCommand(cmd,args), {windowsHide:true, env: cliEnv(), stdio: [stdin, "pipe", "ignore"] }); } catch { return finish(); }
+    try { child = spawn(...cliCommand(cmd,args), {windowsHide:true, env: cliEnv(), stdio: [stdin, "pipe", "pipe"] }); } catch { return finish(); }
     child.stdout.setEncoding("utf8");
-    for (const s of [child, child.stdout]) s?.on("error", () => finish());
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", chunk=>{if(stderr.length<4096)stderr+=chunk.slice(0,4096-stderr.length)});
+    for (const s of [child, child.stdout, child.stderr]) s?.on("error", () => finish());
     child.stdin?.on("error", () => {});
+    child.on("close", code=>{
+      const unsupported=code!==0&&new RegExp(`(?:unknown|unrecognized|invalid) (?:subcommand|command)[: ]+['"]?${subcommand}(?=['"\\s]|$)`,'i').test(stderr);
+      if(unsupported)finish({},'unsupported');
+    });
     setup(child, finish);
   });
 }
@@ -191,7 +199,9 @@ const readCodex = () => run("codex", ["app-server"], "pipe", (child, finish) => 
     if (!m || typeof m !== "object" || m.method !== undefined) return;
     if (m.id === 1 && m.error) return finish();
     if (m.id !== 2) return;
-    if (m.error) return finish();
+    // Some versions may reject an unknown method as an invalid request instead of -32601.
+    if (m.error) return finish({},m.error.code===-32601||
+      /unknown variant\W+account\/rateLimits\/read\b/i.test(m.error.message)?'unsupported':'failed');
     const rl = m.result?.rateLimits;
     const five = remain(rl?.primary?.usedPercent), week = remain(rl?.secondary?.usedPercent);
     const out = { ...(five !== undefined && { five }), ...(week !== undefined && { week }) };
@@ -229,14 +239,18 @@ const readGrok = () => run("grok", ["--no-auto-update","usage","--json"], "ignor
   let buf="";
   child.stdout.on("data",c=>{if((buf+=c).length>MAX_BUF)finish()});
   child.on("close",code=>finish(code===0?parseGrokQuota(buf):{}));
-});
+},'usage');
 
 export async function readQuota(names=["Codex","Claude","Gemini","Grok"], claude) {
   const readers={Codex:readCodex,Gemini:readGemini,Grok:readGrok};
-  const rows=await Promise.all(Object.entries(readers).filter(([name])=>names.includes(name))
-    .map(async([name,read])=>[name,await read()]));
-  if (claude && names.includes("Claude")) rows.push(["Claude",claude.cached()]);
-  return Object.fromEntries(rows.filter(([,data])=>Object.keys(data).length));
+  if(claude)readers.Claude=()=>({reading:claude.cached(),reason:claude.reason()});
+  const rows=await Promise.all(names.map(async name=>[
+    name,Object.hasOwn(readers,name)?await readers[name]():{reading:{},reason:'unsupported'}
+  ]));
+  return {
+    quota:Object.fromEntries(rows.filter(([,result])=>Object.keys(result.reading).length).map(([name,result])=>[name,result.reading])),
+    quotaReasons:Object.fromEntries(rows.filter(([,result])=>result.reason).map(([name,result])=>[name,result.reason]))
+  };
 }
 
 // Only show a change that can be observed in the same five-hour allowance.

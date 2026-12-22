@@ -160,6 +160,12 @@ dialog form{padding:0;border:none;box-shadow:none}
 dialog::backdrop{background:#102d3399}
 #patch{max-height:60vh;overflow:auto;background:#102d33;color:#dcf7eb;font:13px/1.6 monospace;white-space:pre}
 #review{box-sizing:border-box;overflow-wrap:anywhere}
+#reviewFiles b{display:block;font-size:14px;letter-spacing:0;color:var(--quiet)}
+#reviewFiles ul{margin:8px 0;padding:0;max-height:24vh;overflow:auto;list-style:none}
+#reviewFiles li{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px solid var(--line,#dce3dd);font-size:14px}
+#reviewFiles li span{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#reviewFiles small{flex:none;color:var(--quiet);font-size:13px;font-weight:400;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+#reviewImpact{margin:10px 0 8px;color:var(--quiet);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
 #review button{min-width:44px;min-height:44px;max-width:100%;white-space:normal}
 #reviewMessage input{display:block;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line,#ccdbd6);border-radius:9px;background:var(--mist,#f6f7f4);font-size:16px}
 #reviewUnmet label{display:flex;align-items:center;gap:8px;min-height:44px}

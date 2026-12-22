@@ -5,7 +5,7 @@ import {mountHub,setupPasskey} from './hub-ui.js'
 import {smallTalk,explainOnly} from './planner.js'
 import {statusLabel,priority,deferDenied} from './allocation.js'
 import {connectSession,authorized,pendingRequest} from './auth.js'
-import {mountStation,stationControls,executionOptions,setupExecution} from './station.js'
+import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId} from './conversation.js'
 import {elapsed,rememberOpen,renderAnswer,renderStageText,renderSummary,renderVerdicts} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason} from './conductor.js'
@@ -610,7 +610,7 @@ function controls(card,job,data,running,byId){
         else alert(reason)
         return
       }
-      const {hash,diff,target,source,appliedDirty,validation=job.validation,quality=job.quality,
+      const {hash,diff,files=[],sourceBranch,target,source,appliedDirty,validation=job.validation,quality=job.quality,
         unmet=quality?.evidence?.verdicts?.filter(v=>v.status==='미충족')||[]}=await response.json()
       const blocked=publishBlock({...job,validation,quality},{acceptUnverified:true})
       const needsUnverifiedConfirm=validation?.unverified===true
@@ -618,7 +618,20 @@ function controls(card,job,data,running,byId){
       let moved=Boolean(source?.moved),dirty=job.applied?Boolean(appliedDirty):source?.clean===false
       let busy=false,stale=false
       patch.textContent=diff||uiLabel('변경된 파일이 없습니다.')
+      const fileList=$('#reviewFiles ul')
+      fileList.replaceChildren()
+      for(const {path,added,deleted} of files){
+        const row=element(fileList,'li','')
+        element(row,'span',path).translate=false
+        element(row,'small',added===null||deleted===null?uiLabel('바이너리'):`+${added} / −${deleted}`)
+      }
+      $('#reviewFiles').hidden=!files.length
       apply.hidden=!ready||Boolean(job.applied)
+      const impact=$('#reviewImpact')
+      const branch=sourceBranch===null?uiLabel('분리된 HEAD'):sourceBranch||target?.branch||uiLabel('브랜치 미확인')
+      const fileCount=inEnglish()?`${files.length} ${files.length===1?'file':'files'}`:`파일 ${files.length}개`
+      impact.textContent=[uiLabel('원본 작업 폴더'),branch,fileCount,uiLabel('커밋 생성 안 함')].join(' · ')
+      impact.hidden=apply.hidden
       commit.hidden=!ready
       publish.hidden=apply.hidden||Boolean(blocked)||!target||!validation?.ok
       publishReason.textContent=ready&&blocked?uiLabel(blocked.reason):''
@@ -848,7 +861,7 @@ function draw(data){
       const reject=element(actions,'button',uiLabel('거절'))
       reject.className='light'
       reject.onclick=()=>post('/decision',{id:j.id,action:'reject'})
-      const guide=element(card,'p',uiLabel('승인하면 별도 작업 복사본에서 AI가 실행합니다. 원본 코드는 변경 비교 후 직접 반영할 때만 바뀝니다.'))
+      const guide=element(card,'p',approvalImpact())
       guide.className='detail-note'
       if(blockedNow){
         const reasonText=blockReason==='session'?'이 대화의 앞 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.'

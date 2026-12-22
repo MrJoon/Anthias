@@ -1,6 +1,9 @@
 import {label as tr} from './language.js'
 import {statusLabel} from './allocation.js'
 import {authorized} from './auth.js'
+export const approvalImpact=({compact=false}={})=>tr(compact
+  ?'승인하면 별도 작업 복사본에서 실행합니다. 원본은 반영할 때 바뀝니다.'
+  :'승인하면 별도 작업 복사본에서 AI가 실행합니다. 원본 코드는 변경 비교 후 직접 반영할 때만 바뀝니다.')
 const $=s=>document.querySelector(s)
 function node(parent,tag,text,cls){
   const n=document.createElement(tag)
@@ -198,9 +201,12 @@ export function mountStation(state,post,refresh){
     node(list,'summary',tr('승인 요청함 · '+pending.length))
     for(const j of pending){
       const row=node(list,'div','','manage-row')
-      node(row,'strong',(j.requestedBy||'외부 요청')+' · '+j.prompt)
-      button(row,'승인 및 실행',()=>post('/decision',{id:j.id,action:'approve'}))
-      button(row,'거절',()=>post('/decision',{id:j.id,action:'reject'}))
+      node(row,'strong',(j.requestedBy||tr('외부 요청'))+' · '+j.prompt)
+      const note=node(row,'p',approvalImpact({compact:true}),'detail-note')
+      note.id='approval-impact-'+j.id
+      const approve=button(row,tr('승인 및 실행'),()=>post('/decision',{id:j.id,action:'approve'}))
+      approve.setAttribute('aria-describedby',note.id)
+      button(row,tr('거절'),()=>post('/decision',{id:j.id,action:'reject'}))
     }
   }
 }
