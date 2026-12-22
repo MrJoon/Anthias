@@ -6,7 +6,7 @@ import {syncBuiltinESMExports} from 'node:module'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import webpush from 'web-push'
-import {detectSystemLanguage,normalizeLanguage,notifyMessages} from './notify-language.js'
+import {detectConversationLanguage,detectSystemLanguage,normalizeLanguage,notifyMessages,resolveNotifyLanguage} from './notify-language.js'
 import {phone,pushPayload} from './phone.js'
 import {SlackAccess} from './slack-access.js'
 
@@ -347,4 +347,111 @@ test('푸시 내용은 상태·안내문·작업 ID뿐이고 영어에는 한글
     }else assert.match(payload.status,hangul)
   }
   assert.equal(pushPayload(job({status:'새 상태'}),'en').status,'Job update')
+})
+
+// --- conversation language ---
+
+test('한국어 요청은 ko, 영어 요청은 en으로 판별한다',()=>{
+  assert.equal(detectConversationLanguage(['알림 언어를 최근 대화에 맞게 바꿔 주세요.']),'ko')
+  assert.equal(detectConversationLanguage(['Please change the notification language to match recent chats.']),'en')
+  assert.equal(detectConversationLanguage([
+    '웹훅 알림이 영어로 갑니다.',
+    '시스템 언어 대신 대화 언어를 쓰게 해 주세요.'
+  ]),'ko')
+})
+
+test('영어 기술 용어가 섞인 한국어 요청은 ko다',()=>{
+  assert.equal(detectConversationLanguage([
+    'notify-language.js에 detectConversationLanguage와 resolveNotifyLanguage를 export하고 unit test를 추가해 주세요.'
+  ]),'ko')
+  assert.equal(detectConversationLanguage([
+    '이 함수의 return 값을 JSON으로 바꾸고 webhook payload는 그대로 두세요.'
+  ]),'ko')
+})
+
+test('코드 블록·인라인 백틱·URL·파일 경로는 글자 수에서 뺀다',()=>{
+  const korean=[
+    '이 코드를 고쳐 주세요.',
+    '```javascript',
+    'function hello(){ return "english words from a fenced code block should not decide language"; }',
+    '```',
+    '그리고 `export function detectConversationLanguage(texts)` 와',
+    'https://example.com/very/long/english/path/for/docs 및',
+    '/Users/alice/project/src/notify-language.js 와 ./public/language.js 를 확인하세요.'
+  ].join('\n')
+  assert.equal(detectConversationLanguage([korean]),'ko')
+
+  const english=[
+    'Please update the handler and keep the public API stable.',
+    '```',
+    '한국어 주석입니다 한글이 아주 많이 들어 있습니다 한글한글한글한글한글',
+    '```',
+    'See `한글변수이름` and https://example.com/한글/경로/문서 and /Users/한글/프로젝트/파일.js'
+  ].join('\n')
+  assert.equal(detectConversationLanguage([english]),'en')
+})
+
+test('글자 수가 부족하면 판단하지 않는다',()=>{
+  for(const texts of [['ok'],['hi'],['Please'],['안녕'],['안녕하세요'],['123 !!!'],['```english only in a fence with many latin letters here```'],['https://example.com/only-url-letters']]){
+    assert.equal(detectConversationLanguage(texts),'',JSON.stringify(texts))
+  }
+  assert.equal(detectConversationLanguage(['Please fix']),'en')
+  assert.equal(detectConversationLanguage(['버그를 고쳐 주세요']),'ko')
+})
+
+test('배열이 아니거나 빈 배열·문자열이 아닌 항목은 안전하게 처리한다',()=>{
+  for(const value of [null,undefined,'한국어 요청입니다 충분히 긴 문장',42,{},true]){
+    assert.equal(detectConversationLanguage(value),'')
+  }
+  assert.equal(detectConversationLanguage([]),'')
+  assert.equal(detectConversationLanguage([null,1,{},true,undefined]),'')
+  assert.equal(detectConversationLanguage([null,'Please fix the webhook notification language.']),'en')
+  assert.equal(detectConversationLanguage([42,'알림 언어를 최근 대화에 맞게 바꿔 주세요.']),'ko')
+})
+
+test('항목 수와 검사 길이 상한을 넘긴 나머지는 보지 않는다',()=>{
+  const older=Array.from({length:5},()=>'Please rewrite every English sentence in this older request history.')
+  const recent=Array.from({length:20},()=>'최근 요청은 모두 한국어로 충분히 길게 작성합니다.')
+  assert.equal(detectConversationLanguage([...older,...recent]),'ko')
+
+  const hangul='가'.repeat(4000)
+  const latin='Please ignore this trailing English that sits past the inspection limit. '.repeat(20)
+  assert.equal(detectConversationLanguage([hangul+latin]),'ko')
+})
+
+test('저장 언어가 있으면 최근 요청 함수를 호출하지 않고 그 값을 쓴다',()=>{
+  let calls=0
+  const recentPrompts=()=>{calls++;return ['알림 언어를 최근 대화에 맞게 바꿔 주세요.']}
+  assert.equal(resolveNotifyLanguage({saved:'en',recentPrompts}),'en')
+  assert.equal(resolveNotifyLanguage({saved:'ko-KR',recentPrompts}),'ko')
+  assert.equal(calls,0)
+})
+
+test('저장 언어가 없으면 최근 요청 언어를 쓰고, 판단할 수 없으면 시스템 언어를 쓴다',()=>{
+  const system=detectSystemLanguage()
+  assert.equal(resolveNotifyLanguage({
+    saved:'fr',
+    recentPrompts:()=>['알림 언어를 최근 대화에 맞게 바꿔 주세요.']
+  }),'ko')
+  assert.equal(resolveNotifyLanguage({
+    saved:'',
+    recentPrompts:()=>['Please change the notification language to match recent chats.']
+  }),'en')
+  assert.equal(resolveNotifyLanguage({
+    recentPrompts:()=>['ok']
+  }),system)
+  assert.equal(resolveNotifyLanguage({saved:null}),system)
+  assert.equal(resolveNotifyLanguage(),system)
+})
+
+test('최근 요청 함수가 없거나 예외를 던지면 시스템 언어로 넘어간다',()=>{
+  const system=detectSystemLanguage()
+  assert.equal(resolveNotifyLanguage({saved:'korean',recentPrompts:'not a function'}),system)
+  assert.equal(resolveNotifyLanguage({
+    recentPrompts:()=>{throw Error('prompt lookup failed')}
+  }),system)
+  assert.equal(resolveNotifyLanguage({
+    saved:'en',
+    recentPrompts:()=>{throw Error('should not run')}
+  }),'en')
 })

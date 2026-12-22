@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import {randomBytes} from 'node:crypto'
 import {statusLabel} from './public/allocation.js'
-import {detectSystemLanguage,messagesFor,normalizeLanguage} from './notify-language.js'
+import {detectConversationLanguage,messagesFor,normalizeLanguage,resolveNotifyLanguage} from './notify-language.js'
 const token=()=>randomBytes(24).toString('base64url')
 const check=b=>{if(!b)throw Error('등록 정보 확인 필요')}
 export function pushEndpoint(endpoint){
@@ -17,7 +17,7 @@ export function pushPayload(job,language){
   const status=language==='en'?copy.push.status[label]||copy.shown[label]||copy.terminal[label]||copy.push.fallback:label
   return {status,body:copy.push.body,id:job.id}
 }
-export function phone(file,devices,{systemLanguage}={}){
+export function phone(file,devices,{systemLanguage,recentPrompts}={}){
   const db=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):{keys:[],subscriptions:[]}
   const sessions=new Map(),pending=new Map()
   function save(){
@@ -90,10 +90,19 @@ export function phone(file,devices,{systemLanguage}={}){
   async function notify(job){
     if(!db.subscriptions.length)return
     const {default:web}=await import('web-push')
+    // Registrations without a language follow recent requests, then the host language.
+    // Read once per notification, and only when such a registration exists.
+    let shared
+    const fallback=()=>{
+      if(shared)return shared
+      // An injected system language stands in for detection, so it still ranks below recent requests.
+      const system=normalizeLanguage(systemLanguage)
+      const pinned=system&&(detectConversationLanguage(recentPrompts?.())||system)
+      return shared=resolveNotifyLanguage({saved:pinned,recentPrompts})
+    }
     for(const item of db.subscriptions.slice()){
       if(!active(item.owner))continue
-      // Registrations saved before this field existed follow the host language.
-      const language=normalizeLanguage(item.language)||normalizeLanguage(systemLanguage)||detectSystemLanguage()
+      const language=normalizeLanguage(item.language)||fallback()
       try{
         await web.sendNotification(item.sub,JSON.stringify(pushPayload(job,language)),{
           TTL:3600,timeout:10000,vapidDetails:{subject:'https://github.com/MrJoon/Anthias',...db.vapid}})

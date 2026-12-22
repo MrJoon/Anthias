@@ -3,7 +3,7 @@ import {createHash,randomBytes,randomInt,timingSafeEqual} from 'node:crypto'
 import fs from 'node:fs'
 import {statusLabel} from './public/allocation.js'
 import {agents} from './providers/index.js'
-import {detectSystemLanguage,messagesFor,normalizeLanguage} from './notify-language.js'
+import {detectConversationLanguage,messagesFor,normalizeLanguage,resolveNotifyLanguage} from './notify-language.js'
 
 const minute=60000
 function quotaWindow(reading,now){
@@ -35,6 +35,7 @@ export class SlackAccess{
   #quotaAlerts
   #language=''
   #systemLanguage=''
+  #recentPrompts
   get separate(){return !!this.#notifyUrl}
   #codes=new Map()
   #attempts=new Map()
@@ -48,6 +49,7 @@ export class SlackAccess{
     this.#quotaAlerts=quotaAlerts
     this.#blockFile=blockFile
     this.#systemLanguage=normalizeLanguage(options?.systemLanguage)
+    this.#recentPrompts=options?.recentPrompts
     let blockRows=[]
     if(fs.existsSync(blockFile)){
       try{blockRows=JSON.parse(fs.readFileSync(blockFile,'utf8'))}catch{blockRows=[]}
@@ -86,7 +88,10 @@ export class SlackAccess{
     }
   }
   #lang(){
-    return this.#language||this.#systemLanguage||detectSystemLanguage()
+    const recentPrompts=this.#recentPrompts
+    // An injected system language stands in for detection, so it still ranks below recent requests.
+    const pinned=!this.#language&&this.#systemLanguage&&(detectConversationLanguage(recentPrompts?.())||this.#systemLanguage)
+    return resolveNotifyLanguage({saved:this.#language||pinned,recentPrompts})
   }
   #text(){
     return messagesFor(this.#lang())
@@ -146,7 +151,7 @@ export class SlackAccess{
       this.#language=''
       return 200
     }
-    // The web display language replaces the system default as soon as it changes.
+    // The web display language overrides recent requests and the system default as soon as it changes.
     if(action==='language'){
       if(!this.#applyLanguage(language))return 400
       if(this.#url)this.#persist(this.#saved())

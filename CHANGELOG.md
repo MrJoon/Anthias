@@ -9,7 +9,7 @@
 
 - The dashboard and automatic routing use Claude’s five-hour and weekly balances and reset times when Claude Code has a valid sign-in.
 - Quota webhooks now report a reached limit during a task or a quota check, separately from the 10% warning. Each alert is sent once per AI until recovery or reset.
-- Webhook notifications are sent in Korean or English. The default is the server computer’s system language. The language chosen in the web screen takes priority and applies as soon as it changes. Phone push notifications use the same languages: the default is the system language, and turning on push stores the screen language for that device.
+- Webhook and phone push notifications are sent in Korean or English. The language saved from the web screen comes first, then the main language of your recent requests (about 20), then the server computer’s system language. If you ask in Korean on a computer set to English, notifications arrive in Korean unless a screen language is already saved. The system language is used when recent requests have too little text to tell. Changing the screen language applies to webhooks right away, and turning on push stores the screen language for that device.
 - Each browser tab and owner phone can view a different project. The project used for remote access is chosen separately, so switching no longer expires access keys.
 - The terminal bridge finds the project from the current folder and adds `sessions`, `status`, `wait`, `--project` and `ask --continue`.
 - A follow-up request continues from the previous unapplied result by default, in a new copy that leaves the earlier result intact. **Start fresh** begins from the source instead.

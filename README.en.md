@@ -113,7 +113,7 @@ Open **Details** under the answer to see the steps and checks. Read the change u
 - Claude quota reading was confirmed with a live Claude Code sign-in. Limit alerts on a real webhook channel have been tested with simulated responses only.
 - UI regression tests use synthetic data. Browser and physical device checks are still pending across Korean and English, phone and desktop layouts, and light and dark themes.
 - The UI regression checks ran in an environment that blocks local port binding. A passing full `npm test` run and a server restart from this checkout remain unconfirmed.
-- Receiving Korean or English webhook alerts on a live channel, and push language on a physical device, remain unverified. Language selection and message text were checked with mock tests only.
+- Receiving Korean or English webhook alerts on a live channel, and push language on a physical device, remain unverified. Following the language of recent requests when none is saved has not been confirmed on a live channel or device either. Language selection and message text are covered by mock tests only.
 - Some messages in the English interface are still in Korean.
 
 ## Documentation

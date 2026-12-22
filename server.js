@@ -47,7 +47,20 @@ const health = new AgentHealth()
 const base = homedir()+'/.anthias/'+Buffer.from(process.cwd()).toString('base64url')
 fs.mkdirSync(base,{recursive:true,mode:0o700})
 const accessList=devices(base+'/devices.json')
-const mobile=phone(base+'/phone.json',accessList)
+const RESOLVE_PROMPT='최신 원본과 앞 작업의 충돌을 해결하세요.'
+let requestLog=[]
+// Newest first, for choosing the notification language. Reads the in-memory jobs only and skips
+// text the user did not write: board bundles, bridge records and the default conflict request.
+function recentPrompts(limit=20){
+  const prompts=[]
+  for(const job of requestLog){
+    if(typeof job?.prompt!=='string'||job.boardTasks||job.synced||job.resolve&&job.prompt===RESOLVE_PROMPT)continue
+    prompts.push(job.prompt)
+    if(prompts.length>=limit)break
+  }
+  return prompts
+}
+const mobile=phone(base+'/phone.json',accessList,{recentPrompts})
 const center=hub(base+'/workspace.json')
 const settingsPath=homedir()+'/.anthias/preferences.json'
 const settings=fs.existsSync(settingsPath)?JSON.parse(fs.readFileSync(settingsPath)):{enabled:{},preferred:{},reserve:{}}
@@ -124,6 +137,7 @@ const ready=scan()
 setInterval(scan,300000).unref()
 const file=base+'/jobs.json'
 const jobs=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):[]
+requestLog=jobs
 for(const job of jobs)if(isSynced(job)){
   job.synced=true
   job.mode=agentLabel(job.mode)
@@ -138,7 +152,7 @@ const current=()=>config.items.find(p=>p.id===viewId())
 const quotaAlerts=new Map()
 function slackForProject(id){
   if(!quotaAlerts.has(id))quotaAlerts.set(id,new Map())
-  return new SlackAccess(base+'/slack-'+id+'.json',undefined,Date.now,base+'/otp-blocks.json',quotaAlerts.get(id))
+  return new SlackAccess(base+'/slack-'+id+'.json',undefined,Date.now,base+'/otp-blocks.json',quotaAlerts.get(id),{recentPrompts})
 }
 let slack=slackForProject(config.selected)
 const jobNotifier=job=>job.projectId===config.selected?slack:slackForProject(job.projectId)
@@ -1608,7 +1622,7 @@ function handler(external){
       if(typeof body.continueFrom!=='string'||!body.continueFrom||body.chat===true||body.mode==='Discuss')return reply(400,invalidParent)
       body.mode??='Auto'
       if(body.resolve&&(body.prompt==null||typeof body.prompt==='string'&&!body.prompt.trim()))
-        body.prompt='최신 원본과 앞 작업의 충돌을 해결하세요.'
+        body.prompt=RESOLVE_PROMPT
     }
     const chat=!remote&&body.chat===true
     let chatFallbackFrom=''

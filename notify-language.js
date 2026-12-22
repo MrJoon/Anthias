@@ -188,3 +188,141 @@ export const notifyMessages={
 export function messagesFor(language){
   return notifyMessages[language==='en'?'en':'ko']
 }
+
+const MAX_PROMPTS=20
+const MAX_PROMPT_CHARS=4000
+const MIN_LETTERS=8
+const MIN_HANGUL=5
+const KO_RATIO=0.12
+
+const isSpace=ch=>ch===' '||ch==='\n'||ch==='\r'||ch==='\t'||ch==='\f'||ch==='\v'
+const isHangulCode=code=>(code>=0xac00&&code<=0xd7a3)||(code>=0x1100&&code<=0x11ff)||
+  (code>=0x3130&&code<=0x318f)||(code>=0xa960&&code<=0xa97f)||(code>=0xd7b0&&code<=0xd7ff)
+const isLatinCode=code=>(code>=65&&code<=90)||(code>=97&&code<=122)
+const isBoundary=ch=>!ch||isSpace(ch)||ch==='"'||ch==="'"||ch==='('||ch==='['||ch==='{'||ch==='<'||ch===','||ch===':'||ch==='|'
+
+function skipMarked(text,from,mark){
+  const at=text.indexOf(mark,from)
+  return at<0?text.length:at+mark.length
+}
+
+function skipUntilSpace(text,from){
+  let i=from
+  while(i<text.length&&!isSpace(text[i])&&text[i]!=='`')i++
+  return i
+}
+
+function startsWithIgnoreCase(text,i,prefix){
+  if(i+prefix.length>text.length)return false
+  for(let n=0;n<prefix.length;n++){
+    const a=text.charCodeAt(i+n),b=prefix.charCodeAt(n)
+    const left=a>=65&&a<=90?a+32:a
+    if(left!==b)return false
+  }
+  return true
+}
+
+function isUrlStart(text,i){
+  return startsWithIgnoreCase(text,i,'https://')||startsWithIgnoreCase(text,i,'http://')||
+    startsWithIgnoreCase(text,i,'www.')
+}
+
+function isDrivePath(text,i){
+  const code=text.charCodeAt(i)
+  const letter=(code>=65&&code<=90)||(code>=97&&code<=122)
+  return letter&&text[i+1]===':'&&(text[i+2]==='\\'||text[i+2]==='/')
+}
+
+function isPathStart(text,i){
+  if(!isBoundary(i>0?text[i-1]:''))return false
+  if(isDrivePath(text,i))return true
+  if(text[i]==='~'&&(text[i+1]==='/'||text[i+1]==='\\'))return true
+  if(text[i]==='.'&&text[i+1]==='/')return true
+  if(text[i]==='.'&&text[i+1]==='.'&&(text[i+2]==='/'||text[i+2]==='\\'))return true
+  if((text[i]==='/'||text[i]==='\\')&&text[i+1]&&!isSpace(text[i+1])&&text[i+1]!==text[i])return true
+  return false
+}
+
+function tokenStart(out){
+  let start=out.length
+  while(start>0&&!isSpace(out[start-1]))start--
+  return start
+}
+
+function stripConversationNoise(text){
+  let out=''
+  let i=0
+  while(i<text.length){
+    if(text.startsWith('```',i)){
+      i=skipMarked(text,i+3,'```')
+      out+=' '
+      continue
+    }
+    if(text[i]==='`'){
+      i=skipMarked(text,i+1,'`')
+      out+=' '
+      continue
+    }
+    if(isUrlStart(text,i)){
+      i=skipUntilSpace(text,i)
+      out+=' '
+      continue
+    }
+    if(isPathStart(text,i)||((text[i]==='/'||text[i]==='\\')&&i>0&&!isSpace(text[i-1])&&text[i-1]!=='`')){
+      out=out.slice(0,tokenStart(out))
+      i=skipUntilSpace(text,i)
+      out+=' '
+      continue
+    }
+    out+=text[i]
+    i++
+  }
+  return out
+}
+
+function countLetters(text){
+  let hangul=0,latin=0
+  for(const ch of text){
+    const code=ch.codePointAt(0)
+    if(isHangulCode(code))hangul++
+    else if(isLatinCode(code))latin++
+  }
+  return {hangul,latin}
+}
+
+function languageFromCounts(hangul,latin){
+  const total=hangul+latin
+  if(total<MIN_LETTERS)return ''
+  if(hangul>=MIN_HANGUL&&hangul/total>=KO_RATIO)return 'ko'
+  if(latin>hangul)return 'en'
+  if(hangul>latin)return 'ko'
+  return ''
+}
+
+export function detectConversationLanguage(texts){
+  if(!Array.isArray(texts)||!texts.length)return ''
+  const start=texts.length>MAX_PROMPTS?texts.length-MAX_PROMPTS:0
+  let hangul=0,latin=0
+  for(let i=start;i<texts.length;i++){
+    const item=texts[i]
+    if(typeof item!=='string'||!item)continue
+    const slice=item.length>MAX_PROMPT_CHARS?item.slice(0,MAX_PROMPT_CHARS):item
+    const counts=countLetters(stripConversationNoise(slice))
+    hangul+=counts.hangul
+    latin+=counts.latin
+  }
+  return languageFromCounts(hangul,latin)
+}
+
+export function resolveNotifyLanguage(options){
+  const saved=normalizeLanguage(options?.saved)
+  if(saved)return saved
+  const recentPrompts=options?.recentPrompts
+  if(typeof recentPrompts==='function'){
+    try{
+      const language=detectConversationLanguage(recentPrompts())
+      if(language)return language
+    }catch{}
+  }
+  return detectSystemLanguage()
+}

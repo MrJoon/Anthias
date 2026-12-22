@@ -2,6 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
+import webpush from 'web-push'
+import {phone} from './phone.js'
 import {SlackAccess} from './slack-access.js'
 
 const hook=(...parts)=>['https:','','hooks.slack.com','services',...parts].join('/')
@@ -221,4 +223,121 @@ test('화면 언어를 바꾸면 저장 없이 다음 알림부터 그 언어로
   assert.equal(sent.at(-1).message,'서버 시작')
   assert.equal(await s.configure({action:'language',language:'fr'}),400)
   assert.equal(s.language,'ko')
+})
+
+const korean=['웹훅 알림 언어를 최근 대화에 맞게 바꿔 주세요.']
+const english=['Please match the webhook language to my recent requests.']
+
+test('웹훅 언어는 저장한 언어, 최근 요청 언어, 시스템 언어 순으로 정한다',async t=>{
+  const dir=mkdtempSync(tmpdir()+'/anthias-priority-')
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const sent=[]
+  let prompts=korean,reads=0
+  const s=new SlackAccess(dir+'/config.json',async(_,message)=>{sent.push(message);return true},()=>1700000000000,undefined,undefined,
+    {systemLanguage:'en',recentPrompts:()=>{reads++;return prompts}})
+  const start=async()=>{assert.equal(await s.notifyServer('start'),true);return sent.at(-1)}
+  const {language,...unsaved}=settings
+  assert.equal(await s.configure(unsaved),200)
+  assert.match(sent.at(-1),/접속 설정 확인/)
+  assert.equal(await s.configure({action:'notifications',enabled:true,events}),200)
+  assert.equal(s.language,'')
+
+  assert.equal(await start(),'서버 시작')
+  prompts=english
+  assert.equal(await start(),'Server started')
+  for(const undecided of [[],['ok'],undefined]){
+    prompts=undecided
+    assert.equal(await start(),'Server started')
+  }
+
+  prompts=korean
+  assert.equal(await s.configure({action:'language',language:'en'}),200)
+  reads=0
+  assert.equal(await start(),'Server started')
+  assert.equal(reads,0)
+})
+
+test('최근 요청으로 판단할 수 없으면 고정한 시스템 언어를 쓰고 주입이 없어도 같다',async t=>{
+  const dir=mkdtempSync(tmpdir()+'/anthias-priority-')
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const {language,...unsaved}=settings
+  for(const [systemLanguage,expected] of [['ko',/접속 설정 확인/],['en',/Connection check/]]){
+    for(const options of [{systemLanguage},{systemLanguage,recentPrompts:()=>['ok']}]){
+      const sent=[]
+      const s=new SlackAccess(dir+'/config.json',async(_,message)=>{sent.push(message);return true},undefined,undefined,undefined,options)
+      assert.equal(await s.configure({...unsaved,action:'test'}),200)
+      assert.match(sent.at(-1),expected)
+    }
+  }
+})
+
+test('시스템 언어를 고정하지 않아도 최근 요청 언어가 PC 언어보다 우선한다',async t=>{
+  const dir=mkdtempSync(tmpdir()+'/anthias-priority-')
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const {language,...unsaved}=settings
+  for(const [prompts,expected] of [[korean,/접속 설정 확인/],[english,/Connection check/]]){
+    const sent=[]
+    const s=new SlackAccess(dir+'/config.json',async(_,message)=>{sent.push(message);return true},undefined,undefined,undefined,{recentPrompts:()=>prompts})
+    assert.equal(await s.configure({...unsaved,action:'test'}),200)
+    assert.match(sent.at(-1),expected)
+  }
+})
+
+test('푸시 언어는 등록한 언어, 최근 요청 언어, 시스템 언어 순으로 정한다',async t=>{
+  const dir=mkdtempSync(tmpdir()+'/anthias-priority-')
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const bodies={}
+  t.mock.method(webpush,'sendNotification',async(sub,payload)=>{bodies[sub.endpoint.split('/').at(-1)]=JSON.parse(payload).status})
+  const owners=['saved','plain','other']
+  const devices={list:()=>owners.map(id=>({id,role:'owner'}))}
+  const file=dir+'/phone.json'
+  let prompts=korean,reads=0
+  const recentPrompts=()=>{reads++;return prompts}
+  const mobile=phone(file,devices,{systemLanguage:'en',recentPrompts})
+  for(const owner of owners)await mobile.push(owner,{action:'subscribe',...(owner==='saved'?{language:'en'}:{}),subscription:{
+    endpoint:'https://web.push.apple.com/'+owner,
+    keys:{p256dh:Buffer.alloc(65,4).toString('base64url'),auth:Buffer.alloc(16,1).toString('base64url')}
+  }})
+  const job={id:'push-001',status:'완료',steps:[]}
+  const ko='완료',en='Job completed'
+
+  await mobile.notify(job)
+  assert.deepEqual(bodies,{saved:en,plain:ko,other:ko})
+  assert.equal(reads,1)
+  prompts=['ok']
+  await mobile.notify(job)
+  assert.deepEqual(bodies,{saved:en,plain:en,other:en})
+  await phone(file,devices,{systemLanguage:'ko',recentPrompts}).notify(job)
+  assert.deepEqual(bodies,{saved:en,plain:ko,other:ko})
+  await phone(file,devices,{systemLanguage:'ko'}).notify(job)
+  assert.deepEqual(bodies,{saved:en,plain:ko,other:ko})
+  prompts=english
+  await phone(file,devices,{recentPrompts}).notify(job)
+  assert.deepEqual(bodies,{saved:en,plain:en,other:en})
+  prompts=korean
+  await phone(file,devices,{recentPrompts}).notify(job)
+  assert.deepEqual(bodies,{saved:en,plain:ko,other:ko})
+})
+
+test('서버는 메모리의 최근 작업에서 사용자가 쓴 요청만 최신순으로 20개까지 넘긴다',()=>{
+  const source=readFileSync(new URL('./server.js',import.meta.url),'utf8')
+  const body=source.match(/^function recentPrompts\(limit=20\)\{\n[\s\S]*?^\}/m)[0]
+  const generated=source.match(/^const RESOLVE_PROMPT='(.+)'$/m)[1]
+  const collect=log=>new Function('requestLog','RESOLVE_PROMPT',body+'\nreturn recentPrompts()')(log,generated)
+  assert.deepEqual(collect([]),[])
+  assert.deepEqual(collect([
+    {prompt:'newest'},
+    {prompt:'bundle',boardTasks:[{title:'a'}]},
+    {prompt:'bridge record',synced:true},
+    {prompt:generated,resolve:true},
+    {prompt:'my own conflict note',resolve:true},
+    {},null,
+    {prompt:'oldest'}
+  ]),['newest','my own conflict note','oldest'])
+  const many=Array.from({length:30},(_,i)=>({prompt:'p'+i}))
+  assert.deepEqual(collect(many),many.slice(0,20).map(job=>job.prompt))
+  assert.match(source,/phone\(base\+'\/phone\.json',accessList,\{recentPrompts\}\)/)
+  assert.match(source,/quotaAlerts\.get\(id\),\{recentPrompts\}\)/)
+  assert.ok(source.indexOf('let requestLog=[]')<source.indexOf('const mobile=phone('))
+  assert.match(source,/^requestLog=jobs$/m)
 })
