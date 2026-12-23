@@ -1,4 +1,4 @@
-import {plan,estimate,models,forecast,readOnlyRequest,classify,fixRequest,workLevel} from './planner.js'
+import {plan,estimate,models,forecast,readOnlyRequest,classify,followUpKind,workLevel} from './planner.js'
 export {forecast,classify}
 
 export const categories={
@@ -55,7 +55,8 @@ function learnOpinions(job,stats){
 
 const gradeOf=job=>['pass','fail'].includes(job?.grade?.result)?job.grade.result:null
 
-// Passing tests do not prove a result right. A follow-up that asks for a correction says it was not.
+// Passing tests do not prove a result right. A follow-up that reports a defect says it was not.
+// Additions and unclear requests ("continue", "do it again") say nothing about the earlier result.
 // Saved tasks list the follow-up first, so the earlier tasks are collected before anything is counted.
 function correctedTasks(jobs){
   const ids=new Set()
@@ -63,7 +64,7 @@ function correctedTasks(jobs){
     const parent=job?.parentId||job?.continueFrom
     if(!parent||job.resolve||job.chat||job.synced||['거절','취소됨'].includes(job.status))continue
     // Resuming a task replaces its prompt. The first one is what followed the earlier result.
-    if(fixRequest(job.turns?.[0]??job.prompt))ids.add(parent)
+    if(followUpKind(job.turns?.[0]??job.prompt)==='defect')ids.add(parent)
   }
   return ids
 }
@@ -275,6 +276,24 @@ function providerLoads(jobs,now){
   return loads
 }
 
+// Who was given the recent development work: the last 24 hours or the last 20 steps, whichever is shorter.
+// Login, permission and network failures are left out, because that AI never did the work.
+const SHARE_MS=24*3600*1000
+const SHARE_STEPS=20
+function developmentShares(jobs,now){
+  const recent=[]
+  for(const job of Array.isArray(jobs)?jobs:[]){
+    for(const step of Array.isArray(job?.steps)?job.steps:[]){
+      if(!step?.name||!['개발','수정'].includes(step.role)||environmentFailure(step))continue
+      const at=[step.started,step.finished,job.date,Date.parse(job.date)].find(Number.isFinite)??(step.status==='실행 중'?now:NaN)
+      if(now-at<=SHARE_MS)recent.push({name:step.name,at})
+    }
+  }
+  const counted=recent.sort((a,b)=>b.at-a.at).slice(0,SHARE_STEPS),shares={}
+  for(const {name} of counted)shares[name]=(shares[name]||0)+1/counted.length
+  return shares
+}
+
 // A plan-period limit (Grok) has no five-hour part, so it is read as the weekly window.
 function weeklyWindow(q,now){
   const week=readWindow(q,'week','secondary',WEEK_MS,now)
@@ -295,6 +314,9 @@ export const skillMargin=job=>Math.min(MARGIN_CAP,MARGIN[workLevel(job)]*(MARGIN
 // The full bonus outweighs a 30-point quota gap (.10) plus the default AI boost (.09), but stays below
 // the maximum load (.32), unsupported model (.35) and nearly empty quota (.4) penalties.
 const SPARE_BONUS=.3
+// Reached only when one AI did all recent development. Small enough that it settles near ties
+// and is smaller than the full default AI boost (.09), the full reset bonus and a category preference (.19).
+const SHARE_PENALTY=.06
 // S-shaped: little expiring quota earns almost nothing, about 60% left with an hour of the five-hour window
 // to go earns ~85% of the bonus, and larger amounts approach the maximum instead of capping, so several AIs
 // with expiring quota still rank by how much would be lost.
@@ -321,6 +343,7 @@ export function balance(rows,job={},quota={},main=null,jobs=[]){
   const mainName=typeof main==='string'?main:(main?.name||main?.provider||null)
   const explicitModel=job?.model||null
   const loads=providerLoads(jobs,now)
+  const shares=developmentShares(jobs,now)
   const capable=name=>!explicitModel||!models[name]||models[name].includes(explicitModel)
 
   const candidates=[]
@@ -364,6 +387,8 @@ export function balance(rows,job={},quota={},main=null,jobs=[]){
       headroom:Math.round(headroom*10000)/10000,
       expiring:Math.max(expiring(five,FIVE_MS)*weeklyRoom(week),expiring(week,WEEK_MS)),
       spare:0,
+      share:Math.round((shares[row.name]||0)*10000)/10000,
+      sharePenalty:0,
       load:Math.round((ld.active+ld.recent)*1000)/1000,
       score:baseScore+windowDelta+headroom-loadPenalty-capPenalty,
       preferredDefault:false,
@@ -377,12 +402,18 @@ export function balance(rows,job={},quota={},main=null,jobs=[]){
   const skill=row=>Number.isFinite(row.quality)?row.quality:row.baseScore
   const usable=candidates.filter(r=>capable(r.name)&&(!job?.floor||r.remaining>job.floor))
   const bar=Math.max(...usable.map(skill))-skillMargin(job)
-  for(const row of usable){
-    // The epsilon keeps a gap of exactly the margin inside despite rounding.
-    if(skill(row)<bar-1e-9)continue
+  // The epsilon keeps a gap of exactly the margin inside despite rounding.
+  const similar=usable.filter(row=>skill(row)>=bar-1e-9)
+  const fair=1/similar.length
+  for(const row of similar){
     row.spare=SPARE_BONUS*(1-Math.exp(-((row.expiring/SPARE_FULL)**2)))
     row.score+=row.spare
     row.headroom=Math.round((row.headroom+row.spare)*10000)/10000
+    // Alone in the group there is nobody similar to spread work to.
+    if(similar.length>1&&row.share>fair){
+      row.sharePenalty=Math.round((row.share-fair)/(1-fair)*SHARE_PENALTY*10000)/10000
+      row.score-=row.sharePenalty
+    }
   }
 
   if(mainName&&candidates.length>1){

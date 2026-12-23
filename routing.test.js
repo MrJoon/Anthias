@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {classify,learn,recommend,balance,skillMargin,peerScores,forecast as routingForecast,weeklyRoom} from './public/routing.js'
-import {priority,decision} from './public/allocation.js'
+import {priority,decision,SHARE_REASON} from './public/allocation.js'
 import {translate} from './public/language.js'
 import {canSpend,prioritize} from './autonomy.js'
-import {plan,forecast,fixRequest} from './public/planner.js'
+import {plan,forecast,fixRequest,followUpKind} from './public/planner.js'
 
 test('모델별 재작업률과 실패 이력을 학습해 품질 점수에 반영',()=>{
   const jobs=[
@@ -305,6 +305,77 @@ test('초기화 여유로 순위가 바뀐 때만 배정 이유에 남기고 영
   assert(!ahead.reason.includes('곧 초기화'))
 })
 
+// Newest first, half an hour apart, and old enough not to count as current load.
+const history=(names,step={},hoursAgo=2)=>names.map((name,i)=>({status:'완료',steps:[{name,role:'개발',status:'완료',started:NOW-(hoursAgo+i/2)*HOUR,...step}]}))
+const times=(name,n)=>Array(n).fill(name)
+const mostlyClaude=[...times('Claude',14),...times('Codex',3),...times('Gemini',3)]
+const trio=(jobs,skills={Claude:.5,Codex:.49,Gemini:.48},job={})=>
+  balance(Object.entries(skills).map(([name,quality])=>({name,quality,score:quality})),{...plain,...job},{},null,jobs)
+const order=rows=>rows.map(r=>r.name)
+
+test('실력이 비슷한 세 AI 중 최근 개발을 독점한 AI는 뒤로 물러난다',()=>{
+  assert.deepEqual(order(trio([])),['Claude','Codex','Gemini'])
+  const ranked=trio(history(mostlyClaude))
+  assert.deepEqual(order(ranked),['Codex','Gemini','Claude'])
+  assert.deepEqual(ranked.map(r=>r.share),[.15,.15,.7])
+  // (.7 - 1/3) / (1 - 1/3) of the .06 maximum.
+  assert.deepEqual(ranked.map(r=>r.sharePenalty),[0,0,.033])
+  assert(ranked.every(r=>r.load===0))
+  // One AI doing everything costs the maximum, and an equal share costs nothing.
+  const monopoly=trio(history(times('Claude',20)))
+  assert.deepEqual(order(monopoly),['Codex','Gemini','Claude'])
+  assert.deepEqual(monopoly.map(r=>r.sharePenalty),[0,0,.06])
+  assert.deepEqual(trio(history(['Claude','Codex','Gemini'])).map(r=>r.sharePenalty),[0,0,0])
+})
+
+test('실력 차가 크면 최근 개발을 독점해도 순위를 바꾸지 않는다',()=>{
+  const jobs=history(times('Claude',20))
+  const far=trio(jobs,{Claude:.6,Codex:.4,Gemini:.39})
+  assert.deepEqual(order(far),['Claude','Codex','Gemini'])
+  assert.deepEqual([far[0].share,far[0].sharePenalty,far[0].score],[1,0,.6])
+  // An AI outside the similar group is not penalized either, however much it did.
+  const outside=trio(history(times('Gemini',20)),{Claude:.6,Codex:.59,Gemini:.4})
+  assert.deepEqual([rowOf(outside,'Gemini').share,rowOf(outside,'Gemini').sharePenalty],[1,0])
+  // With Gemini outside the group, half the assignments is a fair share for Claude.
+  const split=trio(history(['Claude','Codex']),{Claude:.6,Codex:.59,Gemini:.4})
+  assert.deepEqual(split.map(r=>r.sharePenalty),[0,0,0])
+  // Gemini cannot run the chosen Codex model, so Codex has nobody similar to share the work with.
+  const pair=job=>rowOf(trio(history(times('Codex',20)),{Codex:.5,Gemini:.49},job),'Codex').sharePenalty
+  assert.deepEqual([pair({}),pair({model:'gpt-6.2-sol'})],[.06,0])
+})
+
+test('점유율은 24시간 안의 최근 개발·수정 20단계만 센다',()=>{
+  const share=(jobs,name='Claude')=>rowOf(trio(jobs),name).share
+  // The newest 20 steps count even if the jobs arrive oldest first.
+  assert.equal(share(history([...times('Codex',20),...times('Claude',10)]).reverse()),0)
+  assert.equal(share(history([...times('Codex',10),...times('Claude',20)])),.5)
+  assert.equal(share([...history(['Codex']),...history(times('Claude',5),{},25)]),0)
+  const steps=[...history(['Codex']),...history(['Claude'],{role:'수정'},1)].flatMap(job=>job.steps)
+  assert.equal(share([{steps}]),.5)
+  assert.equal(share([...history(['Codex']),...history(times('Claude',5),{role:'검토'})]),0)
+  // A login failure means the AI never did the work; a real failure still used its turn.
+  const failed=text=>share([...history(['Codex']),...history(['Claude'],{status:'실패',text})])
+  assert.deepEqual([failed('Failed to authenticate: OAuth session expired'),failed('요구사항을 구현하지 못했습니다.')],[0,.5])
+})
+
+test('쏠림 감점으로 순위가 바뀐 때만 배정 이유에 남기고 영어로도 표시한다',()=>{
+  const moved=priority(trio(history(mostlyClaude)),'balanced',{})
+  assert.deepEqual(order(moved),['Codex','Gemini','Claude'])
+  assert.deepEqual(moved.map(r=>r.reason.endsWith(' · 최근 많이 맡음 · 분산')),[true,true,false])
+  const chosen=decision(moved,false)
+  assert.equal(chosen.reason,moved[0].reason)
+  assert.equal(chosen.resetsSoon,undefined)
+  assert.equal(translate(SHARE_REASON),'Recently busy · spreading work')
+  assert(translate(chosen.reason).endsWith(' · Recently busy · spreading work'))
+
+  // Claude is penalized but still first, or was never ahead, so the penalty explains nothing.
+  for(const skills of [{Claude:.55,Codex:.49,Gemini:.48},{Claude:.45,Codex:.5,Gemini:.49}]){
+    const rows=priority(trio(history(mostlyClaude),skills),'balanced',{})
+    assert(rowOf(rows,'Claude').sharePenalty>0)
+    assert(rows.every(r=>!r.reason.includes('최근 많이 맡음')),JSON.stringify(skills))
+  }
+})
+
 test('forecast는 사전 예상 토큰과 비용을 산출하고 관측 이력을 반영',()=>{
   assert.equal(forecast,routingForecast)
 
@@ -465,11 +536,30 @@ const applied=extra=>({id:'parent',prompt:'버그 수정',applied:1,validation:t
 
 test('수정 요청과 기능 추가·모양 변경 요청을 구분한다',()=>{
   for(const prompt of ['버튼이 안 된다','결과가 틀렸다. 다시 계산해 줘','추가한 버튼이 안 돼','오류가 나. 빈 값 검사를 추가해 줘',
-    '버그 고치고 테스트도 추가해 줘','오류 수정','다시 해 줘','저장이 되지 않아요','It is still broken','This is wrong, fix it and add a test',
+    '버그 고치고 테스트도 추가해 줘','오류 수정','저장이 되지 않아요','It is still broken','This is wrong, fix it and add a test',
     "The menu doesn't open",'Fix the header'])assert.equal(fixRequest(prompt),true,prompt)
+  // '다시 해 줘'는 결함을 지적하지 않아 unclear로 분류하므로 기존 true 기대값을 false로 변경했다.
+  assert.equal(fixRequest('다시 해 줘'),false)
   for(const prompt of ['검색 기능을 추가해 줘','오류 메시지 화면을 추가해 줘','오류나 경고를 표시하는 기능을 추가해 줘','오류가 나면 알림을 보내는 기능을 추가해 줘',
     '다시 시도 버튼을 만들어 줘','원본을 건드리면 안 돼. 필터를 추가해 줘','버튼 색을 파란색으로 바꿔 줘','왜 틀렸는지 설명해 줘',
     'Add a toast when it fails','Add an error page','Use a fixed header','Thanks for the fix, now add search','',undefined])assert.equal(fixRequest(prompt),false,String(prompt))
+})
+
+test('이어가기 요청을 결함 지적·추가 변경·판단 불가로 나눈다',()=>{
+  const examples={
+    defect:['버튼이 안 된다','여전히 오류가 나','결과가 틀렸어','저장이 되지 않아요','다시 고쳐 줘','오류가 나. 빈 값 검사를 추가해 줘',
+      'It is still broken','The total is wrong','The menu does not open','Fix the login error',
+      // A vague phrase next to a stated defect is still a defect report.
+      '안 돼. 다시 해 줘','다시 해 줘. 결과가 틀렸어','Try again, it still fails'],
+    addition:['검색 기능을 추가해 줘','CSV도 지원해 줘','버튼 색을 파란색으로 바꿔 줘','글꼴을 더 크게','다시 시도 버튼을 만들어 줘',
+      'Add dark mode','Extend it to support CSV','Make the header smaller','Rename the button','Add an error page'],
+    unclear:['다시 해줘','다시 해 줘','다시 만들어 줘','이어서','이어서 해줘','계속','ok 계속','한 번 더','진행해','좋아','고마워','왜 틀렸는지 설명해 줘',
+      'ok','continue','ok continue','keep going','try again','do it again','redo','',undefined]
+  }
+  for(const [kind,prompts] of Object.entries(examples))for(const prompt of prompts){
+    assert.equal(followUpKind(prompt),kind,String(prompt))
+    assert.equal(fixRequest(prompt),kind==='defect',String(prompt))
+  }
 })
 
 test('수정을 요청한 이어가기만 앞 작업의 마지막 개발 단계를 재작업으로 센다',()=>{
@@ -481,8 +571,15 @@ test('수정을 요청한 이어가기만 앞 작업의 마지막 개발 단계�
     assert.deepEqual(summary(bucket),[1,-.25],JSON.stringify(extra))
     assert.deepEqual(summary(bucket.models['gpt-6.2-sol']),[1,-.25])
   }
-  for(const extra of [{prompt:'검색 기능을 추가해 줘'},{prompt:'충돌 오류를 고쳐 줘',resolve:true},{status:'거절'},{status:'취소됨'},{parentId:'other'}])
-    assert.deepEqual(summary(codex(extra)),[0,.5],JSON.stringify(extra))
+  for(const extra of [{prompt:'검색 기능을 추가해 줘'},{prompt:'충돌 오류를 고쳐 줘',resolve:true},{status:'거절'},{status:'취소됨'},{parentId:'other'},
+    // Additions, style changes and vague requests say nothing about the earlier result.
+    {prompt:'버튼 색을 파란색으로 바꿔 줘'},{prompt:'Add dark mode'},{prompt:'다시 해줘'},{prompt:'다시 해 줘'},{prompt:'이어서'},{prompt:'ok 계속'},{prompt:'try again'},
+    // The first turn is what followed the earlier result, not the latest prompt.
+    {prompt:'여전히 오류가 나',turns:['이어서']}]){
+    const bucket=codex(extra)
+    assert.deepEqual(summary(bucket),[0,.5],JSON.stringify(extra))
+    assert.deepEqual(summary(bucket.models['gpt-6.2-sol']),[0,.5],JSON.stringify(extra))
+  }
 
   // Only the final development step is blamed, not the review or an earlier attempt by another AI.
   const steps=[{name:'Codex',role:'개발',status:'완료'},{name:'Claude',role:'검토',status:'완료'},{name:'Grok',role:'수정',status:'완료'}]

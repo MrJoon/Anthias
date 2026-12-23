@@ -223,26 +223,31 @@ const COMPLAINT=[
   /깨(?:져|졌|짐|진다|지네|지고)|망가(?:져|졌|짐|진)|먹통|여전히|아직도|재발|누락(?:됐|되었)|빠뜨렸|빼먹었|빠졌(?!을|다면|으면)|되돌려\s*(?:줘|주|놔)|원래대로/,
   /(?:버그|오류|에러|예외|문제)(?:\s*(?:메시지|문구|화면|페이지|로그))?(?:\s*(?:이|가|도|는)\s*|\s+)(?:나(?=$|[\s.,!?~요네고서]|는데)|난다|났|납니다|떠|뜨네|뜨고|뜨는데|뜬다|떴|있어|있다|있습|있네|있음|생겨|생겼|생긴다|발생해|발생했|발생한다|발생합|발생함|계속)(?!도|야|을|면|다면|으면)/,
   /(?:버그|오류|에러|예외)(?:를|을|도|부터)?\s*(?:[^\s.,]+\s+)?(?:수정|해결|잡아)(?!(?:하|되)?면|(?:하|되)?지\s*(?:말|않|마)|\s*(?:이력|기록|내역|목록))/,
-  /다시\s*(?:(?:해|만들어|짜|써|작업해)\s*(?:$|[.,!]|줘|주세|주시|봐|달)|(?:수정|작성|구현)(?!하기|\s*(?:버튼|기능|메뉴)))/,
   /\bfix(?:es|ing)?\b|\bnot\s+(?:working|fixed|correct|right)\b|\bno longer\s+(?:works?|loads?|opens?|shows?)\b/i,
   /\b(?:does|did|is|are|was)(?:n['’]?t|\s+not)\s+(?:\w+\s+)?(?:work|open|load|show|render|save|respond|match|fixed|correct|right)(?:s|ing|ed)?\b/i,
   /(?:\b(?:is|are|was|were|looks?|seems?|got|gets|went|still)|['’](?:s|re))\s+(?:\w+\s+)?(?:wrong|broken|incorrect)\b/i,
-  /\bstill\s+(?:\w+\s+)?(?:fail|crash|show)(?:s|es|ing)?\b|\b(?:it|this|that|you)\s+(?:broke|breaks|fails|failed|crashes|crashed)\b|\b(?:try|do\s+(?:it|this|that))\s+again\b/i
+  /\bstill\s+(?:\w+\s+)?(?:fail|crash|show)(?:s|es|ing)?\b|\b(?:it|this|that|you)\s+(?:broke|breaks|fails|failed|crashes|crashed)\b/i
 ]
 // These words also describe features ("add an error page"), so an addition outweighs them.
-const DEFECT=/버그|오류|에러|틀[렸린려리]|잘못|(?:^|[^가-힣])안\s*[되돼됩된됨됐]|실패|깨[지진]|누락|이상(?:해|하게)|다시|문제(?:를|점)?\s*해결|\b(?:bugs?|errors?|wrong(?:ly)?|broken?|incorrect(?:ly)?|again|crash(?:es|ed|ing)?|fail(?:s|ed|ing|ures?)?|regressions?|redo|revert|mistakes?)\b/i
+const DEFECT=/버그|오류|에러|틀[렸린려리]|잘못|(?:^|[^가-힣])안\s*[되돼됩된됨됐]|실패|깨[지진]|누락|이상(?:해|하게)|문제(?:를|점)?\s*해결|\b(?:bugs?|errors?|wrong(?:ly)?|broken?|incorrect(?:ly)?|crash(?:es|ed|ing)?|fail(?:s|ed|ing|ures?)?|regressions?|revert|mistakes?)\b/i
 const DEFECT_LABEL=/(?:오류|에러|버그|실패|예외)\s*(?:메시지|문구|안내|알림|페이지|화면|로그|기록|목록|신고|제보)|다시\s*(?:시도|시작|보기|열기|하기|듣기|재생|불러오기)\s*(?:버튼|기능|메뉴|링크|화면|옵션)|\b(?:errors?|bugs?|crash|failure)\s+(?:messages?|pages?|logs?|reports?|reporting|tracker|states?|codes?)\b/gi
-const ADDITION=/추가(?!한|된|했|하신|해\s*준)|만들(?:자|고|어(?:\s*(?:줘|주세|주시|달|라)|\s*$))|구현(?!한|된|했|이|은)|넣어\s*(?:줘|주)|\b(?:add|create|implement|introduce|support)\b/i
+const ADDITION=/추가(?!한|된|했|하신|해\s*준)|만들(?:자|고|어(?:\s*(?:줘|주세|주시|달|라)|\s*$))|구현(?!한|된|했|이|은)|넣어\s*(?:줘|주)|확장|지원(?:해|하)|\b(?:add|create|implement|introduce|support|extend|expand|include|enable)\b/i
+const STYLE_OR_CHANGE=/바꿔|바꾸|변경해|변경하|교체해|다듬어|키워|줄여|넓혀|좁혀|늘려|옮겨|이동해|정렬해|숨겨|감춰|표시해|적용해|분리해|합쳐|통합해|리팩|제거해|삭제해|빼\s*줘|없애|둥글게|굵게|진하게|연하게|크게|작게|스타일|색상|색깔|배경색?|글꼴|폰트|여백|간격|레이아웃|테마|다크\s*모드|라이트\s*모드|반응형|애니메이션|\b(?:change\s+(?:the|this|that|it\s+to)|style|restyle|theme|switch\s+to|use\s+(?:a|an|the)|make\s+(?:it|the|this|that)\s+(?!work\b)\w+|move|rename|resize|reorder|align|center|show\s+(?:a|an|the)|hide|remove|delete|replace|swap|adjust|increase|decrease|widen|narrow|darken|lighten|bold|round|wrap|split|merge|refactor|extract|polish|tweak|update\s+(?:the|this|that))\b/i
+const UNCLEAR_FOLLOW_UP=/^(?:(?:(?:ok|okay|yes|yep|sure|alright|good|fine|nice|great|네|응|예|좋아(?:요)?|알겠(?:어|어요|습니다)|오케이|확인|그럼|자|이제)[\s,!.~]*)*(?:(?:다시|이어서|계속|마저|나머지(?:도)?|한\s*번\s*더|그대로|그냥|좀\s*더|다음(?:으로|에|도)?)(?:\s*(?:해|진행해|작업해|시도해|만들어|작성해|써|짜|부탁해|가|가자|해보|해\s*보))?(?:\s*(?:줘|주세(?:요)?|주시(?:오|게)?|봐|달라|라|요|자))?|(?:진행|계속|이어서\s*진행|작업)(?:\s*해)?(?:\s*(?:줘|주세(?:요)?|봐|요|자))?|(?:please\s+)?(?:continue|keep\s+going|go\s+(?:on|ahead)|proceed|next|try\s+again|do\s+(?:it|this|that)\s+again|redo(?:\s+(?:it|this|that))?|retry|again|one\s+more\s+time|once\s+more|same\s+again))|(?:ok|okay|yes|yep|sure|alright|lgtm|sounds\s+good|네|응|예|좋아(?:요)?|알겠(?:어|어요|습니다)|오케이|확인))[.?!~…\s]*$/i
 const CONDITION=/[^\s.,!?]*(?:면|서는?)\s*안\s*[되돼됩된][^\s.,!?]*|\b(?:when(?:ever)?|if|in case|once)\b[^.,;\n]*/gi
 const THANKS=/\bthank(?:s| you) for[^.,!\n]*/gi
-// Whether a follow-up asks to correct the earlier result rather than to extend or restyle it.
-export function fixRequest(prompt){
+// Classifies a follow-up as a defect report, an addition/style change, or unclear.
+export function followUpKind(prompt){
   const text=String(prompt||'').replace(THANKS,' ').trim()
-  if(!text||explainOnly(text))return false
+  if(!text||smallTalk(text)||explainOnly(text)||(text.length<=60&&UNCLEAR_FOLLOW_UP.test(text)))return 'unclear'
   const complains=value=>COMPLAINT.some(re=>re.test(value))
-  if(ADDITION.test(text))return complains(text.replace(CONDITION,' '))
-  return complains(text)||DEFECT.test(text.replace(DEFECT_LABEL,' '))
+  if(ADDITION.test(text))return complains(text.replace(CONDITION,' '))?'defect':'addition'
+  if(complains(text)||DEFECT.test(text.replace(DEFECT_LABEL,' ')))return 'defect'
+  if(STYLE_OR_CHANGE.test(text))return 'addition'
+  return 'unclear'
 }
+// Whether a follow-up asks to correct the earlier result rather than to extend or restyle it.
+export const fixRequest=prompt=>followUpKind(prompt)==='defect'
 
 function priceTokens(model,input,output){
   const rate=rates[model]

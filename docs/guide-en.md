@@ -126,7 +126,7 @@ Routing learns from your ratings. If you do not rate, it uses whether you applie
 
 Passing tests do not always mean the result was right, so routing also learns from two more signals. Both apply to the AI and the model that did the last development or fix step.
 
-- **Correction requests** — When you continue from a result and say it is wrong or broken, or ask for a fix, the earlier task counts as rework. Adding a feature, changing a style or asking an AI to resolve a source conflict does not count. This is judged from the wording of your request, so an unusual phrase can be missed.
+- **Correction requests** — Follow-up requests are classified into defect reports, additions or style changes, and unclear prompts. The earlier task counts as rework only when your follow-up points out a defect or error, or asks to fix something broken. Feature additions, style changes, conflict resolution, and short unclear prompts (such as "continue", "try again" or "ok keep going") do not count against it. This is judged from the wording of your request, so an unusual phrase can be missed.
 - **Outside checks** — If you checked a result yourself or with another test suite, record it with `node bridge.mjs grade <task ID> --result pass|fail`. A fail counts as a failure and a pass as a strong success. A grade takes priority over correction requests, undo and Anthias's own test results.
 
 Routing statistics keep only counts and scores, never your requests or notes.
@@ -201,12 +201,12 @@ In development mode open the model label **→ Autonomy, overnight work and rout
 
 | Routing strategy | Behavior |
 |---|---|
-| Balanced | Considers past performance, rework, load, remaining quota and resets. Among AIs of similar skill, it first uses the one with plenty of five-hour or weekly quota left shortly before a reset. Grok’s plan limit counts as weekly quota. |
+| Balanced | Considers past performance, rework, load, recent share of development work, remaining quota and resets. Among AIs of similar skill, it favors one with plenty of five-hour or weekly quota left shortly before a reset, and applies a small penalty to an AI that has handled most recent development so work spreads across comparable AIs. Grok’s plan limit counts as weekly quota. |
 | Quality | Prioritizes task fit and ratings. |
 | Economy | Compares average tokens when every candidate has enough measurements, then API-equivalent cost when comparable, otherwise balanced ranking. Estimates are not subscription charges. |
 | Remaining quota | Compares the lower of the known five-hour and weekly balances after reserves. |
 
-The range that counts as similar skill is wider for simple tasks and Economy, and narrower for risky or complex tasks and Quality. Minimum remaining quota, pauses, exhausted limits and running load still take precedence. Outside Balanced, reset timing changes the order only when the strategy’s own comparison is tied. Economy without enough data to compare works like Balanced. When this changes the order, the request preview, dashboard and task details show **Resets soon · quota to spare**.
+The range that counts as similar skill is wider for simple tasks and Economy, and narrower for risky or complex tasks and Quality. Within this similar-skill group, Anthias looks at development and fix steps over the last 24 hours or the last 20 steps, whichever is shorter (excluding login, permission and network failures), and applies a small penalty proportional to how far an AI exceeds an equal share (1 divided by the group size). AIs outside the group are unaffected when there is a clear skill gap, and minimum remaining quota, pauses, exhausted limits, running load and category preferences still take precedence. Outside Balanced, reset timing and recent-share balancing change the order only when the strategy’s own comparison is tied. Economy without enough data to compare works like Balanced. When reset timing changes the order, the request preview, dashboard and task details show **Resets soon · quota to spare**; when recent-share balancing changes the order, they show **Recently busy · spreading work**.
 
 Under **Dashboard → Task efficiency**, average tokens per completion include only fully measured jobs. **Successful failovers** means a fallback succeeded. **Needs review** asks you to inspect the result, for example when a requested edit produced no Git changes. After a tool denial, Auto favors alternatives for that role in the same project for up to 15 minutes. Check recent jobs before resending an interrupted request from the same tab.
 

@@ -228,6 +228,8 @@ Object.assign(en,{
   '작업 폴더 생성에 실패해 작업을 보류했습니다.':'Could not create a lane folder. The task is on hold.',
   '곧 초기화':'Resets soon',
   '한도 여유':'quota to spare',
+  '최근 많이 맡음':'Recently busy',
+  '분산':'spreading work',
   '테스트 실패':'Tests failed',
   '자동 검증 실패':'Automatic validation failed',
   '재검토 후 미충족':'Requirements still unmet after re-review'

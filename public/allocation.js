@@ -25,12 +25,20 @@ export function allowance(quota,jobs,exclude){
 }
 
 export const SPARE_REASON='곧 초기화 · 한도 여유'
-// Name the expiring quota only where it moved an AI up in the final order.
-function explainSpare(sorted){
-  if(!sorted.some(r=>r.spare>0))return sorted
-  const plain=r=>r.score-(r.spare||0)
-  const without=[...sorted].sort((a,b)=>b.priority-a.priority||plain(b)-plain(a))
-  return sorted.map((r,i)=>r.spare>0&&without.indexOf(r)>i?{...r,reason:r.reason+' · '+SPARE_REASON,resetsSoon:true}:r)
+export const SHARE_REASON='최근 많이 맡음 · 분산'
+// Undo one adjustment at a time, keeping strategy priority and the other adjustment intact.
+function explainOrder(sorted){
+  const rerank=score=>[...sorted].sort((a,b)=>b.priority-a.priority||score(b)-score(a))
+  const withoutSpare=sorted.some(r=>r.spare>0)&&rerank(r=>r.score-(r.spare||0))
+  const withoutShare=sorted.some(r=>r.sharePenalty>0)&&rerank(r=>r.score+(r.sharePenalty||0))
+  if(!withoutSpare&&!withoutShare)return sorted
+  return sorted.map((r,i)=>{
+    const resetsSoon=r.spare>0&&withoutSpare.indexOf(r)>i
+    const promoted=withoutShare&&withoutShare.indexOf(r)>i
+    if(!resetsSoon&&!promoted)return r
+    const reason=r.reason+(resetsSoon?' · '+SPARE_REASON:'')+(promoted?' · '+SHARE_REASON:'')
+    return {...r,reason,...(resetsSoon?{resetsSoon}:{})}
+  })
 }
 
 export function priority(rows,strategy,quota,reserve={},weights={}){
@@ -62,7 +70,7 @@ export function priority(rows,strategy,quota,reserve={},weights={}){
     else if(r.n>=5&&best-(r.quality??0)>.15)priority=-1
     return {...r,priority,unit:mode==='economy'?unit:null,score:base,reason,headroom,held:q.held||0}
   })
-  return explainSpare(list.sort((a,b)=>b.priority-a.priority||b.score-a.score))
+  return explainOrder(list.sort((a,b)=>b.priority-a.priority||b.score-a.score))
 }
 
 export function decision(rows,manual){

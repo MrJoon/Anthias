@@ -30,6 +30,8 @@
 
 ### Changed
 
+- Follow-up requests are now classified into defect reports, additions or style changes, and unclear prompts. Automatic routing counts the earlier task as rework only when a follow-up points out a defect or error; short or vague follow-ups (such as "continue" or "try again") and feature or style additions no longer count against the previous AI.
+- Among AIs of similar skill, automatic routing now applies a small penalty when one AI has taken more than an equal share of recent development and fix steps (up to the last 20 steps within 24 hours, excluding environment failures), helping spread work across comparable AIs without overriding clear skill differences, preferences or quota safeguards. When this changes the order, the request preview, dashboard and task details show **Recently busy · spreading work**.
 - Claude can now run commands such as tests while editing, inside the macOS sandbox: it writes only to the work copy, cannot reach the network and may open local ports. Read-only Claude steps still have no command access.
 - **Thorough** keeps the top model tier but now matches reasoning effort to difficulty (easy work runs at low effort) and no longer reviews easy work; risky work is always reviewed. Five-hour quota that is about to reset counts as expiring only as far as the weekly quota has room for it.
 - Automatic assignment now matches the first model tier and reasoning effort to task difficulty. Lean lowers both by one step, Standard uses the estimated difficulty, and Thorough starts at the highest tier with high effort. Explicit model and effort choices take priority. Failed attempts can still raise automatic settings.
