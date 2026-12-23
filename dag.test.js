@@ -431,3 +431,14 @@ test('보드 묶음은 추가 계획 호출 없이 한 모델에서도 선행 �
   }
   assert.equal(readFileSync(join(job.dir,'two.txt'),'utf8'),'onetwo')
 })
+
+test('shouldPlan ignores order words, parallel words and dotted keys that describe the data',()=>{
+  const auto=prompt=>shouldPlan({mode:'Auto',prompt})
+  // From the 2026-12-23 holdout run: each one-file task was split into lanes.
+  assert.equal(auto("src/topo.js에 topoSort(graph)를 만들어라. graph는 {노드: [먼저 와야 하는 노드들]} 형태다. 의존 대상이 먼저 오도록 정렬한다. 동시에 놓일 수 있는 노드는 이름의 사전순으로 놓는다. 테스트도 추가하라."),false)
+  assert.equal(auto("src/flatten.js에 flattenObject(obj)를 만들어라. 중첩 객체를 'a.b.c' 형태 키로 펼친다. 테스트도 추가하라."),false)
+  assert.equal(auto('src/semver.js에 compareSemver(a, b)를 만들어라. '+'가'.repeat(200)+' 빌드 메타데이터(+이후)는 무시한다.'),false)
+  assert.equal(auto('서버와 화면을 동시에 진행해줘'),'parallel')
+  assert.equal(auto('src/a.c와 src/b.c를 고쳐줘'),'complex')
+  assert.equal(auto('먼저 스키마를 고친 뒤 마이그레이션을 추가하고 테스트를 작성해줘'),'complex')
+})

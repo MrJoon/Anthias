@@ -30,6 +30,7 @@
 
 ### Changed
 
+- One-file requests are no longer split into lanes because of words that describe the data: "동시에" without a work verb, "먼저" describing order (such as "먼저 와야 하는 노드"), a bare "이후", or dotted keys such as `a.b.c` read as file names.
 - Work copies on macOS and Linux now get a copy-on-write clone of the project's ignored `node_modules`, so tests that need installed packages can run there without touching the original or using extra disk space. File systems without clone support (and Windows) skip it as before.
 - A Claude step is no longer marked failed when the only refused action was a request to run a command outside the sandbox; Claude is told to report sandbox limits instead of working around them.
 - Automatic repairs now match the assignee to the failure type. When validation fails with syntax errors only (and project tests did not fail), the original AI tries the first fix without a handoff and switches to another AI only if validation fails again. Failing tests switch to another eligible AI on the first repair. After a cross-review, the original AI still fixes the unmet findings once, and a second round goes to another AI. When a repair is handed off, Anthias passes a summary (up to 1,200 characters) with the tail of the failing test output or verification summary, unmet review reasons and the tail of the previous AI's last report.

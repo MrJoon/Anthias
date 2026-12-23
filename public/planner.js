@@ -52,6 +52,8 @@ export function fileScope(prompt){
   const files=new Set()
   const domainPrompt=prompt.replace(FILE_TOKEN,file=>{
     const path=file.replaceAll('\\','/').replace(/^\.\//,'')
+    // Dotted keys such as 'a.b.c' read like a C file named a.b; a real name has a longer part somewhere.
+    if(!path.includes('/')&&/^(?:\w\.)+\w$/.test(path))return file
     if(TEST_FILE.test(path))return ' '
     files.add(path.toLowerCase())
     return file
