@@ -112,7 +112,7 @@ Choose how a task runs from **Task options**, opened from the model label in the
 | Parallel | A plan splits the work into two to five tasks and combines the changes. |
 | Multi-LLM Discuss | Up to three AIs (up to two in Lean) give opinions, respond to each other and settle on a conclusion. No files change. |
 
-After a test or syntax check fails, the first automatic repair goes to the highest-ranked eligible alternative. After an unmet review, the developer handles the first fix. In Thorough, a second fix goes to another AI if the same reviewer still finds unmet requirements. The current AI handles the repair if switching is disabled or all alternatives are excluded, out of quota or paused. Automatic repairs can change assignees once per task. Any remaining passes go to the new assignee within the existing limits. The task details show the reason for the switch.
+Automatic repair assignment depends on the failure type. When verification fails with syntax errors only (and project tests did not fail), the original AI tries the first fix without a handoff; if verification fails again, the next repair goes to the highest-ranked eligible alternative. When tests fail, the first repair goes directly to another eligible AI. When a cross-review finds unmet requirements, the original AI fixes them once and the second round goes to another AI. On handoff, Anthias passes the reason along with a handoff summary (up to 1,200 characters) containing the tail of the failing test output or verification summary, unmet review reasons and the tail of the previous AI's last report. The current AI handles the repair if switching is disabled or all alternatives are excluded, out of quota or paused. Automatic repairs can change assignees once per task. Any remaining passes go to the new assignee within the existing limits. The task details show the reason for the switch.
 
 When you continue a result to ask for a correction and leave the AI assignment automatic, Anthias skips the previous result's last developer or fixer if another AI is available.
 
@@ -144,7 +144,7 @@ Give each conversation its own job and they run together: **one per conversation
 - Ordinary remote requests, approvals and resumes do not queue when full; they explain which limit was reached. A request that needs approval can always be filed.
 - After a restart, each conversation can resume its interrupted task once if automatic resume was on. Manually stopped tasks, attachments, chat, split parallel work and ordinary remote requests are excluded.
 
-Routing reserves quota as soon as a running job has a known AI. With fewer than three samples for a window, the estimate per job is 2 percentage points for five hours or 1 for the week. Overlapping runs are excluded from measured quota changes.
+Routing reserves quota as soon as a running job (counted as 1) or a queued job (counted as 0.5) has a known AI. Reservation applies to five-hour and weekly limits as well as plan-balance-only limits such as Grok's (using weekly usage samples). With fewer than three samples for a window, the estimate per job is 2 percentage points for five hours or 1 for weekly and plan balances. Overlapping runs are excluded from measured quota changes.
 
 ## Continue from the last result
 

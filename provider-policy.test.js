@@ -98,17 +98,69 @@ test('첫 테스트 수리는 순위가 가장 높은 허용 대안으로 넘기
   assert.deepEqual(repairAssignment(job,ranked,permitAll,{pass:1}),{name:'Claude'})
 })
 
-test('검토 첫 수정은 개발자가 맡고 두 번째 수정만 넘기며 이후 검증 수리도 같은 AI를 유지한다',()=>{
-  const job={mode:'Review',steps:[...editors,{role:'수정',name:'Claude',status:'완료'}]}
-  assert.deepEqual(repairAssignment(job,ranked,permitAll,{review:true}),{name:'Claude'})
-  assert.deepEqual(repairAssignment(job,ranked,name=>name==='Claude',{review:true,pass:1}),{name:'Claude'})
-  assert.deepEqual(repairAssignment(job,ranked.slice(0,1),permitAll,{review:true,pass:1}),{name:'Claude'})
-  const assignment=repairAssignment(job,ranked,permitAll,{review:true,pass:1})
-  assert.deepEqual(assignment,{name:'Codex',handoff:{from:'Claude',reason:'재검토 후 미충족',repair:true}})
+test('구문 오류만 있으면 작성자가 먼저 수정하고 검증이 또 실패하면 넘긴다',()=>{
+  for(const tests of [undefined,{ran:false},{ran:true,ok:true}]){
+    const validation={ok:false,syntaxOk:false,tests,summary:'구문 오류 (app.js)'}
+    const job={mode:'Auto',steps:editors,validation}
+    assert.deepEqual(repairAssignment(job,ranked,permitAll),{name:'Claude'})
+    const assignment=repairAssignment(job,ranked,permitAll,{pass:1})
+    assert.deepEqual(assignment,{name:'Codex',handoff:{from:'Claude',reason:'자동 검증 실패',repair:true,summary:'검증 요약\n구문 오류 (app.js)'}})
+    assert.deepEqual(repairAssignment({...job,fallback:false},ranked,permitAll,{pass:1}),{name:'Claude'})
+    const failedRetest={...job,validation:{syntaxOk:true,tests:{ran:true,ok:false}}}
+    assert.equal(repairAssignment(failedRetest,ranked,permitAll,{pass:1,initialValidation:validation}).handoff.reason,'테스트 실패')
+  }
+})
+
+test('구문 오류와 테스트 실패가 함께 있으면 첫 수리부터 넘긴다',()=>{
+  const job={mode:'Auto',steps:editors,validation:{ok:false,syntaxOk:false,tests:{ran:true,ok:false}}}
+  assert.deepEqual(repairAssignment(job,ranked,permitAll),{name:'Codex',handoff:{from:'Claude',reason:'테스트 실패',repair:true}})
+})
+
+test('검토 첫 수정은 개발자가 맡고 두 번째 수정만 요약과 함께 넘기며 이후 수리도 같은 AI를 유지한다',()=>{
+  const job={mode:'Review',steps:[...editors],validation:{ok:false,syntaxOk:false}}
+  const verdicts=[{status:'미충족',reason:'빈 입력 처리 누락'},{status:'충족',reason:'기존 출력 유지'}]
+  const review={review:true,verdicts}
+  // The author has the context for concrete findings, so the first fix stays with it.
+  assert.deepEqual(repairAssignment(job,ranked,permitAll,review),{name:'Claude'})
+  assert.deepEqual(repairAssignment(job,ranked,name=>name==='Claude',{...review,pass:1}),{name:'Claude'})
+  assert.deepEqual(repairAssignment(job,ranked.slice(0,1),permitAll,{...review,pass:1}),{name:'Claude'})
+  assert.deepEqual(repairAssignment({...job,fallback:false},ranked,permitAll,{...review,pass:1}),{name:'Claude'})
+  const assignment=repairAssignment(job,ranked,permitAll,{...review,pass:1})
+  assert.deepEqual(assignment,{name:'Codex',handoff:{from:'Claude',reason:'재검토 후 미충족',repair:true,summary:'검토 미충족 사유\n빈 입력 처리 누락'}})
   job.steps.push({...assignment,role:'수정',status:'완료'})
   assert.deepEqual(repairAssignment(job,ranked,permitAll),{name:'Codex'})
   assert.deepEqual(repairAssignment(job,ranked,permitAll,{pass:1}),{name:'Codex'})
+  assert.deepEqual(repairAssignment(job,ranked,permitAll,{...review,pass:1}),{name:'Codex'})
   assert.equal(repairAssignment(job,ranked,name=>name!=='Codex'),undefined)
+})
+
+test('인계 요약은 1200자 안에서 테스트와 작성자 보고의 끝부분, 미충족 사유를 보존한다',()=>{
+  const validation={ok:false,summary:'대체 검증 요약',tests:{ran:true,ok:false,output:'테스트 시작'+'x'.repeat(2000)+'테스트 끝'}}
+  const steps=[{...editors[0],text:'작성자 보고 시작'+'y'.repeat(2000)+'작성자 보고 끝'},{...editors[1],text:'검토자 보고'}]
+  const verdicts=[{status:'미충족',reason:'필수 항목 누락'+'z'.repeat(2000)}]
+  const {handoff}=repairAssignment({mode:'Auto',steps,validation},ranked,permitAll,{verdicts})
+  assert.ok(handoff.summary.length<=1200)
+  for(const included of ['테스트 끝','필수 항목 누락','작성자 보고 끝'])assert.ok(handoff.summary.includes(included))
+  for(const omitted of ['테스트 시작','작성자 보고 시작','검토자 보고','대체 검증 요약'])assert.ok(!handoff.summary.includes(omitted))
+  const fallback=repairAssignment({mode:'Auto',steps:editors,validation:{...validation,tests:{ran:true,ok:false,output:'  '}}},ranked,permitAll)
+  assert.equal(fallback.handoff.summary,'검증 요약\n대체 검증 요약')
+})
+
+test('runner는 요약이 있는 인계에만 요약 문맥을 추가한다',async()=>{
+  const prompts=[]
+  for(const summary of [undefined,'실패한 테스트 출력\nexpected 1, got 0']){
+    const job={mode:'Codex',prompt:'파서 코드를 수정하세요',steps:[]}
+    const handoff={from:'Claude',reason:'테스트 실패',repair:true}
+    if(summary)handoff.summary=summary
+    const status=await run(job,()=>{},['Codex'],async(name,prompt)=>{
+      prompts.push(prompt)
+      return {ok:true,text:'ok'}
+    },new AgentHealth(),{context:'\n작업 문맥',handoff})
+    assert.equal(status,'완료')
+  }
+  assert.match(prompts[0],/작업 문맥\n인계 사유 테스트 실패/)
+  assert.doesNotMatch(prompts[0],/인계 요약/)
+  assert.equal(prompts[1].replace('\n인계 요약\n실패한 테스트 출력\nexpected 1, got 0\n',''),prompts[0])
 })
 
 test('이어서 고치기는 마지막 수정 AI를 피하고 직접 지정과 유일한 후보는 유지한다',()=>{

@@ -653,9 +653,9 @@ async function start(job,controller,ticket){
       return !controller.signal.aborted&&result.ok?step.verdicts:null
     }
     const fixLimit=maxFixPasses(job.depth,Boolean(job.risky))
-    const assignRepair=(review,pass)=>{
+    const assignRepair=(review,pass,initialValidation)=>{
       const paused=health.snapshot()
-      return repairAssignment(job,rank(job),name=>permittedFor(job,name)&&!paused[name],{review,pass})
+      return repairAssignment(job,rank(job),name=>permittedFor(job,name)&&!paused[name],{review,pass,verdicts:judged,initialValidation})
     }
     if(lastReview&&fixLimit>0&&judged.some(v=>v.status==='미충족')&&(!job.remote||job.directRequest)&&!over(job)){
       for(let pass=0;pass<fixLimit&&judged.some(v=>v.status==='미충족')&&!controller.signal.aborted&&!over(job);pass++){
@@ -672,7 +672,7 @@ async function start(job,controller,ticket){
       }
     }else if(status==='완료'&&!lastReview&&open.length&&!controller.signal.aborted&&job.steps.slice(runStart).some(s=>s.role==='개발'&&s.status==='완료')){
       // The new work had no review of its own, so ask whether the earlier findings are resolved.
-      await recheck(job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료')?.name,open)
+      judged=await recheck(job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료')?.name,open)||judged
     }
     if(status==='완료'&&!controller.signal.aborted){
       job.validation=await runVerify(job)
@@ -683,9 +683,10 @@ async function start(job,controller,ticket){
         // A failing test is worth one repair at every depth; Thorough allows a second.
         const repairLimit=Math.max(1,maxFixPasses(job.depth,Boolean(job.risky)))
         if(!job.remote&&job.repair===true&&!over(job)){
+          const initialValidation=job.validation
           let repaired=false
           for(let pass=0;pass<repairLimit&&!job.validation.ok&&!controller.signal.aborted&&!over(job);pass++){
-            const assignment=assignRepair(false,pass)
+            const assignment=assignRepair(false,pass,initialValidation)
             if(!assignment)break
             const {name,handoff}=assignment
             const repairJob={...job,mode:name,prompt:job.prompt+'\n\n자동 검증 실패 — 아래 문제를 수정하세요:\n'+(job.validation.summary||'')}

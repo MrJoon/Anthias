@@ -235,17 +235,21 @@ fi
 }
 const unix={skip:process.platform==='win32',timeout:30000}
 
-test('검증 수리는 다른 AI로 한 번만 넘기고 두 번째 수리도 같은 AI가 수행한다',unix,async t=>{
+test('구문 오류만 있는 검증 수리는 원래 작성자가 먼저 고치고 다시 실패하면 다른 AI로 넘긴다',unix,async t=>{
   const {request,submit,wait}=await server(t)
   await request('/routing',{depth:'thorough'})
   const job=await wait(await submit('repair',{repair:true}))
-  assert.deepEqual(job.steps.map(step=>step.name),['Codex','Claude','Claude'])
-  assert.deepEqual(job.steps[1].handoff,{from:'Codex',reason:'자동 검증 실패',repair:true})
-  assert.equal(job.steps[2].handoff,undefined)
+  // 구문 오류만 있는 검증 실패는 원래 작성자가 먼저 한 번 고치고, 다시 실패하면 다른 AI로 인계 요약과 함께 넘긴다.
+  assert.deepEqual(job.steps.map(step=>step.name),['Codex','Codex','Claude'])
+  assert.equal(job.steps[1].handoff,undefined)
+  assert.equal(job.steps[2].handoff.from,'Codex')
+  assert.equal(job.steps[2].handoff.reason,'자동 검증 실패')
+  assert.equal(job.steps[2].handoff.repair,true)
+  assert.match(job.steps[2].handoff.summary,/이전 담당자의 마지막 보고\ndone/)
   assert.equal(job.validation.ok,true)
 })
 
-test('교차 검토는 첫 수정을 개발자에게 맡기고 재확인 후 두 번째 수정을 넘긴다',unix,async t=>{
+test('교차 검토는 첫 수정을 개발자에게 맡기고 재확인 후 두 번째 수정을 요약과 함께 넘긴다',unix,async t=>{
   const {home,request,submit,wait}=await server(t)
   await request('/routing',{depth:'thorough'})
   write(home,'verdict','[미충족] #1 예외 처리')
@@ -256,6 +260,7 @@ test('교차 검토는 첫 수정을 개발자에게 맡기고 재확인 후 두
   assert.equal(secondFix.role,'수정')
   assert.notEqual(secondFix.name,developer.name)
   assert.equal(secondFix.handoff.reason,'재검토 후 미충족')
+  assert.match(secondFix.handoff.summary,/검토 미충족 사유/)
   assert.equal(firstRecheck.name,reviewer.name)
   assert.equal(secondRecheck.name,reviewer.name)
   assert.equal(job.quality.evidence.verdicts[0].status,'충족')

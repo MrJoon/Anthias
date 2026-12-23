@@ -228,6 +228,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
       }).stdout:''
       const brief=context.length>2450?context.slice(0,1600)+'…'+context.slice(-800):context
       context=brief+'\n인계 사유 '+step.handoff.reason+' · 기존 변경을 보존하고 미완료 부분만 이어서 처리하세요.\n'+(files||'').slice(0,600)
+      if(step.handoff.summary)context+='\n인계 요약\n'+step.handoff.summary+'\n'
     }
     const suffix=talk||explain?'':' 한국어로 결과와 검증 여부를 간단히 보고하세요.'
     const before=['개발','수정'].includes(step.role)?stamp(job.dir):undefined

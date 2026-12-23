@@ -136,8 +136,56 @@ test('단계 생성 전부터 작업마다 5시간 2%p, 주간 1%p를 예약한�
     {id:4,status:'실행 중',selection:'Codex',steps:[{name:'Gemini',status:'실행 중'}]},
     ...[6,7].map(v=>({quotaUsed:{Codex:v},weekUsed:{Codex:v}}))
   ]
+  // 대기열 1건을 0.5로 세므로 Codex 부하는 실행 2 + 대기열 0.5 = 2.5.
+  // 표본이 2개뿐이라 기본값 5시간 2%p, 주간 1%p를 곱해 five 15, week 7.5, held 5, weekHeld 2.5.
   assert.deepEqual(allowance(raw,jobs),{
-    Codex:{five:16,week:8,held:4,weekHeld:2},Gemini:{five:0,held:1}
+    Codex:{five:15,week:7.5,held:5,weekHeld:2.5},Gemini:{five:0,held:1}
   })
-  assert.equal(allowance(raw,jobs,2).Codex.held,2)
+  // id 2를 빼면 Codex 부하는 실행 1 + 대기열 0.5 = 1.5, held는 2 * 1.5 = 3.
+  assert.equal(allowance(raw,jobs,2).Codex.held,3)
+})
+
+test('planRemaining은 weekUsed 표본으로 예약하고 대기열은 0.5건으로 센다',()=>{
+  const running={id:1,status:'실행 중',mode:'Grok',steps:[]}
+  const queued={id:2,status:'대기열',mode:'Grok',steps:[]}
+  const samples=[1,2,4].map(v=>({weekUsed:{Grok:v}}))
+
+  const noJobs={Grok:{planRemaining:40,planResetAt:9}}
+  assert.deepEqual(allowance(noJobs,[]),noJobs)
+  assert.equal(allowance(noJobs,[]).Grok.planHeld,undefined)
+
+  const withSamples=allowance({Grok:{planRemaining:34}},[running,...samples])
+  assert.equal(withSamples.Grok.planRemaining,30)
+  assert.equal(withSamples.Grok.planHeld,4)
+
+  const noSample=allowance({Grok:{planRemaining:20}},[running])
+  assert.equal(noSample.Grok.planRemaining,19)
+  assert.equal(noSample.Grok.planHeld,1)
+
+  const queuedOnly=allowance({Grok:{planRemaining:20}},[queued])
+  assert.equal(queuedOnly.Grok.planRemaining,19.5)
+  assert.equal(queuedOnly.Grok.planHeld,.5)
+
+  const mixed=allowance({Grok:{planRemaining:20}},[running,queued])
+  assert.equal(mixed.Grok.planRemaining,18.5)
+  assert.equal(mixed.Grok.planHeld,1.5)
+
+  const floored=allowance({Grok:{planRemaining:.3}},[running])
+  assert.equal(floored.Grok.planRemaining,0)
+  assert.equal(floored.Grok.planHeld,.3)
+
+  const notNumber=allowance({Grok:{planRemaining:'20',week:10}},[running])
+  assert.equal(notNumber.Grok.planRemaining,'20')
+  assert.equal(notNumber.Grok.planHeld,undefined)
+  assert.equal(notNumber.Grok.week,9)
+  assert.equal(notNumber.Grok.weekHeld,1)
+
+  const fiveWeek=allowance({Codex:{five:20,week:10}},[
+    {id:1,status:'실행 중',mode:'Codex',steps:[]},
+    {id:2,status:'대기열',mode:'Codex',steps:[]}
+  ])
+  assert.equal(fiveWeek.Codex.five,17)
+  assert.equal(fiveWeek.Codex.held,3)
+  assert.equal(fiveWeek.Codex.week,8.5)
+  assert.equal(fiveWeek.Codex.weekHeld,1.5)
 })

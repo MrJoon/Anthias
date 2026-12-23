@@ -1,18 +1,20 @@
 import {publishBlock} from './planner.js'
-// Quota deltas are observations, not provider billing data. Only hold one
-// estimate per other running job, and never infer weekly use from a 5h delta.
+// Quota deltas are observations, not provider billing data. Hold one
+// estimate per other running job and half per queued job, and never infer
+// weekly or plan use from a 5h delta.
 export function allowance(quota,jobs,exclude){
   const result={}
   for(const [name,q] of Object.entries(quota)){
-    const active=jobs.filter(j=>{
-      if(j.status!=='실행 중'||(exclude!==undefined&&j.id===exclude))return false
+    const active=jobs.reduce((n,j)=>{
+      if((j.status!=='실행 중'&&j.status!=='대기열')||(exclude!==undefined&&j.id===exclude))return n
       // Between steps, and before a resumed task's first one, count the AI it is about to use.
       const live=(j.steps||[]).filter(s=>s.status==='실행 중')
-      return live.length?live.some(s=>s.name===name):j.selection===name||j.mode===name
-    }).length
+      if(!(live.length?live.some(s=>s.name===name):j.selection===name||j.mode===name))return n
+      return n+(j.status==='대기열'?.5:1)
+    },0)
     result[name]={...q}
     if(!active)continue
-    for(const [windowKey,field,held,fallback] of [['five','quotaUsed','held',2],['week','weekUsed','weekHeld',1]]){
+    for(const [windowKey,field,held,fallback] of [['five','quotaUsed','held',2],['week','weekUsed','weekHeld',1],['planRemaining','weekUsed','planHeld',1]]){
       if(!Number.isFinite(q[windowKey]))continue
       const samples=jobs.map(j=>j[field]?.[name]).filter(v=>Number.isFinite(v)&&v>0).slice(0,20)
       const perJob=samples.length<3?fallback:samples.sort((a,b)=>a-b)[Math.floor(samples.length*.75)]

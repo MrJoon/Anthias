@@ -57,15 +57,36 @@ export function continuationExclusion(job,parent,ranked){
 // Both repair loops share the assignee recorded when an automatic repair switched providers.
 export const repairOwner=job=>job.steps.findLast(step=>step.handoff?.repair)?.name
 
-export function repairAssignment(job,ranked,permitted,{review=false,pass=0}={}){
+function repairSummary(validation,testsFailed,unmet,report){
+  const output=testsFailed&&validation.tests.output?.trim()
+  const sections=[
+    [output?'실패한 테스트 출력':'검증 요약',output||validation?.summary,Boolean(output)],
+    ['검토 미충족 사유',unmet.map(v=>v.reason).filter(Boolean).join('\n'),false],
+    ['이전 담당자의 마지막 보고',report,true]
+  ].filter(([,body])=>typeof body==='string'&&body.trim())
+  if(!sections.length)return
+  const labelLength=sections.reduce((length,[label])=>length+label.length+1,0)
+  const budget=Math.floor((1200-labelLength-(sections.length-1)*2)/sections.length)
+  return sections.map(([label,body,tail])=>label+'\n'+(tail?body.trim().slice(-budget):body.trim().slice(0,budget))).join('\n\n')
+}
+
+export function repairAssignment(job,ranked,permitted,{review=false,pass=0,verdicts=[],initialValidation=job.validation}={}){
   const owner=repairOwner(job)
   if(owner)return permitted(owner)?{name:owner}:undefined
   const author=lastEditor(job.steps,review?['개발']:['개발','수정'])||followProvider(job,ranked)
-  const canSwitch=job.fallback!==false&&(review?pass===1:pass===0)
+  const unmet=verdicts.filter(v=>v.status==='미충족')
+  const initialTests=initialValidation?.tests
+  const syntaxOnly=initialValidation?.syntaxOk===false&&(!initialTests?.ran||initialTests.ok===true)&&!unmet.length
+  // After a review the author fixes the named findings once; a second round goes to another AI.
+  // A syntax-only failure is the author's to fix once as well; failing tests go elsewhere at once.
+  const canSwitch=job.fallback!==false&&pass===(review||syntaxOnly?1:0)
   const other=author&&canSwitch&&ranked.find(row=>row.name!==author&&permitted(row.name))
   if(other){
-    const reason=review?'재검토 후 미충족':job.validation?.tests?.ran&&!job.validation.tests.ok?'테스트 실패':'자동 검증 실패'
-    return {name:other.name,handoff:{from:author,reason,repair:true}}
+    const testsFailed=job.validation?.tests?.ran&&!job.validation.tests.ok
+    const reason=review?'재검토 후 미충족':testsFailed?'테스트 실패':'자동 검증 실패'
+    const report=job.steps.findLast(step=>step.name===author&&step.status==='완료'&&['개발','수정'].includes(step.role)&&step.text?.trim())?.text
+    const summary=repairSummary(job.validation,testsFailed,unmet,report)
+    return {name:other.name,handoff:{from:author,reason,repair:true,...(summary&&{summary})}}
   }
   if(author&&permitted(author))return {name:author}
 }
