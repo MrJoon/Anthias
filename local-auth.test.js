@@ -44,7 +44,7 @@ test('키가 없으면 Origin을 위조해도 조회·키 발급·푸시를 모�
   const home=temp(t),repo=path.join(home,'repo')
   fs.mkdirSync(repo);git(repo,'init','-q');fs.writeFileSync(path.join(repo,'a.js'),'1\n');git(repo,'add','.');git(repo,'commit','-qm','i')
   const port=62000+Math.floor(Math.random()*1000)
-  const proc=spawn(process.execPath,[path.resolve('server.js')],{cwd:repo,env:{HOME:home,PATH:'/usr/bin:/bin',PORT:String(port)}})
+  const proc=spawn(process.execPath,[path.resolve('server.js')],{cwd:repo,env:{HOME:home,TMPDIR:home,PATH:'/usr/bin:/bin',PORT:String(port)}})
   t.after(()=>proc.kill())
   await once(proc.stdout,'data')
   const origin='http://127.0.0.1:'+port

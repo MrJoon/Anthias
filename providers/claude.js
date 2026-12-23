@@ -30,7 +30,11 @@ export default {
       state.final=true
       state.failed=!!e.is_error||!!e.subtype&&e.subtype!=='success'
       state.text=e.result||e.response||e.error?.message||e.error
-      if(e.permission_denials?.length){
+      // Sandboxed commands run without asking, so a denied Bash call is a request to leave the sandbox.
+      // Refusing it is the sandbox working; the step's own result still decides success.
+      const denials=(e.permission_denials||[]).filter(d=>d?.tool_name!=='Bash')
+      if(e.permission_denials?.length>denials.length)state.sandboxRefused=e.permission_denials.length-denials.length
+      if(denials.length){
         state.failed=state.denied=true
         state.text='CLI가 도구 권한을 거부했습니다. '+(typeof state.text==='string'?state.text:'')
       }

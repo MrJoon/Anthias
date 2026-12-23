@@ -1,4 +1,4 @@
-import {execFileSync} from 'node:child_process'
+import {execFileSync,spawnSync} from 'node:child_process'
 import {createHash,randomUUID,randomBytes} from 'node:crypto'
 import {realpathSync,existsSync,statSync,lstatSync,readFileSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs'
 import {basename,dirname,isAbsolute,resolve,join} from 'node:path'
@@ -67,14 +67,29 @@ export function project(path){
   git(root,['rev-parse','HEAD'])
   return {id:randomUUID(),name:basename(root),root}
 }
+// Tests in a work copy need the installed packages, and sandboxed AIs cannot download them.
+// A copy-on-write clone costs no extra disk space and keeps the original out of reach, unlike a link.
+// Packages are copied only when the repository ignores them, so they never enter a patch.
+// Without clone support (or on Windows) the work copy goes without them, as before.
+export function sharePackages(from,dir){
+  const source=join(from,'node_modules'),target=join(dir,'node_modules')
+  const flags=process.platform==='darwin'?['-cR']:process.platform==='linux'?['-R','--reflink=always']:null
+  if(!flags||!existsSync(source)||existsSync(target))return false
+  try{git(dir,['check-ignore','-q','node_modules/'])}catch{return false}
+  const copied=spawnSync('cp',[...flags,source,target],{stdio:'ignore',timeout:120000}).status===0
+  if(!copied)rmSync(target,{recursive:true,force:true})
+  return copied
+}
 export function prepare(job,root){
   git(root,['clone','--quiet','--no-local','--single-branch','--',root,job.dir])
   git(job.dir,['remote','remove','origin'])
   job.baseCommit=git(job.dir,['rev-parse','HEAD']).trim()
+  sharePackages(root,job.dir)
 }
 export function branch(job){
   const dir=job.dir+'-'+randomBytes(6).toString('hex')
   git(job.dir,['worktree','add','--detach',dir,job.baseCommit])
+  sharePackages(job.dir,dir)
   return dir
 }
 function patch(dir,base,options={},extra=['--binary']){

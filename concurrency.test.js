@@ -88,7 +88,7 @@ echo '{"type":"turn.completed","usage":{"input_tokens":2,"output_tokens":1}}'
   const state=()=>request('/state')
   async function boot(){
     child=spawn(process.execPath,[path.resolve('server.js')],{
-      cwd,env:{HOME:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}
+      cwd,env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}
     })
     const ready=await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>null)])
     assert.ok(ready,'테스트 서버 시작 실패')

@@ -196,3 +196,12 @@ test('Claude는 수정 작업에서만 샌드박스 안 명령 실행을 받는�
   assert.equal(read[read.indexOf('--tools')+1],'Read,Glob,Grep')
   assert.ok(!read.includes('--settings'))
 })
+
+test('샌드박스 밖 명령 거부만 있으면 Claude 단계를 실패로 보지 않는다', async () => {
+  const {default:claude}=await import('./providers/claude.js')
+  const finish=denials=>{const state={};claude.consume(state,{type:'result',subtype:'success',result:'done',permission_denials:denials},()=>{});return state}
+  const sandboxOnly=finish([{tool_name:'Bash',tool_input:{command:'npm install'}}])
+  assert.deepEqual([sandboxOnly.failed,sandboxOnly.denied,sandboxOnly.sandboxRefused],[false,undefined,1])
+  const other=finish([{tool_name:'Bash'},{tool_name:'WebFetch'}])
+  assert.deepEqual([other.failed,other.denied],[true,true])
+})

@@ -30,6 +30,8 @@
 
 ### Changed
 
+- Work copies on macOS and Linux now get a copy-on-write clone of the project's ignored `node_modules`, so tests that need installed packages can run there without touching the original or using extra disk space. File systems without clone support (and Windows) skip it as before.
+- A Claude step is no longer marked failed when the only refused action was a request to run a command outside the sandbox; Claude is told to report sandbox limits instead of working around them.
 - Automatic repairs now match the assignee to the failure type. When validation fails with syntax errors only (and project tests did not fail), the original AI tries the first fix without a handoff and switches to another AI only if validation fails again. Failing tests switch to another eligible AI on the first repair. After a cross-review, the original AI still fixes the unmet findings once, and a second round goes to another AI. When a repair is handed off, Anthias passes a summary (up to 1,200 characters) with the tail of the failing test output or verification summary, unmet review reasons and the tail of the previous AI's last report.
 - Quota reservation now also applies to plan-balance-only limits such as Grok's (`planRemaining`), using weekly usage samples (defaulting to 1 per task until three samples exist), and counts each queued job as half a running job (0.5) across five-hour, weekly and plan limits.
 - Follow-up requests are now classified into defect reports, additions or style changes, and unclear prompts. Automatic routing counts the earlier task as rework only when a follow-up points out a defect or error; short or vague follow-ups (such as "continue" or "try again") and feature or style additions no longer count against the previous AI.

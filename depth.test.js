@@ -294,7 +294,7 @@ esac
   for(const bin of providers)writeFileSync(cwd+'/'+bin,emitScript,{mode:0o700})
   const port=22000+Math.floor(Math.random()*18000)
   const proc=spawn(process.execPath,[fileURLToPath(new URL('./server.js',import.meta.url))],{
-    cwd,env:{HOME:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}
+    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}
   })
   t.after(()=>{
     proc.kill()

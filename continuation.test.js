@@ -210,7 +210,7 @@ fi
   }
   async function boot(){
     child=spawn(process.execPath,['--input-type=module','-e',serve,pathToFileURL(resolve('server.js')).href],{
-      cwd:root,stdio:['ignore','ignore','inherit','ipc'],env:{HOME:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off'}
+      cwd:root,stdio:['ignore','ignore','inherit','ipc'],env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off'}
     })
     assert.equal((await once(child,'message'))[0],'ready')
     assert.equal((await request('/state')).available.length,2)
