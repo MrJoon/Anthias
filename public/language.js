@@ -230,6 +230,10 @@ Object.assign(en,{
   '한도 여유':'quota to spare',
   '최근 많이 맡음':'Recently busy',
   '분산':'spreading work',
+  '개발 기록 약함 · 쉬운 작업·검토 위주':'Weak development record · simple work and reviews',
+  '개발 기록 약함':'Weak development record',
+  '쉬운 작업·검토 위주':'simple work and reviews',
+  '검토 역할로 활용':'Used for review',
   '테스트 실패':'Tests failed',
   '자동 검증 실패':'Automatic validation failed',
   '재검토 후 미충족':'Requirements still unmet after re-review'

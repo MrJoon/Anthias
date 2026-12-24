@@ -94,8 +94,11 @@ function recordBucket(a,step,reworked,signal=0,scale=1,failed=false){
   if(step.status!=='완료'||!step.usage)return
   if(step.usage.usd!=null){a.priced++;a.cost+=step.usage.usd}
   if(Number.isFinite(step.usage.input)&&Number.isFinite(step.usage.output)){
+    // input includes cache reads for every provider. Counting them would make an AI that rereads
+    // a large cached context look far more expensive than the new tokens it actually used.
+    const cached=Number.isSafeInteger(step.usage.cached)&&step.usage.cached>0?step.usage.cached:0
     a.measured++
-    a.tokens+=step.usage.input+step.usage.output
+    a.tokens+=Math.max(0,step.usage.input-cached)+Math.max(0,step.usage.output)
   }
 }
 
@@ -158,6 +161,40 @@ function summarizeBucket(b){
   const actual=b?.priced>=2?b.cost/b.priced:null
   const tokens=b?.measured>=2?b.tokens/b.measured:null
   return {n,fit,feedback,reworkRate,actual,tokens}
+}
+
+// Eight steps weigh about 6.5 after decay, twice the prior of 3 in summarizeBucket, so by then the
+// record says more than the assumption. With fewer, a couple of bad tasks could demote a good AI.
+const TIER_STEPS=8
+// .1 is the margin within which normal work already treats AIs as similar. .2 is twice that, about six
+// plain successes behind the best. A smoothed rework rate over .3 means roughly one step in three was
+// redone, a little stricter than the .35 at which plan() moves to a stronger model.
+const TIER_GAP={lead:.1,light:.2}
+const TIER_REWORK=.3
+// How much development each AI should get, from its record across all development categories together.
+// Reviews and design are judgement work with their own scores, so they do not count here.
+export function devTiers(stats){
+  const totals={}
+  for(const [category,group] of Object.entries(stats||{})){
+    if(category==='review'||category==='architecture')continue
+    for(const [name,bucket] of Object.entries(group||{})){
+      const total=totals[name]??={n:0,pass:0,rework:0,weightSum:0,signal:0,votes:0}
+      for(const key of Object.keys(total))total[key]+=bucket?.[key]||0
+    }
+  }
+  const records=Object.entries(totals).map(([name,total])=>{
+    const {n,fit,feedback,reworkRate}=summarizeBucket(total)
+    return {name,n,reworkRate,quality:fit*.42+feedback*.34-reworkRate*.25}
+  })
+  // An AI with a short record neither gets demoted nor sets the standard for the others.
+  const best=Math.max(...records.filter(r=>r.n>=TIER_STEPS).map(r=>r.quality))
+  return Object.fromEntries(records.map(({name,n,quality,reworkRate})=>{
+    if(n<TIER_STEPS)return [name,'lead']
+    // The epsilon keeps a gap of exactly the limit inside despite rounding.
+    const gap=best-quality-1e-9
+    if(gap>TIER_GAP.light||reworkRate>TIER_REWORK+1e-9)return [name,'support']
+    return [name,gap>TIER_GAP.lead?'light':'lead']
+  }))
 }
 
 export function recommend(pool,stats={},quota={},job={},preferences={}){
@@ -314,9 +351,24 @@ export const skillMargin=job=>Math.min(MARGIN_CAP,MARGIN[workLevel(job)]*(MARGIN
 // The full bonus outweighs a 30-point quota gap (.10) plus the default AI boost (.09), but stays below
 // the maximum load (.32), unsupported model (.35) and nearly empty quota (.4) penalties.
 const SPARE_BONUS=.3
-// Reached only when one AI did all recent development. Small enough that it settles near ties
-// and is smaller than the full default AI boost (.09), the full reset bonus and a category preference (.19).
-const SHARE_PENALTY=.06
+// Reached only when one AI did all recent development. At .06 it could not outweigh the default AI boost
+// (.09), so the default AI kept winning near ties. .15 can, while staying below a user's category
+// preference (.19) and the full reset bonus (.3).
+const SHARE_PENALTY=.15
+// Similar AIs share work in proportion to the quota they have left. Unknown quota counts as 45%, as in
+// recommend(). The minimum of 5 keeps a nearly empty AI's target above zero.
+const ROOM_UNKNOWN=45
+const ROOM_MIN=5
+const roomOf=row=>Math.max(ROOM_MIN,Number.isFinite(row.remaining)?row.remaining:ROOM_UNKNOWN)
+// Taken off development work given to an AI with a weaker development record. Simple work rarely shows
+// the difference, so light pays nothing there and support pays .15, which the full reset bonus (.3) can
+// still outweigh. Otherwise light's .2 is just over a category preference (.19) or a 60-point quota gap
+// (.19), and support's .35 is over even a full quota gap (.32). Both stay below the nearly empty quota
+// penalty (.4), so these AIs still get the work once the others have run out.
+const TIER_PENALTY={light:{simple:0,other:.2},support:{simple:.15,other:.35}}
+// Puts the quota of those AIs to use in reviews. Worth about two plain successes and smaller than the
+// default AI boost (.09), so it settles near ties and never lifts a clearly weaker reviewer.
+const REVIEW_ROLE_BONUS=.06
 // S-shaped: little expiring quota earns almost nothing, about 60% left with an hour of the five-hour window
 // to go earns ~85% of the bonus, and larger amounts approach the maximum instead of capping, so several AIs
 // with expiring quota still rank by how much would be lost.
@@ -337,7 +389,8 @@ export function weeklyRoom({pct,resetMs}){
   return left<=0?1:clamp(pct/100/left,0,1)
 }
 
-export function balance(rows,job={},quota={},main=null,jobs=[]){
+// `tiers` comes from devTiers. An AI missing from it is treated as lead, which changes nothing.
+export function balance(rows,job={},quota={},main=null,jobs=[],tiers={}){
   if(!Array.isArray(rows)||!rows.length)return []
   const now=Number.isFinite(job?.now)?job.now:Date.now()
   const mainName=typeof main==='string'?main:(main?.name||main?.provider||null)
@@ -345,6 +398,12 @@ export function balance(rows,job={},quota={},main=null,jobs=[]){
   const loads=providerLoads(jobs,now)
   const shares=developmentShares(jobs,now)
   const capable=name=>!explicitModel||!models[name]||models[name].includes(explicitModel)
+  // The first assignment runs before the server sets job.category, so fall back to the one the rows were scored for.
+  const category=job?.category||rows.find(r=>r?.category)?.category||classify(job?.prompt)
+  // A chat reply is not development, so the development record does not hold it back.
+  const development=!job?.chat&&category!=='review'&&category!=='architecture'
+  const simple=workLevel(job)==='simple'
+  const tierOf=name=>Object.hasOwn(TIER_PENALTY,tiers?.[name])?tiers[name]:'lead'
 
   const candidates=[]
   for(const row of rows){
@@ -388,7 +447,11 @@ export function balance(rows,job={},quota={},main=null,jobs=[]){
       expiring:Math.max(expiring(five,FIVE_MS)*weeklyRoom(week),expiring(week,WEEK_MS)),
       spare:0,
       share:Math.round((shares[row.name]||0)*10000)/10000,
+      target:0,
       sharePenalty:0,
+      tier:tierOf(row.name),
+      tierPenalty:0,
+      tierBonus:0,
       load:Math.round((ld.active+ld.recent)*1000)/1000,
       score:baseScore+windowDelta+headroom-loadPenalty-capPenalty,
       preferredDefault:false,
@@ -401,19 +464,37 @@ export function balance(rows,job={},quota={},main=null,jobs=[]){
   // very AIs whose quota is about to reset. An AI this task cannot use neither sets the bar nor gains.
   const skill=row=>Number.isFinite(row.quality)?row.quality:row.baseScore
   const usable=candidates.filter(r=>capable(r.name)&&(!job?.floor||r.remaining>job.floor))
-  const bar=Math.max(...usable.map(skill))-skillMargin(job)
+  // An AI held back from this work would skew how the others split it. If nobody else is left, compare everyone.
+  const leads=development&&!simple?usable.filter(r=>r.tier==='lead'):usable
+  const peers=leads.length?leads:usable
+  const bar=Math.max(...peers.map(skill))-skillMargin(job)
   // The epsilon keeps a gap of exactly the margin inside despite rounding.
-  const similar=usable.filter(row=>skill(row)>=bar-1e-9)
-  const fair=1/similar.length
+  const similar=peers.filter(row=>skill(row)>=bar-1e-9)
+  const room=similar.reduce((sum,row)=>sum+roomOf(row),0)
   for(const row of similar){
     row.spare=SPARE_BONUS*(1-Math.exp(-((row.expiring/SPARE_FULL)**2)))
     row.score+=row.spare
     row.headroom=Math.round((row.headroom+row.spare)*10000)/10000
+    const target=roomOf(row)/room
+    row.target=Math.round(target*10000)/10000
     // Alone in the group there is nobody similar to spread work to.
-    if(similar.length>1&&row.share>fair){
-      row.sharePenalty=Math.round((row.share-fair)/(1-fair)*SHARE_PENALTY*10000)/10000
+    if(similar.length>1){
+      // Compare unrounded shares. Rounding 11/12 up to .9167 would penalize an AI exactly on target.
+      const share=shares[row.name]||0
+      row.sharePenalty=Math.round(clamp((share-target)/(1-target),0,1)*SHARE_PENALTY*10000)/10000
       row.score-=row.sharePenalty
     }
+    // For a review, this group is exactly the AIs within skillMargin of the best reviewer.
+    if(category==='review'&&row.tier!=='lead'){
+      row.tierBonus=REVIEW_ROLE_BONUS
+      row.score+=row.tierBonus
+    }
+  }
+  // Taken off the score only, after skill was compared, and never a reason to drop the AI.
+  if(development)for(const row of candidates){
+    if(row.tier==='lead')continue
+    row.tierPenalty=TIER_PENALTY[row.tier][simple?'simple':'other']
+    row.score-=row.tierPenalty
   }
 
   if(mainName&&candidates.length>1){

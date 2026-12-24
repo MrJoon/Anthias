@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {classify,learn,recommend,balance,skillMargin,peerScores,forecast as routingForecast,weeklyRoom} from './public/routing.js'
-import {priority,decision,SHARE_REASON} from './public/allocation.js'
+import {classify,learn,devTiers,recommend,balance,skillMargin,peerScores,forecast as routingForecast,weeklyRoom} from './public/routing.js'
+import {priority,decision,SHARE_REASON,TIER_REASON,REVIEW_ROLE_REASON} from './public/allocation.js'
 import {translate} from './public/language.js'
 import {canSpend,prioritize} from './autonomy.js'
 import {plan,forecast,fixRequest,followUpKind} from './public/planner.js'
@@ -30,6 +30,57 @@ test('모델별 재작업률과 실패 이력을 학습해 품질 점수에 반�
   const ranked=recommend(['Gemini','Codex'],stats,{Gemini:{five:80},Codex:{five:80}},{prompt:'버그 수정'})
   assert.equal(ranked[0].name,'Codex')
   assert(ranked[0].quality>ranked[1].quality)
+})
+
+test('배정용 토큰은 AI와 모델 모두 캐시 읽기만 빼고 출력은 보존한다',()=>{
+  const job=usage=>({category:'debug',steps:[{name:'Codex',model:'gpt-6.2-sol',role:'개발',status:'완료',usage}]})
+  const stats=learn([job({input:1000,cached:900,write:50,output:20}),job({input:40,cached:60,output:10})])
+  const ai=stats.debug.Codex
+  for(const bucket of [ai,ai.models['gpt-6.2-sol']])assert.deepEqual([bucket.tokens,bucket.measured],[130,2])
+  assert.equal(recommend(['Codex'],stats,{},{category:'debug'})[0].tokens,65)
+
+  const tokens=extra=>learn([job({input:100,output:20,...extra})]).debug.Codex.tokens
+  assert.equal(tokens({}),120)
+  for(const cached of [null,-1,NaN,Infinity,'90',1.5,Number.MAX_SAFE_INTEGER+1]){
+    assert.equal(tokens({cached}),120,String(cached))
+  }
+  assert.equal(tokens({cached:200,output:-1}),0)
+})
+
+test('개발 등급은 분야별 기록을 합쳐 8건부터 적용하며 검토·설계는 제외한다',()=>{
+  const steps=(category,name,n,extra)=>Array.from({length:n},()=>({category,steps:[
+    {name,role:'개발',status:'완료',...extra}
+  ]}))
+  const jobs=[
+    ...steps('general','Claude',8),
+    ...steps('ui','Codex',4),...steps('debug','Codex',4,{rating:-1}),
+    ...steps('test','Gemini',7,{status:'실패'}),
+    ...steps('docs','Grok',7,{rating:1})
+  ]
+  // Four negative votes across eight successes put Codex just over .2 behind.
+  // Grok's seven perfect ratings would raise the bar enough to demote Claude.
+  const expected={Claude:'lead',Codex:'support',Gemini:'lead',Grok:'lead'}
+  assert.deepEqual(devTiers(learn(jobs)),expected)
+  for(const category of ['review','architecture']){
+    assert.deepEqual(devTiers(learn([...jobs,...steps(category,'Codex',20,{rating:1}),
+      ...steps(category,'Gemini',1,{status:'실패'}),...steps(category,'Other',8)])),expected)
+  }
+})
+
+test('개발 품질 차이 .1과 .2는 상위 등급에 포함하고 재작업률은 .3 초과만 강등한다',()=>{
+  // Equal fit isolates feedback. With 4.8 weighted votes, each point changes quality by .34/6.8 = .05.
+  const bucket=(signal=0,rework=0)=>({n:8,weightSum:6,pass:6,votes:4.8,signal,rework})
+  const tier=b=>devTiers({ui:{best:bucket(),candidate:b}}).candidate
+  assert.equal(tier(bucket(-2)),'lead')
+  assert.equal(tier(bucket(-2.001)),'light')
+  assert.equal(tier(bucket(-4)),'light')
+  assert.equal(tier(bucket(-4.001)),'support')
+  // The smoothed denominator is 6 + 2. Even the best developer can exceed the rework limit.
+  assert.equal(tier(bucket(0,2.4)),'lead')
+  assert.equal(tier(bucket(0,2.401)),'support')
+  assert.equal(devTiers({ui:{only:bucket(0,2.401)}}).only,'support')
+  // A fit loss of .42 * 1/9 plus .25 * .3 rework crosses .1 only when both count.
+  assert.equal(tier({...bucket(0,2.4),pass:5}),'light')
 })
 
 test('실패 및 검증 실패 후 상위 모델과 추론 강도로 자동 에스컬레이션',()=>{
@@ -318,14 +369,39 @@ test('실력이 비슷한 세 AI 중 최근 개발을 독점한 AI는 뒤로 물
   const ranked=trio(history(mostlyClaude))
   assert.deepEqual(order(ranked),['Codex','Gemini','Claude'])
   assert.deepEqual(ranked.map(r=>r.share),[.15,.15,.7])
-  // (.7 - 1/3) / (1 - 1/3) of the .06 maximum.
-  assert.deepEqual(ranked.map(r=>r.sharePenalty),[0,0,.033])
+  // (.7 - 1/3) / (1 - 1/3) of the .15 maximum.
+  assert.deepEqual(ranked.map(r=>r.sharePenalty),[0,0,.0825])
   assert(ranked.every(r=>r.load===0))
   // One AI doing everything costs the maximum, and an equal share costs nothing.
   const monopoly=trio(history(times('Claude',20)))
   assert.deepEqual(order(monopoly),['Codex','Gemini','Claude'])
-  assert.deepEqual(monopoly.map(r=>r.sharePenalty),[0,0,.06])
+  assert.deepEqual(monopoly.map(r=>r.sharePenalty),[0,0,.15])
   assert.deepEqual(trio(history(['Claude','Codex','Gemini'])).map(r=>r.sharePenalty),[0,0,0])
+})
+
+test('목표 몫 초과 감점이 .02점 차이와 기본 AI 가산 .09를 함께 뒤집는다',()=>{
+  const rows=[{name:'Claude',quality:.5},{name:'Codex',quality:.48}]
+  const rank=jobs=>balance(rows,plain,{},'Claude',jobs)
+  assert.equal(rank([])[0].name,'Claude')
+  const moved=rank(history(times('Claude',20)))
+  assert.deepEqual(order(moved),['Codex','Claude'])
+  assert.deepEqual([moved[1].target,moved[1].defaultBoost,moved[1].sharePenalty,moved[1].load],[.5,.09,.15,0])
+})
+
+test('남은 한도에 비례해 목표 몫을 나누고 초과분만 감점한다',()=>{
+  const rows=[{name:'Claude',quality:.5},{name:'Codex',quality:.5}]
+  const rank=(a,b,used,total=20)=>balance(rows,plain,{Claude:{five:a},Codex:{week:b}},null,
+    history([...times('Claude',used),...times('Codex',total-used)]))
+  const split=rank(60,20,15)
+  assert.deepEqual(split.map(r=>[r.target,r.sharePenalty]),[[.75,0],[.25,0]])
+  assert.equal(rowOf(rank(60,20,18),'Claude').sharePenalty,.09)
+  assert.equal(rowOf(rank(60,20,10),'Codex').sharePenalty,.05)
+  // 11/12 rounds up to .9167 for display. At the exact target even a tiny penalty would break a tie.
+  assert.equal(rowOf(rank(88,8,11,12),'Claude').sharePenalty,0)
+  const unknown=rank(undefined,2,18)
+  assert.deepEqual(unknown.map(r=>[r.remaining,r.target,r.sharePenalty]),[[null,.9,0],[2,.1,0]])
+  const alone=rank(60,0,20)
+  assert.deepEqual(alone.map(r=>[r.name,r.target,r.sharePenalty]),[['Claude',1,0]])
 })
 
 test('실력 차가 크면 최근 개발을 독점해도 순위를 바꾸지 않는다',()=>{
@@ -341,7 +417,7 @@ test('실력 차가 크면 최근 개발을 독점해도 순위를 바꾸지 않
   assert.deepEqual(split.map(r=>r.sharePenalty),[0,0,0])
   // Gemini cannot run the chosen Codex model, so Codex has nobody similar to share the work with.
   const pair=job=>rowOf(trio(history(times('Codex',20)),{Codex:.5,Gemini:.49},job),'Codex').sharePenalty
-  assert.deepEqual([pair({}),pair({model:'gpt-6.2-sol'})],[.06,0])
+  assert.deepEqual([pair({}),pair({model:'gpt-6.2-sol'})],[.15,0])
 })
 
 test('점유율은 24시간 안의 최근 개발·수정 20단계만 센다',()=>{
@@ -369,10 +445,90 @@ test('쏠림 감점으로 순위가 바뀐 때만 배정 이유에 남기고 영
   assert(translate(chosen.reason).endsWith(' · Recently busy · spreading work'))
 
   // Claude is penalized but still first, or was never ahead, so the penalty explains nothing.
-  for(const skills of [{Claude:.55,Codex:.49,Gemini:.48},{Claude:.45,Codex:.5,Gemini:.49}]){
+  // A .09 lead survives .0825 and still keeps all three inside the .1 skill margin.
+  for(const skills of [{Claude:.58,Codex:.49,Gemini:.48},{Claude:.45,Codex:.5,Gemini:.49}]){
     const rows=priority(trio(history(mostlyClaude),skills),'balanced',{})
     assert(rowOf(rows,'Claude').sharePenalty>0)
     assert(rows.every(r=>!r.reason.includes('최근 많이 맡음')),JSON.stringify(skills))
+  }
+})
+
+const tiers={Claude:'lead',Codex:'light',Gemini:'support'}
+const roleRows=[{name:'Claude',quality:.5},{name:'Codex',quality:.5},{name:'Gemini',quality:.5}]
+
+test('일반·어려운 개발은 lead끼리만 비교하고 쉬운 개발은 등급 감점 전에 모두 비교한다',()=>{
+  const rank=job=>balance(roleRows,{...plain,...job},{},null,[],tiers)
+  const changes=rows=>rows.map(r=>[r.tier,r.tierPenalty,r.target])
+  for(const job of [{},{risky:true}]){
+    const rows=rank(job)
+    assert.deepEqual(changes(rows),[['lead',0,1],['light',.2,0],['support',.35,0]])
+    for(const row of rows)assert.equal(row.score,row.quality-row.tierPenalty)
+  }
+  const easy=rank({prompt:'문구 수정'})
+  assert.deepEqual(changes(easy),[['lead',0,.3333],['light',0,.3333],['support',.15,.3333]])
+  assert.equal(easy[2].score,.5-.15)
+  const design=rank({category:'architecture'})
+  assert(design.every(r=>r.tierPenalty===0&&r.tierBonus===0&&r.target===.3333))
+  // A chat reply is not development work.
+  assert(rank({chat:true}).every(r=>r.tierPenalty===0))
+})
+
+test('비주력 AI가 실력 기준을 높이지 않고 lead 한도가 소진되면 개발을 대신 맡는다',()=>{
+  const rows=[...roleRows,{name:'Grok',quality:.48}]
+  const high=rows.map(r=>tiers[r.name]==='support'?{...r,quality:.65}:r)
+  const ranked=balance(high,plain,{},null,history(times('Claude',10)),tiers)
+  // Grok has no record. Only it and Claude should split development, even though Gemini leads this field.
+  assert.equal(rowOf(ranked,'Grok').tier,'lead')
+  assert.deepEqual(['Claude','Grok','Gemini','Codex'].map(name=>rowOf(ranked,name).target),[.5,.5,0,0])
+  assert.equal(rowOf(ranked,'Claude').sharePenalty,.15)
+  const quota={Claude:{five:0}}
+  const backup=balance(roleRows,plain,quota,null,[],tiers)
+  assert.deepEqual(backup.map(r=>[r.name,r.target]),[['Codex',.5],['Gemini',.5]])
+  quota.Codex={week:0}
+  const last=prioritize(balance(roleRows,plain,quota,null,[],tiers),plain,quota)
+  assert.deepEqual(last.map(r=>[r.name,r.tierPenalty,r.target]),[['Gemini',.35,1]])
+})
+
+test('검토 품질이 허용 차이 이내인 light와 support만 가산점을 받는다',()=>{
+  const review={...plain,category:'review'}
+  for(const tier of ['light','support']){
+    const rank=(gap,job=review)=>balance([{name:'Claude',quality:.5},{name:'Codex',quality:.5-gap}],
+      job,{},null,[],{Codex:tier})
+    const near=rank(.04)
+    assert.deepEqual(near.map(r=>[r.name,r.tierPenalty,r.tierBonus]),[['Codex',0,.06],['Claude',0,0]])
+    assert.equal(near[0].score,near[0].quality+.06)
+    const margin=skillMargin(review)
+    assert.equal(rowOf(rank(margin),'Codex').tierBonus,.06)
+    assert.equal(rowOf(rank(margin+.001),'Codex').tierBonus,0)
+    assert.equal(rowOf(rank(margin,{...review,strategy:'quality'}),'Codex').tierBonus,0)
+  }
+  // The server's first assignment can have the category only on recommend() rows.
+  const rows=balance(roleRows.map(r=>({...r,category:'review'})),plain,{},null,[],tiers)
+  assert.equal(rowOf(rows,'Gemini').tierBonus,.06)
+})
+
+test('등급 감점으로 내려가거나 검토 가산으로 올라간 행에만 한영 이유를 붙인다',()=>{
+  const rank=(category,quality,strategy='balanced')=>{
+    const rows=balance([{name:'Claude',quality:.5},{name:'Codex',quality}],{...plain,category,strategy},{},null,[],tiers)
+    return priority(rows,strategy,{})
+  }
+  assert.equal(TIER_REASON,'개발 기록 약함 · 쉬운 작업·검토 위주')
+  assert.equal(REVIEW_ROLE_REASON,'검토 역할로 활용')
+  for(const [category,quality,reason,english,expected] of [
+    ['debug',.54,TIER_REASON,'Weak development record · simple work and reviews',['Claude','Codex']],
+    ['review',.46,REVIEW_ROLE_REASON,'Used for review',['Codex','Claude']]
+  ]){
+    const moved=rank(category,quality)
+    assert.deepEqual(order(moved),expected)
+    assert(rowOf(moved,'Codex').reason.endsWith(' · '+reason))
+    assert(translate(rowOf(moved,'Codex').reason).endsWith(' · '+english))
+    assert(!rowOf(moved,'Claude').reason.includes(reason))
+    // Quality priority preserves the original order despite the same score adjustment.
+    for(const steady of [rank(category,quality,'quality'),rank(category,category==='review'?.54:.46)]){
+      const adjusted=rowOf(steady,'Codex')
+      assert(adjusted.tierPenalty>0||adjusted.tierBonus>0)
+      assert(steady.every(r=>!r.reason.includes(reason)))
+    }
   }
 })
 

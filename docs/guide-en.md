@@ -201,12 +201,56 @@ In development mode open the model label **→ Autonomy, overnight work and rout
 
 | Routing strategy | Behavior |
 |---|---|
-| Balanced | Considers past performance, rework, load, recent share of development work, remaining quota and resets. Among AIs of similar skill, it favors one with plenty of five-hour or weekly quota left shortly before a reset, and applies a small penalty to an AI that has handled most recent development so work spreads across comparable AIs. Grok’s plan limit counts as weekly quota. |
+| Balanced | Weighs past results, rework, load, remaining quota and recent assignments. Among similarly skilled AIs, it favors those with ample five-hour or weekly quota about to reset and penalizes those above their target share. Grok’s plan limit counts as weekly quota. |
 | Quality | Prioritizes task fit and ratings. |
 | Economy | Compares average tokens when every candidate has enough measurements, then API-equivalent cost when comparable, otherwise balanced ranking. Estimates are not subscription charges. |
 | Remaining quota | Compares the lower of the known five-hour and weekly balances after reserves. |
 
-The range that counts as similar skill is wider for simple tasks and Economy, and narrower for risky or complex tasks and Quality. Within this similar-skill group, Anthias looks at development and fix steps over the last 24 hours or the last 20 steps, whichever is shorter (excluding login, permission and network failures), and applies a small penalty proportional to how far an AI exceeds an equal share (1 divided by the group size). AIs outside the group are unaffected when there is a clear skill gap, and minimum remaining quota, pauses, exhausted limits, running load and category preferences still take precedence. Outside Balanced, reset timing and recent-share balancing change the order only when the strategy’s own comparison is tied. Economy without enough data to compare works like Balanced. When reset timing changes the order, the request preview, dashboard and task details show **Resets soon · quota to spare**; when recent-share balancing changes the order, they show **Recently busy · spreading work**.
+Routing counts tokens as `max(0, input - cached) + max(0, output)`. Input already includes cache reads, so Anthias subtracts them once. Missing or invalid cache counts default to zero. Even if cache reads exceed the input count, all output tokens still count.
+
+### Remaining quota and target shares
+
+The range of similar skill is wider for simple tasks and Economy, and narrower for risky or complex tasks and Quality. Within this group, each AI's target share is proportional to its remaining quota.
+
+- In `room = max(5, remaining ?? 45)`, `remaining` is the percentage of quota left. Use 45 for an unknown balance and a minimum of 5 for the calculation. AIs with exhausted quota are ineligible.
+- In `target = room / Σroom`, the denominator covers only the similar-skill group. The observed `share` is the AI's fraction of the latest 20 development and fix steps across all AIs within 24 hours. This excludes environment failures such as sign-in, permission and network errors.
+- The penalty is `clamp((share - target) / (1 - target), 0, 1) × 0.15`. AIs outside the group or alone in it pay no penalty. The 0.15 cap lets the penalty outweigh the default AI bonus (0.09) while keeping it below the user's category preference bonus (0.19).
+
+With 60% and 20% quota left, two AIs have targets of 75% and 25%. If the first AI handled 18 of the last 20 steps (90%), it loses 0.09 points. Targets affect rank. Actual assignments can differ.
+
+### Development history and review roles
+
+For each AI, Anthias combines records across all categories except review (`review`) and design (`architecture`) before calculating development quality. The count `n` is the number of observations. The totals for all observations (`weightSum`), successes (`pass`), rework (`rework`), feedback scores (`signal`) and votes (`votes`) give more weight to recent results.
+
+- Task fit `fit = (pass + 2.1) / (weightSum + 3)`
+- Feedback `feedback = signal / (votes + 2)`
+- Rework rate `reworkRate = rework / (weightSum + 2)`
+- Development quality `quality = fit × 0.42 + feedback × 0.34 - reworkRate × 0.25`
+
+An AI with fewer than 8 observations stays at `lead` and receives neither a tier penalty nor a review bonus. Among AIs with at least 8 observations, `gap` is the highest development quality minus the AI's own development quality. A rework rate **above** 0.3 puts the AI in `support` regardless of the gap. At exactly 0.3, the gap decides.
+
+| Tier | Condition with at least 8 observations | Normal or hard development penalty | Simple development penalty (`simple`) |
+|---|---|---:|---:|
+| `lead` | `gap ≤ 0.1` and rework rate ≤ 0.3 | 0 | 0 |
+| `light` | `0.1 < gap ≤ 0.2` and rework rate ≤ 0.3 | 0.20 | 0 |
+| `support` | `gap > 0.2` or rework rate > 0.3 | 0.35 | 0.15 |
+
+- **Development and planning** — Skill comparisons use quality before tier penalties. For normal or hard development, only `lead` candidates set the skill threshold and participate in target sharing. For simple tasks or when no `lead` is available, Anthias compares all eligible candidates. Review and architecture assignments and chat replies carry no development penalty. Anthias uses the original task category to select the AI that plans the split, so development requests retain their tier rules.
+- **Reviews and rechecks** — When ranking reviewers, a `light` or `support` AI gains 0.06 points if its review quality is at least `best review quality - skillMargin(job)`. The margin is the quality gap allowed for similar skill on that task. After an automatic fix, the same reviewer checks the result again.
+- **Eligibility** — Tiers only affect rank. A `support` AI can still develop when the others run out of quota. Minimum quota and pause rules still apply.
+
+### Reading assignment reasons
+
+Outside Balanced, score adjustments change the order only when the strategy's primary comparison is tied. Economy falls back to Balanced when it lacks comparable data. Anthias removes each adjustment in turn and attaches the reasons below only to candidates whose rank changed. Task details show the reason for the initial pick only. The request preview omits development tiers, so the actual assignment can differ.
+
+| Assignment reason | What changed for this AI |
+|---|---|
+| **Resets soon · quota to spare** | Moved up because of the reset bonus |
+| **Recently busy · spreading work** | Moved up because another AI exceeded its target share |
+| **Weak development record · simple work and reviews** | Moved down because of the development tier penalty |
+| **Used for review** | Moved up because of the review bonus |
+
+### Usage and failover
 
 Under **Dashboard → Task efficiency**, average tokens per completion include only fully measured jobs. **Successful failovers** means a fallback succeeded. **Needs review** asks you to inspect the result, for example when a requested edit produced no Git changes. After a tool denial, Auto favors alternatives for that role in the same project for up to 15 minutes. Check recent jobs before resending an interrupted request from the same tab.
 

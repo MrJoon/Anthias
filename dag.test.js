@@ -201,6 +201,7 @@ test('bounded concurrency caps at pool size and scales to 3+ agents with distinc
   try{
     job.mode='Parallel'
     job.prompt='세 독립 파일 작성'
+    job.category='general'
     let active=0,maxActive=0
     const primaries=[]
     const call=async(name,prompt,dir)=>{
@@ -225,13 +226,18 @@ test('bounded concurrency caps at pool size and scales to 3+ agents with distinc
       return {ok:true,text:'ok',usage:okUsage}
     }
     const route=lane=>{
-      if(lane.category==='architecture')return [{name:'claude',score:1},{name:'codex',score:0.8},{name:'gemini',score:0.7}]
+      if(lane.prompt===job.prompt&&lane.category!=='review'){
+        // The planner should come from the original field, even when the pool starts with another AI.
+        assert.equal(lane.category,'general')
+        return [{name:'codex',score:1},{name:'claude',score:0.8},{name:'gemini',score:0.7}]
+      }
       if(lane.prompt.includes('f1.txt'))return [{name:'claude',score:0.95},{name:'codex',score:0.5},{name:'gemini',score:0.4}]
       if(lane.prompt.includes('f2.txt'))return [{name:'codex',score:0.95},{name:'claude',score:0.5},{name:'gemini',score:0.4}]
       return [{name:'gemini',score:0.95},{name:'claude',score:0.5},{name:'codex',score:0.4}]
     }
     const status=await workflow(job,()=>{},['claude','codex','gemini'],makeHealth(),new AbortController().signal,'',call,route)
     assert.equal(status,'완료')
+    assert.deepEqual([job.steps[0].role,job.steps[0].name],['계획','codex'])
     assert.equal(maxActive,3)
     assert.equal(new Set(primaries).size,3)
     assert.deepEqual(buildWaves([{dependsOn:[]},{dependsOn:[]},{dependsOn:[]}],2),[[0,1],[2]])

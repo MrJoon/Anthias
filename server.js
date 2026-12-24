@@ -13,7 +13,7 @@ import {devices,ownerAction,needsPin} from './devices.js'
 import {basename,dirname} from 'node:path'
 import * as manage from './management.js'
 import {createClaudeReader,readQuota,quotaChange} from './quota.js'
-import {balance,recoveryCandidates} from './public/routing.js'
+import {balance,devTiers,recoveryCandidates} from './public/routing.js'
 import {devAction,stopAllPreviews} from './devtools.js'
 import {discoverCatalog,adapt} from './catalog.js'
 import {stage,discard,resolveAttachments,deliver,share,attachmentPrompt,imagePaths} from './attachments.js'
@@ -243,9 +243,10 @@ function route(job,project=current()){
   const prefs=center.get(project.id)
   const capped=prefs.unknownLimit&&prefs.usageDay===new Date().toDateString()&&prefs.unknownCalls>=prefs.unknownLimit
   const pool=permitted(job).filter(n=>!paused[n]&&!reserved(n,effective)&&(!capped||Number.isFinite(effective[n]?.five)||Number.isFinite(effective[n]?.week)||Number.isFinite(effective[n]?.planRemaining)))
-  const rows=recommend(pool,learn(jobs),effective,job,{...settings.preferred,...center.get(project.id).roles})
+  const stats=learn(jobs)
+  const rows=recommend(pool,stats,effective,job,{...settings.preferred,...center.get(project.id).roles})
   const request={...job,strategy:job.strategy||settings.routing.strategy,weights:settings.routing.weights}
-  const ranked=prioritize(balance(rows,request,effective,preferredDefault,jobs),request,effective,settings.reserve)
+  const ranked=prioritize(balance(rows,request,effective,preferredDefault,jobs,devTiers(stats)),request,effective,settings.reserve)
   if(!job.prompt||job.chat||smallTalk(job.prompt)||explainOnly(job.prompt)||job.category==='architecture')return ranked
   const role=job.category==='review'?'검토':'개발'
   return deferDenied(ranked,deniedRecently(jobs.filter(j=>j.projectId===project.id),role))

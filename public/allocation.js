@@ -28,17 +28,25 @@ export function allowance(quota,jobs,exclude){
 
 export const SPARE_REASON='곧 초기화 · 한도 여유'
 export const SHARE_REASON='최근 많이 맡음 · 분산'
+export const TIER_REASON='개발 기록 약함 · 쉬운 작업·검토 위주'
+export const REVIEW_ROLE_REASON='검토 역할로 활용'
 // Undo one adjustment at a time, keeping strategy priority and the other adjustment intact.
 function explainOrder(sorted){
   const rerank=score=>[...sorted].sort((a,b)=>b.priority-a.priority||score(b)-score(a))
   const withoutSpare=sorted.some(r=>r.spare>0)&&rerank(r=>r.score-(r.spare||0))
   const withoutShare=sorted.some(r=>r.sharePenalty>0)&&rerank(r=>r.score+(r.sharePenalty||0))
-  if(!withoutSpare&&!withoutShare)return sorted
+  // Older rows omit the grade fields. Treat a missing penalty or bonus as zero.
+  const withoutTier=sorted.some(r=>(r.tierPenalty||0)>0)&&rerank(r=>r.score+(r.tierPenalty||0))
+  const withoutReview=sorted.some(r=>(r.tierBonus||0)>0)&&rerank(r=>r.score-(r.tierBonus||0))
+  if(!withoutSpare&&!withoutShare&&!withoutTier&&!withoutReview)return sorted
   return sorted.map((r,i)=>{
     const resetsSoon=r.spare>0&&withoutSpare.indexOf(r)>i
     const promoted=withoutShare&&withoutShare.indexOf(r)>i
-    if(!resetsSoon&&!promoted)return r
-    const reason=r.reason+(resetsSoon?' · '+SPARE_REASON:'')+(promoted?' · '+SHARE_REASON:'')
+    // Share tags the rows that rose. A weak development record is named on the row that fell.
+    const demoted=(r.tierPenalty||0)>0&&withoutTier&&withoutTier.indexOf(r)<i
+    const reviewRole=(r.tierBonus||0)>0&&withoutReview&&withoutReview.indexOf(r)>i
+    if(!resetsSoon&&!promoted&&!demoted&&!reviewRole)return r
+    const reason=r.reason+(resetsSoon?' · '+SPARE_REASON:'')+(promoted?' · '+SHARE_REASON:'')+(demoted?' · '+TIER_REASON:'')+(reviewRole?' · '+REVIEW_ROLE_REASON:'')
     return {...r,reason,...(resetsSoon?{resetsSoon}:{})}
   })
 }

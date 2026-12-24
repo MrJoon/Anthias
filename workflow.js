@@ -237,7 +237,8 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
     parsed=parsePlan(JSON.stringify(job.boardTasks))
     if(!parsed.ok){job.note='보드 작업의 중복과 의존성을 확인하세요.';return '통합 보류'}
   }else{
-    const first=route?.({...job,category:'architecture'}).find(r=>activePool.includes(r.name))?.name||activePool[0]
+    // Splitting work takes development judgement, and design has too few records to rank anyone by skill.
+    const first=route?.(job).find(r=>activePool.includes(r.name))?.name||activePool[0]
     const choice=plan(job,first)
     const planStep={...choice,name:first,role:'계획',status:'실행 중',started:Date.now()}
     job.steps.push(planStep)
