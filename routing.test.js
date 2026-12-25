@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {classify,learn,devTiers,recommend,balance,skillMargin,peerScores,forecast as routingForecast,weeklyRoom,windowEffectiveReserve,effectiveReserve,reserveAllows,recoveryCandidates} from './public/routing.js'
+import {reactionTarget,reactionInstruction,parseReaction,resolveReaction,classify,learn,devTiers,recommend,balance,skillMargin,peerScores,forecast as routingForecast,weeklyRoom,windowEffectiveReserve,effectiveReserve,reserveAllows,recoveryCandidates} from './public/routing.js'
 import {priority,decision,SHARE_REASON,TIER_REASON,REVIEW_ROLE_REASON} from './public/allocation.js'
 import {translate} from './public/language.js'
 import {canSpend,prioritize,effectiveReserve as autonomyEffectiveReserve,reserveAllows as autonomyReserveAllows} from './autonomy.js'
@@ -891,4 +891,143 @@ test('learn은 이미 저장된 읽기 전용 작업의 noPatch를 실패로 세
     {prompt:'README를 수정하고 다른 파일은 수정하지 마',noPatch:true,steps:[{name:'Claude',role:'개발',status:'완료'}]}
   ])
   assert.equal(partialEditStats.docs.Claude.reworkRate,1)
+})
+
+const REACTION_AT=1_800_000_000_000
+const done=(id,extra)=>({id,projectId:'p',session:'s',status:'완료',prompt:'버그 수정',date:REACTION_AT-2*HOUR,finished:REACTION_AT-HOUR,
+  steps:[{name:'Codex',role:'개발',model:'gpt-6.2-sol',status:'완료'}],...extra})
+const next=extra=>({id:'next',projectId:'p',session:'s',status:'실행 중',prompt:'다음 요청',date:REACTION_AT,steps:[],...extra})
+
+test('반응 대상은 같은 프로젝트·세션에서 6시간 안에 끝난 작업이다',()=>{
+  const target=(prior,extra)=>reactionTarget(next(extra),[next(extra),done('a',prior)])?.id
+  assert.equal(target(),'a')
+  assert.equal(target({finished:REACTION_AT-6*HOUR}),'a')
+  assert.equal(target({},{date:new Date(REACTION_AT).toISOString()}),'a')
+  assert.equal(target({finished:REACTION_AT-6*HOUR-1}),undefined)
+  // Filed before the earlier task ended, so it cannot be about its result.
+  assert.equal(target({finished:REACTION_AT+1}),undefined)
+  assert.equal(target({finished:undefined}),undefined)
+  assert.equal(target({session:'other'}),undefined)
+  assert.equal(target({projectId:'other'}),undefined)
+  // A chat message can react too.
+  assert.equal(target({},{chat:true,prompt:'아까 거 안 되네'}),'a')
+  assert.equal(reactionTarget(next(),undefined),null)
+  assert.equal(reactionTarget(undefined,[]),null)
+})
+
+test('반응 대상은 개발·수정이 있었던 가장 최근 완료 작업 하나뿐이다',()=>{
+  const older=done('older',{finished:REACTION_AT-3*HOUR}),latest=done('latest',{steps:[{role:'수정',status:'완료'}]})
+  for(const list of [[older,latest],[latest,older]])assert.equal(reactionTarget(next(),list),latest)
+  // Chats, unfinished work and excluded tasks in between are skipped.
+  for(const extra of [{chat:true,steps:[{role:'대화',status:'완료'}]},{status:'중단'},{status:'검증 실패'},{steps:[{role:'개발',status:'실패'}]},{steps:undefined},
+    {synced:true},{status:'거절'},{status:'취소됨'}])assert.equal(reactionTarget(next(),[done('between',extra),older]),older,JSON.stringify(extra))
+  for(const extra of [{synced:true},{status:'거절'},{status:'취소됨'},{resolve:true,continueFrom:'latest'}])
+    assert.equal(reactionTarget(next(extra),[latest]),null,JSON.stringify(extra))
+})
+
+test('이어하기는 시간과 관계없이 연결한 작업에 반응한다',()=>{
+  const parent=done('parent',{finished:REACTION_AT-48*HOUR})
+  for(const extra of [{parentId:'parent'},{continueFrom:'parent'}])assert.equal(reactionTarget(next(extra),[done('latest'),parent]),parent)
+  assert.equal(reactionTarget(next({parentId:'gone'}),[done('latest')]),null)
+  assert.equal(reactionTarget(next({parentId:'parent'}),[{...parent,synced:true}]),null)
+})
+
+test('원격 요청은 본인이 원격으로 맡긴 작업에만 연결한다',()=>{
+  const remote=next({remote:true,requestedBy:'phone'})
+  assert.equal(reactionTarget(remote,[done('local')]),null)
+  assert.equal(reactionTarget(remote,[done('other',{remote:true,requestedBy:'tablet'})]),null)
+  assert.equal(reactionTarget(remote,[done('own',{remote:true,requestedBy:'phone'})])?.id,'own')
+  assert.equal(reactionTarget(next(),[done('own',{remote:true,requestedBy:'phone'})])?.id,'own')
+})
+
+test('반응 지시문은 태그 안내와 직전 요청 한 줄 요약을 담는다',()=>{
+  const text=reactionInstruction({prompt:'로그인\n  버튼 수정 '+'가'.repeat(200)})
+  const lines=text.split('\n')
+  assert.equal(lines.length,2)
+  assert.equal(lines[0],'답변 맨 끝 줄에 직전 결과에 대한 사용자의 반응을 [반응:만족]/[반응:불만]/[반응:무관] 중 하나로 적으세요. 확실하지 않으면 무관.')
+  assert.match(lines[1],/로그인 버튼 수정 가+…$/)
+  assert(lines[1].length<110)
+  assert.equal(reactionInstruction(null),'')
+})
+
+test('맨 끝 줄의 반응 태그만 읽고 답변에서 제거한다',()=>{
+  for(const [word,kind] of [['만족','positive'],['불만','negative'],['무관','none']])
+    assert.deepEqual(parseReaction('고쳤습니다.\n\n[반응:'+word+']\n'),{text:'고쳤습니다.',kind})
+  assert.deepEqual(parseReaction('본문\r\n[반응:만족]\r\n'),{text:'본문',kind:'positive'})
+  assert.deepEqual(parseReaction('[반응:무관]'),{text:'',kind:'none'})
+  // Malformed tags give no verdict but are still removed.
+  for(const tag of ['[반응:좋음]','[반응: 만족]','[반응：만족]','[반응]','**[반응:만족]**','[반응:만족','[반응:만족]/[반응:불만]'])
+    assert.deepEqual(parseReaction('본문\n'+tag),{text:'본문',kind:null},tag)
+  assert.deepEqual(parseReaction('본문\n끝났습니다. [반응:만족]'),{text:'본문\n끝났습니다.',kind:null})
+  assert.deepEqual(parseReaction('본문\n[반응:만족] 고마워하셨습니다.'),{text:'본문\n고마워하셨습니다.',kind:null})
+  // Ordinary text is left exactly as it was.
+  for(const text of ['[반응:만족]\n본문이 이어집니다.\n','끝에 [반응:만족]처럼 적습니다.','반응: 좋았습니다.','태그 없음',''])
+    assert.deepEqual(parseReaction(text),{text,kind:null},text)
+  assert.deepEqual(parseReaction(undefined),{text:'',kind:null})
+})
+
+test('태그가 없거나 형식이 틀리면 결함 키워드로만 대신 판정한다',()=>{
+  const target={id:'a'}
+  assert.deepEqual(resolveReaction(target,'여전히 오류가 나','positive'),{target:'a',kind:'positive',source:'ai'})
+  assert.deepEqual(resolveReaction(target,'여전히 오류가 나','none'),{target:'a',kind:'none',source:'ai'})
+  for(const parsed of [parseReaction('본문').kind,parseReaction('본문\n[반응:좋음]').kind,undefined,'bad']){
+    assert.deepEqual(resolveReaction(target,'아까 거 안 되네',parsed),{target:'a',kind:'negative',source:'keyword'})
+    // Praise is never guessed from keywords.
+    for(const prompt of ['완벽해, 고마워','검색 기능을 추가해 줘'])
+      assert.deepEqual(resolveReaction(target,prompt,parsed),{target:'a',kind:'none',source:'keyword'})
+  }
+  assert.equal(resolveReaction(null,'안 돼',null),null)
+})
+
+const reacted=(kind,extra)=>({id:'r-'+kind,chat:true,prompt:'이야기',status:'완료',steps:[],reaction:{target:'a',kind,source:'ai'},...extra})
+const learned=(followers,extra)=>{
+  const {Codex}=learn([...followers,done('a',extra)]).debug
+  const summary=b=>[b.reworkRate,b.signal]
+  assert.deepEqual(summary(Codex.models['gpt-6.2-sol']),summary(Codex))
+  return summary(Codex)
+}
+
+test('반응은 불만 -.5와 재작업, 만족 +.5로 대상 작업에 반영한다',()=>{
+  // A signal without a button press is stored at half weight.
+  assert.deepEqual(learned([]),[0,0])
+  assert.deepEqual(learned([reacted('negative')]),[1,-.25])
+  assert.deepEqual(learned([reacted('positive')]),[0,.25])
+  assert.deepEqual(learned([reacted('none')]),[0,0])
+  for(const extra of [{synced:true},{status:'거절'},{status:'취소됨'}])assert.deepEqual(learned([reacted('negative',extra)]),[0,0])
+  assert.deepEqual(learned([reacted('negative')],{synced:true}),[0,0])
+})
+
+test('채점·버튼 평가·되돌림·반영·커밋·테스트가 반응보다 우선한다',()=>{
+  const {id,...bad}=reacted('negative'),good=reacted('positive')
+  const rated=rating=>({steps:[{name:'Codex',role:'개발',model:'gpt-6.2-sol',status:'완료',rating}]})
+  for(const extra of [{grade:{result:'pass'}},{grade:{result:'fail'}},rated(1),rated(-1),{undone:1},{applied:1},{commit:'abc'},
+    {validation:tested},{applied:1,validation:tested}]){
+    const before=learned([],extra)
+    assert.deepEqual(learned([{id,...bad}],extra),before,'negative '+JSON.stringify(extra))
+    assert.deepEqual(learned([good],extra),before,'positive '+JSON.stringify(extra))
+  }
+  // Praise cannot undo a failed check or an unmet requirement.
+  for(const extra of [{validation:{ok:false}},{quality:{evidence:{verdicts:[{status:'미충족'}]}}}])
+    assert.deepEqual(learned([good],extra),learned([],extra),JSON.stringify(extra))
+})
+
+test('같은 대상의 반응은 한 번만 세고 만족은 +.5를 넘지 않는다',()=>{
+  assert.deepEqual(learned([reacted('positive'),reacted('positive',{id:'again'})]),[0,.25])
+  const once=learned([reacted('negative')])
+  for(const list of [[reacted('negative'),reacted('negative',{id:'again'})],[reacted('positive'),reacted('negative')],[reacted('negative'),reacted('positive')],
+    // A stored reaction and an older record without one, both about the same task.
+    [reacted('negative'),{id:'old',parentId:'a',prompt:'여전히 오류가 나',steps:[]}]])assert.deepEqual(learned(list),once)
+  assert.equal(learn([reacted('negative'),done('a')]).debug.Codex.n,1)
+})
+
+test('반응이 저장된 이어하기는 키워드로 다시 판정하지 않고 과거 기록은 기존 판정을 유지한다',()=>{
+  const child=extra=>({id:'child',parentId:'a',prompt:'여전히 오류가 나',status:'완료',steps:[],...extra})
+  for(const source of ['ai','keyword'])assert.deepEqual(learned([child({reaction:{target:'a',kind:'none',source}})]),[0,0])
+  assert.deepEqual(learned([child({reaction:{target:'a',kind:'positive',source:'ai'}})]),[0,.25])
+  assert.deepEqual(learned([child()]),[1,-.25])
+  // Older records keep outranking an applied change, as before.
+  assert.deepEqual(learned([child()],{applied:1}),[1,-.25])
+  // Only linked follow-ups were ever judged by keyword.
+  assert.deepEqual(learned([child({parentId:undefined})]),[0,0])
+  assert.deepEqual(learned([child({chat:true})]),[0,0])
 })

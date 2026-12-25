@@ -28,7 +28,7 @@ import {workflow,over} from './workflow.js'
 import {prepare,prepareContinuation,readPatch,lanePatch,holdReport,stamp,settle,unresolved,changes,comparison,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,WorkspaceError,project as register} from './workspace.js'
 import {metrics,isSynced} from './metrics.js'
 import {discover,providerStatus,verify} from './providers.js'
-import {categories,learn,recommend,classify} from './public/routing.js'
+import {categories,learn,recommend,classify,reactionTarget} from './public/routing.js'
 import {AgentHealth,agents,run,recentDialogue,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
 import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock,autoReview,nonEditJob,workLevel} from './public/planner.js'
 import {applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from './public/depth.js'
@@ -581,11 +581,12 @@ async function start(job,controller,ticket){
     job.routing=decision(editRanked,manual)
     if(job.routing)job.routing.level=workLevel(job)
     job.selection=manual?'직접 지정':editRanked[0]?.name
+    const reactTarget=job.reaction||job.turns?.length?null:reactionTarget(job,jobs)
     if(job.chat){
       const fallbackPool=job.fallback?[...new Set([...pool,...ranked.map(r=>r.name)])]:pool
       const files=job.attachments
       const talk=files?(name,prompt,dir,selection,options)=>invoke(name,prompt+attachmentPrompt(files,dir),dir,selection,{...options,images:imagePaths(files,dir)}):invoke
-      job.status=await run(job,save,fallbackPool,talk,health,{signal:controller.signal,context,fallbackOnLimit:job.fallback,fallback:job.fallback})
+      job.status=await run(job,save,fallbackPool,talk,health,{signal:controller.signal,context,fallbackOnLimit:job.fallback,fallback:job.fallback,reactionTarget:reactTarget})
       // The chat AI is chosen by name, so others are only left out once a replacement was needed.
       if(job.fallback&&job.steps.slice(firstStep).some(s=>s.status==='한도 도달'))addHeld(job,heldFor(job).filter(({name})=>name!==job.mode))
       return
@@ -637,7 +638,8 @@ async function start(job,controller,ticket){
       job.rounds=1
       job.status=await runDiscussion(job,save,pool,call,health,{signal:controller.signal,context,over:()=>over(job),stats:learn(jobs),
         maxParticipants:depthPolicy.discussMax,
-        preferredSynthesizer:job.defaultLlm||settings.mainChat?.name})
+        preferredSynthesizer:job.defaultLlm||settings.mainChat?.name,
+        reactionTarget:reactTarget})
       return
     }
     const recover=async()=>{
@@ -653,7 +655,7 @@ async function start(job,controller,ticket){
       }
     }
     const runStart=job.steps.length
-    let status=await workflow(job,save,pool,health,controller.signal,context,call,rank,manual?undefined:learn(jobs),manual?undefined:recover,reviewOnly)
+    let status=await workflow(job,save,pool,health,controller.signal,context,call,rank,manual?undefined:learn(jobs),manual?undefined:recover,reviewOnly,reactTarget)
     if(status==='중단'&&!manual&&job.steps.at(-1)?.status==='실패'){
       hold()
       const now=Date.now()

@@ -23,6 +23,8 @@
 - Session memory that carries goals, decisions and open issues between tasks and tools.
 - `bridge.mjs` commands to open a signed-in browser, hand over tasks, inspect and apply changes, and record work from other terminals.
 - `node bridge.mjs grade <task ID> --result pass|fail [--note text]` records a result you checked outside Anthias, for a task in any project. Automatic routing counts a fail against the AI and model that finished the work, and a pass as a strong success. Only the host computer can record grades. Continuing the task with new work clears its grade.
+- Automatic routing now learns from what you say next, so you no longer need to press a rating button. A request or chat message sent in the same project and conversation within six hours of a task finishing can count as your reaction to it, even when you do not continue from its result. Only the most recent completed task with a development or fix step is considered.
+- The AI that handles your next message also judges whether you were satisfied, dissatisfied or neither, with no extra AI call. Its verdict is removed from the answer you see. If the verdict is missing or malformed, Anthias only checks the wording for a defect report, so praise is never guessed from keywords.
 - When a quota reserve keeps an AI out of automatic routing, Discuss or a fallback, the answer and task details now say so, with your setting, the reserve in effect and the quota left: **Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).** The new-task form also notes that choosing a specific AI ignores its reserve.
 - **Rerun ignoring reserve**, next to that notice, starts the same request as a new task that ignores the reserves of the skipped AIs. Your settings stay as they are, and used-up quota, pauses and permission checks still apply. Remote devices that can request tasks can use it too.
 - `node bridge.mjs ask --ignore-reserve [name,...]` does the same from a terminal. Without names it covers every available AI.
@@ -33,6 +35,7 @@
 
 ### Changed
 
+- A dissatisfied reaction counts as rework with a signal of -0.5, and a satisfied one adds at most +0.5. Each task gets one reaction at most. Rating buttons, `bridge.mjs grade`, undo, apply, commit and test results take priority, so a complaint no longer counts against a result that was applied, committed or passed its project tests. The **Helpful** and **Needs work** buttons are optional and override the reaction when pressed.
 - Multi-LLM Discuss now lets all four supported AIs take part in Standard and Thorough (it was three). Lean stays at two.
 - Discuss participants can now read and search the project copy to back their claims with file:line references, instead of arguing from the request alone. Edits, installs, network use and running tests stay off.
 
@@ -84,7 +87,7 @@
 
 ### Fixed
 
-- Automatic routing no longer counts a task as a clean success just because its tests passed. When you continue from a result and ask for a correction, in Korean or English, the earlier task counts as rework for its last development AI and model. Adding a feature or resolving a source conflict does not count against it.
+- Automatic routing now takes correction requests into account. When you continue from a result and ask for a correction, in Korean or English, the earlier task counts as rework for its last development AI and model, unless stronger evidence such as applying it or passing project tests says otherwise. Adding a feature or resolving a source conflict does not count against it.
 - Split tasks no longer stop just because two lanes edited the same file. Edits in different places are merged. Only a real conflict puts the merge on hold, and the combined folder then stays as it was.
 - A split task whose merge is on hold no longer looks empty. The task note names the conflicting files and lanes, and task details, `bridge.mjs status` and `bridge.mjs diff` list each lane's changed files and folder. `diff <task ID> --lane N` prints one lane's patch.
 - Verification no longer passes a broken `.js` file that uses `import` or `export` in a project without `"type": "module"`. Node 24 accepted such files in its syntax check.

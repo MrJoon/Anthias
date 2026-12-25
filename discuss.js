@@ -1,5 +1,5 @@
 import {plan} from './public/planner.js'
-import {peerScores} from './public/routing.js'
+import {peerScores,reactionInstruction,parseReaction,resolveReaction} from './public/routing.js'
 
 // Multi-LLM discussion: independent opinions, one rebuttal round, then a single
 // synthesis. Every call is read-only (chat:true) and bounded in size.
@@ -31,9 +31,11 @@ export async function runDiscussion(job,save,pool,call,health,options={}){
     return '중단'
   }
   const context=options.context||''
+  const reactTarget=job.reaction?null:options.reactionTarget||null
+  const reactNote=reactTarget?reactionInstruction(reactTarget):''
   const halted=()=>options.signal?.aborted?'중단':options.over?.()?'예산 도달':null
 
-  async function ask(name,role,instruction,reviewer){
+  async function ask(name,role,instruction,reviewer,captureReaction=false){
     const selection=plan(job,name,reviewer,{stats:options.stats})
     const step={...selection,name,role,category:job.category,started:Date.now(),status:'실행 중'}
     job.steps.push(step)
@@ -54,6 +56,11 @@ export async function runDiscussion(job,save,pool,call,health,options={}){
     health?.record?.(name,result)
     step.status=result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'
     step.text=result.text
+    if(captureReaction&&result.ok){
+      const parsed=parseReaction(result.text)
+      step.text=parsed.text
+      if(!job.reaction)job.reaction=resolveReaction(reactTarget,job.prompt,parsed.kind)
+    }
     if(role==='반박·보완'&&result.ok){
       const rated=peerScores(result.text,names,name)
       if(Object.keys(rated.scores).length)step.scores=rated.scores
@@ -75,10 +82,14 @@ export async function runDiscussion(job,save,pool,call,health,options={}){
     '요청을 독립적으로 분석해 구체적인 계획 또는 진단을 제안하고, 리스크와 가정을 따로 나열하세요. 12줄, '+ANSWER_LIMIT+'자 이내로 쓰세요.',
     context
   ].filter(Boolean).join('\n')
-  const round1=await Promise.all(names.map(name=>ask(name,'의견',opinion,false)))
+  const round1=await Promise.all(names.map((name,i)=>ask(name,'의견',i===0&&reactNote?opinion+'\n'+reactNote:opinion,false,i===0&&Boolean(reactTarget))))
   if(options.signal?.aborted)return '중단'
   const r1Ok=round1.filter(r=>r.ok&&r.text.trim())
   if(!r1Ok.length)return halted()||'중단'
+  if(reactTarget&&!job.reaction){
+    job.reaction=resolveReaction(reactTarget,job.prompt,null)
+    save()
+  }
   if(r1Ok.length===1){
     job.note='가용 CLI가 1개여서 단독 의견으로 정리했습니다.'
     save()

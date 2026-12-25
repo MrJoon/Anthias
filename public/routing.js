@@ -55,31 +55,105 @@ function learnOpinions(job,stats){
 
 const gradeOf=job=>['pass','fail'].includes(job?.grade?.result)?job.grade.result:null
 
+// How long after a task ends a new request in the same conversation still counts as a reaction to it.
+const REACTION_MS=6*3600*1000
+const REACTIONS={만족:'positive',불만:'negative',무관:'none'}
+const REACTION_KINDS=new Set(Object.values(REACTIONS))
+// Synced work was reported from a terminal, and declined or cancelled requests never ran.
+const ignored=job=>!job||Boolean(job.synced)||['거절','취소됨'].includes(job.status)
+const timeOf=value=>typeof value==='string'?Date.parse(value):Number.isFinite(value)?value:NaN
+const developed=job=>job.status==='완료'&&Array.isArray(job.steps)&&
+  job.steps.some(s=>s?.status==='완료'&&['개발','수정'].includes(s.role))
+
+// The one earlier task a new request may be reacting to, or null.
+export function reactionTarget(job,jobs){
+  // The prompt of a conflict resolution is written by Anthias, not by the user.
+  if(ignored(job)||job.resolve)return null
+  const others=(Array.isArray(jobs)?jobs:[]).filter(j=>!ignored(j)&&j.id&&j.id!==job.id)
+  const parent=job.parentId||job.continueFrom
+  if(parent)return others.find(j=>j.id===parent)||null
+  const at=timeOf(job.date)
+  let target=null
+  for(const other of others){
+    if((other.projectId??'default')!==(job.projectId??'default')||(other.session||'기본')!==(job.session||'기본'))continue
+    // The target's request is shown to the AI, so a remote requester only links to their own work.
+    if(job.remote&&(!other.remote||other.requestedBy!==job.requestedBy))continue
+    const age=at-timeOf(other.finished)
+    if(!(age>=0&&age<=REACTION_MS)||!developed(other))continue
+    if(!target||timeOf(other.finished)>timeOf(target.finished))target=other
+  }
+  return target
+}
+
+const SUMMARY_CHARS=80
+export function reactionInstruction(target){
+  if(!target)return ''
+  const line=[...String(target.prompt||'').replace(/\s+/g,' ').trim()]
+  const summary=line.length>SUMMARY_CHARS?line.slice(0,SUMMARY_CHARS).join('')+'…':line.join('')
+  return '답변 맨 끝 줄에 직전 결과에 대한 사용자의 반응을 [반응:만족]/[반응:불만]/[반응:무관] 중 하나로 적으세요. 확실하지 않으면 무관.\n[직전 작업 요청] '+summary
+}
+
+const REACTION_TAG=/^\[반응:(만족|불만|무관)\]$/
+const TAG_LIKE=/\[\s*반응\s*(?:[:：][^\[\]]*)?\]/g
+const OPEN_TAG=/^[\s>*_~`-]*\[\s*반응\s*[:：][^\[\]]{0,20}$/
+// Only the last line is read. A malformed tag there gives no verdict but is still hidden from the user.
+export function parseReaction(text){
+  const source=String(text??''),body=source.trimEnd()
+  const cut=body.lastIndexOf('\n')+1,line=body.slice(cut).trim()
+  const without=rest=>(body.slice(0,cut)+rest).trimEnd()
+  const tag=REACTION_TAG.exec(line)
+  if(tag)return {text:without(''),kind:REACTIONS[tag[1]]}
+  const rest=line.replace(TAG_LIKE,'')
+  if(OPEN_TAG.test(line)||rest!==line&&!/[\p{L}\p{N}]/u.test(rest))return {text:without(''),kind:null}
+  // A tag attached to a sentence: keep the sentence. A tag quoted inside it is ordinary text.
+  const kept=line.replace(/\s*[*_`]*\[\s*반응\s*[:：][^\[\]]*\][*_`.]*$/,'').replace(/^[*_`]*\[\s*반응\s*[:：][^\[\]]*\][*_`]*\s+/,'')
+  return {text:kept===line?source:without(kept),kind:null}
+}
+
+// Praise is only ever read by the AI. Without a valid tag, keywords can report a defect and nothing else.
+export function resolveReaction(target,prompt,parsedKind){
+  if(!target?.id)return null
+  if(REACTION_KINDS.has(parsedKind))return {target:target.id,kind:parsedKind,source:'ai'}
+  return {target:target.id,kind:followUpKind(prompt)==='defect'?'negative':'none',source:'keyword'}
+}
+
 // Passing tests do not prove a result right. A follow-up that reports a defect says it was not.
 // Additions and unclear requests ("continue", "do it again") say nothing about the earlier result.
 // Saved tasks list the follow-up first, so the earlier tasks are collected before anything is counted.
-function correctedTasks(jobs){
-  const ids=new Set()
+// Each earlier task gets at most one reaction. A reported defect outweighs praise, whichever came first.
+function followUps(jobs){
+  const corrected=new Set(),reactions=new Map()
   for(const job of jobs){
-    const parent=job?.parentId||job?.continueFrom
-    if(!parent||job.resolve||job.chat||job.synced||['거절','취소됨'].includes(job.status))continue
+    if(ignored(job)||job.resolve)continue
+    // A stored verdict, even "none", replaces the keyword check for this follow-up.
+    const {target,kind}=job.reaction||{}
+    if(target&&REACTION_KINDS.has(kind)){
+      if(kind!=='none'&&target!==job.id&&reactions.get(target)!=='negative')reactions.set(target,kind)
+      continue
+    }
+    const parent=job.parentId||job.continueFrom
+    if(!parent||job.chat)continue
     // Resuming a task replaces its prompt. The first one is what followed the earlier result.
-    if(followUpKind(job.turns?.[0]??job.prompt)==='defect')ids.add(parent)
+    if(followUpKind(job.turns?.[0]??job.prompt)==='defect')corrected.add(parent)
   }
-  return ids
+  return {corrected,reactions}
 }
 
+const testsPassed=job=>job?.validation?.ok===true&&job.validation.tests?.ran===true&&job.validation.tests.ok===true
+
 // People working alone rarely press a rating button. Use what happened to the change instead.
-function outcomeSignal(job,corrected=false){
+function outcomeSignal(job,corrected=false,praised=false){
   // A check made outside Anthias outranks everything inferred here.
   const grade=gradeOf(job)
   if(grade)return grade==='pass'?1:-1
   if(job.undone&&!job.applied)return -1
   if(corrected)return -.5
   if(job.quality?.evidence?.verdicts?.some(v=>v.status==='미충족'))return -.5
-  const tested=job.validation?.ok===true&&job.validation.tests?.ran===true&&job.validation.tests.ok===true
+  const tested=testsPassed(job)
   // Applied without a passing test run is weaker evidence than both together.
-  return job.applied||job.commit?(tested?1:.5):tested?.5:0
+  if(job.applied||job.commit)return tested?1:.5
+  // Praise never adds to other evidence, so it is worth .5 at most.
+  return tested||praised?.5:0
 }
 
 function recordBucket(a,step,reworked,signal=0,scale=1,failed=false){
@@ -106,20 +180,25 @@ function recordBucket(a,step,reworked,signal=0,scale=1,failed=false){
 export function learn(jobs){
   const stats={}
   const list=Array.isArray(jobs)?jobs:[]
-  const correctedIds=correctedTasks(list)
+  const {corrected:correctedIds,reactions}=followUps(list)
   for(const job of list){
     const steps=Array.isArray(job?.steps)?job.steps:[]
     let seenSame=new Set()
     const resumes=new Set(job?.resumes||[])
     const last=steps.findLast(s=>s?.status==='완료'&&['개발','수정'].includes(s.role))
     const grade=last?gradeOf(job):null
-    const corrected=!grade&&correctedIds.has(job?.id)
     const failedValidation=!grade&&(job?.validation?.ok===false||(job?.noPatch===true&&!readOnlyRequest(job?.prompt))||Boolean(job?.undone&&!job?.applied))
+    // What people say is weaker than what they did: a rating, applying the change or passing tests outranks
+    // a complaint, and a failed check outranks praise.
+    const reaction=grade||last?.rating||job?.synced?null:reactions.get(job?.id)
+    const complained=reaction==='negative'&&!job.applied&&!job.commit&&!testsPassed(job)
+    const corrected=!grade&&(correctedIds.has(job?.id)||complained)
+    const praised=reaction==='positive'&&!failedValidation
     let markedValidation=false
     learnOpinions(job||{},stats)
     // Terminal work is reported by the agent that did it, so it counts half.
     const scale=job?.synced?.5:1
-    const signal=job?.synced&&!grade?0:outcomeSignal(job||{},corrected)
+    const signal=job?.synced&&!grade?0:outcomeSignal(job||{},corrected,praised)
     for(let i=steps.length-1;i>=0;i--){
       const step=steps[i]
       if(!step||environmentFailure(step)||COUNCIL.has(step.role)||step.role==='대화'||!['완료','실패','검증 실패'].includes(step.status)||step.role==='계획')continue

@@ -6,6 +6,7 @@ import {openPrompt} from './verify.js'
 import { spawn, spawnSync } from 'node:child_process'
 
 import {authorsOf,reviewRequest,plan,needsReview,smallTalk,explainOnly,followUp} from './public/planner.js'
+import {reactionInstruction,parseReaction,resolveReaction} from './public/routing.js'
 import {argumentsFor,outputReader} from './usage.js'
 
 import {invocation,adapters} from './providers/index.js'
@@ -200,6 +201,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
   }
   let draft = ''
   let retry=false, recovered=false, handoff=options.handoff
+  let reactionRecorded=Boolean(job.reaction)
   while(queue.length) {
     if(options.signal?.aborted)return '중단'
     if(options.over?.())return '예산 도달'
@@ -231,15 +233,27 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
       context=brief+'\n인계 사유 '+step.handoff.reason+' · 기존 변경을 보존하고 미완료 부분만 이어서 처리하세요.\n'+(files||'').slice(0,600)
       if(step.handoff.summary)context+='\n인계 요약\n'+step.handoff.summary+'\n'
     }
+    const captureReaction=!draft&&Boolean(options.reactionTarget)&&!reactionRecorded
+    const reactionNote=captureReaction?'\n'+reactionInstruction(options.reactionTarget):''
     const suffix=talk||explain?'':' 한국어로 결과와 검증 여부를 간단히 보고하세요.'
     const before=['개발','수정'].includes(step.role)?stamp(job.dir):undefined
-    const result = await call(name, instruction+context+suffix+'\n요청\n'+(draft?reviewRequest(job):job.prompt), job.dir, selection,{signal:options.signal,log,chat:talk||explain||!!draft,explain})
+    let result = await call(name, instruction+context+suffix+reactionNote+'\n요청\n'+(draft?reviewRequest(job):job.prompt), job.dir, selection,{signal:options.signal,log,chat:talk||explain||!!draft,explain})
     if(result.denied)step.denied=true
     if(result.model) step.model=result.model
     if(result.usage) step.usage=result.usage
     step.finished=Date.now()
     if(before&&(!result.ok||options.signal?.aborted)&&stamp(job.dir)!==before)step.touched=true
     if(options.signal?.aborted){step.status='중단';save();return '중단'}
+    if(captureReaction&&result.ok){
+      const parsed=parseReaction(result.text)
+      result={...result,text:parsed.text}
+      const reaction=resolveReaction(options.reactionTarget,options.reactionPrompt??job.prompt,parsed.kind)
+      if(reaction){
+        reactionRecorded=true
+        if(options.onReaction)options.onReaction(reaction)
+        else job.reaction=reaction
+      }
+    }
     health.record(name, result)
     step.status = result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'
     step.text = result.text

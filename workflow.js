@@ -213,7 +213,7 @@ function selectReviewers(pool,health,route,job,authors,lastWaveAuthors){
   return [...independent,...nonLast,...rest]
 }
 
-export async function workflow(job,save,pool,health,signal,context,call=invoke,route,stats,recover,reviewOnly){
+export async function workflow(job,save,pool,health,signal,context,call=invoke,route,stats,recover,reviewOnly,reactionTarget){
   let recoveryUsed=false
   const options={signal,context,stats,reviewOnly,fallback:job.fallback,retry:true,over:()=>over(job),recover:async()=>{
     if(!recover||recoveryUsed||signal?.aborted||over(job))return
@@ -228,7 +228,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
   const activePool=pool.filter(name=>!paused[name])
   if((!job.boardTasks&&(!trigger||activePool.length<2))||job.parts||job.resuming){
     if(trigger==='parallel')job.note='독립된 두 실행 환경을 사용할 수 없어 순차 실행합니다.'
-    return run(trigger==='parallel'?Object.assign(job,{mode:'Auto'}):job,save,pool,call,health,options)
+    return run(trigger==='parallel'?Object.assign(job,{mode:'Auto'}):job,save,pool,call,health,{...options,reactionTarget})
   }
   if(signal?.aborted)return '중단'
   if(over(job))return '예산 도달'
@@ -255,7 +255,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
     job.note=parsed.reason==='duplicate'?'계획에 중복 지시가 있어 원래 요청을 한 번만 실행합니다.':parsed.reason==='cycle'?'작업 의존성에 순환이 있어 순차 실행합니다.':'독립 작업으로 나누기 어려워 순차 실행합니다.'
     job.mode='Auto'
     if(over(job))return '예산 도달'
-    return run(job,save,pool,call,health,options)
+    return run(job,save,pool,call,health,{...options,reactionTarget})
   }
   if(over(job))return '예산 도달'
 
@@ -335,7 +335,10 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
     const orders=route?assignWave(waveLanes.map(lane=>route(lane).filter(r=>effPool.includes(r.name))),effPool):null
     const results=await Promise.allSettled(waveLanes.map((lane,k)=>{
       const fallback=[...effPool.slice(k%effPool.length),...effPool.slice(0,k%effPool.length)]
-      return run(lane,update,orders?.[k]||fallback,call,health,options)
+      const laneOptions=w===0&&k===0&&reactionTarget&&!job.reaction
+        ?{...options,reactionTarget,reactionPrompt:job.prompt,onReaction:r=>{if(!job.reaction)job.reaction=r}}
+        :options
+      return run(lane,update,orders?.[k]||fallback,call,health,laneOptions)
     }))
     update()
     if(signal?.aborted)return '중단'

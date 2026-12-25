@@ -122,14 +122,32 @@ Anthias blocks a push while an item is unmet or when a risky task has no indepen
 
 Split tasks (lanes) may edit the same file as long as the edits are in different places. If two lanes change the same part differently, or a lane fails, the task stops as **Merge on hold** and every lane folder is kept. Task details list the conflicting files and each lane's changed files and folder.
 
-Routing learns from your ratings. If you do not rate, it uses whether you applied or undid the change, test results and unmet items at half weight. Sign-in, permission, command option and network failures do not count against an AI. In discussions, participants rate each other and those scores have a small effect on similar work.
+Routing learns from how your tasks turn out. Rating a completed step **Helpful** or **Needs work** is optional, and a rating overrides the reaction read from your conversation. If you do not rate, routing uses whether you applied or undid the change, test results, unmet items and the reaction in your next message at half weight. Sign-in, permission, command option and network failures do not count against an AI. In discussions, participants rate each other and those scores have a small effect on similar work.
 
-Passing tests do not always mean the result was right, so routing also learns from two more signals. Both apply to the AI and the model that did the last development or fix step.
+Automatic checks cannot tell whether you were happy with a result, so routing also learns from two more signals. Both apply to the AI and the model that did the last development or fix step.
 
-- **Correction requests** — Follow-up requests are classified into defect reports, additions or style changes, and unclear prompts. The earlier task counts as rework only when your follow-up points out a defect or error, or asks to fix something broken. Feature additions, style changes, conflict resolution, and short unclear prompts (such as "continue", "try again" or "ok keep going") do not count against it. This is judged from the wording of your request, so an unusual phrase can be missed.
-- **Outside checks** — If you checked a result yourself or with another test suite, record it with `node bridge.mjs grade <task ID> --result pass|fail`. A fail counts as a failure and a pass as a strong success. A grade takes priority over correction requests, undo and Anthias's own test results.
+- **Reactions in conversation** — Routing reads whether you were satisfied with a result from the request or chat message that follows it. See [Reading reactions from conversation](#reading-reactions-from-conversation) for the rules.
+- **Outside checks** — If you checked a result yourself or with another test suite, record it with `node bridge.mjs grade <task ID> --result pass|fail`. A fail counts as a failure and a pass as a strong success. A grade takes priority over reactions in conversation, undo and Anthias's own test results.
 
 Routing statistics keep only counts and scores, never your requests or notes.
+
+### Reading reactions from conversation
+
+You do not need to press a rating button. Anthias reads your reaction to the earlier result from your next message.
+
+- **Which task it applies to** — A request or chat message sent in the same project and conversation within six hours of a task finishing can count as a reaction. It is linked only to the most recent completed task with a finished development or fix step. A request that continues from an earlier result is linked to that result regardless of time. Records synced from a terminal and declined or cancelled tasks are excluded. A new request from a remote device is linked only to work the same person requested remotely.
+- **Who judges it** — The AI handling your next message judges it as satisfied, dissatisfied or unrelated while answering. This takes no extra AI call. A one-line summary of the earlier request, cut to 80 characters, is included in its instructions. The verdict is removed from the answer you see.
+- **When there is no verdict** — If the verdict is missing or malformed, Anthias only checks whether your message reports a defect. Satisfaction counts only when the AI judged it. Feature additions, style changes and short unclear requests (such as "continue" or "try again") do not count against the earlier task. An unusual phrase can be missed.
+
+| Reaction | Effect on routing |
+|---|---|
+| Dissatisfied | -0.5, and the earlier task counts as rework |
+| Satisfied | At most +0.5, never added on top of other evidence |
+| Unrelated | None |
+
+Reactions are the weakest evidence. A button rating on the last development or fix step, an outside check (`bridge.mjs grade`), undo, apply, commit or passing project tests takes priority. A complaint in your next message does not count against a result you already applied or one that passed its tests, so if that result was wrong, press **Needs work** on that step or record an outside check. Satisfaction does not erase a failed verification or an unmet review item. Each task gets one reaction at most, and if both kinds appear, dissatisfaction wins.
+
+### Session memory
 
 Each chat keeps a short **Session memory** of its goal, decisions and open issues and passes it to the next task. You can edit or clear it under **Task options**.
 
