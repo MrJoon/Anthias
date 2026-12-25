@@ -44,7 +44,7 @@ There is no Anthias account or hosted service. It uses each tool's own sign-in a
 - **Continue from the last result** — A follow-up starts from the earlier unapplied change, which stays intact.
 - **Files and photos** — Attach them with ＋, drag and drop or paste, for any AI.
 - **Parallel development** — Splits larger tasks between AIs and combines the changes.
-- **Multi-LLM Discuss** — Up to four AIs give opinions, challenge each other and settle on a conclusion.
+- **Multi-LLM Discuss** — Up to four AIs read the project's code, give opinions, challenge each other and settle on a conclusion.
 
 **Trust results**
 - **Work depth (Lean · Standard · Thorough)** — Standard matches the model and effort to difficulty and reviews risky tasks and hard tasks spanning multiple files. Lean lowers the model tier and effort by one step and reviews only risky tasks. Thorough starts with the top tier, keeps effort matched to difficulty, and reviews everything except easy work. Per-request mode, model and effort choices take priority.

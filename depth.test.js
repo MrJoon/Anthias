@@ -632,3 +632,20 @@ test('꼼꼼은 쉬운 작업을 검토하지 않고 위험 작업은 항상 검
   assert.equal(autoReview({prompt:'기능 구현',mode:'Auto',depth:'thorough'}),true)
   assert.equal(autoReview({prompt:'로그인 화면 인증 토큰 검증 로직 변경',mode:'Auto',depth:'thorough'}),true)
 })
+
+test('Discuss 참여자는 저장소를 읽고 검색할 수 있지만 수정·설치·실행은 금지된다',async()=>{
+  const prompts=[],options=[]
+  await runDiscussion({prompt:'구조 논의',mode:'Discuss',steps:[]},()=>{},['Codex','Claude','Gemini','Grok'],async(name,prompt,dir,selection,opts)=>{
+    prompts.push(prompt);options.push(opts)
+    return {ok:true,text:'## 합의된 결론\n[결정] 완료'}
+  },null,{})
+  // Four opinions, four rebuttals and one synthesis.
+  assert.equal(prompts.length,9)
+  for(const prompt of prompts){
+    assert.match(prompt,/파일을 읽고 검색하세요/)
+    assert.match(prompt,/파일 수정, 패키지 설치, 네트워크 접근, 테스트·빌드·서버 실행은 하지 마세요/)
+    assert.doesNotMatch(prompt,/도구나 명령을 실행하지/)
+  }
+  // chat:true keeps every CLI in its read-only mode.
+  assert(options.every(o=>o.chat===true))
+})
