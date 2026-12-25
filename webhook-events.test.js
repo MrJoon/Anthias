@@ -337,7 +337,7 @@ test('서버는 메모리의 최근 작업에서 사용자가 쓴 요청만 최�
   const many=Array.from({length:30},(_,i)=>({prompt:'p'+i}))
   assert.deepEqual(collect(many),many.slice(0,20).map(job=>job.prompt))
   assert.match(source,/phone\(base\+'\/phone\.json',accessList,\{recentPrompts\}\)/)
-  assert.match(source,/quotaAlerts\.get\(id\),\{recentPrompts\}\)/)
+  assert.match(source,/quotaAlerts\.get\(id\),\{\s*recentPrompts,\s*projectFolder:\(\)=>projectFolderFor\(id\)\s*\}\)/)
   assert.ok(source.indexOf('let requestLog=[]')<source.indexOf('const mobile=phone('))
   assert.match(source,/^requestLog=jobs$/m)
 })

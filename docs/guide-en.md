@@ -631,6 +631,22 @@ Remote screens also show the [reason a task stopped](#when-a-task-stops), but th
 
 With the completion and failure alerts on, webhook alerts for a stopped task add the reason, such as `Reason: Codex usage limit reached`. It is left out when the status already says everything, as with a reached budget. Free text from task notes, file paths and secrets are not sent. Phone push notifications do not include the reason.
 
+### Project and session names in alerts
+
+With several projects, a job number alone may not tell you which work an approval request is for. In the webhook job alert settings on the host, turn on **Show project and session names in Slack** to add names to completion, failure or review, and approval alerts. It applies to every webhook type, not only Slack.
+
+| Setting | Start of an approval alert |
+|---|---|
+| Off (default) | `Remote approval requested · Job #1a2b3c4d` |
+| On | `Remote approval requested · my-shop · Checkout fixes · Job #1a2b3c4d` |
+| On, with the alias `Store` | `Remote approval requested · Store · Checkout fixes · Job #1a2b3c4d` |
+
+- **Off by default** — Turning it on sends project and session names to an outside service such as Slack, where everyone in the channel can see them. If a name contains a client name or anything confidential, change it first.
+- **Alias (optional)** — Sent instead of the folder name. It can be up to 60 characters and cannot contain an `http://` or `https://` address. If it is empty, only the project folder's name is sent, never the full path. An alias does not change the session name.
+- **Session name** — A conversation you have not named appears as `새 대화 · <number>`, even in English alerts. Its sidebar title comes from your request, so that title is not sent. Rename the conversation to make it easy to recognize. The default session appears as `Default` or `기본`, depending on the alert language, and names you choose are not translated.
+- **Saved for each project** — Each project keeps its own setting and alias. You edit those of the project marked **Use for remote access**. Removing the webhook turns names off and clears the alias.
+- **What stays the same** — Request text, code and file paths are still not sent. Approval alerts get no added link to the remote approval screen, so approve from the job details screen in Anthias. Quota, server and sign-in alerts and phone push notifications do not include names.
+
 ### Webhook addresses
 
 Slack, Discord, Google Chat, Teams, Mattermost, Telegram and custom HTTPS endpoints are supported. Custom endpoints receive a JSON POST with a `text` field. Telegram uses `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<ID>`. Redirects are rejected. Treat these addresses as passwords and keep them out of issues and screenshots.

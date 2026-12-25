@@ -341,7 +341,15 @@ Object.assign(en,{
   '권한 거부로 후순위':'Deprioritized after permission denial',
   '설정에서 꺼짐':'Turned off in Settings',
   '앞 작업 담당자 제외':'Previous developer excluded',
-  '이유 확인되지 않음':'Reason not confirmed'
+  '이유 확인되지 않음':'Reason not confirmed',
+  'Slack에 프로젝트·세션 이름 표시':'Show project and session name in Slack',
+  '켜면 프로젝트 별칭(없으면 폴더명)과 세션 이름이 외부 웹훅 서비스로 전송됩니다. 요청 본문은 전송하지 않습니다.':'When enabled, the project alias (or folder name) and session name are sent to the external webhook service. Request text is never sent.',
+  '프로젝트 별칭 (선택)':'Project alias (optional)',
+  '프로젝트 별칭':'Project alias',
+  '비워 두면 폴더명 사용':'Uses folder name if blank',
+  '별칭 저장':'Save alias',
+  '비워 두면 폴더명을 표시합니다. 최대 60자 · URL 제외':'Uses the folder name when blank. Up to 60 chars · No URLs',
+  '별칭은 60자 이하로 입력하고 URL(http://, https://)이나 제어 문자는 제외해 주세요.':'Keep the alias within 60 characters without URLs (http://, https://) or control characters.'
 })
 const stepReasonEn={
   '사용 한도 도달':'usage limit reached',

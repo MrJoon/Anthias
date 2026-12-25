@@ -288,3 +288,84 @@ test('개별 이벤트 변경은 프로젝트 ID를 포함하고 기기 소유�
   mountNotifications({...state,device:{role:'owner'}})
   assert(document.querySelector('#slackJobNotifications').hidden)
 })
+
+function nameSettings(t){
+  const calls=[],reply={ok:true}
+  const dom=setupDom(t,async(_,opts)=>{calls.push(JSON.parse(opts.body));return {ok:reply.ok}})
+  const el=selector=>dom.document.querySelector(selector)
+  const act=async(selector,type)=>{
+    el(selector).dispatchEvent(new dom.window.Event(type,{bubbles:true}))
+    await new Promise(resolve=>setImmediate(resolve))
+  }
+  const state=(webhooks={},extra={})=>({projectId:'demo',slack:{registered:true},notifications:true,webhooks:{projectFolder:'my-shop',...webhooks},...extra})
+  return {...dom,calls,reply,el,act,state}
+}
+
+test('프로젝트·세션 이름 표시는 꺼진 채로 보이고 켜면 바로 저장하며 실패하면 되돌린다',async t=>{
+  const {calls,reply,el,act,state}=nameSettings(t)
+  const {mountNotifications}=await import(`./public/notifications.js?case=${++seq}`)
+  mountNotifications(state({},{notifications:false}))
+  assert.equal(el('#slackProjectMeta').hidden,true)
+  mountNotifications(state())
+  const show=el('#slackShowProjectSession')
+  assert.equal(el('#slackProjectMeta').hidden,false)
+  assert.equal(show.checked,false)
+  assert.equal(el('#slackProjectAlias').value,'')
+  assert.match(el('#slackProjectAliasHint').textContent,/my-shop/)
+
+  show.checked=true
+  await act('#slackShowProjectSession','change')
+  assert.deepEqual(calls,[{action:'notifications',enabled:true,projectId:'demo',language:'ko',showProjectSession:true}])
+  assert.equal(show.checked,true)
+
+  reply.ok=false
+  show.checked=false
+  await act('#slackShowProjectSession','change')
+  assert.equal(calls.length,2)
+  assert.equal(show.checked,true,'저장하지 못하면 이전 상태로 되돌린다')
+  assert.match(el('#slackJobNotifyResult').textContent,/저장하지 못했습니다/)
+})
+
+test('별칭은 다듬어 저장하고 잘못된 값은 보내지 않으며 프로젝트를 바꾸면 그 프로젝트 값을 보인다',async t=>{
+  const {calls,el,act,state}=nameSettings(t)
+  const {mountNotifications}=await import(`./public/notifications.js?case=${++seq}`)
+  mountNotifications(state({showProjectSession:true}))
+  const alias=el('#slackProjectAlias')
+  const type=async value=>{alias.value=value;await act('#slackProjectAlias','input')}
+  await type('see https://example.org')
+  await act('#saveSlackAlias','click')
+  assert.equal(calls.length,0)
+  assert.match(el('#slackJobNotifyResult').textContent,/60자 이하/)
+
+  await type('  Store ')
+  mountNotifications(state({showProjectSession:true}))
+  assert.equal(alias.value,'  Store ','상태를 새로 읽어도 입력 중인 별칭을 지우지 않는다')
+  await act('#saveSlackAlias','click')
+  assert.deepEqual(calls,[{action:'notifications',enabled:true,projectId:'demo',language:'ko',projectAlias:'Store'}])
+  assert.equal(alias.value,'Store')
+
+  await type('unsaved')
+  mountNotifications(state({projectAlias:'Blog'},{projectId:'other'}))
+  assert.equal(alias.value,'Blog')
+  assert.equal(el('#slackShowProjectSession').checked,false)
+})
+
+test('이름 표시 설정 문구는 화면 언어를 따르고 영어 번역 목록과 같다',async t=>{
+  const {document,el,state}=nameSettings(t)
+  const {mountNotifications}=await import(`./public/notifications.js?case=${++seq}`)
+  const {translate}=await import('./public/language.js')
+  const copy=()=>[
+    el('#slackShowProjectSession').parentElement.textContent,el('#slackProjectSessionHint').textContent,
+    el('label[for=slackProjectAlias]').textContent,el('#slackProjectAlias').placeholder,el('#slackProjectAlias').getAttribute('aria-label'),
+    el('#saveSlackAlias').textContent,el('#slackProjectAliasHint span').textContent
+  ]
+  mountNotifications(state())
+  const korean=copy()
+  assert.equal(korean[0],'Slack에 프로젝트·세션 이름 표시')
+  assert.match(korean[1],/외부 웹훅 서비스로 전송/)
+  document.documentElement.lang='en'
+  mountNotifications(state())
+  const english=copy()
+  for(const text of english)assert.doesNotMatch(text,/[가-힣]/)
+  assert.deepEqual(korean.map(translate),english)
+})

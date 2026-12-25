@@ -508,6 +508,16 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #slackJobNotifications{border-top:1px solid var(--line);margin-top:14px}
 #slackJobNotifications .hook-events:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:6px 14px}
 #slackJobNotifications .hook-events label{display:flex;align-items:center;gap:8px;margin:0;min-height:40px}
+#slackJobNotifications .hook-meta:not([hidden]){border-top:1px solid var(--line);margin-top:12px;padding-top:12px;display:grid;gap:8px}
+#slackJobNotifications .hook-meta-toggle{display:flex;align-items:center;gap:8px;margin:0;min-height:40px}
+#slackJobNotifications .hook-meta-toggle input[type=checkbox]{width:auto;flex:none;margin:0}
+#slackJobNotifications .hook-meta-note{margin:0;font-size:13px;line-height:1.45;color:var(--quiet);overflow-wrap:anywhere}
+#slackJobNotifications .hook-meta-note code{font-size:12px;padding:1px 5px;border-radius:5px;background:var(--mist);color:var(--ink)}
+#slackJobNotifications .hook-alias-field{display:grid;gap:6px;margin-top:4px}
+#slackJobNotifications .hook-alias-field>label{margin:0;font-size:14px}
+#slackJobNotifications .hook-alias-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#slackJobNotifications #slackProjectAlias{flex:1 1 200px;min-width:0;width:auto;padding:10px 12px;border-radius:10px;font-size:16px}
+#slackJobNotifications #saveSlackAlias{flex:none;min-height:42px;padding:8px 14px;font-size:14px}
 #slackPanel input[type=checkbox]{min-width:18px;min-height:18px;vertical-align:middle}
 #slackPanel p:empty,#tunnelPanel p:empty{display:none}
 #routeCandidates{display:grid;gap:6px;margin-block:12px}

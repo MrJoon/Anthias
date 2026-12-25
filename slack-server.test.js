@@ -139,3 +139,47 @@ test('서버는 시스템 언어로 시작하고 요청에 담긴 알림 언어�
   assert.doesNotMatch(last(),/[가-힣]/)
   await request(true,'/auth/verify',{id,code},200)
 })
+
+test('서버의 승인 요청 알림은 기본으로 이름을 빼고, 켜면 폴더명이나 별칭과 세션 이름만 더한다',async t=>{
+  const {request,url,cwd}=await fixture(t)
+  const lines=()=>readFileSync(cwd+'/out','utf8').trim().split('\n')
+  await request(false,'/slack',{action:'save',url,alerts:false,mode:'request',language:'ko'},200)
+  const login=await request(true,'/auth/code',{},200)
+  const {secret}=await request(true,'/auth/verify',{id:login.id,code:lines().at(-1).match(/코드 (\d{8})/)[1]},200)
+  const configure=(extra,status=200)=>request(false,'/slack',{action:'notifications',enabled:true,...extra},status)
+  async function pending(){
+    const count=lines().length
+    const job=await request(true,'/jobs',{prompt:'PROMPT_SECRET',mode:'Auto',session:'Checkout fixes'},202,secret)
+    assert.equal(job.status,'승인 대기')
+    for(let i=0;i<100&&lines().length===count;i++)await wait(20)
+    const added=lines().slice(count)
+    assert.equal(added.length,1)
+    assert.doesNotMatch(added[0],/PROMPT_SECRET|https?:/)
+    assert(!added[0].includes(cwd))
+    return {text:added[0],id:'#'+job.id.slice(0,8)}
+  }
+  const folder=cwd.split('/').at(-1)
+
+  await configure({})
+  const {webhooks}=await request(false,'/state',null,200)
+  assert.equal(webhooks.showProjectSession,false)
+  assert.equal(webhooks.projectAlias,'')
+  assert.equal(webhooks.projectFolder,folder)
+  const off=await pending()
+  assert(off.text.includes(`원격 승인 요청 · 작업 ${off.id} · `),off.text)
+  assert(!off.text.includes(folder)&&!off.text.includes('Checkout fixes'))
+
+  await configure({showProjectSession:true})
+  const named=await pending()
+  assert(named.text.includes(`원격 승인 요청 · ${folder} · Checkout fixes · 작업 ${named.id} · `),named.text)
+
+  await configure({projectAlias:'Store',language:'en'})
+  const alias=await pending()
+  assert(alias.text.includes(`Remote approval requested · Store · Checkout fixes · Job ${alias.id} · `),alias.text)
+  assert(!alias.text.includes(folder))
+
+  await configure({projectAlias:'https://example.org'},400)
+  assert.equal((await request(false,'/state',null,200)).webhooks.projectAlias,'Store')
+  assert.equal((await request(true,'/state',null,200,secret)).webhooks,undefined)
+  await request(true,'/slack',{action:'notifications',enabled:true,showProjectSession:false},403,secret)
+})

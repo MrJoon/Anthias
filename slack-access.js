@@ -25,6 +25,21 @@ const token=()=>randomBytes(24).toString('base64url')
 const match=(a,b)=>typeof a==='string'&&/^\d{8}$/.test(a)&&timingSafeEqual(Buffer.from(a),Buffer.from(b))
 const safeMode=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,20}$/.test(v)?v:''
 const shortId=v=>typeof v==='string'?v.replace(/[^A-Za-z0-9-]/g,'').slice(0,8):''
+const ALIAS_MAX=60
+const validAlias=value=>typeof value==='string'&&value.length<=ALIAS_MAX*2&&
+  !/[\x00-\x1f\x7f]/.test(value)&&!/https?:\/\//i.test(value)&&value.trim().length<=ALIAS_MAX
+const safeLabel=(value,max=ALIAS_MAX)=>{
+  if(typeof value!=='string')return ''
+  const cleaned=value.replace(/[\x00-\x1f\x7f]+/g,' ').replace(/\s+/g,' ').trim()
+  if(!cleaned)return ''
+  const chars=Array.from(cleaned)
+  return chars.length>max?chars.slice(0,max-1).join('')+'…':cleaned
+}
+const folderName=value=>{
+  if(typeof value!=='string')return ''
+  const base=value.trim().replace(/[\\/]+$/,'').split(/[\\/]/).at(-1)||''
+  return safeLabel(base)
+}
 const shownStatuses=['보완 필요','미검증','대체 성공','일부 단계 실패']
 
 export class SlackAccess{
@@ -33,10 +48,13 @@ export class SlackAccess{
   kind='slack'
   notifyKind='slack'
   events=defaults
+  showProjectSession=false
+  projectAlias=''
   #quotaAlerts
   #language=''
   #systemLanguage=''
   #recentPrompts
+  #projectFolder
   get separate(){return !!this.#notifyUrl}
   #codes=new Map()
   #attempts=new Map()
@@ -51,6 +69,7 @@ export class SlackAccess{
     this.#blockFile=blockFile
     this.#systemLanguage=normalizeLanguage(options?.systemLanguage)
     this.#recentPrompts=options?.recentPrompts
+    this.#projectFolder=options?.projectFolder
     let blockRows=[]
     if(fs.existsSync(blockFile)){
       try{blockRows=JSON.parse(fs.readFileSync(blockFile,'utf8'))}catch{blockRows=[]}
@@ -68,6 +87,8 @@ export class SlackAccess{
     this.now=now
     this.alerts=false
     this.notifications=false
+    this.showProjectSession=false
+    this.projectAlias=''
     this.mode='off'
     if(fs.existsSync(file)){
       // A corrupt registry degrades to "unregistered" instead of crashing startup.
@@ -84,6 +105,8 @@ export class SlackAccess{
         // channel becomes invalid. Require a fresh save before opting in.
         this.notifications=s.notifications===true&&(!s.notifyUrl||this.separate)
         if(validEvents(s.events))this.events=Object.freeze(s.events)
+        this.showProjectSession=s.showProjectSession===true
+        if(validAlias(s.projectAlias))this.projectAlias=s.projectAlias.trim()
         this.mode=['view','request','away','direct'].includes(s.mode)?s.mode:'off'
       }
     }
@@ -116,7 +139,8 @@ export class SlackAccess{
   #saved(){
     return {
       url:this.#url,alerts:this.alerts,mode:this.mode,notifications:this.notifications,
-      kind:this.kind,notifyKind:this.notifyKind,notifyUrl:this.#notifyUrl,events:this.events
+      kind:this.kind,notifyKind:this.notifyKind,notifyUrl:this.#notifyUrl,events:this.events,
+      showProjectSession:this.showProjectSession,projectAlias:this.projectAlias
     }
   }
   get language(){return this.#language}
@@ -132,10 +156,13 @@ export class SlackAccess{
   #persist(data){
     const tmp=this.file+'.'+token()
     const language=this.#language?{language:this.#language}:{}
-    fs.writeFileSync(tmp,JSON.stringify({kind:this.kind,notifyKind:this.notifyKind,notifyUrl:this.#notifyUrl,events:this.events,...language,...data}),{mode:0o600,flag:'wx'})
+    fs.writeFileSync(tmp,JSON.stringify({
+      kind:this.kind,notifyKind:this.notifyKind,notifyUrl:this.#notifyUrl,events:this.events,
+      showProjectSession:this.showProjectSession,projectAlias:this.projectAlias,...language,...data
+    }),{mode:0o600,flag:'wx'})
     fs.renameSync(tmp,this.file)
   }
-  async configure({action,url,alerts,mode,enabled,events=this.events,kind=this.kind,notifyKind=this.notifyKind,notifyUrl,separate=this.separate,language}={}){
+  async configure({action,url,alerts,mode,enabled,events=this.events,kind=this.kind,notifyKind=this.notifyKind,notifyUrl,separate=this.separate,language,showProjectSession=this.showProjectSession,projectAlias=this.projectAlias}={}){
     if(action==='revoke'){this.clear();return 200}
     if(action==='remove'){
       fs.rmSync(this.file,{force:true})
@@ -146,6 +173,8 @@ export class SlackAccess{
       this.alerts=false
       this.notifications=false
       this.events=defaults
+      this.showProjectSession=false
+      this.projectAlias=''
       this.#quotaAlerts.clear()
       this.mode='off'
       this.#notified.clear()
@@ -159,10 +188,13 @@ export class SlackAccess{
       return 200
     }
     if(action==='notifications'){
-      if(typeof enabled!=='boolean'||!this.#url||!validEvents(events))return 400
+      if(typeof enabled!=='boolean'||!this.#url||!validEvents(events)||typeof showProjectSession!=='boolean'||!validAlias(projectAlias))return 400
+      const alias=projectAlias.trim()
       this.#applyLanguage(language)
-      this.#persist({url:this.#url,alerts:this.alerts,mode:this.mode,notifications:enabled,events})
+      this.#persist({url:this.#url,alerts:this.alerts,mode:this.mode,notifications:enabled,events,showProjectSession,projectAlias:alias})
       this.events=Object.freeze({...events})
+      this.showProjectSession=showProjectSession
+      this.projectAlias=alias
       if(!enabled||!events.quota)this.#quotaAlerts.clear()
       this.notifications=enabled
       return 200
@@ -264,6 +296,23 @@ export class SlackAccess{
       }
     }
   }
+  #projectLabel(job){
+    const alias=safeLabel(this.projectAlias)
+    if(alias)return alias
+    let folder=''
+    if(typeof this.#projectFolder==='function'){
+      try{folder=this.#projectFolder(job)}catch{folder=''}
+    }else if(typeof this.#projectFolder==='string'){
+      folder=this.#projectFolder
+    }
+    return folderName(folder)||folderName(job?.projectFolder)
+  }
+  #sessionLabel(job,copy){
+    const raw=typeof job?.session==='string'?job.session:''
+    const cleaned=safeLabel(raw)
+    if(!cleaned||cleaned==='기본')return copy.defaultSession
+    return cleaned
+  }
   async notify(job){
     if(!this.notifications||!this.#url||!job||typeof job!=='object')return false
     const pending=job.status==='승인 대기'
@@ -284,6 +333,12 @@ export class SlackAccess{
     const parts=[job.status==='완료'&&shownStatuses.includes(shown)?(copy.shown[shown]||shown):title]
     const reason=noticeReason(job,this.#lang())
     if(reason)parts.push(reason)
+    if(this.showProjectSession){
+      const project=this.#projectLabel(job)
+      const session=this.#sessionLabel(job,copy)
+      if(project)parts.push(project)
+      if(session)parts.push(session)
+    }
     if(id)parts.push(copy.jobId(id))
     const mode=safeMode(job.mode)
     if(mode)parts.push(copy.mode(mode))

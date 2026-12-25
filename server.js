@@ -194,9 +194,17 @@ const viewId=()=>view.getStore()??config.selected
 const current=()=>config.items.find(p=>p.id===viewId())
 // Background projects reload their webhook settings without sharing login sessions.
 const quotaAlerts=new Map()
+function projectFolderFor(id){
+  const item=config.items.find(p=>p.id===id)
+  if(!item)return ''
+  return (item.root&&basename(item.root))||item.name||''
+}
 function slackForProject(id){
   if(!quotaAlerts.has(id))quotaAlerts.set(id,new Map())
-  return new SlackAccess(base+'/slack-'+id+'.json',undefined,Date.now,base+'/otp-blocks.json',quotaAlerts.get(id),{recentPrompts})
+  return new SlackAccess(base+'/slack-'+id+'.json',undefined,Date.now,base+'/otp-blocks.json',quotaAlerts.get(id),{
+    recentPrompts,
+    projectFolder:()=>projectFolderFor(id)
+  })
 }
 let slack=slackForProject(config.selected)
 const jobNotifier=job=>job.projectId===config.selected?slack:slackForProject(job.projectId)
@@ -1364,7 +1372,7 @@ function handler(external){
       if(!remote){data.effectiveQuota=allowance(quota,jobs);data.deferred=deniedRecently(scoped(),'개발')}
       if(!external){
         data.devices=accessList.list()
-        data.webhooks={kind:slack.kind,notifyKind:slack.notifyKind,separate:slack.separate,events:slack.events,language:slack.language}
+        data.webhooks={kind:slack.kind,notifyKind:slack.notifyKind,separate:slack.separate,events:slack.events,language:slack.language,showProjectSession:slack.showProjectSession,projectAlias:slack.projectAlias,projectFolder:projectFolderFor(config.selected)}
       }
       if(device)data.device=device
       if(trusted){
