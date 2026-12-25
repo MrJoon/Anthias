@@ -10,6 +10,7 @@ import {createSessionMemory,extract,issueId} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
 import {recentDialogue} from './runner.js'
 import {hasIndependentReview,needsReview,publishBlock,riskyPrompt} from './public/planner.js'
+import {freePort} from './free-port.js'
 
 const tempDir=t=>{
   const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'anthias-gate-')))
@@ -149,7 +150,7 @@ if [ "$(basename "$0")" = codex ]; then
 printf '{"type":"item.completed","item":{"type":"agent_message","text":"%s"}}\\n{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":2}}\\n' "$T"
 else printf '{"type":"result","subtype":"success","is_error":false,"result":"%s","usage":{"input_tokens":4,"output_tokens":1}}\\n' "$T"; fi
 `,{mode:0o700})
-  const port=60300+Math.floor(Math.random()*1000)
+  const port=await freePort()
   const base=`http://127.0.0.1:${port}`,ext=`http://127.0.0.1:${port+1}`
   const proc=cp.spawn(process.execPath,[path.resolve('server.js')],{cwd:repo,env:{PATH:`${dir}:/usr/bin:/bin`,HOME:dir,TMPDIR:dir,ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)},stdio:'ignore'})
   t.after(()=>proc.kill())
@@ -283,7 +284,7 @@ if [ "$(basename "$0")" = codex ]; then
 printf '{"type":"item.completed","item":{"type":"agent_message","text":"%s"}}\\n{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":2}}\\n' "$T"
 else printf '{"type":"result","subtype":"success","is_error":false,"result":"%s","usage":{"input_tokens":4,"output_tokens":1}}\\n' "$T"; fi
 `,{mode:0o700})
-  const port=61500+Math.floor(Math.random()*1000)
+  const port=await freePort()
   const base=`http://127.0.0.1:${port}`
   const proc=cp.spawn(process.execPath,[path.resolve('server.js')],{cwd:repo,env:{PATH:`${dir}:/usr/bin:/bin`,HOME:dir,TMPDIR:dir,ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)},stdio:'ignore'})
   t.after(()=>proc.kill())

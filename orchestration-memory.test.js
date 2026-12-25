@@ -10,6 +10,7 @@ import {runDiscussion} from './discuss.js'
 import {runBridge} from './bridge.mjs'
 import {AgentHealth} from './runner.js'
 import {evaluateQuality} from './verify.js'
+import {freePort} from './free-port.js'
 
 const tempDir = t => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'anthias-orch-'))
@@ -164,7 +165,7 @@ esac
 printf '{"type":"result","subtype":"success","is_error":false,"result":"%s","usage":{"input_tokens":40,"output_tokens":15}}\\n' "$TEXT"
 `, {mode: 0o700})
 
-  const port = 58200 + Math.floor(Math.random() * 1000)
+  const port = await freePort()
   const proc = cp.spawn(process.execPath, [path.resolve('server.js')], {
     cwd: repo,
     env: {PATH: `${dir}:/usr/bin:/bin`, HOME: dir, ANTHIAS_LOCAL_AUTH:'off',PORT: String(port)}

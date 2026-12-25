@@ -7,6 +7,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import {ACTIONS,REASON_LIMIT,SERVER_STOPPED,cleanReason,failureGuidance,failureInfo,noticeReason} from './failure-guidance.js'
 import {SlackAccess} from './slack-access.js'
+import {freePort} from './free-port.js'
 
 const UNKNOWN='작업을 실행하는 중 오류가 발생했습니다. 자세한 내용은 서버 로그를 확인하세요.'
 const step=(status,extra={})=>({name:'Codex',role:'개발',status,started:20,...extra})
@@ -188,7 +189,7 @@ esac
     assert.fail(label)
   }
   const start=async()=>{
-    const port=43000+Math.floor(Math.random()*2900)*2
+    const port=await freePort()
     base='http://127.0.0.1:'+port;remoteBase='http://127.0.0.1:'+(port+1)
     proc=spawn(process.execPath,[fileURLToPath(new URL('./server.js',import.meta.url))],{
       cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)},stdio:'ignore'})

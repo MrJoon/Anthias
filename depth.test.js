@@ -20,6 +20,7 @@ import {
 import {plan,models,needsReview,workLevel,workProfile,autoReview} from './public/planner.js'
 import {runDiscussion} from './discuss.js'
 import {backup} from './management.js'
+import {freePort} from './free-port.js'
 
 test('놓치기 쉬운 영역은 어려움, 영어는 단어 일부로 일치하지 않는다',()=>{
   for(const term of [
@@ -292,7 +293,7 @@ case "$PROMPT" in
 esac
 `
   for(const bin of providers)writeFileSync(cwd+'/'+bin,emitScript,{mode:0o700})
-  const port=22000+Math.floor(Math.random()*18000)
+  const port=await freePort()
   const proc=spawn(process.execPath,[fileURLToPath(new URL('./server.js',import.meta.url))],{
     cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}
   })

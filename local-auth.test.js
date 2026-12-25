@@ -11,6 +11,7 @@ import {isolatedCommand} from './verify.js'
 import {publishBlock} from './public/planner.js'
 import {runBridge} from './bridge.mjs'
 import {run} from './runner.js'
+import {freePort} from './free-port.js'
 
 function temp(t){
   const dir=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'local-auth-')))
@@ -43,7 +44,7 @@ test('일회용 코드는 한 번만, 1분 안에만 쓸 수 있다',()=>{
 test('키가 없으면 Origin을 위조해도 조회·키 발급·푸시를 모두 거부한다',async t=>{
   const home=temp(t),repo=path.join(home,'repo')
   fs.mkdirSync(repo);git(repo,'init','-q');fs.writeFileSync(path.join(repo,'a.js'),'1\n');git(repo,'add','.');git(repo,'commit','-qm','i')
-  const port=62000+Math.floor(Math.random()*1000)
+  const port=await freePort()
   const proc=spawn(process.execPath,[path.resolve('server.js')],{cwd:repo,env:{HOME:home,TMPDIR:home,PATH:'/usr/bin:/bin',PORT:String(port)}})
   t.after(()=>proc.kill())
   await once(proc.stdout,'data')

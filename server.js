@@ -1,5 +1,5 @@
 import {designBoard,designOptions} from './design-board.js'
-import {policy as routingPolicy,candidates,followProvider,continuationExclusion,repairAssignment,repairOwner} from './providers/index.js'
+import {adapters,policy as routingPolicy,candidates,followProvider,continuationExclusion,repairAssignment,repairOwner} from './providers/index.js'
 import {designTools,validDesign} from './design.js'
 import {upload,includeUploads} from './uploads.js'
 import {assignTrial,observe,report,providers as measuredProviders} from './savings.js'
@@ -29,7 +29,7 @@ import {prepare,prepareContinuation,readPatch,lanePatch,holdReport,stamp,settle,
 import {metrics,isSynced} from './metrics.js'
 import {discover,providerStatus,verify} from './providers.js'
 import {categories,learn,recommend,classify,reactionTarget} from './public/routing.js'
-import {AgentHealth,agents,run,exclusion,mergeExcluded,recentDialogue,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
+import {AUTH_PAUSED,AgentHealth,agents,run,exclusion,mergeExcluded,recentDialogue,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
 import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock,autoReview,nonEditJob,readOnlyRequest,workLevel} from './public/planner.js'
 import {applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from './public/depth.js'
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
@@ -97,11 +97,17 @@ function updateClaude(reading){
 }
 const claudeProjects=new Set()
 const tokenThreshold=Number(process.env.ANTHIAS_CLAUDE_QUOTA_TOKENS)
+let claudeReadFrom=0
 const claudeQuota=createClaudeReader({
+  fetchImpl(...args){
+    claudeReadFrom=Date.now()
+    return fetch(...args)
+  },
   tokenThreshold:Number.isSafeInteger(tokenThreshold)&&tokenThreshold>0?tokenThreshold:undefined,
   canRead:()=>settings.enabled.Claude!==false&&providers.some(p=>p.name==='Claude'&&p.installed),
   onReading(reading){
     verified.add('Claude')
+    releaseAuth('Claude',claudeReadFrom)
     updateClaude(reading)
     const values={Claude:reading}
     saveReadings(values)
@@ -111,12 +117,47 @@ const claudeQuota=createClaudeReader({
     queue?.pump()
   }
 })
+// Ends a sign-in pause at once and clears it from the tasks that still show it. A limit pause stays.
+function releaseAuth(name,checkedFrom){
+  if(!health.releaseAuth(name,checkedFrom))return
+  const message=name+' 인증 확인 · 일시정지 해제'
+  console.log(message)
+  const now=Date.now(),left=exclusion({name,pause:health.snapshot()[name]},now)
+  let stopped
+  for(const job of jobs){
+    if(job.excluded?.some(e=>e.name===name&&e.detail===AUTH_PAUSED&&e.until>now)){
+      dropExcluded(job,name)
+      if(left)job.excluded=mergeExcluded(job.excluded,[left])
+    }
+    for(const step of job.steps||[]){
+      if(step.name===name&&(step.status==='인증 필요'||step.reason==='인증 필요')&&(step.finished||0)>=(stopped?.finished||0))stopped=step
+    }
+  }
+  // The release belongs in the log of the step whose failure caused the pause.
+  if(stopped)stepLog(stopped,save)(message)
+  else save()
+}
+/* Automatic checks make no model call, so they need proof newer than the failure: a usage reading the
+   provider just answered, or a sign-in that was seen missing during the pause and is now back.
+   Being tested once, a cached Claude reading or saved credentials alone do not show the sign-in works. */
+function checkSignIns(result,checkedFrom){
+  for(const p of result.providers){
+    if(!p.installed||!p.enabled||!health.authPaused(p.name))continue
+    const status=p.name==='Claude'?result.claudeAccountStatus:p.status
+    if(p.name!=='Claude'&&result.quota[p.name]||status==='사용 가능'&&health.wasSignedOut(p.name))releaseAuth(p.name,checkedFrom)
+    else if(['로그인 필요','로그인 확인 필요'].includes(status))health.markSignedOut(p.name)
+  }
+}
+// A sign-in pause can be tested even while the AI itself looks usable.
+const testable=p=>p.canTest||Boolean(p.ready&&adapters[p.name]?.testArgs&&health.authPaused(p.name))
 function scan(){
   return view.exit(scanProviders)
 }
 function scanProviders(){
+  const checkedFrom=Date.now()
   if(!scanning)scanning=discover(settings.enabled,verified,claudeQuota).then(result=>{
     ;({available,providers,quota,quotaReasons,checkedAt,claudeAccountStatus}=result)
+    checkSignIns(result,checkedFrom)
     const {Claude:cachedClaude,...otherQuota}=quota
     const cached=claudeQuota.cached()
     if(cached!==cachedClaude&&cached.checkedAt!==undefined)updateClaude(cached)
@@ -412,7 +453,7 @@ function guidanceFor({remote,requester,access}){
   // Ranking reads the whole history, so jobs with the same conditions share one answer.
   const usable=(mode,scope)=>once(['usable',mode,scope.remote,scope.when===undefined,scope.ignoreReserve],()=>supports(mode,scope))
   const approval=remote&&!access?.direct&&access?.remaining===0
-  const testable=remote||jobs.some(j=>j.status==='실행 중')?[]:providers.filter(p=>p.canTest).map(p=>p.name)
+  const testing=remote||jobs.some(j=>j.status==='실행 중')?[]:providers.filter(testable).map(p=>p.name)
   function submit(job,mode){
     if(shuttingDown||remote&&(!requester||restart.draining||job.chat||current().policy?.allowRemote===false))return false
     if(locked()&&!restart.draining||!job.prompt?.trim()||job.prompt.length>4000)return false
@@ -449,7 +490,7 @@ function guidanceFor({remote,requester,access}){
   return job=>failureGuidance(job,{
     resume:!remote&&!restart.draining&&!shuttingDown&&!locked()&&!porting.has(job.id)&&!blocked(jobs,job)&&
       usable(job.mode,{projectId:job.projectId,remote:job.remote,when:job.when,ignoreReserve:job.ignoreReserve}),
-    submit:mode=>submit(job,mode),available,testable
+    submit:mode=>submit(job,mode),available,testable:testing
   })
 }
 const shareDirectChat=process.env.ANTHIAS_SHARE_DIRECT_CHAT==='1'
@@ -1216,7 +1257,7 @@ function handler(external){
         data.sessionMemory=sessionMemory.list(viewId(),!directShared)
       }
       if(slackSession)data.sessionExpires=slackSession.expires
-      if(!remote) Object.assign(data,{design:designState(),versions:catalog.versions,mainChat:settings.mainChat||null,tunnel:tunnel.status(),notifications:!!slack.notifications,slack:slack.status(),key,grant:access,projects:config.items,providers,preferred:settings.preferred,reserve:settings.reserve,recoveryFloor:settings.recoveryFloor,stats:learn(jobs)})
+      if(!remote) Object.assign(data,{design:designState(),versions:catalog.versions,mainChat:settings.mainChat||null,tunnel:tunnel.status(),notifications:!!slack.notifications,slack:slack.status(),key,grant:access,projects:config.items,providers:providers.map(p=>({...p,canTest:testable(p)})),preferred:settings.preferred,reserve:settings.reserve,recoveryFloor:settings.recoveryFloor,stats:learn(jobs)})
       if(!remote){
         data.hub=center.get(viewId())
         data.savings=report(scoped(),data.hub.experiment?.baseline)
@@ -1658,9 +1699,11 @@ function handler(external){
         verified.delete(name)
         saveSettings()
         await scan()
-      }else if(action==='test'&&providers.find(p=>p.name===name)?.canTest){
+      }else if(action==='test'&&providers.some(p=>p.name===name&&testable(p))){
+        const checkedFrom=Date.now()
         if(!await verify(name))return reply(422)
         verified.add(name)
+        releaseAuth(name,checkedFrom)
         await scan()
       }else if(action==='prefer'&&Object.hasOwn(categories,category)&&(name===''||available.includes(name))){
         settings.preferred[category]=name

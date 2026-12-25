@@ -129,7 +129,7 @@ const measuredLabel = (checkedAt, now = Date.now()) => {
   return `${Math.floor(diff / 86400000)}일 전 측정`;
 };
 
-const pauseMessage = (pause, hasRemaining) => {
+export const pauseMessage = (pause, hasRemaining) => {
   if (!pause) return '';
   const reason = typeof pause.reason === 'string' ? pause.reason.trim() : '';
   const until = Number.isFinite(pause.until) ? formatClock(pause.until) : '';
@@ -144,6 +144,15 @@ const pauseMessage = (pause, hasRemaining) => {
     return until ? `${reason} · ${until}까지 배정하지 않습니다.` : `${reason} · 일시적으로 배정하지 않습니다.`;
   }
   return until ? `${until}까지 배정하지 않습니다.` : '일시적으로 배정하지 않습니다.';
+};
+
+export const pauseNote = (state, name) => {
+  const pause = state?.paused?.[name];
+  if (!pause) return '';
+  const q = state?.quota?.[name];
+  const five = pctOf(q?.five), week = pctOf(q?.week), plan = pctOf(q?.planRemaining);
+  const readings = plan !== null ? [plan] : [five, week].filter((v) => v !== null);
+  return pauseMessage(pause, readings.length > 0 && readings.every((v) => v > 0));
 };
 
 export function renderMeters(parent, state, now = Date.now()) {
@@ -232,9 +241,7 @@ export function renderMeters(parent, state, now = Date.now()) {
     }
     const pause=state.paused?.[name]
     if(pause){
-      const readings=plan!==null?[plan]:[five,week].filter(v=>v!==null)
-      const hasRemaining=readings.length>0&&readings.every(v=>v>0)
-      const note=meterElement(doc,'small','quota-pause',t(pauseMessage(pause,hasRemaining)))
+      const note=meterElement(doc,'small','quota-pause',t(pauseNote(state,name)))
       if(Number.isFinite(pause.until))note.title=new Date(pause.until).toLocaleString(en?'en':'ko')
       info.append(note)
     }

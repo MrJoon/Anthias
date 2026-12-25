@@ -1,4 +1,5 @@
 import {statusLabel} from './allocation.js'
+import {english,label as tr} from './language.js'
 const VIEW_STORAGE_KEY = 'anthias:studio:view';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const contexts = new WeakMap();
@@ -40,7 +41,7 @@ function btn(text, className, attrs) {
 function formatTime(ms) {
   if (!Number.isFinite(ms)) return '--:--:--';
   try {
-    return new Date(ms).toLocaleTimeString('ko', {
+    return new Date(ms).toLocaleTimeString(english() ? 'en' : 'ko', {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
@@ -872,14 +873,14 @@ function renderCollabPanel(ctx, state, allJobs) {
   consoleEl.setAttribute('role', 'log');
   consoleEl.setAttribute('aria-live', 'polite');
   if (!rows.length) {
-    consoleEl.append(el('p', 'st-log-empty', '아직 기록된 실행 로그가 없습니다.'));
+    consoleEl.append(el('p', 'st-log-empty', tr('아직 기록된 실행 로그가 없습니다.')));
   } else {
     for (const row of rows) {
       const line = el('div', 'st-log-row');
       line.append(
         el('span', 'st-log-time', formatTime(row.at)),
-        el('span', 'st-log-stage', `[${row.stage}]`),
-        el('span', 'st-log-msg', row.message)
+        el('span', 'st-log-stage', `[${tr(row.stage)}]`),
+        el('span', 'st-log-msg', tr(row.message))
       );
       consoleEl.append(line);
     }

@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url'
 import {run,AgentHealth} from './runner.js'
 import {runDiscussion} from './discuss.js'
 import {learn,reactionInstruction} from './public/routing.js'
+import {freePort} from './free-port.js'
 
 const HOUR=3600000,DAY=24*HOUR
 const unix={skip:process.platform==='win32'}
@@ -137,7 +138,7 @@ esac
     writeFileSync(cwd+'/grok.json',JSON.stringify({status:'ok',usedPercent:10,resetsAt:new Date(Date.now()+6*DAY).toISOString()}))
     t.after(()=>rmSync(cwd,{recursive:true,force:true,maxRetries:5,retryDelay:50}))
   }
-  const port=49500+Math.floor(Math.random()*2900)*2,base='http://127.0.0.1:'+port
+  const port=await freePort(),base='http://127.0.0.1:'+port
   const proc=spawn(process.execPath,[fileURLToPath(new URL('./server.js',import.meta.url))],{
     cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)},stdio:'ignore'
   })

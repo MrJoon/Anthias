@@ -576,7 +576,7 @@ function paint(){
   $('#pcList')?.renderPCs?.()
   window.dispatchEvent(new window.Event('anthias:pcs-change'))
   if(screen==='chat')timeline(rows)
-  if(screen==='dash')renderMeters($('#meters'),data)
+  renderMeters($('#meters'),data)
   if(screen==='detail'||screen==='dash'){
     const graph=$('#studio-collab')
     const parent=selected?$('#jobGraph'):$('#dashHistory')

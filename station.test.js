@@ -11,6 +11,7 @@ import {recordQuota,projection,options,continuation,prioritize} from './autonomy
 import {createProject} from './management.js'
 import {apply,prepare,changes,git} from './workspace.js'
 import {undo,deployments} from './delivery.js'
+import {freePort} from './free-port.js'
 function temp(t){
   const dir=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'station-')))
   t.after(()=>{try{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5})}catch{/* the server may still be writing; it must still be stopped */}})
@@ -73,7 +74,7 @@ sleep 0.5
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"done [목표 완료]"}}'
 echo '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}'
 `,{mode:0o700})
- const port=51000+Math.floor(Math.random()*5000)
+ const port=await freePort()
  const proc=spawn(process.execPath,[join(import.meta.dirname,'server.js')],{cwd,env:{HOME:dir,TMPDIR:dir,PATH:dir+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}})
  proc.stderr.on('data',x=>t.diagnostic(x.toString()))
  await once(proc.stdout,'data')
@@ -131,7 +132,7 @@ echo 'ok' > result.txt
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}'
 echo '{"type":"turn.completed","usage":{"input_tokens":8,"output_tokens":2}}'
 `,{mode:0o700})
- const port=56001+Math.floor(Math.random()*3000)
+ const port=await freePort()
  const proc=spawn(process.execPath,[join(import.meta.dirname,'server.js')],{cwd,env:{HOME:dir,TMPDIR:dir,PATH:dir+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}})
  t.after(()=>proc.kill())
  await once(proc.stdout,'data')
@@ -174,7 +175,7 @@ fi
 echo done > result.txt
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}'
 `,{mode:0o700})
- const port=59101+Math.floor(Math.random()*2000)
+ const port=await freePort()
  const proc=spawn(process.execPath,[join(import.meta.dirname,'server.js')],{cwd,env:{HOME:dir,TMPDIR:dir,PATH:dir+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}})
  t.after(()=>proc.kill())
  await once(proc.stdout,'data')

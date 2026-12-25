@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import {freePort} from './free-port.js'
 
 test('원격 요청 권한, 승인, 사전 승인 한도와 회수', async t=>{
   const cwd=mkdtempSync(tmpdir()+'/anthias-test-')
@@ -14,7 +15,7 @@ test('원격 요청 권한, 승인, 사전 승인 한도와 회수', async t=>{
   git('-c','user.name=Test','-c','user.email=test@localhost','-c','commit.gpgsign=false','commit','--allow-empty','-qm','test')
   writeFileSync(cwd+'/codex','#!/bin/sh\nif [ "$1" = login ]; then echo "Logged in using ChatGPT"; exit 0; fi\n[ "$1 $2" = "exec --json" ] || exit 1\nsleep 0.1\necho \'{"type":"item.completed","item":{"type":"agent_message","text":"done"}}\'\n',{mode:0o700})
   writeFileSync(cwd+'/claude','#!/bin/sh\nexit 99\n',{mode:0o700})
-  const port=20000+Math.floor(Math.random()*20000)
+  const port=await freePort()
   const proc=spawn(process.execPath,[fileURLToPath(new URL('./server.js',import.meta.url))],{
     cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}
   })
@@ -299,7 +300,7 @@ test('중단된 로컬 작업은 명시한 경우만 재시작 후 한 번 재�
   writeFileSync(base+'/jobs.json',JSON.stringify([job,{...job,id:'skip',recover:false},
     {...job,id:'second',projectId:'other'},{...job,id:'attached',projectId:'other',hasAttachment:true}]))
   const proc=spawn(process.execPath,[fileURLToPath(new URL('./server.js',import.meta.url))],{
-    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(41000+Math.floor(Math.random()*9000))}
+    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(await freePort())}
   })
   t.after(()=>{proc.kill();rmSync(cwd,{recursive:true,force:true})})
   await once(proc.stdout,'data')

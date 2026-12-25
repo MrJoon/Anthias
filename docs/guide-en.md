@@ -151,7 +151,7 @@ When a task fails, stops, runs out of time, reaches its budget or a usage limit,
 | **Continue** | Carries on in the same work folder. You can add instructions. |
 | **Continue with new budget** | Allocates the task's budget again and carries on in the same folder. It replaces **Continue** when the budget is used up. |
 | **Try another AI** | Fills in the original request and selects another AI. Check it, then send it yourself. |
-| **Test connection** | Sends a short request to the AI that had the problem. It asks first because this may use quota. If Anthias cannot tell which AI to test, it opens the AI connections in Settings. |
+| **Test connection** | Sends a short request to the AI that had the problem. Passing it lifts that AI's sign-in pause at once. It asks first because this may use quota. If Anthias cannot tell which AI to test, it opens the AI connections in Settings. |
 
 - **A missing button** means the action is not possible now. For example, **Test connection** is hidden while another task runs, and **Continue** is hidden once the result is applied.
 - **Reasons are short sentences.** When an error occurs during a task, the stack trace, file paths, addresses and secrets are removed before it is saved. Unfamiliar system errors become a general message, so check the terminal or log of the server for details.
@@ -398,9 +398,9 @@ When an installed AI is left out of automatic routing, Multi-LLM Discuss or a fa
 | Reason | Example | Meaning and what to do |
 |---|---|---|
 | **Quota reserve** | `Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).` (or `Codex · Quota reserve active (quota unknown)` when the balance is unknown) | Remaining quota is at or below the current reserve, or unknown. Use **Rerun ignoring reserve** or `ask --ignore-reserve` to ignore it for that task only. |
-| **Sign-in expired** | `Claude · Sign-in expired · Test connection in Settings → AI tools` (on the web, includes `Resumes HH:MM` when paused after a sign-in failure) | Sign-in expired, connection needs verification or the AI is paused after a sign-in failure. Check sign-in and run **Test connection** in **Settings → AI tools**. |
+| **Sign-in expired** | `Claude · Sign-in expired · Test connection in Settings → AI tools` (on the web, includes `Resumes HH:MM` when paused after a sign-in failure) | Sign-in expired, connection needs verification or the AI is paused after a sign-in failure. Sign in to that CLI again on the host computer, then run **Test connection** in **Settings → AI tools**. Codex has no connection test, so click **Check again**. [Details](#use-an-ai-again-after-signing-in) |
 | **Exhausted** | `Codex · Exhausted · Resets 09:05` (reset time omitted when unknown) | Five-hour, weekly or plan quota is 0%, or reaches 0% after subtracting estimated use of running tasks. It becomes eligible again once every exhausted window resets. |
-| **Paused** | `Grok · Paused · Resumes 14:30` | Temporarily paused (15 minutes) after a rate-limit response during a run. It resumes automatically at the listed time. |
+| **Paused** | `Grok · Paused · Resumes 14:30` | Temporarily paused (15 minutes) after a rate-limit response during a run. It resumes automatically at the listed time. Passing a connection test does not end it early. |
 | **Permission denial** | `Grok · Deprioritized after recent permission denial` | A tool permission was recently denied for this role in the same project, so other candidates are favored for up to 15 minutes. Clears if no other AI is available or once it succeeds in that role. |
 | **Off** | `Gemini · Off · Turn on in Settings` | The AI is turned off in **Settings → AI tools**. Turn it back on in Settings to include it again. |
 | **Routing policy** | `Claude · Excluded by routing policy · Check routing policy in Settings` | Automatic routing is off, or the AI is excluded from Auto, remote or queued/scheduled work under **Settings → Advanced → Routing & review details**. Update your routing policy there if needed. |
@@ -408,6 +408,25 @@ When an installed AI is left out of automatic routing, Multi-LLM Discuss or a fa
 - **One most decisive reason per AI** — When multiple reasons apply to the same AI, Anthias keeps only the most decisive one, in this order: **Off → Excluded by routing policy → Sign-in expired → Exhausted → Paused → Quota reserve → Deprioritized after recent permission denial**. If an AI ends up running via fallback or recovery, it is removed from the list.
 - **Not recorded when you choose an AI directly** — Tasks assigned to a specific AI by name do not record skipped AIs. In light chat, exclusions are recorded only when the default AI had to be replaced because it was paused or exhausted.
 - **Existing reserve notice and compatibility preserved** — The reserve notice text and **Rerun ignoring reserve** button work as before, and older tasks that only saved `held` continue to display.
+
+#### Use an AI again after signing in
+
+An AI that fails to sign in during a run is left out of routing for 30 minutes. Once Anthias confirms that you have signed in again, the AI becomes a candidate right away.
+
+1. On the computer running the server, sign in to that CLI again.
+2. In **Settings → AI tools**, click **Test connection** for that AI. It sends one short request, which may use quota. Codex has no connection test, so click **Check again** instead. Neither button is available while a task is running.
+
+You can also leave it to the automatic status check, which runs every five minutes. It sends no model request, and saved credentials alone are not enough to lift the pause.
+
+| AI | Lifted automatically when |
+|---|---|
+| **Codex** | Its usage is read again, or it was seen signed out during the pause and is signed in again |
+| **Gemini, Grok** | Its usage is read again |
+| **Claude** | Its usage is read again, or it was seen signed out during the pause and is signed in again. Usage is read only at [certain times](#find-your-way-around), so **Test connection** can be faster. |
+
+- **Usage-limit pauses stay** — Only the sign-in pause is lifted. If the AI also hit a usage limit, the dashboard and task notice keep showing that pause and its end time, and the AI stays out of routing until then.
+- **A failed test changes nothing** — The pause and its end time stay the same. Check the CLI sign-in and your plan, then test again.
+- **The notices disappear too** — The pause message on the dashboard and the sign-in pause notice on tasks are removed. The log of the step that failed to sign in records the release.
 
 ### Development history and review roles
 
@@ -536,6 +555,8 @@ The [notice about skipped AIs](#quota-reserves) — both quota reserves and othe
 - **Notice only** — View-only keys, guests, view-only webhook sessions, and every device except an owner's while remote requests are turned off for the project. The server also refuses requests sent directly.
 
 It applies to that one task and changes no settings, so permission to change settings is not needed. AIs excluded from remote work stay excluded.
+
+A sign-in pause notice also disappears from remote screens once the [sign-in is confirmed](#use-an-ai-again-after-signing-in). **Test connection** and **Check again** work only on the host computer.
 
 ### Why a task stopped, on remote devices
 

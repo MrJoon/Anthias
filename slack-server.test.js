@@ -6,10 +6,11 @@ import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {setTimeout as wait} from 'node:timers/promises'
+import {freePort} from './free-port.js'
 
 async function fixture(t,lang='ko_KR.UTF-8'){
   const cwd=mkdtempSync(tmpdir()+'/anthias-auth-')
-  const port=20000+Math.floor(Math.random()*15000)
+  const port=await freePort()
   writeFileSync(cwd+'/mock.mjs',`
     import fs from 'node:fs'
     globalThis.fetch=async(url,opts)=>{

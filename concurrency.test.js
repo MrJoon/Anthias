@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {withProvider} from './runner.js'
+import {freePort} from './free-port.js'
 
 test('AI별 호출은 취소된 순번을 건너뛰고 예외가 발생해도 다음 호출을 시작한다',async()=>{
   const calls=[],logs=[]
@@ -63,7 +64,7 @@ echo 'export const x = 2' > app.js
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}'
 echo '{"type":"turn.completed","usage":{"input_tokens":2,"output_tokens":1}}'
 `,{mode:0o700})
-  const port=56000+Math.floor(Math.random()*2000)
+  const port=await freePort()
   const jobsFile=home+'/.anthias/'+Buffer.from(cwd).toString('base64url')+'/jobs.json'
   let child
   async function shutdown(){

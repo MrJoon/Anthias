@@ -108,6 +108,8 @@
 
 ### Fixed
 
+- An AI paused after a sign-in failure is available again as soon as its sign-in is confirmed, instead of staying out of routing for up to 30 minutes. Passing **Test connection** lifts the pause, and so does an automatic status check that confirms the sign-in. A failed test keeps the pause, and a usage-limit pause always stays until its own end time.
+- When the pause is lifted, it disappears from the dashboard and from the skipped-AI notice of tasks that showed it, and the log of the step that failed to sign in records it. **Test connection** is now offered while an AI is paused for sign-in, even if the AI otherwise looks ready.
 - Automatic routing now takes correction requests into account. When you continue from a result and ask for a correction, in Korean or English, the earlier task counts as rework for its last development AI and model, unless stronger evidence such as applying it or passing project tests says otherwise. Adding a feature or resolving a source conflict does not count against it.
 - Split tasks no longer stop just because two lanes edited the same file. Edits in different places are merged. Only a real conflict puts the merge on hold, and the combined folder then stays as it was.
 - A split task whose merge is on hold no longer looks empty. The task note names the conflicting files and lanes, and task details, `bridge.mjs status` and `bridge.mjs diff` list each lane's changed files and folder. `diff <task ID> --lane N` prints one lane's patch.

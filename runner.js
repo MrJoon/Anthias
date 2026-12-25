@@ -147,30 +147,55 @@ function reviewContext(dir,baseCommit) {
   return [files,changes,overview].filter(Boolean).join('\n')
 }
 
+const AUTH_MINUTES=30,LIMIT_MINUTES=15
+// Sign-in and usage-limit pauses are kept apart, so confirming a sign-in never lifts a limit.
 export class AgentHealth {
   #paused = new Map()
   record(name, result) {
     if(result.policy)return
-    if (result.ok) this.#paused.delete(name)
-    else if (result.auth || result.limited) {
-      const delay = result.auth ? 30 : 15
-      this.#paused.set(name, {
-        reason: result.auth ? '인증 필요' : '한도 도달',
-        until: Date.now() + delay * 60000
-      })
-    }
+    if(result.ok){this.#paused.delete(name);return}
+    if(!result.auth&&!result.limited)return
+    const at=Date.now()
+    const pause=(reason,minutes)=>({reason,at,until:at+minutes*60000})
+    // A limit response alone means the sign-in was accepted, so it replaces a sign-in pause.
+    const entry=result.auth?{...this.#paused.get(name)}:{}
+    if(result.auth)entry.auth=pause('인증 필요',AUTH_MINUTES)
+    if(result.limited)entry.limit=pause('한도 도달',LIMIT_MINUTES)
+    this.#paused.set(name,entry)
   }
+  // One pause per AI. The sign-in comes first because only the user can fix it.
   snapshot(now = Date.now()) {
-    for (const [name, entry] of this.#paused) {
-      if (entry.until <= now) this.#paused.delete(name)
+    const rows=[]
+    for(const [name,entry] of this.#paused){
+      for(const kind of ['auth','limit'])if(entry[kind]?.until<=now)delete entry[kind]
+      const pause=entry.auth||entry.limit
+      if(pause)rows.push([name,{reason:pause.reason,until:pause.until}])
+      else this.#paused.delete(name)
     }
-    return Object.fromEntries(this.#paused)
+    return Object.fromEntries(rows)
+  }
+  authPaused(name){
+    return this.snapshot()[name]?.reason==='인증 필요'
+  }
+  // A status check saw the AI signed out during this pause, so seeing it signed in later is a real change.
+  markSignedOut(name){
+    if(this.authPaused(name))this.#paused.get(name).auth.signedOut=true
+  }
+  wasSignedOut(name){
+    return this.authPaused(name)&&this.#paused.get(name).auth.signedOut===true
+  }
+  // Lifts only the sign-in pause. A check that started before the failure proves nothing about it.
+  releaseAuth(name,checkedFrom=Date.now()){
+    if(!this.authPaused(name)||this.#paused.get(name).auth.at>checkedFrom)return false
+    delete this.#paused.get(name).auth
+    return true
   }
 }
 
 // Why an AI was left out of a task, most decisive first. Only the first reason is kept.
 const EXCLUSIONS=['disabled','policy','auth','exhausted','paused','reserve','denied']
 const QUOTA_WINDOWS=['five','week','planRemaining']
+export const AUTH_PAUSED='인증 실패로 일시정지'
 // State of one AI -> {name,reason,until?,detail}. until is epoch milliseconds, like AgentHealth.
 // The text is fixed: raw CLI output and saved setting values never reach the task record.
 export function exclusion({name,enabled=true,policy,status,quota,effective=quota,pause,reserve,denied},now=Date.now()){
@@ -181,7 +206,7 @@ export function exclusion({name,enabled=true,policy,status,quota,effective=quota
   // Signing in again is up to the user, so only a pause after a failed call has an end.
   if(status&&!['사용 가능','한도 소진'].includes(status))
     return entry('auth',status==='확인 필요'?'연결 확인 필요':'로그인 확인 필요')
-  if(pause?.reason==='인증 필요')return entry('auth','인증 실패로 일시정지',pause.until)
+  if(pause?.reason==='인증 필요')return entry('auth',AUTH_PAUSED,pause.until)
   if(status==='한도 소진'||spent(quota).length){
     // Usable again only once every used-up window has reset.
     const resets=spent(quota).map(key=>quota[(key==='planRemaining'?'plan':key)+'ResetAt'])

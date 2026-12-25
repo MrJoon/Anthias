@@ -5,6 +5,7 @@ import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
+import {freePort} from './free-port.js'
 
 const HOUR=3600000,DAY=24*HOUR
 
@@ -42,7 +43,7 @@ esac
   const grokQuota=(plan,left)=>writeFileSync(cwd+'/grok.json',JSON.stringify({status:'ok',usedPercent:100-plan,resetsAt:new Date(Date.now()+left).toISOString()}))
   codexQuota(90,6*DAY)
   grokQuota(90,6*DAY)
-  const port=43000+Math.floor(Math.random()*6000),base='http://127.0.0.1:'+port
+  const port=await freePort(),base='http://127.0.0.1:'+port
   const proc=spawn(process.execPath,[fileURLToPath(new URL('./server.js',import.meta.url))],{
     cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)},stdio:'ignore'
   })

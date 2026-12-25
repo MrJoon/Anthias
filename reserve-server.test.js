@@ -9,6 +9,7 @@ import {heldEntry} from './autonomy.js'
 import {exclusion,mergeExcluded} from './runner.js'
 import {pushPayload} from './phone.js'
 import {SlackAccess} from './slack-access.js'
+import {freePort} from './free-port.js'
 
 const HOUR=3600000,DAY=24*HOUR
 const unix={skip:process.platform==='win32'}
@@ -54,7 +55,7 @@ esac
     mkdirSync(store,{recursive:true})
     writeFileSync(store+'/jobs.json',JSON.stringify(saved))
   }
-  const port=49500+Math.floor(Math.random()*2900)*2,base='http://127.0.0.1:'+port,outside='http://127.0.0.1:'+(port+1)
+  const port=await freePort(),base='http://127.0.0.1:'+port,outside='http://127.0.0.1:'+(port+1)
   const proc=spawn(process.execPath,[fileURLToPath(new URL('./server.js',import.meta.url))],{
     cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)},stdio:'ignore'
   })

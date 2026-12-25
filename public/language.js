@@ -306,17 +306,42 @@ Object.assign(en,{
   '보존 한도 도달 또는 잔여량 미확인':'Quota reserve reached or quota unknown',
   '오늘 미측정 AI 호출 상한 도달':'Daily limit for unmetered calls reached',
   '배정 권한이 없습니다.':'Not allowed for this job',
-  '권한 거부':'Permission denied'
+  '권한 거부':'Permission denied',
+  '인증 확인':'Sign-in verified',
+  '일시정지 해제':'Pause lifted',
+  '인증 실패로 일시정지':'Paused after sign-in failure',
+  '한도 도달로 일시정지':'Paused after usage limit',
+  '연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.':'Connection test failed. Check your CLI sign-in and plan.',
+  '소유자 확인을 취소했습니다.':'Owner confirmation was cancelled.',
+  '작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.':'Check the task status and uncommitted changes in the original repo. Changes cannot be applied if the repo changed after review.',
+  '승인 대기 요청은 최대 5건입니다.':'Up to 5 requests can await approval at once.',
+  '아직 기록된 실행 로그가 없습니다.':'No execution logs recorded yet.'
 })
 const stepReasonEn={
   '사용 한도 도달':'usage limit reached',
   '인증 필요':'sign-in required',
+  '인증 확인':'sign-in verified',
   '응답 시간 초과':'response timed out',
   'CLI 실행 실패':'CLI run failed',
   '최종 응답 누락 또는 형식 오류':'no usable final answer',
   '보존 한도 도달 또는 잔여량 미확인':'quota reserve reached or quota unknown',
   '오늘 미측정 AI 호출 상한 도달':'daily limit for unmetered calls reached',
-  '배정 권한이 없습니다.':'not allowed for this job'
+  '배정 권한이 없습니다.':'not allowed for this job',
+  '사용 순서 대기':'waiting for turn',
+  '완료':'completed',
+  '실패':'failed',
+  '중단':'stopped',
+  '한도 도달':'limit reached',
+  '개발 시작':'started development',
+  '검토 시작':'started review',
+  '수정 시작':'started fix',
+  '재검토 시작':'started re-review',
+  '계획 시작':'started planning',
+  '대화 시작':'started chat',
+  '설명 시작':'started explanation',
+  '의견 시작':'started opinion',
+  '반박·보완 시작':'started critique',
+  '합의 시작':'started consensus'
 }
 export function translate(value){
   if(typeof value!=='string')return value
@@ -351,7 +376,7 @@ export function translate(value){
   if((m=/^(\S+) 현재 CLI 버전: (.+?)(?: · 잔여 한도 (.+))?$/.exec(value)))return m[1]+' CLI v'+m[2]+(m[3]?' · Quota '+translate(m[3]):'')
   if((m=/^(\S+) CLI 버전: 미확인(?: · 잔여 한도 (.+))?$/.exec(value)))return m[1]+' CLI version: unknown'+(m[2]?' · Quota '+translate(m[2]):'')
   if((m=/^보존 한도 적용: (.+)$/.exec(value)))return 'Quota reserves: '+m[1]
-  if((m=/^일시 중지: (.+)$/.exec(value)))return 'Paused: '+m[1]
+  if((m=/^일시 중지: (.+)$/.exec(value)))return 'Paused: '+m[1].replace(/\(([^)]+)\)/g,(_,r)=>'('+translate(r)+')')
   if((m=/^대화 보내기 · (\S+)$/.exec(value)))return 'Send chat · '+m[1]
   if((m=/^메인 대화 예상 \((\S+)\)$/.exec(value)))return 'Default chat estimate ('+m[1]+')'
   if((m=/^자동 · (\S+)\((.+)\)$/.exec(value)))return 'Auto · '+m[1]+'('+translate(m[2])+')'
@@ -409,8 +434,13 @@ export function translate(value){
   if((m=/^재시작 예약됨 · 작업 (\d+)개 끝나면 재시작\(최대 (\d{2}:\d{2})\)$/.exec(value)))return `Restart scheduled · Restarting after ${m[1]} ${m[1]==='1'?'task':'tasks'} (by ${m[2]})`
   if((m=/^재시작 예약됨 · 작업 (\d+)개 끝나면 재시작$/.exec(value)))return `Restart scheduled · Restarting after ${m[1]} ${m[1]==='1'?'task':'tasks'}`
   if((m=/^(.+?)에 짧은 확인 요청 1건을 보냅니다\. 사용량이 차감될 수 있습니다\. 계속할까요\?$/.exec(value)))return `Send one short test request to ${m[1]}? This may use quota. Continue?`
+  if((m=/^(Claude|Codex|Gemini|Grok) 인증 확인 · 일시정지 해제$/.exec(value)))return `${m[1]} sign-in verified · pause lifted`
+  if((m=/^실패 시 보존 한도 적용 · (\S+)로 전환$/.exec(value)))return `Applied fallback reserve · switched to ${m[1]}`
+  if((m=/^(Claude|Codex|Gemini|Grok) 한도 도달 · (\S+)로 대체 대화$/.exec(value)))return `${m[1]} limit reached · switched chat to ${m[2]}`
+  if((m=/^테스트 미실행·미확인만 지적한 미충족 (\d+)건을 미확인으로 변경 · 근거: 서버 npm test 통과$/.exec(value)))return `Changed ${m[1]} unmet ${m[1]==='1'?'item':'items'} citing untested checks to unverified · Basis: server npm test passed`
   if((m=/^(Claude|Codex|Gemini|Grok) (.+)$/.exec(value))){
     if(Object.hasOwn(stepReasonEn,m[2]))return `${m[1]} ${stepReasonEn[m[2]]}`
+    if(/^(개발|검토|수정|재검토|계획|대화|설명|의견|반박·보완|합의)$/.test(m[2]))return `${m[1]} ${translate(m[2])}`
     if(/권한 거부$/.test(m[2]))return `${m[1]} permission denied`
   }
   if(value.includes(' · ')){

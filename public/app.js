@@ -15,7 +15,7 @@ import {mountDevUI} from './devui.js'
 if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>{})
 import {classify,categories,recommend,balance} from './routing.js'
 import {mountManagement} from './manage.js'
-import {dashboard,usageView} from './dashboard.js'
+import {dashboard,pauseNote,usageView} from './dashboard.js'
 import {estimate,models,plan,needsReview,publishBlock} from './planner.js'
 import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthBehavior,depthLabel,difficultyLabel,normalizeEffort,resolveDepth,resolveJobEffort} from './depth.js'
 import {mountExtras} from './extras.js'
@@ -518,9 +518,15 @@ function providerPanel(data){
       toggle.disabled=true
       if(!await configure({action:'toggle',name:p.name,enabled:toggle.checked}))providerPanel(data)
     }
+    const pause=p.installed&&p.enabled?data.paused?.[p.name]:null
     element(row,'span',p.status)
+    if(pause){
+      const note=element(row,'small',uiLabel(pauseNote(data,p.name)))
+      note.className='quota-pause'
+      if(Number.isFinite(pause.until))note.title=new Date(pause.until).toLocaleString(inEnglish()?'en':'ko')
+    }
     const commands={Codex:'codex login',Claude:'claude auth login',Grok:'grok login',Gemini:'agy login'}
-    if(!p.ready&&commands[p.name]&&p.enabled)element(row,'code',p.installed?commands[p.name]:({Claude:'npm install -g @anthropic-ai/claude-code',Codex:'npm install -g @openai/codex',Gemini:'https://antigravity.google/',Grok:'https://docs.grok.com/build/overview'})[p.name])
+    if((!p.ready||pause?.reason==='인증 필요')&&commands[p.name]&&p.enabled)element(row,'code',p.installed?commands[p.name]:({Claude:'npm install -g @anthropic-ai/claude-code',Codex:'npm install -g @openai/codex',Gemini:'https://antigravity.google/',Grok:'https://docs.grok.com/build/overview'})[p.name])
     const reserveLabel=element(row,'label','자동 모드 보존 한도')
     const reserve=element(reserveLabel,'select','')
     const current=Number(data.reserve?.[p.name]??0)
@@ -572,7 +578,7 @@ async function configure(body){
   $('#saving').textContent='확인 중…'
   const ok=await post('/providers',body)
   $('#saving').textContent=ok?'적용됨':'설정을 확인해 주세요.'
-  if(ok){last='';refresh()}
+  if(ok){last='';await refresh()}
   return ok
 }
 function rate(parent,job,step,index){
@@ -1088,7 +1094,7 @@ function draw(data){
       if(s.events?.length){
         const log=element(row,'section','')
         log.className='detail-events'
-        for(const item of s.events)element(log,'p',new Date(item.at).toLocaleTimeString('ko')+' · '+item.message)
+        for(const item of s.events)element(log,'p',new Date(item.at).toLocaleTimeString(inEnglish()?'en':'ko')+' · '+uiLabel(item.message))
       }
       if(s.usage){
         const u=s.usage
@@ -1341,10 +1347,21 @@ function requireKey(){
   $('#retry').hidden=true
   $('#error').textContent=expired?'키가 만료되었거나 올바르지 않습니다. 서버 설정에서 현재 키를 확인해 주세요.':''
 }
-let refreshTask
-function refresh(){
+let refreshTask,refreshQueued=false
+function refresh(force=false){
   if(awaitingKey)return
-  refreshTask??=refreshState().finally(()=>{refreshTask=null})
+  if(refreshTask){
+    if(force===true)refreshQueued=true
+    return refreshTask
+  }
+  refreshTask=(async()=>{
+    try{
+      do{
+        refreshQueued=false
+        await refreshState()
+      }while(refreshQueued&&!awaitingKey)
+    }finally{refreshTask=null}
+  })()
   return refreshTask
 }
 async function selectView(id){
@@ -1451,6 +1468,7 @@ function showErrorToast(msg){
 async function post(path,body,onError){
   if(sending)return
   sending=true
+  let ok=false
   showErrorToast('')
   try{
     if(path==='/jobs'&&window.crypto?.randomUUID){
@@ -1473,15 +1491,16 @@ async function post(path,body,onError){
         const error=await r.json().catch(()=>({}))
         if(error.reason){showErrorToast(uiLabel(error.reason));return false}
       }
-      showErrorToast(path==='/slack'?'웹훅 종류와 주소, 선택한 프로젝트를 확인하세요.':({428:'소유자 확인을 취소했습니다.',403:'권한 또는 확인 암호를 확인하세요.',422:'연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.',409:'작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.',429:'승인 대기 요청은 최대 5건입니다.',401:'키가 만료되었습니다.'})[r.status]||'요청을 처리하지 못했습니다.')
+      showErrorToast(uiLabel(path==='/slack'?'웹훅 종류와 주소, 선택한 프로젝트를 확인하세요.':({428:'소유자 확인을 취소했습니다.',403:'권한 또는 확인 암호를 확인하세요.',422:'연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.',409:'작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.',429:'승인 대기 요청은 최대 5건입니다.',401:'키가 만료되었습니다.'})[r.status]||'요청을 처리하지 못했습니다.'))
       return false
     }
     if(path==='/jobs')pendingSubmission.reset()
+    ok=true
     return true
   }catch{
     if(onError){onError({reason:'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.'});return false}
-    showErrorToast(path==='/jobs'&&body.requestId?'응답을 받지 못했습니다. 최근 작업을 확인하세요. 같은 탭에서 동일한 요청을 다시 보내면 중복 접수를 방지합니다.':'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.')}
-  finally{sending=false;refresh()}
+    showErrorToast(uiLabel(path==='/jobs'&&body.requestId?'응답을 받지 못했습니다. 최근 작업을 확인하세요. 같은 탭에서 동일한 요청을 다시 보내면 중복 접수를 방지합니다.':'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.'))}
+  finally{sending=false;refresh(ok)}
 }
 async function rerunWithoutReserve(job){
   if(!context||!canSubmitJobs(context)||isRerunBlocked(context,job))return false
