@@ -16,14 +16,14 @@ export const DEPTH_PRESETS = Object.freeze({
     effort: 'auto',
     strategy: 'balanced',
     fixPasses: 1,
-    discussMax: 3
+    discussMax: 4
   }),
   thorough: Object.freeze({
     crossReview: true,
     effort: 'high',
     strategy: 'quality',
     fixPasses: 2,
-    discussMax: 3
+    discussMax: 4
   })
 })
 

@@ -106,8 +106,8 @@ test('표준은 위험 작업 외에 어려운 다중 파일 작업만 자동 �
 
 test('작업 강도 3단계 프리셋 표와 표준 기본 동작 일치 확인',()=>{
   assert.deepEqual(DEPTH_PRESETS.lean,{crossReview:false,effort:'low',strategy:'economy',fixPasses:'risky',discussMax:2})
-  assert.deepEqual(DEPTH_PRESETS.standard,{crossReview:false,effort:'auto',strategy:'balanced',fixPasses:1,discussMax:3})
-  assert.deepEqual(DEPTH_PRESETS.thorough,{crossReview:true,effort:'high',strategy:'quality',fixPasses:2,discussMax:3})
+  assert.deepEqual(DEPTH_PRESETS.standard,{crossReview:false,effort:'auto',strategy:'balanced',fixPasses:1,discussMax:4})
+  assert.deepEqual(DEPTH_PRESETS.thorough,{crossReview:true,effort:'high',strategy:'quality',fixPasses:2,discussMax:4})
 
   assert.equal(maxFixPasses('lean',false),0)
   assert.equal(maxFixPasses('lean',true),1)
@@ -118,9 +118,9 @@ test('작업 강도 3단계 프리셋 표와 표준 기본 동작 일치 확인'
   assert.equal(maxFixPasses('custom',false),1)
 
   assert.equal(depthBehavior('lean').discussMax,2)
-  assert.equal(depthBehavior('standard').discussMax,3)
-  assert.equal(depthBehavior('thorough').discussMax,3)
-  assert.equal(depthBehavior('custom').discussMax,3)
+  assert.equal(depthBehavior('standard').discussMax,4)
+  assert.equal(depthBehavior('thorough').discussMax,4)
+  assert.equal(depthBehavior('custom').discussMax,4)
 
   // depth가 없는 이전 호출과 사용자 정의 설정은 저장된 강도와 전략을 계속 따른다.
   const normalPrompt='기능 구현해 줘'
@@ -201,9 +201,9 @@ test('기존 설정 이전, 잔여 한도/사용자 정의 전략 보존, 고급
   assert.throws(()=>backup({...baseBackup,effort:'extreme'}))
 })
 
-test('Discuss 참여 인원은 절약 최대 2, 표준·꼼꼼 최대 3을 따른다',async()=>{
+test('Discuss 참여 인원은 절약 최대 2, 표준·꼼꼼 최대 4를 따른다',async()=>{
   const pool=['Codex','Claude','Gemini','Grok']
-  for(const [depth,expected] of [['lean',2],['standard',3],['thorough',3],[undefined,3]]){
+  for(const [depth,expected] of [['lean',2],['standard',4],['thorough',4],[undefined,4]]){
     const job={prompt:'구조 논의',mode:'Discuss',steps:[]}
     const round1=[]
     const status=await runDiscussion(job,()=>{},pool,async(name,prompt)=>{
@@ -366,7 +366,7 @@ test('서버 통합: 기존 설정 이전, 단계별 교차 검토·자동 수�
   assert.equal(stdRisky.steps.filter(s=>s.role==='수정').length,1)
   assert.equal(stdRisky.steps.filter(s=>s.role==='재검토').length,1)
 
-  // [표준] Discuss: 최대 3개 참여
+  // [표준] Discuss: 최대 4개 참여(모의 AI가 3개라 3개)
   const stdDiscuss=await srv.waitJob((await srv.request('/jobs',{prompt:'아키텍처 비교',mode:'Discuss',session:'std3'},202)).id)
   assert.equal(stdDiscuss.depth,'standard')
   assert.equal(stdDiscuss.steps.filter(s=>s.role==='의견').length,3)
@@ -430,7 +430,7 @@ test('서버 통합: 기존 설정 이전, 단계별 교차 검토·자동 수�
   assert.equal(rechecks[1].name,reviews[0].name)
   assert.equal(thoroughJob.quality.evidence.verdicts.every(v=>v.status==='충족'),true)
 
-  // [꼼꼼] Discuss: 최대 3개 참여
+  // [꼼꼼] Discuss: 최대 4개 참여(모의 AI가 3개라 3개)
   const thoroughDiscuss=await srv.waitJob((await srv.request('/jobs',{prompt:'방안 비교',mode:'Discuss',session:'tho2'},202)).id)
   assert.equal(thoroughDiscuss.steps.filter(s=>s.role==='의견').length,3)
 

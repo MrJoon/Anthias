@@ -4,7 +4,7 @@
 
 ### Added
 
-- Three **Work depth** presets (**Lean**, **Standard**, **Thorough**) at the top of **Settings → AI tools** to control cross-review, automatic fix passes (risky-only 1 / 1 / up to 2 with the same reviewer re-checking), Multi-LLM Discuss participant cap (2 / 3 / 3), initial model tier and reasoning effort, and routing strategy (`economy` / `balanced` / `quality`, while preserving `quota` and `custom` strategies).
+- Three **Work depth** presets (**Lean**, **Standard**, **Thorough**) at the top of **Settings → AI tools** to control cross-review, automatic fix passes (risky-only 1 / 1 / up to 2 with the same reviewer re-checking), Multi-LLM Discuss participant cap (2 / 4 / 4), initial model tier and reasoning effort, and routing strategy (`economy` / `balanced` / `quality`, while preserving `quota` and `custom` strategies).
 - Each task records the Work depth it ran under (`job.depth`) in task history and task details. Existing settings migrate to **Standard** or **Custom** without breaking the preferences file format, and single-AI setups explain which settings still apply.
 
 - The dashboard and automatic routing use Claude’s five-hour and weekly balances and reset times when Claude Code has a valid sign-in.
@@ -30,6 +30,9 @@
 
 ### Changed
 
+- Multi-LLM Discuss now lets all four supported AIs take part in Standard and Thorough (it was three). Lean stays at two.
+
+- Dashboard quota bars use each AI's color (Codex blue, Claude orange, Gemini purple, Grok charcoal) and turn red for any AI at 20% or less. Dark mode uses lighter tones of the same colors so the bars stay visible against the track.
 - One-file requests are no longer split into lanes because of words that describe the data: "동시에" without a work verb, "먼저" describing order (such as "먼저 와야 하는 노드"), a bare "이후", or dotted keys such as `a.b.c` read as file names.
 - Work copies on macOS and Linux now get a copy-on-write clone of the project's ignored `node_modules`, so tests that need installed packages can run there without touching the original or using extra disk space. File systems without clone support (and Windows) skip it as before.
 - A Claude step is no longer marked failed when the only refused action was a request to run a command outside the sandbox; Claude is told to report sandbox limits instead of working around them.

@@ -3,7 +3,8 @@ import {peerScores} from './public/routing.js'
 
 // Multi-LLM discussion: independent opinions, one rebuttal round, then a single
 // synthesis. Every call is read-only (chat:true) and bounded in size.
-const MAX_PARTICIPANTS=3
+// Every supported CLI can take part; each adds two short read-only calls.
+const MAX_PARTICIPANTS=4
 // Participants are asked for at most ANSWER_LIMIT characters; the cap leaves slack for overruns.
 const ANSWER_LIMIT=1200
 const ROUND_CAP=2400

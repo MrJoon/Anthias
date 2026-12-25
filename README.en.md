@@ -44,7 +44,7 @@ There is no Anthias account or hosted service. It uses each tool's own sign-in a
 - **Continue from the last result** — A follow-up starts from the earlier unapplied change, which stays intact.
 - **Files and photos** — Attach them with ＋, drag and drop or paste, for any AI.
 - **Parallel development** — Splits larger tasks between AIs and combines the changes.
-- **Multi-LLM Discuss** — Up to three AIs give opinions, challenge each other and settle on a conclusion.
+- **Multi-LLM Discuss** — Up to four AIs give opinions, challenge each other and settle on a conclusion.
 
 **Trust results**
 - **Work depth (Lean · Standard · Thorough)** — Standard matches the model and effort to difficulty and reviews risky tasks and hard tasks spanning multiple files. Lean lowers the model tier and effort by one step and reviews only risky tasks. Thorough starts with the top tier, keeps effort matched to difficulty, and reviews everything except easy work. Per-request mode, model and effort choices take priority.
@@ -107,6 +107,7 @@ Open **Details** under the answer to see the steps and checks. Read the change u
 - **Never expose port 4317.** Remote access uses the authenticated port 4318. See [Security](SECURITY.md).
 
 **Not confirmed yet**
+- The per-AI dashboard quota bar colors and the red bar at 20% or less were checked only through CSS rules and contrast math (at least 3:1 against the dark-mode track). They have not been viewed in real Safari or Firefox. In light mode, Claude orange (#ea710c) is about 2.5:1 against the track, though the percentage is shown next to it.
 - Mock tests confirmed that routing excludes cache reads, target shares and tiers can change rankings, and planner selection uses the original task category. We have yet to verify whether quota-based targets reduce the concentration of work on one AI in everyday use or whether the development tier thresholds are appropriate (at least 8 observations, quality gaps of 0.1 and 0.2, and a rework rate of 0.3).
 - Unit tests and mock CLIs covered difficulty-based assignment and automatic review. Twelve new tasks not used to design the keywords (2026-12-23, Standard, one run) all passed the hidden checks, but only 5 difficulty labels matched the intent: two easy tasks containing keywords were labeled hard, two of four hard tasks without keywords were labeled normal, and all four easy tasks were labeled normal. The wrong labels did not affect accuracy this time. In the same run, three one-file tasks were split into lanes because of words describing the data ("동시에", "먼저", "이후", `a.b.c`) and used 740k of the 1.37M tokens; that misjudgment is fixed. First assignments went to Claude 8 times, Grok twice, and Codex and Gemini once each. The sample is too small to generalize.
 - A full run on a physical Windows PC, and push or passkeys on a physical iPhone

@@ -76,3 +76,18 @@ test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 �
     check('미확인 요약',style('#jobs .detail-alert.is-soft :is(b,li,p)').color,'var(--paper)',style('#jobs .detail-alert').background)
   }
 })
+
+test('한도 막대는 AI별 색을 쓰고 20% 이하는 빨강이며 다크 모드에서 트랙과 3:1 이상이다',()=>{
+  const fill=selector=>style(selector)['--quota-fill']
+  const light={Codex:'#2563eb',Claude:'#ea710c',Gemini:'#8150d9',Grok:'#202124'}
+  for(const [name,color] of Object.entries(light))assert.equal(fill(`#meters .tide-meter[data-provider=${name}]`),color,name)
+  assert.equal(fill('#meters .tide-meter .quota-level[data-low=true]'),'#dc2626')
+  // Low is set on the bar itself, so it wins over the AI color set on the card for both engines.
+  for(const pseudo of ['::-webkit-progress-value','::-moz-progress-bar'])assert.equal(style('#meters .quota-level'+pseudo).background.split(';')[0].includes('var(--quota-fill)'),true,pseudo)
+  const track=style(dark+' #dashPage')['--st-track']
+  const ratio=(a,b)=>{const levels=[a,b].map(hex=>luminance(rgba(hex))).sort((x,y)=>y-x);return (levels[0]+0.05)/(levels[1]+0.05)}
+  for(const selector of [...Object.keys(light).map(name=>`${dark} #meters .tide-meter[data-provider=${name}]`),`${dark} #meters .tide-meter .quota-level[data-low=true]`]){
+    const color=fill(selector)
+    assert(color&&ratio(color,track)>=3,`${selector} ${color}`)
+  }
+})

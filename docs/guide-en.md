@@ -66,7 +66,7 @@ Select **EN** at the top of the screen to use English. Some messages from checks
 
 The dashboard and automatic routing use Claude’s five-hour and weekly balances and reset times. Anthias reads Claude Code’s valid sign-in token without storing or refreshing it. Anthias checks at server startup, when a chat, development or review task that used Claude finishes, when a Claude stage hits a limit, and after a known five-hour or weekly reset. Otherwise it checks every 30 minutes. During a task, it checks once when reported input, output and cache-write tokens (cache reads excluded) since the last check reaches 200,000 tokens. Set the server environment variable `ANTHIAS_CLAUDE_QUOTA_TOKENS` to change that threshold.
 
-Checks are at least two minutes apart, including after a CLI limit error. Triggers within that interval share the next check. After authentication, rate limit or other request failures, retries wait 5, 10 and then 30 minutes. Quota cards distinguish **Quota check unsupported** from **Quota check failed**. For Claude, the dashboard keeps the last successful reading and its measurement time when a check fails. Claude’s estimated quota use (≈) appears only when a fresh reading succeeds immediately after the task finishes.
+Checks are at least two minutes apart, including after a CLI limit error. Triggers within that interval share the next check. After authentication, rate limit or other request failures, retries wait 5, 10 and then 30 minutes. Quota cards distinguish **Quota check unsupported** from **Quota check failed**. For Claude, the dashboard keeps the last successful reading and its measurement time when a check fails. Quota bars use each AI's color (Codex blue, Claude orange, Gemini purple, Grok charcoal) and turn red at 20% or less for any AI. Dark mode uses lighter tones of the same colors. Claude’s estimated quota use (≈) appears only when a fresh reading succeeds immediately after the task finishes.
 
 ## Troubleshooting
 
@@ -89,7 +89,7 @@ At the top of **Settings → AI tools**, choose a **Work depth** preset. **Stand
 | Automatic cross-review | Risky tasks only | Risky tasks and hard tasks spanning multiple files | Every development task except easy ones (risky tasks always) |
 | Automatic fixes after unmet findings | Risky tasks only (1) | 1 | Up to 2 (same reviewer re-checks) |
 | Automatic fix after failing tests (when requested) | Once | Once | Up to 2 |
-| Multi-LLM Discuss participants | Up to 2 | Up to 3 | Up to 3 |
+| Multi-LLM Discuss participants | Up to 2 | Up to 4 | Up to 4 |
 | Routing strategy | `economy` | `balanced` | `quality` |
 
 The preview, dashboard and task details show **difficulty**. Short typo and wording fixes are easy. Development requests naming two or more distinct files are at least normal. Test files and duplicate paths do not count. Hard tasks include money and rounding, path normalization and traversal, query and CSV parsing, encoding, dates and time zones, concurrency and reentrancy, and event listener cleanup. For example, Standard reviews a rounding change in `price.js` and `cart.js`, but skips review for `price.js` and `price.test.js`. Risky tasks such as authentication, payments, security and migrations get reviewed at any file count.
@@ -110,7 +110,7 @@ Choose how a task runs from **Task options**, opened from the model label in the
 | Auto | Anthias picks an AI. When a second AI is available, [Work depth](#work-depth) and difficulty determine which tasks it reviews. |
 | Develop + review | One AI builds and another judges each requirement as met, unmet or unconfirmed. Unmet items get automatic fixes and re-reviews by the same reviewer according to Work depth (risky-only 1 in Lean, 1 in Standard, up to 2 in Thorough). |
 | Parallel | A plan splits the work into two to five tasks and combines the changes. |
-| Multi-LLM Discuss | Up to three AIs (up to two in Lean) give opinions, respond to each other and settle on a conclusion. No files change. |
+| Multi-LLM Discuss | Up to four AIs (up to two in Lean) give opinions, respond to each other and settle on a conclusion. No files change. |
 
 Automatic repair assignment depends on the failure type. When verification fails with syntax errors only (and project tests did not fail), the original AI tries the first fix without a handoff; if verification fails again, the next repair goes to the highest-ranked eligible alternative. When tests fail, the first repair goes directly to another eligible AI. When a cross-review finds unmet requirements, the original AI fixes them once and the second round goes to another AI. On handoff, Anthias passes the reason along with a handoff summary (up to 1,200 characters) containing the tail of the failing test output or verification summary, unmet review reasons and the tail of the previous AI's last report. The current AI handles the repair if switching is disabled or all alternatives are excluded, out of quota or paused. Automatic repairs can change assignees once per task. Any remaining passes go to the new assignee within the existing limits. The task details show the reason for the switch.
 

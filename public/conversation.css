@@ -486,10 +486,9 @@ dialog.live-view{width:min(96vw,1150px);max-width:96vw}
 #routingOptions input[type=checkbox]{width:18px;height:18px;flex:none}
 #connections code{font-size:12px;overflow-wrap:anywhere;user-select:all;max-width:100%}
 #surface #meters article>div{flex:1;width:100%}
-#meters .quota-level{display:block;width:100%;height:7px;accent-color:#159b86;border:none;border-radius:8px;overflow:hidden;background:var(--mist)}
+#meters .quota-level{display:block;width:100%;height:7px;accent-color:var(--quota-fill,#159b86);border:none;border-radius:8px;overflow:hidden;background:var(--mist)}
 #meters .quota-level::-webkit-progress-bar{background:var(--mist)}
-#meters .quota-level::-webkit-progress-value{background:#159b86;border-radius:8px}
-#meters .quota-level[data-low=true]::-webkit-progress-value{background:#da8730}
+#meters .quota-level::-webkit-progress-value{background:var(--quota-fill,#159b86);border-radius:8px}
 #meters .quota-caption{display:block;margin:8px 0 3px;font-variant-numeric:tabular-nums}
 #meters .tide-meter:has(.quota-caption) strong+small{display:none}
 #meters .tide-meter.inactive strong+small,#meters .tide-meter.active strong+small,#meters .tide-meter.paused strong+small{display:block}
@@ -535,8 +534,6 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #surface #meters .tide-meter .quota-caption{display:flex;gap:8px;align-items:baseline;margin:9px 0 0}
 #meters .quota-caption small:first-child{margin-inline-end:auto}
 #meters .quota-caption b{font-size:16px;line-height:1.3;letter-spacing:0}
-#meters .tide-meter[data-provider=Gemini] .quota-level[data-low=false]::-webkit-progress-value{background:#8071d6}
-#meters .quota-level[data-low=true]{accent-color:#da8730}
 #meters .unmeasured{order:1;border-style:dashed}
 #meters .quota-tasks{display:grid;margin-bottom:22px;gap:6px}
 #meters .quota-tasks button{display:flex;align-items:center;gap:14px;max-width:100%;min-width:0;min-height:48px}
@@ -585,16 +582,20 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #meters .quota-caption b{color:var(--st-ink);font-weight:650;font-variant-numeric:tabular-nums}
 #meters .quota-level{appearance:none;width:100%;height:8px;border-radius:999px;overflow:hidden;border:0;background:var(--st-track)}
 #meters .quota-level::-webkit-progress-bar{background:var(--st-track);border-radius:999px}
-#meters .quota-level::-webkit-progress-value{background:var(--st-mint);border-radius:999px}
-#meters .quota-level::-moz-progress-bar{background:var(--st-mint);border-radius:999px}
-#meters .tide-meter .quota-caption + .quota-level ~ .quota-level::-webkit-progress-value{background:var(--st-mint-soft)}
-#meters .tide-meter .quota-caption + .quota-level ~ .quota-level::-moz-progress-bar{background:var(--st-mint-soft)}
-#meters .tide-meter[data-provider=Gemini] .quota-level[data-low=false]::-webkit-progress-value{background:#8071d6}
-#meters .tide-meter[data-provider=Gemini] .quota-level[data-low=false]::-moz-progress-bar{background:#8071d6}
-#meters .tide-meter .quota-caption + .quota-level ~ .quota-level[data-low=true]::-webkit-progress-value,
-#meters .tide-meter .quota-level[data-low=true]::-webkit-progress-value{background:var(--st-warn)}
-#meters .tide-meter .quota-caption + .quota-level ~ .quota-level[data-low=true]::-moz-progress-bar,
-#meters .tide-meter .quota-level[data-low=true]::-moz-progress-bar{background:var(--st-warn)}
+#meters .quota-level::-webkit-progress-value{background:var(--quota-fill);border-radius:999px}
+#meters .quota-level::-moz-progress-bar{background:var(--quota-fill);border-radius:999px}
+/* Quota bars use each AI's color. 20% or less is red for every AI. Dark mode uses lighter tones that stay at least 3:1 against the track. */
+#meters .tide-meter{--quota-fill:var(--st-mint,#159b86)}
+#meters .tide-meter[data-provider=Codex]{--quota-fill:#2563eb}
+#meters .tide-meter[data-provider=Claude]{--quota-fill:#ea710c}
+#meters .tide-meter[data-provider=Gemini]{--quota-fill:#8150d9}
+#meters .tide-meter[data-provider=Grok]{--quota-fill:#202124}
+:root[data-theme=dark] #meters .tide-meter[data-provider=Codex]{--quota-fill:#60a5fa}
+:root[data-theme=dark] #meters .tide-meter[data-provider=Claude]{--quota-fill:#fb923c}
+:root[data-theme=dark] #meters .tide-meter[data-provider=Gemini]{--quota-fill:#a78bfa}
+:root[data-theme=dark] #meters .tide-meter[data-provider=Grok]{--quota-fill:#e8eaed}
+#meters .tide-meter .quota-level[data-low=true]{--quota-fill:#dc2626}
+:root[data-theme=dark] #meters .tide-meter .quota-level[data-low=true]{--quota-fill:#f87171}
 #dashPage .usage-stats>div{background:var(--st-elevated);border:1px solid var(--st-border);border-radius:12px;padding:12px 14px}
 #dashPage .usage-stats strong{color:var(--st-ink);font-variant-numeric:tabular-nums}
 #dashPage .usage-stats small,#dashPage .usage-note{color:var(--st-sub)}
