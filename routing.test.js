@@ -932,12 +932,38 @@ test('이어하기는 시간과 관계없이 연결한 작업에 반응한다',(
   assert.equal(reactionTarget(next({parentId:'parent'}),[{...parent,synced:true}]),null)
 })
 
-test('원격 요청은 본인이 원격으로 맡긴 작업에만 연결한다',()=>{
-  const remote=next({remote:true,requestedBy:'phone'})
-  assert.equal(reactionTarget(remote,[done('local')]),null)
-  assert.equal(reactionTarget(remote,[done('other',{remote:true,requestedBy:'tablet'})]),null)
-  assert.equal(reactionTarget(remote,[done('own',{remote:true,requestedBy:'phone'})])?.id,'own')
-  assert.equal(reactionTarget(next(),[done('own',{remote:true,requestedBy:'phone'})])?.id,'own')
+test('원격 요청은 소유자 ID가 같은 원격 작업에만 연결한다',()=>{
+  const from=(owner,extra)=>next({remote:true,requestedBy:'phone',owner,...extra})
+  const prior=(owner,extra)=>done('prior',{remote:true,requestedBy:'phone',owner,...extra})
+  assert.equal(reactionTarget(from('device:1'),[prior('device:1')])?.id,'prior')
+  // The same name, a missing name or no owner id at all never links two people.
+  for(const [mine,theirs,extra] of [['device:1','device:2'],['slack:1','grant:1',{requestedBy:undefined}],['device:1',undefined],[undefined,'device:1'],[undefined,undefined],
+    ['device:1','device:1',{remote:false}]]){
+    const label=JSON.stringify([mine,theirs,extra])
+    assert.equal(reactionTarget(from(mine,{requestedBy:extra?.requestedBy}),[prior(theirs,extra)]),null,label)
+    assert.equal(reactionTarget(from(mine,{continueFrom:'prior'}),[prior(theirs,extra)]),null,'continue '+label)
+  }
+  // Local requests see every task, as before.
+  for(const owner of ['device:1',undefined])assert.equal(reactionTarget(next(),[prior(owner)])?.id,'prior')
+})
+
+test('이어하기도 개발 결과를 낸 작업에만 반응하고 단계 기록이 없는 과거 작업은 기존대로 연결한다',()=>{
+  const link=steps=>reactionTarget(next({continueFrom:'a'}),[done('a',{steps})])?.id
+  for(const status of ['인증 필요','한도 도달','실패'])assert.equal(link([{name:'Codex',role:'개발',status}]),undefined,status)
+  assert.equal(link([{name:'Codex',role:'개발',status:'한도 도달'},{name:'Grok',role:'개발',status:'완료'}]),'a')
+  for(const steps of [undefined,[]])assert.equal(link(steps),'a')
+})
+
+test('AI 호출이 실패한 후속 요청은 앞 작업을 불만으로 기록하지 않는다',()=>{
+  const child=(steps,extra)=>({id:'child',parentId:'a',prompt:'여전히 오류가 나',status:'중단',steps,...extra})
+  const step=(status,role='개발')=>({name:'Grok',role,status})
+  for(const status of ['인증 필요','한도 도달','실패','중단','보류'])assert.deepEqual(learned([child([step(status)])]),[0,0],status)
+  // A finished plan is not an answer to the complaint.
+  assert.deepEqual(learned([child([step('완료','계획'),step('실패')])]),[0,0])
+  assert.deepEqual(learned([child([])]),[0,0])
+  // Another AI answered after the failure, or the record predates these fields.
+  assert.deepEqual(learned([child([step('한도 도달'),step('완료')],{status:'완료'})]),[1,-.25])
+  for(const old of [child(undefined,{status:undefined}),child([],{status:'완료'}),child([{name:'Grok'}])])assert.deepEqual(learned([old]),[1,-.25])
 })
 
 test('반응 지시문은 태그 안내와 직전 요청 한 줄 요약을 담는다',()=>{

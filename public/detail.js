@@ -108,6 +108,92 @@ export function renderDirtyAtStart(parent,job){
   return add(parent,'p','detail-dirty-start',tr(text))
 }
 
+const VALIDATION_REASONS=Object.freeze({
+  passed:'테스트 통과',
+  failed:'테스트 실패',
+  tests_failed:'테스트 실패',
+  test_failed:'테스트 실패',
+  timeout:'테스트 시간 초과',
+  tests_timeout:'테스트 시간 초과',
+  test_timeout:'테스트 시간 초과',
+  aborted:'검증 중단',
+  error:'테스트 실행 오류',
+  syntax_failed:'구문 검사 실패',
+  syntax_error:'구문 검사 실패',
+  syntax:'구문 검사 실패',
+  diff_failed:'패치 형식 오류',
+  conflict:'충돌 표시 남음',
+  not_enabled:'테스트 미실행',
+  no_test_script:'테스트 스크립트 없음',
+  no_package_json:'package.json 없음',
+  invalid_package_json:'package.json 오류',
+  unverified:'검사 대상 없음'
+})
+
+function validationReasonLabel(code){
+  if(typeof code!=='string')return ''
+  const key=code.trim()
+  if(!key)return ''
+  return Object.hasOwn(VALIDATION_REASONS,key)?tr(VALIDATION_REASONS[key]):''
+}
+
+function validationCheckedText(checked){
+  if(typeof checked==='number'&&Number.isFinite(checked)&&checked>=0)return tr(`${Math.round(checked)}개 파일`)
+  if(Array.isArray(checked))return checked.filter(f=>typeof f==='string'&&f.trim()).join(', ')
+  if(typeof checked==='string'&&checked.trim())return checked.trim()
+  return ''
+}
+
+function validationIssueCount(validation){
+  const raw=typeof validation?.issueCount==='number'?validation.issueCount
+    :typeof validation?.issues==='number'?validation.issues
+    :Array.isArray(validation?.issues)?validation.issues.length
+    :NaN
+  return Number.isFinite(raw)&&raw>0?Math.round(raw):0
+}
+
+export function validationDetailParts(validation){
+  if(!validation||typeof validation!=='object')return []
+  const rawSummary=typeof validation.summary==='string'?validation.summary.trim():''
+  if(rawSummary){
+    const cleaned=rawSummary.replace(/^(?:검증 (?:통과|실패)|미검증)[:：]\s*/,'').trim()
+    return cleaned?[tr(cleaned)]:[]
+  }
+  const parts=[]
+  const tests=validation.tests&&typeof validation.tests==='object'?validation.tests:null
+  let reason=''
+  if(!validation.ok){
+    if(validation.syntaxOk===false)reason=tr('구문 검사 실패')
+    else if(tests?.timedOut===true)reason=tr('테스트 시간 초과')
+    else if(tests?.ran===true&&tests.ok===false)reason=validationReasonLabel(tests.reason)||tr('테스트 실패')
+    else if(typeof validation.reason==='string'&&validation.reason.trim())reason=validationReasonLabel(validation.reason)
+    else if(typeof tests?.reason==='string'&&tests.reason.trim()&&!['not_enabled','no_test_script','no_package_json','invalid_package_json','passed'].includes(tests.reason)){
+      reason=validationReasonLabel(tests.reason)
+    }
+  }else if(validation.unverified){
+    if(typeof validation.reason==='string'&&validation.reason.trim())reason=validationReasonLabel(validation.reason)
+    else if(typeof tests?.reason==='string'&&tests.reason.trim())reason=validationReasonLabel(tests.reason)
+  }else{
+    if(tests?.ran===true&&tests.ok===true)reason=tr('테스트 통과')
+    else if(typeof validation.reason==='string'&&validation.reason.trim()&&validation.reason!=='passed')reason=validationReasonLabel(validation.reason)
+    else if(typeof tests?.reason==='string'&&tests.reason.trim()&&tests.reason!=='not_enabled')reason=validationReasonLabel(tests.reason)
+  }
+  if(reason)parts.push(reason)
+  const checkedText=validationCheckedText(validation.checked)
+  if(checkedText)parts.push(checkedText)
+  const issueCount=validationIssueCount(validation)
+  if(!validation.ok&&issueCount>0)parts.push(tr(`문제 ${issueCount}건`))
+  return parts
+}
+
+export function validationStatusLine(validation,{prefix=false}={}){
+  if(!validation||typeof validation!=='object')return ''
+  const head=validation.ok?(validation.unverified?'미검증':'검증 통과'):'검증 실패'
+  const mark=prefix?(validation.ok?(validation.unverified?'! ':'✓ '):'✕ '):''
+  const parts=validationDetailParts(validation)
+  return [mark+tr(head),...parts].filter(Boolean).join(' · ')
+}
+
 export function renderSummary(card,job,{tokens}={}){
   const head=add(card,'div','detail-head')
   add(head,'em','detail-status '+tone(job),tr(statusLabel(job)))
@@ -147,11 +233,8 @@ export function renderSummary(card,job,{tokens}={}){
       add(alert,'b','',tr('푸시 차단 · 독립 검토 필요'))
       add(alert,'p','',tr(blocked.reason))
     }
-    if(failed)add(alert,'b','',tr('검증 실패')+(job.validation.summary?' · '+tr(job.validation.summary.replace(/^검증 실패[:：]\s*/,'')):''))
-    if(unverified){
-      const detail=job.validation.summary?.replace(/^미검증[:：]\s*/,'')
-      add(alert,'b','',tr('미검증')+(detail?' · '+tr(detail):''))
-    }
+    if(failed)add(alert,'b','',validationStatusLine(job.validation))
+    if(unverified)add(alert,'b','',validationStatusLine(job.validation))
     // With open items listed, the generic push-block note would only repeat the heading.
     if(note&&!(open.length&&/푸시를 차단/.test(note)))add(alert,'p','',tr(note))
   }
@@ -347,11 +430,12 @@ export function isRerunBlocked(state,job){
   return Boolean(slotBlockReason(state,{session:job.session||'기본',chat:Boolean(job.chat)}))
 }
 
-export function mergedIgnoreReserve(job){
+export function mergedIgnoreReserve(job,available){
   const existing=Array.isArray(job?.ignoreReserve)?job.ignoreReserve:[]
   const held=Array.isArray(job?.held)?job.held.map(h=>h?.name):[]
   const reserved=Array.isArray(job?.excluded)?job.excluded.filter(e=>e?.reason==='reserve').map(e=>e?.name):[]
-  return [...new Set([...existing,...held,...reserved].filter(n=>typeof n==='string'&&n.trim()))]
+  const allow=Array.isArray(available)?available:null
+  return [...new Set([...existing,...held,...reserved].filter(n=>typeof n==='string'&&n.trim()&&(!allow||allow.includes(n))))]
 }
 
 const VALID_STRATEGIES=new Set(['balanced','quality','economy','quota','custom'])
@@ -361,9 +445,11 @@ export function retryJobPayload(state,job,{ignoreReserve,includeAttachments=true
   const mode=job?.mode||'Auto'
   const effort=efforts.includes(job?.effort)?job.effort:'auto'
   const model=typeof job?.model==='string'&&job.model&&models[mode]?.includes?.(job.model)?job.model:''
-  const reserveList=ignoreReserve!==undefined
-    ?ignoreReserve
-    :(Array.isArray(job?.ignoreReserve)?job.ignoreReserve.filter(n=>typeof n==='string'&&n.trim()&&(!Array.isArray(state?.available)||state.available.includes(n))):[])
+  const rawReserve=ignoreReserve!==undefined?ignoreReserve:job?.ignoreReserve
+  const available=Array.isArray(state?.available)?state.available:null
+  const reserveList=Array.isArray(rawReserve)
+    ?[...new Set(rawReserve.filter(n=>typeof n==='string'&&n.trim()&&(!available||available.includes(n))))]
+    :[]
   const payload={
     ...(state?.projectId!==undefined?{projectId:state.projectId}:{}),
     prompt:job?.prompt||'',
@@ -371,7 +457,7 @@ export function retryJobPayload(state,job,{ignoreReserve,includeAttachments=true
     session:job?.session||'기본',
     effort,
     model,
-    ...(ignoreReserve!==undefined||reserveList.length?{ignoreReserve:[...new Set(reserveList)]}:{})
+    ...(reserveList.length?{ignoreReserve:reserveList}:{})
   }
   if(job?.depth)payload.depth=job.depth
   if(chat)payload.chat=true
@@ -397,7 +483,7 @@ export function retryJobPayload(state,job,{ignoreReserve,includeAttachments=true
 
 export function rerunWithoutReservePayload(state,job){
   return retryJobPayload(state,job,{
-    ignoreReserve:mergedIgnoreReserve(job),
+    ignoreReserve:mergedIgnoreReserve(job,state?.available),
     includeAttachments:false,
     includeContinue:false
   })

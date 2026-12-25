@@ -7,7 +7,7 @@ import {previewAssignment,renderAssignmentMismatch} from './assignment.js'
 import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch} from './conversation.js'
-import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource} from './detail.js'
+import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
@@ -118,6 +118,13 @@ function confirmDirtySource(sourceDirty){
     }
     cancel.focus?.()
   })
+}
+async function confirmDirtyBeforeSubmit({state=context,targetProject=state?.projectId,prompt,mode='Auto',chat=false,resolve=false,boardTasks}={}){
+  if(!shouldWarnDirtySource({state,prompt,mode,chat:Boolean(chat),resolve:Boolean(resolve),boardTasks,suppressed:dirtySkip.get()==='yes'})){
+    return true
+  }
+  const proceed=await confirmDirtySource(state?.sourceDirty)
+  return Boolean(proceed&&context?.projectId===targetProject)
 }
 const validKey=value=>/^[A-Za-z0-9_-]{32}$/.test(value)
 function headers(){
@@ -634,14 +641,8 @@ function controls(card,job,data,running,byId){
     link.onclick=()=>openResult(id)
   }
   if(job.validation?.ok){
-    const v=job.validation
-    const checked=typeof v.checked==='number'?v.checked+'개 파일'
-      :Array.isArray(v.checked)?v.checked.join(', ')
-      :v.checked?String(v.checked):''
-    const label=v.unverified?uiLabel('미검증'):uiLabel('검증 통과')
-    const detail=v.summary?.replace(/^(?:검증 (?:통과|실패)|미검증)[:：]\s*/,'')
-    const info=element(card,'p',[(v.unverified?'! ':'✓ ')+label,detail?uiLabel(detail):null,v.summary?null:checked].filter(Boolean).join(' · '))
-    info.className=v.unverified?'validation warn':'validation ok'
+    const info=element(card,'p',validationStatusLine(job.validation,{prefix:true}))
+    info.className=job.validation.unverified?'validation warn':'validation ok'
   }
   if(job.parts)for(const [i,p] of job.parts.entries()){
     element(card,'p','작업 '+(i+1)+' · '+p.prompt)
@@ -827,12 +828,10 @@ async function retryJob(job){
   if(!context||!canSubmitJobs(context)||!job)return false
   const targetProject=context.projectId
   const payload=retryJobPayload(context,job)
-  if(!payload.prompt)return false
-  if(shouldWarnDirtySource({state:context,prompt:payload.prompt,mode:payload.mode,chat:Boolean(payload.chat),resolve:Boolean(payload.resolve),suppressed:dirtySkip.get()==='yes'})){
-    const proceed=await confirmDirtySource(context.sourceDirty)
-    if(!proceed||context?.projectId!==targetProject)return false
-  }
-  return post('/jobs',payload)
+  if(!payload.prompt.trim())return false
+  if(!await confirmDirtyBeforeSubmit({state:context,targetProject,prompt:payload.prompt,mode:payload.mode,chat:payload.chat,resolve:payload.resolve}))return false
+  if(!context||context.projectId!==targetProject||!canSubmitJobs(context))return false
+  return post('/jobs',retryJobPayload(context,job))
 }
 async function handleGuidanceAction(action,job){
   if(!context||!job)return false
@@ -1689,9 +1688,12 @@ async function post(path,body,onError,resend=false){
 }
 async function rerunWithoutReserve(job){
   if(!context||!canSubmitJobs(context)||isRerunBlocked(context,job))return false
+  const targetProject=context.projectId
   const payload=rerunWithoutReservePayload(context,job)
-  if(!payload.prompt||!payload.ignoreReserve.length)return false
-  return post('/jobs',payload)
+  if(!payload.prompt.trim())return false
+  if(!await confirmDirtyBeforeSubmit({state:context,targetProject,prompt:payload.prompt,mode:payload.mode,chat:payload.chat,resolve:payload.resolve}))return false
+  if(!context||context.projectId!==targetProject||!canSubmitJobs(context)||isRerunBlocked(context,job))return false
+  return post('/jobs',rerunWithoutReservePayload(context,job))
 }
 
 function init(){
@@ -1809,10 +1811,7 @@ function init(){
       if(!chat&&!attachments.length&&intercept(targetContext,prompt))return
       if(!prompt)return
       latestContext=context?.projectId===targetProject?context:targetContext
-      if(shouldWarnDirtySource({state:latestContext,prompt,mode:picked.mode,chat,suppressed:dirtySkip.get()==='yes'})){
-        const proceed=await confirmDirtySource(latestContext.sourceDirty)
-        if(!proceed||context?.projectId!==targetProject)return
-      }
+      if(!await confirmDirtyBeforeSubmit({state:latestContext,targetProject,prompt,mode:picked.mode,chat}))return
     }finally{preparing=false}
     const submitContext=context?.projectId===targetProject?context:latestContext||targetContext
     const expected=!chat?previewAssignment(submitContext,{

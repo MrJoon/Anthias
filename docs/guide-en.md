@@ -112,7 +112,7 @@ Choose how a task runs from **Task options**, opened from the model label in the
 | Parallel | A plan splits the work into two to five tasks and combines the changes. |
 | Multi-LLM Discuss | Up to four AIs (up to two in Lean) give opinions, respond to each other and settle on a conclusion. Participants may read and search a copy of the project to back their claims with file:line references. They do not edit files, install packages, use the network or run tests, builds or servers. |
 
-Automatic repair assignment depends on the failure type. When verification fails with syntax errors only (and project tests did not fail), the original AI tries the first fix without a handoff; if verification fails again, the next repair goes to the highest-ranked eligible alternative. When tests fail, the first repair goes directly to another eligible AI. When a cross-review finds unmet requirements, the original AI fixes them once and the second round goes to another AI. On handoff, Anthias passes the reason along with a handoff summary (up to 1,200 characters) containing the tail of the failing test output or verification summary, unmet review reasons and the tail of the previous AI's last report. The current AI handles the repair if switching is disabled or all alternatives are excluded, out of quota or paused. Automatic repairs can change assignees once per task. Any remaining passes go to the new assignee within the existing limits. The task details show the reason for the switch.
+Automatic repair assignment depends on the failure type. When verification fails with syntax errors only (and project tests did not fail), the original AI tries the first fix without a handoff; if verification fails again, the next repair goes to the highest-ranked eligible alternative. When tests fail, the first repair goes directly to another eligible AI. Tests that ran out of time do not start a repair. When a cross-review finds unmet requirements, the original AI fixes them once and the second round goes to another AI. On handoff, Anthias passes the reason along with a handoff summary (up to 1,200 characters) containing the tail of the failing test output or verification summary, unmet review reasons and the tail of the previous AI's last report. The current AI handles the repair if switching is disabled or all alternatives are excluded, out of quota or paused. Automatic repairs can change assignees once per task. Any remaining passes go to the new assignee within the existing limits. The task details show the reason for the switch.
 
 When you continue a result to ask for a correction and leave the AI assignment automatic, Anthias skips the previous result's last developer or fixer if another AI is available.
 
@@ -136,7 +136,8 @@ Routing statistics keep only counts and scores, never your requests or notes.
 A reviewing AI cannot run tests itself. So right before a cross-review, a re-review or the review of combined parallel work, the server checks the current change and tells the reviewer whether `npm test` ran, whether it passed and a short summary. If the change is the same, the earlier result is reused; after a fix, the checks run again.
 
 - **When `npm test` passed** — An item marked **Unmet** only because the tests were not run or not confirmed becomes **Unconfirmed** and does not block applying. The review step's log in task details records how many items changed and why.
-- **What still blocks** — An item stays **Unmet** if it gives any other reason, such as failing or missing tests, a missing feature or a check on a physical device.
+- **What still blocks** — An item stays **Unmet** if it gives any other reason, such as failing tests, a missing feature or a check on a physical device. "New tests were not added", "tests were not provided" and "missing tests" describe a gap in the result, not tests that could not run, so they stay **Unmet** too.
+- **When `npm test` ran out of time** — An unmet item that only points out the timeout stays, but it does not start an automatic fix. If the review also found other problems, only those are fixed.
 - **When an automatic fix after the review makes the tests pass** — If the reviewer had judged the failing version and left unmet items, it judges again with the new result.
 
 `npm test` runs only for local tasks with the test option on, either in **Task options** or with [`ask --repair`](#automatic-checks-and-restart-recovery-from-a-terminal). Otherwise the reviewer is told that the tests did not run, and no verdict is changed.
@@ -155,6 +156,7 @@ When a task fails, stops, runs out of time, reaches its budget or a usage limit,
 
 - **A missing button** means the action is not possible now. For example, **Test connection** is hidden while another task runs, and **Continue** is hidden once the result is applied.
 - **Reasons are short sentences.** When an error occurs during a task, the stack trace, file paths, addresses and secrets are removed before it is saved. Unfamiliar system errors become a general message, so check the terminal or log of the server for details.
+- **Tests that ran out of time** — When the checks failed because of a timeout, task details say so. The code may be fine, so Anthias does not try to fix it. [Time limit](#automatic-checks-and-restart-recovery-from-a-terminal)
 - For alerts and remote screens, see [Why a task stopped, on remote devices](#why-a-task-stopped-on-remote-devices).
 
 ### Whether a request was received
@@ -184,9 +186,10 @@ A banner at the top of the screen shows what became of the requests sent from th
 
 You do not need to press a rating button. Anthias reads your reaction to the earlier result from your next message.
 
-- **Which task it applies to** — A request or chat message sent in the same project and conversation within six hours of a task finishing can count as a reaction. It is linked only to the most recent completed task with a finished development or fix step. A request that continues from an earlier result is linked to that result regardless of time. Records synced from a terminal and declined or cancelled tasks are excluded. A new request from a remote device is linked only to work the same person requested remotely.
+- **Which task it applies to** — A request or chat message sent in the same project and conversation within six hours of a task finishing can count as a reaction. It is linked only to the most recent completed task with a finished development or fix step. A request that continues from an earlier result is linked to that result regardless of time, but only if that task finished a development or fix step. Records synced from a terminal and declined or cancelled tasks are excluded. A remote request is linked only to remote work with the [same owner](#who-owns-a-remote-task).
 - **Who judges it** — The AI handling your next message judges it as satisfied, dissatisfied or unrelated while answering. This takes no extra AI call. A one-line summary of the earlier request, cut to 80 characters, is included in its instructions. The verdict is removed from the answer you see.
 - **When there is no verdict** — If the verdict is missing or malformed, Anthias only checks whether your message reports a defect. Satisfaction counts only when the AI judged it. Feature additions, style changes and short unclear requests (such as "continue" or "try again") do not count against the earlier task. An unusual phrase can be missed.
+- **When the AI call fails** — No reaction is recorded from a call that returned no answer because of a sign-in, quota or CLI error. Even if your message reports a defect, the earlier task is not marked down.
 
 | Reaction | Effect on routing |
 |---|---|
@@ -221,6 +224,7 @@ A follow-up development request in the same conversation starts from the earlier
 - Unmet items and the risky flag carry over, and the AI that wrote the earlier change does not count as an independent reviewer.
 - If your source has new commits, the follow-up starts from them. If they conflict, it starts from the original commit and tells you to move it later.
 - Committed or undone tasks cannot be continued. New requests then start from the current commit.
+- A remote device can continue only work requested from the same device or the same sign-in. The host computer and owner devices do not have this limit. [Who owns a remote task](#who-owns-a-remote-task)
 
 ## Apply a result
 
@@ -247,7 +251,7 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 | `node bridge.mjs ask --mode Auto "request"` | Run a task in the current folder's project and wait for the result. Also accepts `Review`, `Discuss` and `Chat`. It waits 180 seconds by default; add `--timeout 1800` for long tasks. |
 | `node bridge.mjs ask --continue "request"` | Continue from the last result in the same conversation. |
 | `node bridge.mjs ask --ignore-reserve [name,...] "request"` | Ignore the [quota reserves](#quota-reserves) of the named AIs for this task only. Without names, it covers every available AI. |
-| `node bridge.mjs ask --mode Auto --repair "request"` | Run `npm test` when the task finishes. If it fails, fix it automatically and check again. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
+| `node bridge.mjs ask --mode Auto --repair "request"` | Run `npm test` when the task finishes. If it fails, fix it automatically and check again. A timeout is not fixed. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
 | `node bridge.mjs ask --mode Auto --recover "request"` | Resume the interrupted task once if the server restarts. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
 | `node bridge.mjs ask --mode Auto --quiet-dirty "request"` | Send the request without the uncommitted-change warning. [Details](#uncommitted-changes-in-the-original-repository) |
 | `node bridge.mjs sessions` | List conversations with their state and latest task ID. |
@@ -294,12 +298,12 @@ These two options do the same as the task options on the web and are off by defa
 
 | Option | Same option on the web | What it does |
 |---|---|---|
-| `--repair` | **Run npm test in trusted repo · auto-fix once on failure** | Runs `npm test` on top of the default checks. If the checks fail, it fixes the result once and checks again, or up to twice when Work depth is Thorough. |
+| `--repair` | **Run npm test in trusted repo · auto-fix once on failure** | Runs `npm test` on top of the default checks. If the checks fail, it fixes the result once and checks again, or up to twice when Work depth is Thorough. A test timeout is not fixed. |
 | `--recover` | **Resume once after restart** | If the server restarts while the task is running, the task is marked **Waiting to recover** and then resumes once in the same folder. |
 
 - **Use `--repair` only in projects you trust.** Test scripts run with your account's permissions, and Anthias does not judge whether a project is safe.
 - **Without `--repair`, project tests do not run.** Only syntax and patch format are checked. If `package.json` has no `test` script, tests are skipped even with the option on.
-- **`npm test` has a three-minute limit.** Going over it counts as a failed check and triggers an automatic fix, even if the code is fine. If a project's full suite takes longer, leave out `--repair` and run the tests yourself.
+- **`npm test` has a three-minute limit.** Going over it counts as a failed check even if the code is fine, but it does not start an automatic fix; task details only say that the tests ran out of time. The same applies when a recheck after another fix runs out of time. If a project's full suite takes longer, leave out `--repair` and run the tests yourself.
 - **They apply to development tasks only.** `ask` starts a discussion by default, so add `--mode Auto` or `--mode Review` to a new task. `Discuss` does not run tests, and `Chat` ignores both options.
 - **They also work with `--continue`.** Settings from the earlier task are not carried over, so add the options each time, as in `node bridge.mjs ask --continue --repair "request"`.
 - **`--recover` has exclusions.** Tasks you stopped yourself and split parallel work, among others, do not resume, and only one task resumes per conversation. When the server goes down, a waiting `ask` ends with a connection error. Once the server is back, keep waiting with `wait <task ID>`.
@@ -309,7 +313,7 @@ These two options do the same as the task options on the web and are off by defa
 
 Each work copy starts from the last commit, so uncommitted edits in the original repository are not passed to the AI. You also cannot apply a result while those edits remain. Anthias tells you before an editable task is sent, so you do not find out only after the work has run.
 
-- **Web** — When you send a request that can edit files, such as **Auto**, **Develop + review** or **Parallel**, and the original repository has uncommitted changes, a confirmation dialog opens. The message is **The original repository has N uncommitted changes. AI works from the last commit, and you will need to clean up before applying.** **Continue** sends the request; **Cancel** does not. On the host computer the dialog lists up to five changed paths and how many more there are. If you turn on **Don't ask again in this session** and continue, that browser tab session does not ask again. **Chat**, **Multi-LLM Discuss** and read-only requests do not ask.
+- **Web** — When you send a request that can edit files, such as **Auto**, **Develop + review** or **Parallel**, and the original repository has uncommitted changes, a confirmation dialog opens. The message is **The original repository has N uncommitted changes. AI works from the last commit, and you will need to clean up before applying.** **Continue** sends the request; **Cancel** does not. On the host computer the dialog lists up to five changed paths and how many more there are. If you turn on **Don't ask again in this session** and continue, that browser tab session does not ask again. **Chat**, **Multi-LLM Discuss** and read-only requests do not ask. **Retry** and **Rerun ignoring reserve** on a finished task ask in the same way.
 - **Task details** — If the original repository had uncommitted changes when the task started, one line appears: **Started with N uncommitted changes in the original repository.** File paths are not included.
 - **Terminal** — Under the same conditions, `ask` writes **경고: 원본에 커밋하지 않은 변경 N개가 있습니다. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다.** to stderr and still sends the request. `--quiet-dirty` turns only that warning off. Chat, Discuss and read-only requests do not warn.
 - **Remote** — Remote screens and remote connections receive the change count only, without file paths. The confirmation and the warning use that count. [What remote devices see](#uncommitted-changes-on-remote-devices)
@@ -318,7 +322,7 @@ The uncommitted-change summary is cached for five seconds. Right after you commi
 
 ### Restart the server safely
 
-Simply stopping the server cuts off every running task. `restart` schedules the restart instead, and waits for the tasks already running or queued in any project to finish first.
+Simply stopping the server cuts off every running task. `restart` schedules the restart instead, and waits for the tasks already running or queued in any project to finish first. It does not wait for tasks scheduled to start after the deadline.
 
 > [!IMPORTANT]
 > The command only stops the server. launchd is what starts it again. On macOS, stop any server started with `npm start`, then run `python3 install-login.py` in the Anthias folder to have launchd start the server at login and keep it running. A server started with `npm start` or the launcher stays off until you start it yourself.
@@ -327,14 +331,15 @@ Simply stopping the server cuts off every running task. `restart` schedules the 
 |---|---|
 | `node bridge.mjs restart` | Waits up to 30 minutes, then restarts. |
 | `node bridge.mjs restart --wait 60` | Sets how long to wait, from 1 to 120 minutes. |
-| `node bridge.mjs restart --now` | Restarts right away. Running tasks are stopped. |
+| `node bridge.mjs restart --now` | Restarts right away. Running tasks are stopped. Run it on the host computer: a remote owner device needs a [confirmation password](#server-restarts-and-remote-devices), which this command cannot send. |
 | `node bridge.mjs restart --cancel` | Cancels the scheduled restart. Tasks held back for it can start right away. |
 
 - **When the time runs out, tasks still running are stopped** and the server restarts. Tasks with automatic resume (`--recover`) continue once if they [qualify](#automatic-checks-and-restart-recovery-from-a-terminal), and queued tasks stay in the queue.
 - **Tasks and chat messages you send in the meantime start after the restart.** They wait in the queue until then. Approve, resume or move a task to the latest source after the restart. You can still review, apply and commit changes while a restart is scheduled.
-- **Tasks set to start later also count.** If one starts long after the deadline, the server waits until the deadline, then restarts and keeps the task in the queue. Requests waiting for approval are not waited for and stay as they are.
+- **Tasks set to start later count only if they start before the deadline.** A task scheduled for after the deadline is not waited for or included in the number of tasks left. It stays in the queue and starts at its set time after the restart. Changing the deadline decides this again. Requests waiting for approval are not waited for either and stay as they are.
 - **Work that is not in the task list is not waited for.** Preview servers, design drafts being generated and the temporary tunnel stop when the server restarts.
-- **Scheduling again only changes the deadline.** The tasks it waits for stay the same as when you first scheduled it.
+- **The last task's usage is saved before the server stops.** If the reading does not finish, the server waits about 6.5 seconds at most.
+- **Scheduling again only changes the deadline.** Tasks sent after you first scheduled the restart still start after it, even with a later deadline.
 - **A banner appears on the web and remote screens.** It shows how many tasks are left and the latest time of the restart, with a **Cancel restart** button on the host computer and owner devices. You can schedule a restart only from a terminal. [Remote permissions](#server-restarts-and-remote-devices)
 
 The command waits until the server answers again. Interrupting it does not cancel the restart; use `--cancel` for that. Exit codes are 0 when done, 1 if the restart was cancelled elsewhere or refused, 2 for incorrect usage, and 3 if the server is not back two minutes after the deadline. AI tools started by Anthias cannot use this command. If you updated from a version without this feature, restart the server yourself the first time.
@@ -410,6 +415,8 @@ These are the values when the AI was skipped, rounded to whole numbers. Each lim
 - **This task only** — Your reserve settings do not change, and reserves apply again from the next task. **Fallback reserve on failure** is ignored for this task too.
 - **Other checks still apply** — Used-up quota, pauses, permissions, routing exclusions and any minimum quota set on the new task all stay in force. The AI only becomes a candidate again, so automatic routing may still pick another one.
 - **Starts from the beginning** — Attachments, an earlier result the task was continuing from, and the deadline and round limit of an autonomous task are not carried over. Send a new request if you need them. Work depth follows your settings at the time of the rerun. A rerun from a remote device also drops the minimum quota.
+- **AIs you cannot use now are left out** — An AI that has since been turned off or signed out is dropped from the request. If none are left, the same request is sent as a new task without ignoring any reserve.
+- **Uncommitted changes are confirmed first** — If the original repository has uncommitted changes, the same [confirmation](#uncommitted-changes-in-the-original-repository) opens as for any other request.
 - **When the button is disabled** — The task is still running or waiting, or a new task cannot start right now.
 
 The notice appears only with task results (below the chat answer and in task details) and in `node bridge.mjs status`, never in Slack or other webhook messages or in phone push notifications. See [Mobile access](#mobile-access-and-notifications) for who can use the button remotely, and [Use it from a terminal](#use-it-from-a-terminal) for the command.
@@ -581,6 +588,28 @@ Opening the page again or reconnecting reads the state again, and a [banner](#wh
 
 Resubmitting the same request unchanged within ten minutes in the same tab and sign-in also reuses its request ID. After a reload, this requires browser session storage and Web Crypto.
 
+### Who owns a remote task
+
+Each task requested remotely is saved with an ID that tells requesters apart. Device names can repeat or be missing, so they are not compared. Continuing from an earlier result and [reactions read from conversation](#reading-reactions-from-conversation) only connect tasks with the same ID.
+
+| Access | Counts as the same owner |
+|---|---|
+| Registered device (collaborator) | The same device key, also after a server restart. Another device with the same name is a different owner. |
+| Temporary request key | The same key. People who share it are not told apart, and a new key is a new owner. |
+| Webhook sign-in | That one sign-in. After signing in again, you cannot continue the tasks you requested before. |
+
+- **When you cannot continue** — The server refuses a request that continues someone else's task. Choose **Start fresh** above the message box, then send it.
+- **Remote tasks from before the update** — A task without an owner ID cannot be continued remotely, even by the person who requested it. Its record stays, so continue it on the host computer or an owner device. A follow-up that was already waiting for approval stops after you approve it if the earlier task has no owner ID.
+- **Host computer and owner devices** — They can continue anyone's task, as before.
+
+Access keys are never saved with a task, and owner IDs are not sent to remote screens. This does not hide other people's tasks from the remote task list.
+
+### Check results and test logs on remote devices
+
+Test output can contain code, file paths or secrets, so remote screens do not receive the text. Task details show only whether the checks passed, a short reason such as failed tests or a timeout, and the number of files checked. The failure summary passed along when another AI takes over an automatic fix is left out too. Read the full output on the host computer or an owner device.
+
+Answers from completed steps are still sent, so test output that an AI quoted in its answer is visible remotely.
+
 ### Uncommitted changes on remote devices
 
 Remote screens can send the same editable tasks as the host computer. When the original repository has uncommitted changes, the confirmation still appears, but it shows only the count. File paths from the host computer are not sent to remote devices. Task details still show **Started with N uncommitted changes in the original repository.**
@@ -601,10 +630,13 @@ If the original repository has uncommitted changes, `ask` still warns on stderr 
 
 The [scheduled restart](#restart-the-server-safely) banner also appears on remote screens, but permissions differ by device.
 
-| Device | Schedule or cancel | New tasks while a restart is scheduled |
-|---|---|---|
-| Host computer, owner device | Yes | Queued, then started after the restart |
-| Other remote sessions (collaborators, guests, temporary keys, webhook sign-in) | No. The server answers 403, and the banner has no cancel button | Refused with 503 and the reason. Send them again after the restart |
+| Device | Schedule or cancel | Restart right away | New tasks while a restart is scheduled |
+|---|---|---|---|
+| Host computer | Yes | Yes | Queued, then started after the restart |
+| Owner device | Yes | Needs the owner confirmation password | Queued, then started after the restart |
+| Other remote sessions (collaborators, guests, temporary keys, webhook sign-in) | No. The server answers 403, and the banner has no cancel button | No | Refused with 503 and the reason. Send them again after the restart |
+
+Restarting right away stops running tasks, so a remote owner device has to confirm it with the password set when the device was registered. Without the right password, the server does not restart. Remote screens have no button for it and `bridge.mjs` cannot send the password, so run `restart --now` on the host computer. From a remote device, use `restart`, which waits for the tasks to finish.
 
 To use `restart` from another computer, set `ANTHIAS_URL` to the HTTPS address and `ANTHIAS_KEY` to an owner key. A tunnel you turned on in Settings closes with the server and gets a new address, so the command cannot see the server come back and ends with exit code 3. In that case, run it on the host computer. Temporary keys and webhook sign-ins expire on restart, while registered device keys keep working.
 
@@ -617,7 +649,7 @@ The [notice about skipped AIs](#quota-reserves) — both quota reserves and othe
 - **Can use it** — Owners, collaborators, request and pre-approved keys, and webhook sessions allowed to request tasks. Requests that normally need approval still wait for it, and pre-approved runs still count toward the limit.
 - **Notice only** — View-only keys, guests, view-only webhook sessions, and every device except an owner's while remote requests are turned off for the project. The server also refuses requests sent directly.
 
-It applies to that one task and changes no settings, so permission to change settings is not needed. AIs excluded from remote work stay excluded.
+It applies to that one task and changes no settings, so permission to change settings is not needed. AIs excluded from remote work stay excluded. With uncommitted changes in the original repository, this button also opens the [confirmation](#uncommitted-changes-on-remote-devices) first.
 
 A sign-in pause notice also disappears from remote screens once the [sign-in is confirmed](#use-an-ai-again-after-signing-in). **Test connection** and **Check again** work only on the host computer.
 

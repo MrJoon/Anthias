@@ -71,13 +71,18 @@ export function reactionTarget(job,jobs){
   if(ignored(job)||job.resolve)return null
   const others=(Array.isArray(jobs)?jobs:[]).filter(j=>!ignored(j)&&j.id&&j.id!==job.id)
   const parent=job.parentId||job.continueFrom
-  if(parent)return others.find(j=>j.id===parent)||null
+  // The target's request is shown to the AI, so a remote requester only links to their own work.
+  const own=other=>!job.remote||Boolean(other.remote&&job.owner&&other.owner===job.owner)
+  if(parent){
+    const other=others.find(j=>j.id===parent)
+    // Records from before steps were kept cannot show whether anything was built.
+    return other&&own(other)&&(!other.steps?.length||developed(other))?other:null
+  }
   const at=timeOf(job.date)
   let target=null
   for(const other of others){
     if((other.projectId??'default')!==(job.projectId??'default')||(other.session||'기본')!==(job.session||'기본'))continue
-    // The target's request is shown to the AI, so a remote requester only links to their own work.
-    if(job.remote&&(!other.remote||other.requestedBy!==job.requestedBy))continue
+    if(!own(other))continue
     const age=at-timeOf(other.finished)
     if(!(age>=0&&age<=REACTION_MS)||!developed(other))continue
     if(!target||timeOf(other.finished)>timeOf(target.finished))target=other
@@ -117,6 +122,12 @@ export function resolveReaction(target,prompt,parsedKind){
   return {target:target.id,kind:followUpKind(prompt)==='defect'?'negative':'none',source:'keyword'}
 }
 
+// Sign-in, quota and CLI failures leave no answer, and a plan or review says nothing about the earlier result.
+// Older records without steps are judged by their status alone, or trusted when they have none.
+const answered=job=>job.steps?.length
+  ?job.steps.some(s=>s&&(!s.status||s.status==='완료')&&!['계획','검토','재검토'].includes(s.role))
+  :!job.status||job.status==='완료'
+
 // Passing tests do not prove a result right. A follow-up that reports a defect says it was not.
 // Additions and unclear requests ("continue", "do it again") say nothing about the earlier result.
 // Saved tasks list the follow-up first, so the earlier tasks are collected before anything is counted.
@@ -132,7 +143,7 @@ function followUps(jobs){
       continue
     }
     const parent=job.parentId||job.continueFrom
-    if(!parent||job.chat)continue
+    if(!parent||job.chat||!answered(job))continue
     // Resuming a task replaces its prompt. The first one is what followed the earlier result.
     if(followUpKind(job.turns?.[0]??job.prompt)==='defect')corrected.add(parent)
   }

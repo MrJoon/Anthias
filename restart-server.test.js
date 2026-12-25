@@ -193,7 +193,7 @@ test('예약 전 실행·대기 작업이 끝나면 종료하고 새 프로세�
   assert.ok(first.bootId)
   const a=await s.submit('HOLD_FIRST','same')
   const b=await s.submit('second','same')
-  const later=await s.submit('later','later',undefined,{queue:true,when:Date.now()+3600000})
+  const later=await s.submit('later','later',undefined,{queue:true,when:Date.now()+600000})
   assert.equal(a.status,'실행 중')
   assert.equal(b.status,'대기열')
   const {restart}=await s.request('/restart',{})
@@ -230,7 +230,7 @@ test('wait 검증, 소유자와 일반 원격 권한, 취소 즉시 재개, now 
   assert.equal((await s.state(member)).canRestart,false)
   await s.request('/restart',{},403,member)
   await s.cancel(member,403)
-  const earlier=await s.submit('later','one',undefined,{queue:true,when:Date.now()+3600000})
+  const earlier=await s.submit('later','one',undefined,{queue:true,when:Date.now()+50000})
   const {restart}=await s.request('/restart',{wait:1},200,owner)
   assert.equal(restart.running,1)
   assert.deepEqual((await s.state(member)).restart,restart)
@@ -256,7 +256,7 @@ test('wait 검증, 소유자와 일반 원격 권한, 취소 즉시 재개, now 
 
 test('마지막 기존 대기 작업을 취소하면 재시작한다',unix,async t=>{
   const s=await fixture(t)
-  const job=await s.submit('later','one',undefined,{queue:true,when:Date.now()+3600000})
+  const job=await s.submit('later','one',undefined,{queue:true,when:Date.now()+600000})
   await s.request('/restart',{})
   await s.request('/queue/cancel',{id:job.id})
   await s.stopped()
@@ -299,7 +299,7 @@ test('예약 중에는 승인·재개·최신 원본 맞추기를 503으로 미�
   const pending=await s.submit('needs approval','one',secret)
   const done=await s.submit('done','two')
   await s.finished(done.id,'완료')
-  await s.submit('later','three',undefined,{queue:true,when:Date.now()+3600000})
+  await s.submit('later','three',undefined,{queue:true,when:Date.now()+600000})
   await s.request('/restart',{})
   for(const [url,body,key] of [
     ['/decision',{id:pending.id,action:'approve'}],

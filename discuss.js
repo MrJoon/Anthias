@@ -86,10 +86,6 @@ export async function runDiscussion(job,save,pool,call,health,options={}){
   if(options.signal?.aborted)return '중단'
   const r1Ok=round1.filter(r=>r.ok&&r.text.trim())
   if(!r1Ok.length)return halted()||'중단'
-  if(reactTarget&&!job.reaction){
-    job.reaction=resolveReaction(reactTarget,job.prompt,null)
-    save()
-  }
   if(r1Ok.length===1){
     job.note='가용 CLI가 1개여서 단독 의견으로 정리했습니다.'
     save()

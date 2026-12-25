@@ -93,6 +93,21 @@ test('runDiscussion은 1라운드 첫 참여자에게만 반응 지시문을 붙
   assert.equal(job.steps[0].text,'의견 1')
 })
 
+test('반응을 물은 AI 호출이 실패하면 키워드로도 불만을 기록하지 않는다',async()=>{
+  const prev={id:'prev-1',prompt:'캐시 로직 수정',status:'완료',steps:[{name:'Codex',role:'개발',status:'완료'}]}
+  for(const failure of [{auth:true},{limited:true},{}]){
+    const failed={ok:false,text:'CLI 실패',...failure},label=JSON.stringify(failure)
+    const job={id:'job-1',mode:'Codex',prompt:'아까 거 안 되네',steps:[]}
+    await run(job,()=>{},['Codex'],async()=>failed,new AgentHealth(),{reactionTarget:prev})
+    assert.equal(job.reaction,undefined,label)
+    // Others still answer the discussion, but only the first AI was asked about the reaction.
+    const talk={id:'disc-1',mode:'Discuss',prompt:'아까 거 안 되네',steps:[]}
+    const status=await runDiscussion(talk,()=>{},['Codex','Grok'],async name=>name==='Codex'?failed:{ok:true,text:'의견'},new AgentHealth(),{reactionTarget:prev})
+    assert.equal(status,'완료')
+    assert.equal(talk.reaction,undefined,label)
+  }
+})
+
 // Real server harness with mock CLIs that log every prompt and return controlled replies.
 async function startServer(t,existingDir){
   const cwd=existingDir||mkdtempSync(tmpdir()+'/anthias-reaction-server-')

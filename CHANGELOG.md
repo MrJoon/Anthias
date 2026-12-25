@@ -56,6 +56,8 @@
 
 ### Changed
 
+- When `npm test` runs out of time, Anthias no longer starts an automatic fix, since the code may be fine. Task details say that the tests timed out. This also covers a recheck after another fix and a review item that only points out the timeout; other findings in the same review are still fixed.
+- A scheduled restart no longer waits for queued tasks that are set to start after its deadline. They stay in the queue and start at their set time after the restart. Changing the deadline decides again which tasks to wait for.
 - The request preview now ranks AIs with the same development tiers and time-scaled quota reserves as the server on the host computer and owner devices. Before, it left out development tiers and could name a different AI. The actual AI can still differ if quota or an AI's status changes after the preview. Other remote devices keep showing a simpler estimate.
 - The preview and the usage estimate now decide whether a request will be split with the same rules as the server, instead of expecting parallel work whenever "동시에" appears. The preview also shows complex requests, such as those naming several files, as split, and expects no split when only one AI can take work.
 - Automatic checks now run before a cross-review, a re-review and the review of combined parallel work, and the reviewer is told whether `npm test` ran, whether it passed and a short summary. A result is reused while the change stays the same, so tests do not run twice for it. If an automatic repair fixes a failure the reviewer had seen, the reviewer judges the result again.
@@ -117,6 +119,10 @@
 
 ### Fixed
 
+- **Rerun ignoring reserve** no longer fails when a skipped AI has since been turned off or become unavailable; that AI is left out of the request. The button now also asks for confirmation when the original repository has uncommitted changes, like any other request.
+- A review item that says new tests were not added, not provided or are missing now stays **Unmet** when `npm test` passes on the server. Some of these were mistaken for "tests not run" and lowered to **Unconfirmed**. The same rule now covers English review wording.
+- A request whose AI call failed because of sign-in, quota or a CLI error no longer counts as dissatisfaction with the earlier result. A follow-up is also linked to an earlier task only if that task finished a development or fix step.
+- A scheduled restart now waits a few seconds for the last task's usage reading, so its quota use is no longer lost.
 - An AI paused after a sign-in failure is available again as soon as its sign-in is confirmed, instead of staying out of routing for up to 30 minutes. Passing **Test connection** lifts the pause, and so does an automatic status check that confirms the sign-in. A failed test keeps the pause, and a usage-limit pause always stays until its own end time.
 - When the pause is lifted, it disappears from the dashboard and from the skipped-AI notice of tasks that showed it, and the log of the step that failed to sign in records it. **Test connection** is now offered while an AI is paused for sign-in, even if the AI otherwise looks ready.
 - Automatic routing now takes correction requests into account. When you continue from a result and ask for a correction, in Korean or English, the earlier task counts as rework for its last development AI and model, unless stronger evidence such as applying it or passing project tests says otherwise. Adding a feature or resolving a source conflict does not count against it.
@@ -127,5 +133,8 @@
 
 ### Security
 
+- Remote tasks are now saved with an ID for the device, temporary key or webhook sign-in that requested them. Continuing a result, reactions and request status compare this ID instead of the device name, so sessions without a name and devices with the same name are no longer treated as one person. Remote tasks from before this update that have no owner ID can no longer be continued remotely; continue them on the host computer or an owner device.
+- Remote screens no longer receive raw test output or check summaries, which could contain code, paths or secrets. They show whether the checks passed, a short reason and the number of files checked. The host computer and owner devices still show the full text.
+- Restarting right away from a remote owner device now needs the owner confirmation password. Scheduling a restart that waits for tasks, cancelling it and restarting from the host computer work as before. `bridge.mjs restart --now` cannot send the password, so run it on the host computer.
 - Anthias refuses to stage or merge a task copy whose Git config defines a merge driver, because a driver can run commands.
 - Project tests on macOS cannot reach the local key or the control port.

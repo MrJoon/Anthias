@@ -52,6 +52,33 @@ test('사유가 테스트 미실행·미확인뿐인 문장만 골라낸다',()=
   ])assert(!onlyUntested(reason),reason)
 })
 
+test('미실행·미확인만 낮추고 테스트 미제공·누락·추가 안 됨은 미충족으로 둔다',()=>{
+  const status=reason=>lowerUntested([{status:'미충족',reason}],passed)[0].status
+  for(const reason of [
+    '테스트 미실행','전체 테스트 통과 미확인','테스트를 실행하지 못해 통과를 확인하지 못했습니다',
+    'tests not run','npm test was not executed','could not confirm that tests passed',
+    'test results not confirmed','unable to run the tests','did not run tests',
+    'test results were not provided','could not confirm npm test passed','no tests were run'
+  ]){
+    assert(onlyUntested(reason),reason)
+    assert.equal(status(reason),'미확인',reason)
+  }
+  for(const reason of [
+    '새 테스트를 추가하지 않음','테스트가 제공되지 않음','테스트 누락','전체 테스트가 제공되지 않음',
+    '새 테스트가 제공되지 않아 통과를 확인할 수 없음','테스트 미실행, 새 테스트 누락',
+    '테스트를 실행하지 않았고 새 테스트를 추가하지 않음',
+    'new tests were not added','tests were not provided','missing tests','tests missing',
+    'no new tests added','tests not run and new tests not added','tests not run, missing tests',
+    'did not add tests','npm test was not run and tests were not provided'
+  ]){
+    assert(!onlyUntested(reason),reason)
+    assert.equal(status(reason),'미충족',reason)
+  }
+  assert.equal(lowerUntested([{status:'미충족',reason:'tests were not provided'}],failed)[0].status,'미충족')
+  assert.equal(lowerUntested([{status:'미충족',reason:'tests not run',item:'All tests pass'}],passed)[0].status,'미확인')
+  assert.equal(lowerUntested([{status:'미충족',reason:'tests not run',item:'Save the file'}],passed)[0].status,'미충족')
+})
+
 const review=(text,validation,extra={})=>evaluateQuality({status:'완료',validation,
   steps:[{role:'개발',name:'Codex',status:'완료'},{role:'검토',name:'Claude',status:'완료',text}],...extra}).evidence.verdicts
 const states=rows=>rows.map(v=>v.status)

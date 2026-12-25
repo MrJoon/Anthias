@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {JSDOM} from 'jsdom'
 import {mountLanguage,translate} from './public/language.js'
+import {validationStatusLine} from './public/detail.js'
 
 test('영문 모드에서 index.html의 모든 정적 UI 라벨과 속성이 영어로 번역되고 사용자 원문 영역은 보호된다',t=>{
   const html=fs.readFileSync(new URL('./public/index.html',import.meta.url),'utf8')
@@ -79,6 +80,36 @@ test('translate()는 동적 상태 문구와 복합 구분자 문구를 정확�
   assert.equal(translate('기타 사유 · 14:35까지 배정하지 않습니다.'),'기타 사유 · Paused until 14:35.')
   assert.equal(translate('최근 작업 · 보완 필요'),'Recent · Needs fixes')
   assert.equal(translate('최근 작업 · 미검증'),'Recent · Unverified')
+})
+
+test('검증 결과·시간 초과·즉시 재시작 문구가 빠짐없이 영어로 바뀐다',t=>{
+  const source=file=>fs.readFileSync(new URL(file,import.meta.url),'utf8')
+  const hangul=/[가-힣]/
+  // Read from the source so that a reason added later cannot miss its translation.
+  const reasons=source('./public/detail.js').match(/VALIDATION_REASONS=Object\.freeze\(\{([\s\S]*?)\}\)/)[1]
+  const labels=[...reasons.matchAll(/(\w+):'([^']+)'/g)]
+  assert.ok(labels.length>=15)
+  for(const [,code,text] of labels)assert.doesNotMatch(translate(text),hangul,code)
+  const note=source('./server.js').match(/job\.note='(테스트가 제한 시간[^']+)'/)[1]
+  const pin=source('./server.js').match(/reason:'(바로 재시작[^']+)'/)[1]
+  const prompt=source('./public/auth.js').match(/textContent='(소유자 확인[^']+)'/)[1]
+  for(const text of [note,pin,prompt])assert.doesNotMatch(translate(text),hangul,text)
+
+  const old=Object.getOwnPropertyDescriptor(globalThis,'document')
+  t.after(()=>{if(old)Object.defineProperty(globalThis,'document',old);else delete globalThis.document})
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{documentElement:{lang:'en'}}})
+  // Remote screens receive codes and counts only.
+  const failed=(reason,extra)=>({ok:false,checked:3,syntaxOk:true,tests:{ran:true,ok:false,reason,...extra}})
+  assert.equal(validationStatusLine(failed('timeout',{timedOut:true})),'Checks failed · Tests timed out · 3 files')
+  assert.equal(validationStatusLine({...failed('failed'),checked:1}),'Checks failed · Tests failed · 1 file')
+  assert.equal(validationStatusLine({ok:true,checked:2,tests:{ran:true,ok:true,reason:'passed'}},{prefix:true}),'✓ Checks passed · Tests passed · 2 files')
+  assert.equal(validationStatusLine({ok:true,unverified:true,checked:0,tests:{ran:false,reason:'no_test_script'}}),'Unverified · No test script · 0 files')
+  assert.equal(validationStatusLine({ok:false,checked:4,syntaxOk:false,issueCount:2}),'Checks failed · Syntax check failed · 4 files · 2 issues')
+  // The host computer keeps the summary with the output as it was printed.
+  assert.equal(validationStatusLine({ok:false,summary:'검증 실패: 프로젝트 테스트(npm test) 제한 시간(180초)을 초과했습니다.\n출력 · 그대로'}),
+    'Checks failed · Project tests (npm test) went over the 180-second limit.\n출력 · 그대로')
+  assert.equal(validationStatusLine({ok:false,summary:'검증 실패: 프로젝트 테스트(npm test) 실패 (종료 코드 1)\nnot ok 1'}),
+    'Checks failed · Project tests (npm test) failed (exit code 1)\nnot ok 1')
 })
 
 test('Accept-Language 기반 data-auto-lang="en"은 저장 설정이 없을 때 자동으로 영문을 적용하고 수동 ko 선택이 우선한다',t=>{

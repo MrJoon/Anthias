@@ -41,7 +41,7 @@ import {blocked,limits} from './slots.js'
 import {browse,repoInfo} from './explorer.js'
 import {contextFor} from './memory.js'
 import {verifyChanges,evaluateQuality,stepVerdicts,mergeVerdicts} from './verify.js'
-import {lowerUntested,validationBrief} from './review-validation.js'
+import {aboutTestsOnly,lowerUntested,validationBrief} from './review-validation.js'
 import {createTunnel} from './tunnel.js'
 import {SERVER_STOPPED,failureGuidance,failureInfo} from './failure-guidance.js'
 
@@ -213,6 +213,11 @@ for(const j of jobs){
   j.projectId??='default'
   j.session??='기본'
   j.id??=randomUUID()
+  // Earlier versions kept one of three identities here. Only a device id says who may continue the work.
+  const {requestOwner}=j
+  if(requestOwner==='local'||requestOwner?.startsWith?.('device:'))j.owner??=requestOwner
+  else if(requestOwner?.startsWith?.('browser:'))j.requestBrowser??=requestOwner
+  delete j.requestOwner
 }
 const controllers=new Map()
 const porting=new Set()
@@ -258,15 +263,19 @@ function requestStatus(job){
     default:return 'accepted'
   }
 }
-// One phone may sign in with different keys, so its browser counts as well.
-const ownsRequest=(job,owners)=>owners.some(owner=>owner===job.requestOwner||owner===job.requestBrowser)
-function requestStatuses(requestIds,owners){
+// Names can repeat or be missing. Work without an owner id belongs to nobody.
+const sameOwner=(job,owner)=>Boolean(owner)&&job?.owner===owner
+// One phone may sign in with different keys, so its signed browser id counts as well.
+// People can share a temporary key, so there the browser has to match too.
+const ownsRequest=(job,{owner,browser})=>Boolean(browser)&&job.requestBrowser===browser||
+  sameOwner(job,owner)&&(!owner.startsWith('grant:')||job.requestBrowser===browser)
+function requestStatuses(requestIds,identity){
   // The host can inspect the whole project. Prefer its own submission if
   // separate devices happened to use the same id.
   const wanted=new Set(requestIds),matches=new Map()
   for(const job of scoped()){
     if(!wanted.has(job.requestId))continue
-    if(ownsRequest(job,owners)||owners.includes('local')&&!matches.has(job.requestId))matches.set(job.requestId,job)
+    if(ownsRequest(job,identity)||identity.owner==='local'&&!matches.has(job.requestId))matches.set(job.requestId,job)
   }
   return requestIds.map(requestId=>{
     const job=matches.get(requestId)
@@ -274,16 +283,17 @@ function requestStatuses(requestIds,owners){
     return {requestId,status:requestStatus(job),jobId:job.id}
   })
 }
-function previousRequest(body,owners,secret){
+function previousRequest(body,identity,secret){
   const rows=scoped()
-  const existing=rows.find(j=>j.requestId===body.requestId&&ownsRequest(j,owners))
+  const existing=rows.find(j=>j.requestId===body.requestId&&ownsRequest(j,identity))
   if(existing||!rows.some(j=>j.receipt&&!j.requestId))return existing
   // An exact retry is the only way to identify a pre-upgrade receipt.
   const receipt=createHash('sha256').update(JSON.stringify([secret,viewId(),body])).digest('hex')
   const legacy=rows.find(j=>!j.requestId&&j.receipt===receipt)
   if(legacy){
     legacy.requestId=body.requestId
-    legacy.requestOwner=owners[0]
+    if(identity.owner)legacy.owner??=identity.owner
+    if(identity.browser)legacy.requestBrowser??=identity.browser
     delete legacy.receipt
     save()
   }
@@ -514,7 +524,7 @@ const tickSchedules=()=>{
 }
 // Repeats the checks of POST /jobs, POST /control resume and POST /providers test, so that every action
 // offered for a stopped job is one the server would accept from this viewer now.
-function guidanceFor({remote,requester,access}){
+function guidanceFor({remote,requester,access,owner}){
   const cache=new Map()
   const once=(key,read)=>{
     const id=JSON.stringify(key)
@@ -533,7 +543,7 @@ function guidanceFor({remote,requester,access}){
     if(job.attachments)try{resolveAttachments(base,viewId(),job.attachments.map(a=>a.id))}catch{return false}
     if(job.continueFrom){
       const parent=jobs.find(j=>j.id===job.continueFrom)
-      if(!canContinue(parent,{projectId:viewId(),session:job.session,remote})||!parent.dir||porting.has(parent.id)||remote&&parent.requestedBy!==access.name)return false
+      if(!canContinue(parent,{projectId:viewId(),session:job.session,remote})||!parent.dir||porting.has(parent.id)||remote&&!sameOwner(parent,owner))return false
     }
     if(job.designId){
       if(settings.designOptions?.mode==='off'||remote&&!current().shareDesign)return false
@@ -564,6 +574,11 @@ function guidanceFor({remote,requester,access}){
     submit:mode=>submit(job,mode),available,testable:testing
   })
 }
+// The result of a check without its text, which can quote test output, code and paths.
+function remoteValidation({ok,unverified,checked,syntaxOk,repaired,retested,reported,tests}){
+  const {ran,skipped,ok:passed,reason,code,timedOut,durationMs}=tests||{}
+  return {ok,unverified,checked,syntaxOk,repaired,retested,reported,...(tests?{tests:{ran,skipped,ok:passed,reason,code,timedOut,durationMs}}:{})}
+}
 const shareDirectChat=process.env.ANTHIAS_SHARE_DIRECT_CHAT==='1'
 function history(remote,includeChat=false,viewer={remote}){
   const guide=guidanceFor(viewer)
@@ -572,13 +587,13 @@ function history(remote,includeChat=false,viewer={remote}){
   const rest=own.filter(j=>!visible.includes(j))
   const recent=remote?[...visible,...rest].slice(0,30):[...visible,...rest]
   return recent.map(job=>{
-    const {requestOwner,requestBrowser,receipt,...row}=job
-    if(viewer.external&&!ownsRequest(job,viewer.requestOwners))delete row.requestId
+    const {owner:jobOwner,requestBrowser,receipt,...row}=job
+    if(viewer.external&&!ownsRequest(job,viewer))delete row.requestId
     if(remote){
-      const {dir,steps,parts,hold,ports,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,...j}=row
+      const {dir,steps,parts,hold,ports,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,validation,...j}=row
       const remoteRouting=routing?{name:routing.name,reason:typeof routing.reason==='string'?routing.reason.replace(/^사용자 우선순위 \d+ \/ 5/,'사용자 우선순위'):'',...(routing.resetsSoon?{resetsSoon:true}:{}),...(routing.level?{level:routing.level}:{})}:undefined
-      return {...j,guidance:guide(job),...(remoteRouting?{routing:remoteRouting}:{}),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
-        steps:steps.map(({rating,...s})=>({...s,text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))}
+      return {...j,guidance:guide(job),...(validation?{validation:remoteValidation(validation)}:{}),...(remoteRouting?{routing:remoteRouting}:{}),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
+        steps:steps.map(({rating,handoff,...s})=>({...s,...(handoff?{handoff:{from:handoff.from,reason:handoff.reason,...(handoff.repair?{repair:true}:{})}}:{}),text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))}
     }
     if(job.status==='대기열')return {...row,guidance:null,waiting:waiting(jobs,job)}
     const owner=job.status===pending&&approvableSession(job)
@@ -593,7 +608,8 @@ const localKey=process.env.ANTHIAS_LOCAL_AUTH==='off'?'':ensureLocalKey()
 // browser a signed identifier on /state, never usable as authentication.
 const browserKey=createHmac('sha256',localKey||newKey()).update('anthias/request-browser/v1').digest()
 const browserSignature=id=>createHmac('sha256',browserKey).update(id).digest('base64url')
-const temporaryOwners=new WeakMap()
+// Random ids for sign-ins without a device record. They say nothing about the key itself.
+const signInIds=new WeakMap()
 function requestBrowser(req,res){
   const cookie=/(?:^|;\s*)__Host-anthias-requests=([a-f0-9-]{36})\.([\w-]{43})(?:;|$)/.exec(req.headers.cookie)
   if(cookie&&sameSecret(cookie[2],browserSignature(cookie[1])))return 'browser:'+cookie[1]
@@ -602,15 +618,13 @@ function requestBrowser(req,res){
     res.setHeader('Set-Cookie','__Host-anthias-requests='+id+'.'+browserSignature(id)+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000')
   }
 }
-function requestOwnersOf(req,res,device,session){
-  const browser=requestBrowser(req,res)
-  if(device)return ['device:'+device.id,...(browser?[browser]:[])]
-  if(browser)return [browser]
-  // A view-only key without a cookie cannot be told apart from other devices.
-  if(!session)return []
-  // A client without cookie storage can retry only within its current grant.
-  if(!temporaryOwners.has(session))temporaryOwners.set(session,'temporary:'+randomUUID())
-  return [temporaryOwners.get(session)]
+function ownerOf(device,slackSession,access){
+  if(device)return 'device:'+device.id
+  // A view-only key cannot request work, so it owns none.
+  const session=slackSession||access
+  if(!session)return
+  if(!signInIds.has(session))signInIds.set(session,randomUUID())
+  return (slackSession?'slack:':'grant:')+signInIds.get(session)
 }
 const loginCodes=localCodes()
 const tunnel=createTunnel({remotePort:port+1})
@@ -646,7 +660,8 @@ function integrationError(error,reason){
 const invalidParent={error:'invalid_parent',reason:'이 대화에서 이어갈 수 있는 완료된 개발 작업을 선택하세요.'}
 function continuationSource(job,root,preflight=false){
   const parent=jobs.find(j=>j.id===job.continueFrom)
-  if(!canContinue(parent,job)||!parent.dir||porting.has(parent.id)||!parent.steps.some(s=>s.role==='개발'&&s.status==='완료'))
+  // Requesters share one project, but not each other's unfinished work.
+  if(!canContinue(parent,job)||job.remote&&!sameOwner(parent,job.owner)||!parent.dir||porting.has(parent.id)||!parent.steps.some(s=>s.role==='개발'&&s.status==='완료'))
     throw new WorkspaceError(invalidParent.error,invalidParent.reason)
   const diff=readPatch(parent)
   if(!diff.length)throw new WorkspaceError('empty')
@@ -682,6 +697,14 @@ function isEditableJob(job){
   if(!job||job.chat||job.mode==='Discuss'||job.mode==='Chat')return false
   if(job.resolve||job.boardTasks?.length)return true
   return Boolean(String(job.prompt||'').trim())&&!readOnlyRequest(job.prompt)
+}
+
+// A run cut short says nothing about the change, so there is nothing in it for an AI to fix.
+const testsTimedOut=validation=>validation?.tests?.timedOut===true
+const TIMEOUT_WORDS=/(?:제한\s*시간(?:\([^)]*\))?|시간)(?:을|를|이)?\s*초과(?:로\s*인한|로|하여|했습니다|했음|됨)?|time(?:d|s)?[\s-]?out|실패(?:했습니다|했음|함)?/gi
+function onlyTimeout({reason,item,more}){
+  const about=text=>aboutTestsOnly(String(text||'').replace(/npm\s+(?:run\s+)?test(?=[가-힣])/gi,'테스트').replace(TIMEOUT_WORDS,/[가-힣]/.test(text)?' 미확인 ':' unconfirmed '))
+  return !more&&/테스트|test/i.test(reason+' '+(item||''))&&about(reason)&&(!item||about(item))
 }
 
 async function runVerify(job,signal=controllers.get(job.id)?.signal){
@@ -978,16 +1001,18 @@ async function start(job,controller,ticket){
       return !controller.signal.aborted&&result.ok?lowerUntested(step.verdicts,validation):null
     }
     const fixLimit=maxFixPasses(job.depth,Boolean(job.risky))
+    // Findings an AI can act on. One that only repeats a test timeout stays open but starts no repair.
+    const fixable=()=>judged.filter(v=>v.status==='미충족'&&!(testsTimedOut(reviewed)&&onlyTimeout(v)))
     const assignRepair=(review,pass,initialValidation)=>{
       const paused=health.snapshot()
-      return repairAssignment(job,rank(job),name=>permittedFor(job,name)&&!paused[name],{review,pass,verdicts:judged,initialValidation})
+      return repairAssignment(job,rank(job),name=>permittedFor(job,name)&&!paused[name],{review,pass,verdicts:fixable(),initialValidation})
     }
-    if(lastReview&&fixLimit>0&&judged.some(v=>v.status==='미충족')&&(!job.remote||job.directRequest)&&!over(job)){
-      for(let pass=0;pass<fixLimit&&judged.some(v=>v.status==='미충족')&&!controller.signal.aborted&&!over(job);pass++){
+    if(lastReview&&fixLimit>0&&fixable().length&&(!job.remote||job.directRequest)&&!over(job)){
+      for(let pass=0;pass<fixLimit&&fixable().length&&!controller.signal.aborted&&!over(job);pass++){
         const assignment=assignRepair(true,pass)
         if(!assignment)break
         const {name,handoff}=assignment
-        const critique=judged.filter(v=>v.status==='미충족').map(v=>'[미충족] '+v.reason).join('\n').slice(0,4000)
+        const critique=fixable().map(v=>'[미충족] '+v.reason).join('\n').slice(0,4000)
         const fixed=await run({...job,mode:name,resuming:true,prompt:job.prompt+'\n\n교차 검토에서 아래 [미충족] 사항이 지적되었습니다. 해당 부분만 정확히 수정하세요:\n'+critique},
           save,[name],call,health,{signal:controller.signal,context,handoff,editRole:'수정',over:()=>over(job)})
         checked=undefined
@@ -1008,10 +1033,12 @@ async function start(job,controller,ticket){
       }else if(!job.validation.ok){
         // A failing test is worth one repair at every depth; Thorough allows a second.
         const repairLimit=Math.max(1,maxFixPasses(job.depth,Boolean(job.risky)))
-        if(!job.remote&&job.repair===true&&!over(job)){
+        if(testsTimedOut(job.validation)){
+          status='검증 실패'
+        }else if(!job.remote&&job.repair===true&&!over(job)){
           const initialValidation=job.validation
           let repaired=false
-          for(let pass=0;pass<repairLimit&&!job.validation.ok&&!controller.signal.aborted&&!over(job);pass++){
+          for(let pass=0;pass<repairLimit&&!job.validation.ok&&!testsTimedOut(job.validation)&&!controller.signal.aborted&&!over(job);pass++){
             const assignment=assignRepair(false,pass,initialValidation)
             if(!assignment)break
             const {name,handoff}=assignment
@@ -1049,7 +1076,7 @@ async function start(job,controller,ticket){
       if(next.text)job.directives.push(next.text)
       if(riskyPrompt(next.text))job.risky=true
       const follow={...job,mode:agent,model:'',resuming:true,effort:next.effort||job.effort,
-        prompt:[job.prompt,...job.directives.slice(-6),'직전 결과 '+(job.steps.at(-1)?.text||'').slice(-1400),job.validation?.summary].join('\n')}
+        prompt:[job.prompt,...job.directives.slice(-6),'직전 결과 '+(job.steps.at(-1)?.text||'').slice(-1400),testsTimedOut(job.validation)?'':job.validation?.summary].join('\n')}
       save()
       status=await run(follow,save,[agent],call,health,{signal:controller.signal,context,over:()=>over(job)})
       if(status==='완료'){
@@ -1058,6 +1085,7 @@ async function start(job,controller,ticket){
         save()
       }
     }
+    if(status==='검증 실패'&&testsTimedOut(job.validation))job.note='테스트가 제한 시간을 초과했습니다. 시간 초과는 자동 수정하지 않습니다.'
     job.status=controller.signal.aborted?'중단':status
   }catch(e){
     console.error(e.message)
@@ -1124,7 +1152,7 @@ async function start(job,controller,ticket){
       const names=job.trial?measuredProviders:[...new Set(job.steps.map(s=>s.name))]
       const started=job.started
       const finish=Promise.all([measure(names.filter(name=>name!=='Claude')),claudeAfter]).then(([after,freshClaude])=>{
-        if(shuttingDown||job.started!==started)return
+        if(shuttingDown&&!scheduledStop||job.started!==started)return
         if(ticket!==measurement){job.meter={reason:'동시 실행'};save();return}
         Object.assign(quota,after)
         if(freshClaude)after.Claude=freshClaude
@@ -1133,6 +1161,7 @@ async function start(job,controller,ticket){
         job.weekUsed=quotaChange(before,after,job.steps,'week')
         save()
       }).catch(()=>{if(job.started===started)job.meter={reason:'조회 실패'};try{save()}catch{/* the reading is optional */}})
+      measured=Promise.allSettled([measured,finish]).then(()=>{})
       if(job.trial)await finish
     }
     // A scheduled restart begins as its last job ends, so shutdown waits for these to be sent.
@@ -1141,20 +1170,25 @@ async function start(job,controller,ticket){
     if(!shuttingDown)queue.pump()
   }
 }
-let shuttingDown=false,alerts
+let shuttingDown=false,scheduledStop=false,alerts,measured
 function shutdown(scheduled=false){
   if(shuttingDown)return
   shuttingDown=true
+  scheduledStop=scheduled
   restart.cancel()
-  claudeQuota.stop()
+  // A scheduled restart begins as its last job ends, while that job's usage is still being read.
+  const readings=scheduled?measured:undefined
+  if(readings)void readings.then(()=>claudeQuota.stop())
+  else claudeQuota.stop()
   queue.close()
   void closeScreens().catch(()=>{})
   tunnel.stop()
   void stopAllPreviews(350).catch(()=>{})
   for(const controller of controllers.values())controller.abort()
   const notice=slack.notifyServer('stop',scheduled)
+  // Nothing waited for below can hold up the exit longer than this.
   setTimeout(()=>process.exit(),6500)
-  setTimeout(()=>void Promise.allSettled([notice,alerts]).finally(()=>process.exit()),500)
+  setTimeout(()=>void Promise.allSettled([notice,alerts,readings]).finally(()=>process.exit()),500)
 }
 process.on('SIGTERM',()=>shutdown())
 process.on('SIGINT',()=>shutdown())
@@ -1273,11 +1307,11 @@ function handler(external){
     const id=localOrOwner?req.headers['x-anthias-view']??config.selected:config.selected
     if(!config.items.some(p=>p.id===id))return reply(409,{error:'project'})
     // The authorized project stays fixed while reading the body or awaiting tools.
-    const requestOwners=external?requestOwnersOf(req,res,device,requester&&(slackSession||access)):['local']
-    return view.run(id,handleView,req,reply,{id,external,device,trusted,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,requester,requestOwners})
+    const identity=external?{owner:ownerOf(device,requester&&slackSession,requester&&access),browser:requestBrowser(req,res)}:{owner:'local'}
+    return view.run(id,handleView,req,reply,{id,external,device,trusted,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,requester,identity})
   }
 
-  async function handleView(req,reply,{id,external,device,trusted,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,requester,requestOwners}){
+  async function handleView(req,reply,{id,external,device,trusted,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,requester,identity}){
     if(!remote&&req.method==='GET'&&req.url.startsWith('/jobs/project/')){
       const job=jobs.find(j=>j.id===req.url.slice('/jobs/project/'.length))
       if(!job||!config.items.some(p=>p.id===job.projectId))return reply(404)
@@ -1323,7 +1357,7 @@ function handler(external){
         sourceDirty:remote?{count:sourceDirty.count}:{count:sourceDirty.count,files:sourceDirty.files},
         routingPolicy:settings.routing,depth:resolveDepth(settings),effort:normalizeEffort(settings.effort),project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
         quotaReasons:{...quotaReasons,Claude:providers.some(p=>p.name==='Claude'&&p.installed&&p.enabled)?claudeQuota.reason():undefined},
-        order:route({prompt:'',remote},current(),learned).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared,{remote,external,requestOwners,requester,access})}
+        order:route({prompt:'',remote},current(),learned).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared,{remote,external,...identity,requester,access})}
       if(remote){
         const {auto,crossReview,fallback,strategy}=settings.routing
         data.routingPolicy={auto,crossReview,fallback,strategy}
@@ -1426,12 +1460,21 @@ function handler(external){
       if(trusted&&req.headers['x-anthias-project']!==viewId())return reply(409)
       const {requestIds}=body
       if(!Array.isArray(requestIds)||requestIds.length>10||!requestIds.every(validRequestId))return reply(400)
-      return reply(200,{requests:requestStatuses(requestIds,requestOwners)})
+      return reply(200,{requests:requestStatuses(requestIds,identity)})
+    }
+    const pinRefusal=()=>{
+      const proof=req.headers['x-anthias-confirm']
+      if(!proof)return 428
+      try{return accessList.confirm(device.id,decodeURIComponent(proof))?0:403}catch{return 403}
     }
     // Restart is server-wide, independent of the project selected on an owner device.
     if(req.url==='/restart'){
       if(!localOrOwner)return reply(403)
       if(shuttingDown)return reply(503,restarting)
+      if(trusted&&needsPin(req.url,body)){
+        const refused=pinRefusal()
+        if(refused)return reply(refused,refused===428?{error:'confirm',reason:'바로 재시작하려면 소유자 확인 암호가 필요합니다.'}:undefined)
+      }
       const plan=!Array.isArray(body)&&restart.schedule(body)
       return plan?reply(200,{restart:plan}):reply(400)
     }
@@ -1454,9 +1497,8 @@ function handler(external){
         }catch{return reply(400)}
       }
       if(needsPin(req.url,body)){
-        const proof=req.headers['x-anthias-confirm']
-        if(!proof)return reply(428)
-        try{if(!accessList.confirm(device.id,decodeURIComponent(proof)))return reply(403)}catch{return reply(403)}
+        const refused=pinRefusal()
+        if(refused)return reply(refused)
       }
     }
     if(device&&!trusted&&req.url!=='/jobs')return reply(403)
@@ -2049,7 +2091,7 @@ function handler(external){
     // A retry may carry a new bearer or a differently serialized body.
     if(body.requestId!==undefined){
       if(!validRequestId(body.requestId))return reply(400)
-      const existing=previousRequest(body,requestOwners,external?secret:'local')
+      const existing=previousRequest(body,identity,external?secret:'local')
       if(existing)return reply(202,{id:existing.id,status:existing.status})
     }
     if(body.resolve!==undefined&&typeof body.resolve!=='boolean')return reply(400,invalidParent)
@@ -2085,12 +2127,10 @@ function handler(external){
        !['Auto','Review','Parallel','Discuss',...available].includes(mode)) return reply(400)
     if(!available.includes(mode)&&!settings.routing.auto)return reply(409)
     const expected=parseExpected(body.expected)
-    const job={chat,recover:!remote&&body.recover===true,repair:!remote&&body.repair===true,id:randomUUID(),projectId:viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),remote,date:Date.now(),steps:[],status:pending}
+    const job={chat,recover:!remote&&body.recover===true,repair:!remote&&body.repair===true,id:randomUUID(),projectId:viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),remote,owner:identity.owner,date:Date.now(),steps:[],status:pending}
     if(body.continueFrom){
       job.continueFrom=body.continueFrom
       if(body.resolve)job.resolve=true
-      // Requesters share one project, but not each other's unfinished work.
-      if(remote&&jobs.find(j=>j.id===job.continueFrom)?.requestedBy!==device?.name)return reply(409,invalidParent)
       try{continuationSource(job,current().root,true)}
       catch(error){return reply(409,integrationError(error,'앞 작업의 변경을 가져오지 못했습니다.'))}
     }
@@ -2126,8 +2166,8 @@ function handler(external){
       job.designId=body.designId
     }
     if(body.requestId){
-      const [requestOwner,requestBrowser]=requestOwners
-      Object.assign(job,{requestId:body.requestId,requestOwner,...(requestBrowser?{requestBrowser}:{})})
+      job.requestId=body.requestId
+      if(identity.browser)job.requestBrowser=identity.browser
     }
     if(device)job.requestedBy=device.name
     if(!remote&&!device&&body.source==='orca')job.source='orca'

@@ -120,6 +120,10 @@ test('서버 오류는 이유를 보여 주고 끝난다',async()=>{
   const busy=await bridge(['restart'],{post:()=>Response.json({error:'restarting',reason},{status:503})})
   assert.equal(busy.code,1)
   assert.equal(busy.err,reason+'\n')
+  // The command cannot send the confirmation password, so the refusal has to say what is missing.
+  const confirm='바로 재시작하려면 소유자 확인 암호가 필요합니다.'
+  const pin=await bridge(['restart','--now'],{post:()=>Response.json({error:'confirm',reason:confirm},{status:428})})
+  assert.deepEqual([pin.code,pin.err,pin.out],[1,confirm+'\n',''])
   const revoked=await bridge(['restart'],{script:['old',()=>Response.json({},{status:401})]})
   assert.equal(revoked.code,1)
   assert.match(revoked.err,/401/)

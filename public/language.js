@@ -235,6 +235,19 @@ Object.assign(en,{
   '쉬운 작업·검토 위주':'simple work and reviews',
   '검토 역할로 활용':'Used for review',
   '테스트 실패':'Tests failed',
+  '테스트 통과':'Tests passed',
+  '테스트 시간 초과':'Tests timed out',
+  '테스트 미실행':'Tests not run',
+  '테스트 실행 오류':'Tests could not run',
+  '테스트 스크립트 없음':'No test script',
+  '구문 검사 실패':'Syntax check failed',
+  '패치 형식 오류':'Patch format error',
+  '충돌 표시 남음':'Conflict markers remain',
+  '검증 중단':'Checks stopped',
+  '검사 대상 없음':'Nothing to check',
+  'package.json 없음':'No package.json',
+  'package.json 오류':'Invalid package.json',
+  '테스트가 제한 시간을 초과했습니다. 시간 초과는 자동 수정하지 않습니다.':'The tests ran out of time. Anthias does not auto-fix a timeout.',
   '자동 검증 실패':'Automatic validation failed',
   '재검토 후 미충족':'Requirements still unmet after re-review',
   '보존 무시하고 다시 실행':'Rerun ignoring reserve',
@@ -256,6 +269,8 @@ Object.assign(en,{
   '보존 한도를 무시할 AI는 사용 가능한 AI 이름의 배열이어야 합니다.':'AIs to ignore reserve for must be an array of available AI names.',
   '재시작 예약됨':'Restart scheduled',
   '재시작 취소':'Cancel restart',
+  '바로 재시작하려면 소유자 확인 암호가 필요합니다.':'Restarting right away needs the owner confirmation password.',
+  '소유자 확인 · 등록할 때 지정한 암호':'Owner confirmation · Password you set when registering this device',
   '재시작 예약을 취소하지 못했습니다.':'Could not cancel the scheduled restart.',
   '서버 재시작이 예정되어 있습니다. 재시작 후 다시 요청해 주세요.':'A server restart is scheduled. Please try again after the restart.',
   '재시작이 예약되어 있어 새 작업은 대기열에 들어가며 재시작 후 시작됩니다.':'A restart is scheduled. New tasks will be queued and start after the restart.',
@@ -439,6 +454,11 @@ export function translate(value){
   if((m=/^(\S+) 계정 로그인 필요$/.exec(value)))return m[1]+' sign-in required'
   if((m=/^(\d+)턴 · 결정 (\d+)$/.exec(value)))return m[1]+' turns · '+m[2]+' decisions'
   if((m=/^미확인 항목 (\d+)건$/.exec(value)))return m[1]==='1'?'1 unconfirmed item':m[1]+' unconfirmed items'
+  if((m=/^(\d+)개 파일$/.exec(value)))return m[1]==='1'?'1 file':m[1]+' files'
+  if((m=/^문제 (\d+)건$/.exec(value)))return m[1]==='1'?'1 issue':m[1]+' issues'
+  // The test output below the first line stays as it was printed.
+  if((m=/^프로젝트 테스트\(npm test\) 제한 시간\((\d+)초\)을 초과했습니다\.(\n[\s\S]*)?$/.exec(value)))return `Project tests (npm test) went over the ${m[1]}-second limit.${m[2]||''}`
+  if((m=/^프로젝트 테스트\(npm test\) 실패 \(종료 코드 (\S+)\)(\n[\s\S]*)?$/.exec(value)))return `Project tests (npm test) failed (exit code ${m[1]})${m[2]||''}`
   if((m=/^외 (\d+)건$/.exec(value)))return 'and '+m[1]+' more'
   if((m=/^외 (\d+)개$/.exec(value)))return 'and '+m[1]+' more'
   if((m=/^원본에 커밋하지 않은 변경 (\d+)개가 있습니다\. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다\.$/.exec(value)))return `The original repository has ${m[1]} uncommitted ${m[1]==='1'?'change':'changes'}. AI works from the last commit, and you will need to clean up before applying.`
