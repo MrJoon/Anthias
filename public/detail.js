@@ -4,7 +4,7 @@ import {english,label as tr} from './language.js'
 import {efforts,isEditableRequest,models,publishBlock} from './planner.js'
 export {isEditableRequest}
 import {depthLabel,difficultyLabel} from './depth.js'
-import {slotBlockReason} from './conductor.js'
+import {formatLocalTime,slotBlockReason} from './conductor.js'
 
 // The task detail page reads conclusion first, then evidence, then technical data.
 const EVIDENCE=['계획','검토','재검토']
@@ -264,6 +264,80 @@ export function heldLine(entry){
   return `${name}${topicParticle(name)} 보존 한도(${reserve}%, 지금 기준 ${floor}%, 남은 ${remaining}%)로 이번 작업에서 빠졌습니다.`
 }
 
+export function excludedLine(entry,held){
+  if(!entry||typeof entry!=='object')return ''
+  const name=typeof entry.name==='string'?entry.name.trim():''
+  if(!name)return ''
+  const reason=typeof entry.reason==='string'?entry.reason.trim():''
+  const detail=typeof entry.detail==='string'?entry.detail.trim():''
+  const clock=formatLocalTime(entry.until)
+  if(reason==='reserve'){
+    const reserveText=heldLine(held)
+    if(reserveText)return reserveText
+    return `${name} · ${detail||'보존 한도 적용 중'}`
+  }
+  if(reason==='auth'){
+    return [name,'인증 만료',clock?`해제 ${clock}`:'','설정 → AI 도구에서 연결 검사'].filter(Boolean).join(' · ')
+  }
+  if(reason==='exhausted'){
+    return [name,'한도 소진',clock?`초기화 ${clock}`:''].filter(Boolean).join(' · ')
+  }
+  if(reason==='paused'){
+    return [name,'일시정지',clock?`해제 ${clock}`:''].filter(Boolean).join(' · ')
+  }
+  if(reason==='denied'){
+    return `${name} · 최근 권한 거부로 후순위`
+  }
+  if(reason==='disabled'){
+    return `${name} · 꺼짐 · 설정에서 켜기`
+  }
+  if(reason==='policy'){
+    return `${name} · 배정 정책으로 제외 · 설정에서 배정 정책 확인`
+  }
+  return [name,detail||'이번 작업에서 제외됨',clock?`해제 ${clock}`:''].filter(Boolean).join(' · ')
+}
+
+function collectExcluded(job){
+  if(!job||typeof job!=='object')return []
+  const heldByName=new Map()
+  if(Array.isArray(job.held)){
+    for(const entry of job.held){
+      const name=typeof entry?.name==='string'?entry.name.trim():''
+      if(name&&!heldByName.has(name)&&heldLine(entry))heldByName.set(name,entry)
+    }
+  }
+  const items=[]
+  const seen=new Set()
+  if(Array.isArray(job.excluded)){
+    for(const entry of job.excluded){
+      const name=typeof entry?.name==='string'?entry.name.trim():''
+      if(!name||seen.has(name))continue
+      const reason=typeof entry.reason==='string'?entry.reason.trim():''
+      const held=reason==='reserve'?heldByName.get(name):undefined
+      const text=excludedLine(entry,held)
+      if(!text)continue
+      seen.add(name)
+      items.push({name,reason:reason||'unknown',text,isReserve:reason==='reserve'})
+    }
+  }
+  for(const [name,entry] of heldByName){
+    if(seen.has(name))continue
+    const text=heldLine(entry)
+    if(!text)continue
+    seen.add(name)
+    items.push({name,reason:'reserve',text,isReserve:true})
+  }
+  return items
+}
+
+export function excludedLines(job){
+  return collectExcluded(job).map(item=>item.text)
+}
+
+export function hasReserveExclusion(job){
+  return collectExcluded(job).some(item=>item.isReserve)
+}
+
 export const canSubmitJobs=state=>Boolean(state&&(!state.remote||(state.grant&&!state.requestsBlocked)))
 
 export function isRerunBlocked(state,job){
@@ -276,7 +350,8 @@ export function isRerunBlocked(state,job){
 export function mergedIgnoreReserve(job){
   const existing=Array.isArray(job?.ignoreReserve)?job.ignoreReserve:[]
   const held=Array.isArray(job?.held)?job.held.map(h=>h?.name):[]
-  return [...new Set([...existing,...held].filter(n=>typeof n==='string'&&n.trim()))]
+  const reserved=Array.isArray(job?.excluded)?job.excluded.filter(e=>e?.reason==='reserve').map(e=>e?.name):[]
+  return [...new Set([...existing,...held,...reserved].filter(n=>typeof n==='string'&&n.trim()))]
 }
 
 const VALID_STRATEGIES=new Set(['balanced','quality','economy','quota','custom'])
@@ -428,13 +503,18 @@ export function renderFailureGuidance(parent,job,{onAction}={}){
 }
 
 export function renderHeld(parent,job,{canRerun=false,disabled=false,onRerun}={}){
-  const lines=Array.isArray(job?.held)?job.held.map(heldLine).filter(Boolean):[]
-  if(!lines.length)return null
+  const items=collectExcluded(job)
+  if(!items.length)return null
+  const hasReserve=items.some(item=>item.isReserve)
+  const hasOther=items.some(item=>!item.isReserve)
   const box=add(parent,'section','held-notice')
-  box.setAttribute('aria-label',tr('보존 한도 안내'))
+  box.setAttribute('aria-label',tr(hasOther?'제외된 AI 안내':'보존 한도 안내'))
   const list=add(box,'div','held-lines')
-  for(const text of lines)add(list,'p','held-line',tr(text))
-  if(canRerun){
+  for(const item of items){
+    const line=add(list,'p','held-line',tr(item.text))
+    line.dataset.reason=item.reason
+  }
+  if(canRerun&&hasReserve){
     const btn=add(box,'button','light held-rerun',tr('보존 무시하고 다시 실행'))
     btn.type='button'
     btn.disabled=Boolean(disabled)
@@ -454,6 +534,7 @@ export function renderHeld(parent,job,{canRerun=false,disabled=false,onRerun}={}
   }
   return box
 }
+export const renderExcluded=renderHeld
 
 // Remember what the user opened or closed across refreshes; a stage that starts running opens once.
 export function rememberOpen(list){

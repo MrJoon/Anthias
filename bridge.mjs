@@ -7,6 +7,7 @@ import {pathToFileURL} from 'node:url'
 import {localLink,openBrowser,readLocalKey} from './local-auth.js'
 import {canContinue,readOnlyRequest} from './public/planner.js'
 import {statusLabel} from './public/allocation.js'
+import {heldLine} from './public/detail.js'
 import {evaluateQuality} from './verify.js'
 import {agents} from './providers/index.js'
 import {failureGuidance} from './failure-guidance.js'
@@ -29,7 +30,7 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
          바로 뒤 인수가 AI 이름(${AI_NAMES.join(', ')})만 쉼표로 이은 목록일 때만 이름으로 읽고, 아니면 요청 내용으로 봅니다.
          --ignore-reserve=이름,... 형식은 항상 이름으로 읽습니다. 요청이 AI 이름으로 시작하면 이 형식이나 -- 로 구분하세요.
   sessions           대화의 상태와 최근 작업 ID 보기
-  status <작업 ID>   담당 AI, 단계, 대기 이유, 미충족 수, 중단 원인과 다음 행동 보기
+  status <작업 ID>   담당 AI, 단계, 대기 이유, 빠진 AI와 해결 방법, 미충족 수, 중단 원인과 다음 행동 보기
   wait   <작업 ID> [--timeout <초>] [--json]   작업이 끝날 때까지 기다리기
          ask와 wait의 종료 코드 3: 브리지 대기 시간(--timeout)만 초과했습니다. 서버 작업은 중단되지 않습니다.
          작업 실패, 서버의 시간 종료, 연결 오류는 종료 코드 1입니다.
@@ -174,6 +175,7 @@ function jobStatus(job,worker){
   if(!steps.length&&job.steps?.length)steps.push(job.steps.at(-1))
   const status={id:job.id,projectId:job.projectId,session:job.session||'기본',status:job.status,label:statusLabel(job),mode:job.mode,
     steps:steps.map(({name,role,status})=>({name,role,status})),waiting:waitingReason(job),unmet:unmetCount(job)}
+  for(const key of ['excluded','held'])if(listed(job[key]).length)status[key]=job[key]
   if(RUNNING.has(job.status))return {...status,command:waitCommand(job.id)}
   // Older servers have no guidance. Use the shared reason fallback without granting any actions.
   const guidance=job.guidance??failureGuidance(job)
@@ -184,6 +186,34 @@ function jobStatus(job,worker){
   const command=!worker&&actions.includes('retry')?retryCommand(job):undefined
   const webActions=actions.filter(id=>id!=='retry'||!command)
   return {...status,guidance:{reason,actions},command,webActions}
+}
+
+const listed=value=>Array.isArray(value)?value.filter(e=>typeof e?.name==='string'&&e.name.trim()):[]
+function clockTime(at,now){
+  const date=new Date(at),time=date.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+  // A weekly reset can be days away, so the time alone would read as today.
+  return date.toDateString()===new Date(now).toDateString()?time:`${date.getMonth()+1}월 ${date.getDate()}일 ${time}`
+}
+const EXCLUDED_TEXT={
+  auth:()=>'인증 만료 · 설정 → AI 도구에서 연결 검사',
+  exhausted:at=>'한도 소진'+(at?' · 초기화 '+at:''),
+  paused:at=>'일시정지'+(at?' · 해제 '+at:''),
+  denied:()=>'최근 권한 거부로 후순위',
+  disabled:()=>'꺼짐 · 설정에서 켜기',
+  policy:()=>'배정 정책으로 제외 · 설정에서 배정 정책 확인',
+  reserve:()=>'보존 한도로 이번 작업에서 제외',
+}
+// One line per AI. Older tasks have only held, and newer ones repeat those AIs in excluded.
+function excludedLines(job,now){
+  const held=new Map(listed(job.held).map(e=>[e.name,e])),entries=new Map()
+  for(const entry of [...listed(job.excluded),...[...held.keys()].map(name=>({name,reason:'reserve'}))])
+    if(!entries.has(entry.name))entries.set(entry.name,entry)
+  return [...entries.values()].map(({name,reason,until,detail})=>{
+    const line=reason==='reserve'&&heldLine(held.get(name))
+    if(line)return '빠진 AI · '+line
+    const text=Object.hasOwn(EXCLUDED_TEXT,reason)?EXCLUDED_TEXT[reason](Number.isFinite(until)?clockTime(until,now):''):detail||'이유 확인 불가'
+    return `빠진 AI · ${name} · ${text}`
+  })
 }
 
 const isHeld=job=>job.status==='통합 보류'
@@ -489,6 +519,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
           print(`[${status.label}] ${status.session} · ${status.mode||'-'} · ${id} · 미충족 ${status.unmet}건`)
           for(const step of status.steps)print(`- ${step.name||'-'} · ${step.role||'-'} · ${step.status}`)
           if(status.waiting)print('대기 이유 · '+(waitingLabel[status.waiting]||status.waiting))
+          for(const line of excludedLines(job,now()))print(line)
           if(status.guidance?.reason)print('원인 · '+status.guidance.reason)
           if(status.command)print((status.guidance?'다시 실행 예시':'이어서 기다리기')+': '+status.command)
           if(status.webActions?.length)print('웹 화면에서 할 수 있는 일 · '+status.webActions.map(id=>actionLabels.get(id)).join(', '))

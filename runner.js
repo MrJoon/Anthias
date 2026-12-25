@@ -168,6 +168,41 @@ export class AgentHealth {
   }
 }
 
+// Why an AI was left out of a task, most decisive first. Only the first reason is kept.
+const EXCLUSIONS=['disabled','policy','auth','exhausted','paused','reserve','denied']
+const QUOTA_WINDOWS=['five','week','planRemaining']
+// State of one AI -> {name,reason,until?,detail}. until is epoch milliseconds, like AgentHealth.
+// The text is fixed: raw CLI output and saved setting values never reach the task record.
+export function exclusion({name,enabled=true,policy,status,quota,effective=quota,pause,reserve,denied},now=Date.now()){
+  const entry=(reason,detail,until)=>({name,reason,...(Number.isFinite(until)&&until>now?{until}:{}),detail})
+  if(!enabled)return entry('disabled','설정에서 꺼짐')
+  if(policy)return entry('policy',policy)
+  const spent=q=>QUOTA_WINDOWS.filter(key=>Number.isFinite(q?.[key])&&q[key]<=0)
+  // Signing in again is up to the user, so only a pause after a failed call has an end.
+  if(status&&!['사용 가능','한도 소진'].includes(status))
+    return entry('auth',status==='확인 필요'?'연결 확인 필요':'로그인 확인 필요')
+  if(pause?.reason==='인증 필요')return entry('auth','인증 실패로 일시정지',pause.until)
+  if(status==='한도 소진'||spent(quota).length){
+    // Usable again only once every used-up window has reset.
+    const resets=spent(quota).map(key=>quota[(key==='planRemaining'?'plan':key)+'ResetAt'])
+    return entry('exhausted','사용 한도 소진',resets.length&&resets.every(at=>at>now)?Math.max(...resets):undefined)
+  }
+  if(spent(effective).length)return entry('exhausted','진행 중인 작업의 예상 사용량을 빼면 남은 한도 없음')
+  if(pause)return entry('paused','한도 도달로 일시정지',pause.until)
+  if(reserve)return entry('reserve',reserve)
+  if(denied)return entry('denied','최근 권한 거부로 후순위')
+}
+// Keeps one entry per AI. The same reason seen again replaces the entry, so its time stays current.
+export function mergeExcluded(list,entries){
+  const merged=[...(list||[])]
+  for(const entry of entries){
+    const at=merged.findIndex(e=>e.name===entry.name)
+    if(at===-1)merged.push(entry)
+    else if(EXCLUSIONS.indexOf(entry.reason)<=EXCLUSIONS.indexOf(merged[at].reason))merged[at]=entry
+  }
+  return merged
+}
+
 export function recentDialogue(job,history,empty='\n이전 대화가 없습니다. 필요한 맥락을 짧게 물어보세요.'){
   const messages=history.filter(j=>j.id!==job.id && j.projectId===job.projectId &&
     j.session===job.session && !!j.remote===!!job.remote && j.status==='완료' && j.date<=job.date)

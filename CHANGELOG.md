@@ -41,6 +41,7 @@
 - An unexpected error while a task runs is now saved with the task as a short reason instead of appearing only in the server console. Stack traces, file paths, addresses and secrets are left out, and unfamiliar system errors become a general message that points to the server log.
 - Slack and other webhook alerts for a stopped task add the reason when it says more than the status, such as `Reason: Codex usage limit reached`.
 - `node bridge.mjs status` shows why a task stopped and what to do next: a `wait` command for a running task, a sample command to retry when the terminal can send the same request, and a list of actions to use on the web for the rest.
+- When an AI is skipped because of an expired sign-in, exhausted quota, pause, recent permission denial, being turned off in Settings or a routing policy exclusion, one line per AI now shows the reason and next step below the chat answer, in task details and in `node bridge.mjs status` (and under `excluded` in `--json`). When multiple reasons apply to the same AI, only the most decisive one is shown; tasks that choose a specific AI directly do not record exclusions. The existing quota reserve notice, `held` compatibility and **Rerun ignoring reserve** button remain unchanged.
 - One automatic fix and a second review when a reviewer reports an unmet requirement.
 - Separate design defaults, Google Stitch Canvas requests, and Claude HTML designs rendered locally without publishing.
 - Mobile project creation and uploads, device access, approval and recovery, and private webhook destinations.

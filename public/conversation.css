@@ -761,10 +761,11 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #continueChoice button{min-width:44px;min-height:44px;max-width:100%;padding:4px 6px;font-size:13px;white-space:normal;overflow-wrap:anywhere;color:var(--quiet)}
 #continueChoice button[aria-pressed=true]{color:var(--brand);font-weight:700;text-decoration:underline;text-underline-offset:4px}
 .mode-hint{margin:6px 0 0;font-size:12px;color:var(--quiet);line-height:1.45}
-.held-notice{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn-text) 24%,transparent);font-size:13px;line-height:1.45}
+.held-notice{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn-text) 24%,transparent);font-size:13px;line-height:1.45;min-width:0;overflow-wrap:anywhere}
 .held-lines{flex:1 1 240px;min-width:0;display:grid;gap:4px}
-.held-line,#jobs .held-notice .held-line{margin:0;font-size:13px;color:var(--ink);overflow-wrap:anywhere}
+.held-line,#jobs .held-notice .held-line{margin:0;font-size:13px;color:var(--ink);overflow-wrap:anywhere;word-break:keep-all}
 #messages .held-notice .held-rerun,#jobs .held-notice .held-rerun{flex:none;padding:6px 12px;min-height:36px;border-radius:9px;font-size:13px;font-weight:600;color:var(--brand);background:var(--paper);border:1px solid var(--line)}
+#messages .held-notice .held-rerun:focus-visible,#jobs .held-notice .held-rerun:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 #messages .held-notice .held-rerun:disabled,#jobs .held-notice .held-rerun:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:760px){
   #messages .held-notice .held-rerun,#jobs .held-notice .held-rerun{min-height:44px}

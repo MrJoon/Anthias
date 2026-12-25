@@ -29,7 +29,7 @@ import {prepare,prepareContinuation,readPatch,lanePatch,holdReport,stamp,settle,
 import {metrics,isSynced} from './metrics.js'
 import {discover,providerStatus,verify} from './providers.js'
 import {categories,learn,recommend,classify,reactionTarget} from './public/routing.js'
-import {AgentHealth,agents,run,recentDialogue,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
+import {AgentHealth,agents,run,exclusion,mergeExcluded,recentDialogue,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
 import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock,autoReview,nonEditJob,readOnlyRequest,workLevel} from './public/planner.js'
 import {applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from './public/depth.js'
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
@@ -244,7 +244,31 @@ function heldFor(job){
   const paused=health.snapshot(),effective=allowance(quota,jobs,job.id),reserves=reservesFor(job)
   return permitted(job).filter(n=>!paused[n]&&canSpend(effective[n],job.floor)).map(n=>heldEntry(n,effective[n],reserves[n])).filter(Boolean)
 }
+const RESERVE_DETAIL='보존 한도 적용 중'
+// Why one AI is left out of this task, or nothing if it is not. The task's own floor is not a reason.
+function exclusionFor(job,name,{source=quota,reserve=reservesFor(job)[name],denied=false}={}){
+  const provider=providers.find(p=>p.name===name)
+  if(!provider?.installed)return
+  const effective=allowance(source,jobs,job.id)[name],rules=settings.routing
+  const policy=candidates([name],rules,job).length?'':!rules.auto?'자동 배정 꺼짐':
+    rules.excluded.includes(name)?'자동 배정에서 제외':
+    job.remote&&rules.remoteExcluded.includes(name)?'원격 작업에서 제외':'예약·대기열 작업에서 제외'
+  const measured=[effective?.five,effective?.week,effective?.planRemaining].some(Number.isFinite)
+  const entry=exclusion({name,enabled:settings.enabled[name]!==false,policy,status:provider.status,quota:source[name],effective,
+    pause:health.snapshot()[name],reserve:reserveAllows(effective,reserve)?'':measured?RESERVE_DETAIL:'잔여량 미확인으로 보존 한도 적용',denied})
+  if(['reserve','denied'].includes(entry?.reason)&&!canSpend(effective,job.floor))return
+  return entry
+}
+function addExcluded(job,entries){
+  // Work given to one AI by name has nobody left out. A chat only names the default AI.
+  if(!job.chat&&Object.hasOwn(agents,job.mode))return
+  const found=entries.filter(Boolean)
+  if(found.length)job.excluded=mergeExcluded(job.excluded,found)
+}
+const exclude=(job,ran,deferred=[])=>
+  addExcluded(job,providers.filter(p=>!ran.has(p.name)).map(({name})=>exclusionFor(job,name,{denied:deferred.includes(name)})))
 function addHeld(job,entries){
+  addExcluded(job,entries.map(({name})=>({name,reason:'reserve',detail:RESERVE_DETAIL})))
   const fresh=entries.filter(e=>!job.held?.some(h=>h.name===e.name))
   if(fresh.length)job.held=[...(job.held||[]),...fresh]
 }
@@ -252,6 +276,11 @@ function dropHeld(job,name){
   const rest=job.held?.filter(h=>h.name!==name)
   if(rest?.length)job.held=rest
   else delete job.held
+}
+function dropExcluded(job,name){
+  const rest=job.excluded?.filter(e=>e.name!==name)
+  if(rest?.length)job.excluded=rest
+  else delete job.excluded
 }
 const validIgnoreReserve=names=>names===undefined||Array.isArray(names)&&names.every(n=>available.includes(n))
 const invalidIgnoreReserve={error:'invalid_ignore_reserve',reason:'보존 한도를 무시할 AI는 사용 가능한 AI 이름의 배열이어야 합니다.'}
@@ -572,14 +601,18 @@ async function start(job,controller,ticket){
   const firstStep=job.steps.length
   // Later rankings (split tasks, reviews, repairs) can also lose an AI. One that already did part of
   // this run was not left out.
-  const hold=()=>{
+  const ran=new Set()
+  const hold=(deferred=[])=>{
     // Work given to one AI by name has nobody left out.
     if(available.includes(job.mode))return
+    // An AI that did run shows its own outcome in the steps.
+    exclude(job,ran,deferred)
     addHeld(job,heldFor(job).filter(({name})=>!job.steps.slice(firstStep).some(s=>s.name===name&&['완료','실행 중'].includes(s.status))))
   }
   const rank=request=>{
-    hold()
-    return route({...request,remote:job.remote,when:job.when,id:job.id,floor:job.floor,strategy:job.strategy,ignoreReserve:job.ignoreReserve},project)
+    const rows=route({...request,remote:job.remote,when:job.when,id:job.id,floor:job.floor,strategy:job.strategy,ignoreReserve:job.ignoreReserve},project)
+    hold(rows.filter(r=>r.deferred).map(r=>r.name))
+    return rows
   }
   const timer=job.deadline?setTimeout(()=>controller.abort(),Math.max(0,job.deadline-Date.now())):null
   let before
@@ -673,6 +706,10 @@ async function start(job,controller,ticket){
       const files=job.attachments
       const talk=files?(name,prompt,dir,selection,options)=>invoke(name,prompt+attachmentPrompt(files,dir),dir,selection,{...options,images:imagePaths(files,dir)}):invoke
       job.status=await run(job,save,fallbackPool,talk,health,{signal:controller.signal,context,fallbackOnLimit:job.fallback,fallback:job.fallback,reactionTarget:reactTarget})
+      const replied=new Set(job.steps.slice(firstStep).map(s=>s.name))
+      for(const name of replied)dropExcluded(job,name)
+      // A default AI that is still paused is skipped without a step of its own.
+      if(job.fallback&&replied.size&&(!replied.has(job.mode)||job.steps.slice(firstStep).some(s=>s.status==='한도 도달')))exclude(job,replied)
       // The chat AI is chosen by name, so others are only left out once a replacement was needed.
       if(job.fallback&&job.steps.slice(firstStep).some(s=>s.status==='한도 도달'))addHeld(job,heldFor(job).filter(({name})=>name!==job.mode))
       return
@@ -694,6 +731,7 @@ async function start(job,controller,ticket){
         if(!spendable||!reserveAllows(effective[name],reserve)){
           const entry=spendable&&heldEntry(name,effective[name],reserve)
           if(entry)addHeld(job,[entry])
+          else if(!ran.has(name))addExcluded(job,[exclusionFor(job,name,{source:measured,reserve})])
           return {ok:false,policy:true,limited:true,text:'보존 한도 도달 또는 잔여량 미확인'}
         }
         if(controller.signal.aborted||over(job))return {ok:false,policy:true,text:'작업 중단 또는 예산 도달'}
@@ -703,6 +741,8 @@ async function start(job,controller,ticket){
       }
       // Recovery and repairs can still call an AI that was held back earlier.
       dropHeld(job,name)
+      dropExcluded(job,name)
+      ran.add(name)
     }
     const call=async(name,prompt,dir,selection,options)=>{
       // One lane of a split task cannot tell whether the whole goal is met.
@@ -1791,6 +1831,7 @@ function handler(external){
         if(ignoreReserve?.length)job.ignoreReserve=ignoreReserve
         else delete job.ignoreReserve
         delete job.held
+        delete job.excluded
         if(job.status==='예산 도달'||job.status==='중단'||over(job))job.budgetStart=job.steps.length
         // A later review of the new request must not silently erase earlier open findings.
         // A crash leaves no quality record, so read the verdicts from the steps when needed.
@@ -1935,7 +1976,10 @@ function handler(external){
     if(device)job.requestedBy=device.name
     if(!remote&&!device&&body.source==='orca')job.source='orca'
     if(chatFallbackFrom)job.note=chatFallbackFrom+' 한도 소진으로 '+mode+'로 대체 대화했습니다.'
-    if(chatFallbackFrom)addHeld(job,heldFor(job).filter(({name})=>name!==mode))
+    if(chatFallbackFrom){
+      exclude(job,new Set([mode]))
+      addHeld(job,heldFor(job).filter(({name})=>name!==mode))
+    }
     if(body.attachments?.length){
       if(remote&&!access.direct)return reply(403)
       job.hasAttachment=true

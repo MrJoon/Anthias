@@ -8,9 +8,9 @@ const done={projectId:'p',session:'기본',status:'완료',mode:'Auto',steps:[{n
 const parent={...done,id:parentId,date:1,changed:true,baseCommit:'b',dir:'/work/a'}
 
 // A fake server that checks ignoreReserve the way POST /jobs does.
-async function bridge(args,{available=['Codex','Grok'],job=done,remote=false,sourceDirty}={}){
+async function bridge(args,{available=['Codex','Grok'],job=done,remote=false,sourceDirty,now=Date.now}={}){
   let out='',err='',body,errAtSubmit
-  const code=await runBridge(args,{baseUrl:'http://127.0.0.1:4317',apiKey:'',localKey:'',worker:false,sleep:async()=>{},
+  const code=await runBridge(args,{baseUrl:'http://127.0.0.1:4317',apiKey:'',localKey:'',worker:false,sleep:async()=>{},now,
     stdout:{write:text=>{out+=text}},stderr:{write:text=>{err+=text}},
     fetchImpl:async(url,init)=>{
       const path=new URL(url).pathname
@@ -199,4 +199,63 @@ test('도움말에 이름 구분 규칙이 있다',async()=>{
 test('apply --accept-unmet는 미충족 수락을 서버에 보낸다',async()=>{
   const {parseArgs}=await import('./bridge.mjs')
   assert.equal(parseArgs(['apply','x','--accept-unmet'])['accept-unmet'],true)
+})
+
+const at=(day,hour,minute)=>new Date(2026,0,day,hour,minute).getTime()
+const now=()=>at(5,13,0)
+const codexHeld={name:'Codex',reserve:30,floor:26,remaining:24,window:'week'}
+const codexHeldLine='빠진 AI · Codex는 보존 한도(30%, 지금 기준 26%, 남은 24%)로 이번 작업에서 빠졌습니다.'
+const plainStatus=`[완료] 기본 · Auto · ${id} · 미충족 0건\n- Codex · 개발 · 완료\n`
+const status=(extra,...flags)=>bridge(['status',id,...flags],{job:{...done,...extra},now})
+const excludedOf=out=>out.split('\n').filter(line=>line.startsWith('빠진 AI'))
+
+test('status는 빠진 AI마다 이유와 해결 방법을 한 줄로 보여 준다',async()=>{
+  for(const [reason,until,text] of [
+    ['auth',undefined,'인증 만료 · 설정 → AI 도구에서 연결 검사'],
+    ['auth',at(5,13,30),'인증 만료 · 설정 → AI 도구에서 연결 검사'],
+    ['exhausted',at(5,14,5),'한도 소진 · 초기화 14:05'],
+    ['exhausted',at(8,9,0),'한도 소진 · 초기화 1월 8일 09:00'],
+    ['exhausted',undefined,'한도 소진'],
+    ['paused',at(5,13,15),'일시정지 · 해제 13:15'],
+    ['paused',undefined,'일시정지'],
+    ['denied',undefined,'최근 권한 거부로 후순위'],
+    ['disabled',undefined,'꺼짐 · 설정에서 켜기'],
+    ['policy',undefined,'배정 정책으로 제외 · 설정에서 배정 정책 확인'],
+    ['reserve',undefined,'보존 한도로 이번 작업에서 제외'],
+    ['later',undefined,'서버 설명'],
+  ]){
+    const {code,out,err}=await status({excluded:[{name:'Grok',reason,...(until?{until}:{}),detail:'서버 설명'}]})
+    assert.equal(code,0,err)
+    assert.equal(out,plainStatus+'빠진 AI · Grok · '+text+'\n')
+  }
+})
+
+test('status는 held와 excluded에 같이 있는 AI를 한 번만 보여 주고 held만 있는 예전 작업도 안내한다',async()=>{
+  const reserve={name:'Codex',reason:'reserve',detail:'보존 한도 적용 중'}
+  const grok={name:'Grok',reason:'disabled',detail:'설정에서 꺼짐'}
+  const grokLine='빠진 AI · Grok · 꺼짐 · 설정에서 켜기'
+  for(const [job,lines] of [
+    [{held:[codexHeld]},[codexHeldLine]],
+    [{held:[codexHeld],excluded:[reserve,grok]},[codexHeldLine,grokLine]],
+    [{held:[codexHeld],excluded:[grok]},[grokLine,codexHeldLine]],
+    // A more decisive reason found later replaces the reserve.
+    [{held:[codexHeld],excluded:[{name:'Codex',reason:'paused',until:at(5,13,15)}]},['빠진 AI · Codex · 일시정지 · 해제 13:15']],
+    [{held:[{name:'Codex'}]},['빠진 AI · Codex · 보존 한도로 이번 작업에서 제외']],
+  ]){
+    const {code,out,err}=await status(job)
+    assert.equal(code,0,err)
+    assert.deepEqual(excludedOf(out),lines)
+    const json=JSON.parse((await status(job,'--json')).out)
+    assert.deepEqual([json.held,json.excluded],[job.held,job.excluded])
+  }
+})
+
+test('빠진 AI가 없으면 status 출력은 그대로다',async()=>{
+  for(const job of [{},{held:[],excluded:[]},{held:null,excluded:[null,{}]}]){
+    const {code,out,err}=await status(job)
+    assert.equal(code,0,err)
+    assert.equal(out,plainStatus)
+    const json=JSON.parse((await status(job,'--json')).out)
+    assert.equal('held' in json||'excluded' in json,false)
+  }
 })

@@ -228,7 +228,7 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 | `node bridge.mjs ask --mode Auto --recover "request"` | Resume the interrupted task once if the server restarts. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
 | `node bridge.mjs ask --mode Auto --quiet-dirty "request"` | Send the request without the uncommitted-change warning. [Details](#uncommitted-changes-in-the-original-repository) |
 | `node bridge.mjs sessions` | List conversations with their state and latest task ID. |
-| `node bridge.mjs status <task ID>` · `wait <task ID>` | Check progress and why a task stopped, or wait for the end, also after a disconnect. [Details](#when-the-wait-times-out) |
+| `node bridge.mjs status <task ID>` · `wait <task ID>` | Check progress, skipped AIs with next steps, and why a task stopped, or wait for the end, also after a disconnect. [Details](#when-the-wait-times-out) |
 | `node bridge.mjs diff <task ID>` | Show the change and its checks. For a task with its merge on hold, show the reason and each lane's changed files and folder. |
 | `node bridge.mjs diff <task ID> --lane <number>` | Print the patch of one lane of a split task. |
 | `node bridge.mjs apply <task ID> [--accept-unmet]` | Apply a change you have read. It does not commit. Add `--accept-unmet` when you have checked the open review items yourself. |
@@ -257,12 +257,13 @@ Separate AI names with commas, as in `--ignore-reserve Codex,Grok "request"`. Up
 | `2` | The command or an option is wrong. |
 | `3` | Only the wait timed out. The task is still running. |
 
-`status <task ID>` also tells you what to do next.
+`status <task ID>` also tells you what to do next and which AIs were skipped.
 
 - **Running or queued** — It shows the `wait` command.
 - **Failed or stopped** — It shows the reason. If the terminal can send the same request again, it shows a sample `ask` command where you replace `<기존 요청 내용>` with your request. Actions the terminal cannot do, such as continuing or testing a connection, and retries of tasks with attachments or a budget are listed as things to do on the web.
+- **When AIs were skipped** — For each AI skipped due to a quota reserve, expired sign-in, exhausted quota, pause, recent permission denial, being turned off or a routing policy exclusion, `status` prints one line (`빠진 AI · …`) with the reason and next step. When a reset or resume time falls on another day, it includes the date. [Reasons and next steps](#reasons-an-ai-was-skipped)
 
-With `--json`, the reason is in `guidance.reason`, the next command in `command` and the web actions in `webActions`.
+With `--json`, the reason is in `guidance.reason`, the next command in `command`, the web actions in `webActions`, and skipped AIs in `excluded` (with quota reserve numbers in `held`).
 
 ### Automatic checks and restart recovery from a terminal
 
@@ -378,16 +379,35 @@ When a reserve keeps an AI out of automatic routing, Discuss or a fallback after
 | Now 26% | The reserve actually applied, reduced for the time left until the reset. It belongs to the limit with the smallest margin. |
 | 24% left | The lowest balance among the known limits, after subtracting the estimated use of other running and queued jobs |
 
-These are the values when the AI was skipped, rounded to whole numbers. Each limit has its own current reserve, so the last two numbers can come from different limits. AIs that are out of quota, paused, or excluded by permissions or routing settings do not appear in this notice. Neither do AIs whose balance is unknown.
+These are the values when the AI was skipped, rounded to whole numbers. Each limit has its own current reserve, so the last two numbers can come from different limits. An AI held back by a reserve with an unknown balance appears as `Codex · Quota reserve active (quota unknown)`. AIs skipped for expired sign-in, exhausted quota, pauses, recent permission denials, being turned off or routing policy exclusions also appear in the same notice with one line per AI; see [Reasons an AI was skipped](#reasons-an-ai-was-skipped) below.
 
-**Rerun ignoring reserve** sends the same request as a new task, in the same conversation and mode, and makes the listed AIs candidates again.
+**Rerun ignoring reserve** sends the same request as a new task, in the same conversation and mode, and makes the reserve-skipped AIs candidates again.
 
+- **Shown only for reserve exclusions** — The existing quota reserve notice and this button stay unchanged. When AIs were skipped only for other reasons (such as expired sign-in or exhausted quota), the button does not appear; when mixed, only the reserve-skipped AIs are passed to the rerun.
 - **This task only** — Your reserve settings do not change, and reserves apply again from the next task. **Fallback reserve on failure** is ignored for this task too.
 - **Other checks still apply** — Used-up quota, pauses, permissions, routing exclusions and any minimum quota set on the new task all stay in force. The AI only becomes a candidate again, so automatic routing may still pick another one.
 - **Starts from the beginning** — Attachments, an earlier result the task was continuing from, and the deadline and round limit of an autonomous task are not carried over. Send a new request if you need them. Work depth follows your settings at the time of the rerun. A rerun from a remote device also drops the minimum quota.
 - **When the button is disabled** — The task is still running or waiting, or a new task cannot start right now.
 
-The notice appears only with task results, never in Slack or other webhook messages or in phone push notifications. See [Mobile access](#mobile-access-and-notifications) for who can use the button remotely, and [Use it from a terminal](#use-it-from-a-terminal) for the command.
+The notice appears only with task results (below the chat answer and in task details) and in `node bridge.mjs status`, never in Slack or other webhook messages or in phone push notifications. See [Mobile access](#mobile-access-and-notifications) for who can use the button remotely, and [Use it from a terminal](#use-it-from-a-terminal) for the command.
+
+#### Reasons an AI was skipped
+
+When an installed AI is left out of automatic routing, Multi-LLM Discuss or a fallback, one line per AI shows the reason and next step below the chat answer, in task details and in `node bridge.mjs status`.
+
+| Reason | Example | Meaning and what to do |
+|---|---|---|
+| **Quota reserve** | `Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).` (or `Codex · Quota reserve active (quota unknown)` when the balance is unknown) | Remaining quota is at or below the current reserve, or unknown. Use **Rerun ignoring reserve** or `ask --ignore-reserve` to ignore it for that task only. |
+| **Sign-in expired** | `Claude · Sign-in expired · Test connection in Settings → AI tools` (on the web, includes `Resumes HH:MM` when paused after a sign-in failure) | Sign-in expired, connection needs verification or the AI is paused after a sign-in failure. Check sign-in and run **Test connection** in **Settings → AI tools**. |
+| **Exhausted** | `Codex · Exhausted · Resets 09:05` (reset time omitted when unknown) | Five-hour, weekly or plan quota is 0%, or reaches 0% after subtracting estimated use of running tasks. It becomes eligible again once every exhausted window resets. |
+| **Paused** | `Grok · Paused · Resumes 14:30` | Temporarily paused (15 minutes) after a rate-limit response during a run. It resumes automatically at the listed time. |
+| **Permission denial** | `Grok · Deprioritized after recent permission denial` | A tool permission was recently denied for this role in the same project, so other candidates are favored for up to 15 minutes. Clears if no other AI is available or once it succeeds in that role. |
+| **Off** | `Gemini · Off · Turn on in Settings` | The AI is turned off in **Settings → AI tools**. Turn it back on in Settings to include it again. |
+| **Routing policy** | `Claude · Excluded by routing policy · Check routing policy in Settings` | Automatic routing is off, or the AI is excluded from Auto, remote or queued/scheduled work under **Settings → Advanced → Routing & review details**. Update your routing policy there if needed. |
+
+- **One most decisive reason per AI** — When multiple reasons apply to the same AI, Anthias keeps only the most decisive one, in this order: **Off → Excluded by routing policy → Sign-in expired → Exhausted → Paused → Quota reserve → Deprioritized after recent permission denial**. If an AI ends up running via fallback or recovery, it is removed from the list.
+- **Not recorded when you choose an AI directly** — Tasks assigned to a specific AI by name do not record skipped AIs. In light chat, exclusions are recorded only when the default AI had to be replaced because it was paused or exhausted.
+- **Existing reserve notice and compatibility preserved** — The reserve notice text and **Rerun ignoring reserve** button work as before, and older tasks that only saved `held` continue to display.
 
 ### Development history and review roles
 
@@ -510,7 +530,7 @@ If you turned on the server start and shutdown alert, the shutdown message for a
 
 ### Rerun without the reserve remotely
 
-The [notice about AIs skipped because of a reserve](#quota-reserves) also appears on remote screens. **Rerun ignoring reserve** is shown only on devices that can request tasks, and the server applies the same permission check as for any new task.
+The [notice about skipped AIs](#quota-reserves) — both quota reserves and other exclusion reasons such as expired sign-in, exhausted quota, pauses, permission denials, being turned off or routing policy exclusions — also appears on remote screens. **Rerun ignoring reserve** is shown only when an AI was skipped because of a reserve and the device can request tasks, and the server applies the same permission check as for any new task.
 
 - **Can use it** — Owners, collaborators, request and pre-approved keys, and webhook sessions allowed to request tasks. Requests that normally need approval still wait for it, and pre-approved runs still count toward the limit.
 - **Notice only** — View-only keys, guests, view-only webhook sessions, and every device except an owner's while remote requests are turned off for the project. The server also refuses requests sent directly.

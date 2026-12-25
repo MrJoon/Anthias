@@ -239,6 +239,19 @@ Object.assign(en,{
   '재검토 후 미충족':'Requirements still unmet after re-review',
   '보존 무시하고 다시 실행':'Rerun ignoring reserve',
   '보존 한도 안내':'Quota reserve notice',
+  '제외된 AI 안내':'Excluded AI notice',
+  '인증 만료':'Sign-in expired',
+  '설정 → AI 도구에서 연결 검사':'Test connection in Settings → AI tools',
+  '한도 소진':'Exhausted',
+  '일시정지':'Paused',
+  '최근 권한 거부로 후순위':'Deprioritized after recent permission denial',
+  '꺼짐':'Off',
+  '설정에서 켜기':'Turn on in Settings',
+  '배정 정책으로 제외':'Excluded by routing policy',
+  '설정에서 배정 정책 확인':'Check routing policy in Settings',
+  '보존 한도 적용 중':'Quota reserve active',
+  '잔여량 미확인으로 보존 한도 적용':'Quota reserve active (quota unknown)',
+  '이번 작업에서 제외됨':'Excluded from this task',
   'AI를 직접 지정하면 보존 한도를 무시합니다.':'Choosing a specific AI ignores its quota reserve.',
   '보존 한도를 무시할 AI는 사용 가능한 AI 이름의 배열이어야 합니다.':'AIs to ignore reserve for must be an array of available AI names.',
   '재시작 예약됨':'Restart scheduled',
@@ -319,6 +332,8 @@ export function translate(value){
   if((m=/^(\d+)건$/.exec(value)))return m[1]+' runs'
   if((m=/^(\d+)개$/.exec(value)))return m[1]
   if((m=/^보존 (\d+)%$/.exec(value)))return 'Reserve '+m[1]+'%'
+  if((m=/^초기화 (\d{2}:\d{2})$/.exec(value)))return 'Resets '+m[1]
+  if((m=/^해제 (\d{2}:\d{2})$/.exec(value)))return 'Resumes '+m[1]
   if((m=/^(.+)[은는] 보존 한도\((\d+(?:\.\d+)?)%, 지금 기준 (\d+(?:\.\d+)?)%, 남은 (\d+(?:\.\d+)?)%\)로 이번 작업에서 빠졌습니다\.$/.exec(value)))return `${m[1]} was skipped for this task due to its quota reserve (${m[2]}%, now ${m[3]}%, ${m[4]}% left).`
   if((m=/^자동 전환 불가 · 보존 한도 적용 중 \((.+)\)$/.exec(value)))return 'Auto failover unavailable · Quota reserve active ('+m[1].replaceAll('지금 기준 ','now ')+')'
   if((m=/^승인 대기 (\d+)건$/.exec(value)))return m[1]+' awaiting approval'

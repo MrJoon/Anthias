@@ -4,7 +4,7 @@ import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
 import {english,label as tr} from './language.js'
 import {renderReply} from './prose.js'
-import {canSubmitJobs,finalStep,isRerunBlocked,normalizeGuidance,renderFailureGuidance,renderHeld} from './detail.js'
+import {canSubmitJobs,finalStep,hasReserveExclusion,isRerunBlocked,normalizeGuidance,renderFailureGuidance,renderHeld} from './detail.js'
 import {mountGraph} from './studio.js'
 import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText,isQueuedForRestart} from './conductor.js'
 const $=q=>document.querySelector(q)
@@ -373,7 +373,7 @@ function when(time){
 function timeline(rows){
   const target=$('#messages')
   const canRerun=canSubmitJobs(data)
-  const blocked=rows.map(j=>j.held?.length?isRerunBlocked(data,j):false)
+  const blocked=rows.map(j=>hasReserveExclusion(j)?isRerunBlocked(data,j):false)
   const key=JSON.stringify([thread,rows,canRerun,blocked,Boolean(data.restart),data.restart?.scheduledAt??null,english()])
   if(renderKey===key)return
   const pin=!renderKey||target.scrollHeight-target.scrollTop-target.clientHeight<100
