@@ -395,7 +395,8 @@ Object.assign(en,{
   '반응을 만족으로 정정':'Set reaction to Satisfied',
   '반응을 불만으로 정정':'Set reaction to Dissatisfied',
   '반응을 무관으로 정정':'Set reaction to Unrelated',
-  '연결이 끊어졌습니다. 최근 작업을 확인해 주세요.':'Connection lost. Check recent tasks.'
+  '연결이 끊어졌습니다. 최근 작업을 확인해 주세요.':'Connection lost. Check recent tasks.',
+  '리셋 시각 경과 · 사용량 재확인 필요':'Reset time passed · usage needs rechecking'
 })
 const stepReasonEn={
   '사용 한도 도달':'usage limit reached',

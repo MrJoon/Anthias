@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createClaudeReader,parseClaudeUsage,parseGrokQuota,quotaChange,readQuota} from './quota.js'
+import {createClaudeReader,parseClaudeUsage,parseGrokQuota,quotaChange,quotaState,readQuota} from './quota.js'
+import {discover,providerStatus} from './providers.js'
 import {outputReader} from './usage.js'
 
 test('Grok plan reading preserves precision and never labels unknown periods as 5h/week',()=>{
@@ -272,4 +273,212 @@ test('Claude 요청 진행 중 들어온 작업 종료를 이전 측정으로 �
   reader.stop()
   await advance(90*minute)
   assert.deepEqual(calls,[0,2*minute])
+})
+
+// Reset handling of used-up readings. All times are injected; `at` is the reset.
+const at=1_800_000_000_000
+const windows=[['five','fiveResetAt'],['week','weekResetAt'],['planRemaining','planResetAt']]
+const names=['Codex','Claude','Gemini','Grok']
+const statusOf=(quota,options,name='Claude',account='사용 가능')=>{
+  const {status,ready,canTest,quotaStale}=providerStatus({name,installed:true,enabled:true},quota,account,options)
+  return {status,ready,canTest,quotaStale}
+}
+const exhausted={status:'한도 소진',ready:false,canTest:false,quotaStale:false}
+const needsCheck={status:'확인 필요',ready:false,canTest:true,quotaStale:true}
+const usable={status:'사용 가능',ready:true,canTest:false,quotaStale:false}
+
+test('리셋 전 0%는 모든 AI와 창에서 한도 소진이고 연결 검사로 풀 수 없다',()=>{
+  for(const name of names)for(const [key,reset] of windows){
+    const reading={[key]:0,[reset]:at,checkedAt:at-minute}
+    assert.deepEqual(statusOf(reading,{now:at-1},name),exhausted,name+' '+key)
+    assert.deepEqual(statusOf(reading,{now:at-1,testedAt:at-2},name),exhausted,name+' '+key)
+    assert.equal(quotaState(reading,at-1).reading,reading)
+  }
+})
+
+test('리셋이 지나고 새 측정이 없으면 모든 AI와 창에서 확인 필요가 되고 0%는 미확인으로 바뀐다',()=>{
+  for(const name of names)for(const [key,reset] of windows){
+    const reading=Object.freeze({[key]:0,[reset]:at,checkedAt:at-1})
+    for(const now of [at,at+1,at+30*24*60*minute]){
+      assert.deepEqual(statusOf(reading,{now},name),needsCheck,name+' '+key)
+      assert.deepEqual(quotaState(reading,now),{exhausted:false,stale:true,resetAt:at,reading:{[reset]:at,checkedAt:at-1}})
+    }
+    // Without a measurement time nothing shows that the reading is newer than the reset.
+    assert.deepEqual(statusOf({[key]:0,[reset]:at},{now:at+1},name),needsCheck,name+' '+key)
+  }
+  const partly={five:0,fiveResetAt:at,week:40,weekResetAt:at+minute,checkedAt:at-1}
+  assert.deepEqual(statusOf(partly,{now:at}),needsCheck)
+  assert.equal(quotaState(partly,at).reading.week,40)
+})
+
+test('리셋 후 새로 측정한 0%는 다시 한도 소진이고 사용량 재확인 표시가 없다',()=>{
+  for(const name of names)for(const [key,reset] of windows){
+    for(const checkedAt of [at,at+1]){
+      // The new window has its own reset, but an unchanged or missing reset must not hide a fresh zero either.
+      for(const next of [{[reset]:at+300*minute},{[reset]:at},{}]){
+        assert.deepEqual(statusOf({[key]:0,...next,checkedAt},{now:at+minute},name),exhausted,name+' '+key)
+      }
+    }
+    assert.deepEqual(statusOf({[key]:0,[reset]:at},{now:at+minute,measuredAt:at+1},name),exhausted,name+' '+key)
+    assert.deepEqual(statusOf({[key]:60,[reset]:at+300*minute,checkedAt:at+1},{now:at+minute},name),usable,name+' '+key)
+  }
+})
+
+test('0%인 창 가운데 일부만 리셋이 지났으면 마지막 리셋까지 한도 소진을 유지한다',()=>{
+  const later=at+60*minute
+  for(const [first,firstReset] of windows)for(const [second,secondReset] of windows){
+    if(first===second)continue
+    const reading={[first]:0,[firstReset]:at,[second]:0,[secondReset]:later,checkedAt:at-1}
+    for(const now of [at,later-1]){
+      assert.deepEqual(statusOf(reading,{now}),exhausted,first+' '+second)
+      assert.equal(quotaState(reading,now).reading,reading)
+    }
+    assert.deepEqual(statusOf(reading,{now:later}),needsCheck,first+' '+second)
+    const state=quotaState(reading,later)
+    assert.equal(state.resetAt,later)
+    assert.deepEqual(state.reading,{[firstReset]:at,[secondReset]:later,checkedAt:at-1})
+  }
+})
+
+test('리셋 시각을 모르는 0%는 시간이 지나도 한도 소진을 유지한다',()=>{
+  const now=at+365*24*60*minute
+  for(const name of names)for(const [key,reset] of windows)for(const unknown of [{},{[reset]:undefined},{[reset]:null},{[reset]:NaN}]){
+    assert.deepEqual(statusOf({[key]:0,...unknown,checkedAt:at-1},{now},name),exhausted,name+' '+key)
+  }
+  // Another window's passed reset says nothing about the unknown one.
+  assert.deepEqual(statusOf({five:0,fiveResetAt:at,week:0,checkedAt:at-1},{now}),exhausted)
+  assert.deepEqual(statusOf({five:30,fiveResetAt:at,week:0,checkedAt:at-1},{now}),exhausted)
+})
+
+test('리셋 뒤 확인 필요는 리셋 이후의 연결 검사만 풀고 로그인·설치·사용 설정 상태를 가리지 않는다',()=>{
+  const reading={five:0,fiveResetAt:at,checkedAt:at-1}, now=at+minute
+  assert.deepEqual(statusOf(reading,{now,testedAt:at-1}),needsCheck)
+  assert.deepEqual(statusOf(reading,{now,testedAt:at}),{...usable,quotaStale:true})
+  assert.deepEqual(statusOf(reading,{now},'Claude','로그인 필요'),{status:'로그인 필요',ready:false,canTest:false,quotaStale:true})
+  for(const [row,status] of [[{installed:false,enabled:true},'미설치'],[{installed:true,enabled:false},'사용 안 함']]){
+    const result=providerStatus(row,reading,'사용 가능',{now})
+    assert.deepEqual([result.status,result.canTest,result.quotaStale],[status,false,false])
+  }
+})
+
+test('Claude 재조회가 리셋 후 계속 실패해도 확인 필요를 유지하고 성공하면 새 측정을 따른다',async()=>{
+  const reset=10*minute, next=1000*minute
+  const usage=(used,resetAt)=>Response.json({five_hour:{utilization:used,resets_at:new Date(resetAt).toISOString()}})
+  for(const failure of [401,429,500,'network','invalid']){
+    let recovered
+    const {reader,calls,advance}=scheduler((_,__,attempt)=>{
+      if(attempt===1)return usage(100,reset)
+      if(recovered!==undefined)return usage(recovered,next)
+      if(failure==='network')throw Error('private')
+      if(failure==='invalid')return Response.json({five_hour:null})
+      return new Response('private',{status:failure})
+    })
+    const original=await reader.start()
+    await advance(reset-1)
+    assert.deepEqual(statusOf(reader.cached(),{now:reset-1}),exhausted)
+    let attempts=calls.length
+    // Retries fall at the reset, then 5, 10, 30 and 30 minutes apart.
+    for(const now of [10,15,25,55,85].map(n=>n*minute)){
+      await advance(now)
+      assert.equal(calls.length,++attempts)
+      assert.equal(reader.cached(),original)
+      assert.equal(reader.reason(),'failed')
+      assert.deepEqual(statusOf(reader.cached(),{now}),needsCheck,failure+' '+now/minute)
+    }
+    recovered=100
+    await advance(115*minute)
+    assert.equal(reader.reason(),undefined)
+    assert.deepEqual(statusOf(reader.cached(),{now:115*minute}),exhausted)
+    recovered=20
+    await advance(145*minute)
+    assert.deepEqual(statusOf(reader.cached(),{now:145*minute}),usable)
+  }
+})
+
+test('리셋 전에 보낸 Claude 조회가 리셋 뒤 0%로 응답하면 새 측정으로 보지 않는다',async()=>{
+  const reset=10*minute, next=1000*minute
+  const usage=(used,resetAt)=>Response.json({five_hour:{utilization:used,resets_at:new Date(resetAt).toISOString()}})
+  // Sends a request 1 ms before the reset and answers it 1 ms after; every later request fails unless `recovered` is set.
+  const straddle=async answer=>{
+    let resolve
+    const state={}
+    const {reader,calls,advance}=scheduler((_,__,attempt)=>{
+      if(attempt===1)return usage(90,reset)
+      if(attempt===2)return new Promise(r=>{resolve=r})
+      return state.recovered===undefined?new Response('private',{status:500}):usage(state.recovered,next)
+    })
+    await reader.start()
+    await advance(reset-1)
+    const pending=reader.task().finish()
+    await flush()
+    await advance(reset+1)
+    resolve(answer)
+    const reading=await pending
+    assert.equal(reading.checkedAt,reset-1)
+    assert.equal(reader.cached(),reading)
+    return {reader,calls,advance,state}
+  }
+
+  const {reader,calls,advance,state}=await straddle(usage(100,reset))
+  assert.deepEqual(statusOf(reader.cached(),{now:reset+1}),needsCheck)
+  // The passed reset is checked again as soon as the two-minute limit allows, then 5, 10 and 30 minutes apart.
+  const retries=[2,7,17,47].map(n=>reset-1+n*minute)
+  for(const now of retries){
+    await advance(now)
+    assert.equal(calls.at(-1),now)
+    assert.equal(reader.reason(),'failed')
+    assert.deepEqual(statusOf(reader.cached(),{now}),needsCheck)
+  }
+  assert.deepEqual(calls,[0,reset-1,...retries])
+  state.recovered=100
+  const later=retries.at(-1)+30*minute
+  await advance(later)
+  assert.equal(calls.at(-1),later)
+  assert.deepEqual(statusOf(reader.cached(),{now:later}),exhausted)
+
+  // An answer that already describes the next window is a real zero.
+  const fresh=await straddle(usage(100,next))
+  assert.deepEqual(statusOf(fresh.reader.cached(),{now:reset+1}),exhausted)
+})
+
+test('연결 상태 스캔은 모든 AI의 측정값에 같은 리셋 규칙을 적용한다',{skip:process.platform==='win32'},async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'anthias-reset-'))
+  const savedPath=process.env.PATH
+  process.env.PATH=dir+':/usr/bin:/bin'
+  t.after(()=>{
+    process.env.PATH=savedPath
+    rmSync(dir,{recursive:true,force:true})
+  })
+  const cli=(name,script)=>writeFileSync(join(dir,name),'#!/bin/sh\n'+script+'\n',{mode:0o700})
+  const iso=new Date(at).toISOString()
+  cli('codex',`if [ "$1" = login ]; then echo 'Logged in'; else printf '%s\\n' '${JSON.stringify({id:2,result:{rateLimits:{primary:{usedPercent:100,resetsAt:at/1000}}}})}'; fi`)
+  cli('agy',`printf 'Gemini Models\\tWeekly Limit Remaining\\t0%%\\t${iso}\\n'`)
+  cli('grok',`printf '%s\\n' '${JSON.stringify({status:'ok',usedPercent:100,resetsAt:iso})}'`)
+  cli('claude',`printf '%s\\n' '{"loggedIn":true,"subscriptionType":"max"}'`)
+  // The scan starts and finishes at the given times; Claude's cached reading has its own time.
+  const scan=(startedAt,finishedAt,claudeAt,testedAt)=>{
+    const times=[startedAt,finishedAt]
+    const claude={cached:()=>({five:0,fiveResetAt:at,checkedAt:claudeAt}),reason:()=>'failed'}
+    return discover({},new Set(names),claude,{testedAt,now:()=>times.length>1?times.shift():times[0]})
+  }
+  const statuses=result=>Object.fromEntries(result.providers.map(({name,status,canTest,quotaStale})=>[name,[status,canTest,quotaStale]]))
+  const all=value=>Object.fromEntries(names.map(name=>[name,value]))
+  const zeros={Codex:{five:0},Claude:{five:0},Gemini:{week:0},Grok:{planRemaining:0}}
+  const remaining=quota=>Object.fromEntries(Object.entries(quota).map(([name,q])=>[name,Object.fromEntries(windows.filter(([key])=>key in q).map(([key])=>[key,q[key]]))]))
+
+  const [before,across,after,tested]=await Promise.all([
+    scan(at-2,at-1,at-minute),
+    scan(at-1,at+1,at-minute),
+    scan(at+1,at+2,at+1),
+    scan(at-1,at+1,at-minute,{Claude:at,Codex:at-1})
+  ])
+  assert.deepEqual(statuses(before),all(['한도 소진',false,false]))
+  assert.deepEqual(remaining(before.quota),zeros)
+  assert.deepEqual(statuses(across),all(['확인 필요',true,true]))
+  assert.deepEqual(remaining(across.quota),all({}))
+  assert.deepEqual(across.available,[])
+  assert.deepEqual(statuses(after),all(['한도 소진',false,false]))
+  assert.deepEqual(remaining(after.quota),zeros)
+  assert.deepEqual(statuses(tested),{...all(['확인 필요',true,true]),Claude:['사용 가능',false,true]})
+  assert.deepEqual(tested.available,['Claude'])
 })

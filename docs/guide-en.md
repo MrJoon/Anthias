@@ -68,6 +68,27 @@ The dashboard and automatic routing use Claude’s five-hour and weekly balances
 
 Checks are at least two minutes apart, including after a CLI limit error. Triggers within that interval share the next check. After authentication, rate limit or other request failures, retries wait 5, 10 and then 30 minutes. Quota cards distinguish **Quota check unsupported** from **Quota check failed**. For Claude, the dashboard keeps the last successful reading and its measurement time when a check fails. Quota bars use each AI's color (Codex blue, Claude orange, Gemini purple, Grok charcoal) and turn red at 20% or less for any AI. Dark mode uses lighter tones of the same colors. Claude’s estimated quota use (≈) appears only when a fresh reading succeeds immediately after the task finishes.
 
+### When a reset has passed but usage was not read
+
+**Reset time passed · usage needs rechecking** on a quota card means the last reading was 0% and the reset time of that limit has passed, but Anthias has not been able to read the usage again. The old 0% is no longer relied on and counts as unknown. The same rule applies to the five-hour, weekly and plan limits of Codex, Claude, Gemini and Grok.
+
+| Situation | Status |
+|---|---|
+| Read as 0%, before the reset | **Exhausted**. A connection test cannot lift it. |
+| Every limit that was at 0% has passed its reset, with no new reading | **Check required**. A connection test can bring the AI back. |
+| A new reading after the reset is also 0% | **Exhausted** again |
+| A new reading after the reset is above 0% | Available. The message disappears too. |
+
+If several limits are at 0%, the AI stays **Exhausted** until the last of their resets. A 0% with an unknown reset time also stays until a new reading. A reading is dated by when its check was sent, so a check sent before the reset does not count as new even if its answer arrives after it.
+
+A successful new reading clears this by itself. To recover without waiting:
+
+1. On the computer running the server, open **Settings → AI tools**. If the AI still says **Exhausted**, click **Refresh**. Otherwise the automatic status check, which runs every five minutes, updates it.
+2. Click **Test connection** for the AI marked **Check required**. It sends one short request, which may use quota. Codex does not support the connection test and it fails even if the button is shown, so click **Refresh** to read its usage again. Neither button is available while a task is running.
+3. If the test passes, the AI is available again. If it fails, the AI stays at **Check required**. Check the CLI sign-in and your plan, then test again.
+
+The connection test only confirms that the AI responds. It does not read the remaining quota, so the message stays after a passed test until a new reading succeeds. Until then, an AI with a [quota reserve](#quota-reserves) can be left out of automatic routing for an unknown balance if none of its other limits can be read. You can still use it by choosing it directly.
+
 ### First-run guide
 
 When there is no task or chat history at all, **Getting started** appears near the top of the screen.
@@ -471,7 +492,7 @@ When an installed AI is left out of automatic routing, Multi-LLM Discuss or a fa
 |---|---|---|
 | **Quota reserve** | `Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).` (or `Codex · Quota reserve active (quota unknown)` when the balance is unknown) | Remaining quota is at or below the current reserve, or unknown. Use **Rerun ignoring reserve** or `ask --ignore-reserve` to ignore it for that task only. |
 | **Sign-in expired** | `Claude · Sign-in expired · Test connection in Settings → AI tools` (on the web, includes `Resumes HH:MM` when paused after a sign-in failure) | Sign-in expired, connection needs verification or the AI is paused after a sign-in failure. Sign in to that CLI again on the host computer, then run **Test connection** in **Settings → AI tools**. Codex has no connection test, so click **Check again**. [Details](#use-an-ai-again-after-signing-in) |
-| **Exhausted** | `Codex · Exhausted · Resets 09:05` (reset time omitted when unknown) | Five-hour, weekly or plan quota is 0%, or reaches 0% after subtracting estimated use of running tasks. It becomes eligible again once every exhausted window resets. |
+| **Exhausted** | `Codex · Exhausted · Resets 09:05` (reset time omitted when unknown) | Five-hour, weekly or plan quota is 0%, or reaches 0% after subtracting estimated use of running tasks. It becomes eligible again once every exhausted window resets. If usage could not be read after the reset, you may first need to [recover it with a connection test](#when-a-reset-has-passed-but-usage-was-not-read); until then this notice shows **Sign-in expired**. |
 | **Paused** | `Grok · Paused · Resumes 14:30` | Temporarily paused (15 minutes) after a rate-limit response during a run. It resumes automatically at the listed time. Passing a connection test does not end it early. |
 | **Permission denial** | `Grok · Deprioritized after recent permission denial` | A tool permission was recently denied for this role in the same project, so other candidates are favored for up to 15 minutes. Clears if no other AI is available or once it succeeds in that role. |
 | **Off** | `Gemini · Off · Turn on in Settings` | The AI is turned off in **Settings → AI tools**. Turn it back on in Settings to include it again. |

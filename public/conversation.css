@@ -588,6 +588,8 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #meters .tide-meter.active .tide-status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--st-mint);flex:none}
 #meters .tide-meter.paused .tide-status{color:var(--warn-text)}
 #meters .tide-meter.paused .tide-status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--st-warn);flex:none}
+#meters .tide-meter.stale:not(.active,.paused) .tide-status{color:var(--warn-text)}
+#meters .tide-meter .quota-stale{margin-top:2px;font-size:12px;font-weight:500;line-height:1.45;color:var(--warn-text);letter-spacing:0;text-transform:none;overflow-wrap:anywhere;word-break:keep-all}
 #meters .quota-caption{font-variant-numeric:tabular-nums}
 #meters .quota-caption small{color:var(--st-sub)}
 #meters .quota-caption b{color:var(--st-ink);font-weight:650;font-variant-numeric:tabular-nums}

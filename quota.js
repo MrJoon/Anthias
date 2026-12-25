@@ -22,6 +22,24 @@ export function parseClaudeUsage(json) {
   return out;
 }
 
+// The one rule for whether a reading shows an AI as used up. Applies to every AI and window.
+// A used-up window stops counting once its reset has passed, unless a successful reading was requested after
+// that reset. While any used-up window has a future or unknown reset, the AI stays used up.
+// `measuredAt` is when that reading was requested; without it, nothing shows it is newer than the reset.
+// `reading` is what routing may rely on: the expired zeros are removed, so they count as unknown.
+export function quotaState(reading, now=Date.now(), measuredAt=reading?.checkedAt) {
+  const spent = [["five","fiveResetAt"], ["week","weekResetAt"], ["planRemaining","planResetAt"]]
+    .filter(([key]) => Number.isFinite(reading?.[key]) && reading[key] <= 0);
+  const expired = spent.length > 0 && spent.every(([, reset]) => {
+    const at = reading[reset];
+    return Number.isFinite(at) && at <= now && !(measuredAt >= at);
+  });
+  if (!expired) return {exhausted:spent.length > 0, stale:false, reading};
+  const usable = {...reading};
+  for (const [key] of spent) delete usable[key];
+  return {exhausted:false, stale:true, resetAt:Math.max(...spent.map(([, reset]) => reading[reset])), reading:usable};
+}
+
 const execute = promisify(execFile);
 async function readClaudeToken() {
   if (process.platform === "darwin" && process.env.USER) {
@@ -54,14 +72,16 @@ export function createClaudeReader({
       const {accessToken, expiresAt} = await readToken() || {};
       if (typeof accessToken !== "string" || !accessToken.trim() ||
           (expiresAt != null && (!Number.isFinite(expiresAt) || expiresAt <= now())) || !active || !canRead()) return;
-      lastCallAt=now();
+      // A reading is dated by when its request was sent: an answer that arrives just after a reset may still
+      // describe the old window.
+      const checkedAt=lastCallAt=now();
       const response = await fetchImpl("https://api.anthropic.com/api/oauth/usage", {
         method: "GET", redirect: "error", signal: AbortSignal.timeout(6000),
         headers: {Authorization: "Bearer " + accessToken, "anthropic-beta": "oauth-2025-04-20"}
       });
       if (response.ok) {
         const reading = parseClaudeUsage(await response.json());
-        if (Object.keys(reading).length) return Object.freeze({...reading, checkedAt:now()});
+        if (Object.keys(reading).length) return Object.freeze({...reading, checkedAt});
       }
     } catch {} // Never propagate request details or credential errors.
   }

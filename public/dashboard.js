@@ -146,10 +146,39 @@ export const pauseMessage = (pause, hasRemaining) => {
   return until ? `${until}까지 배정하지 않습니다.` : '일시적으로 배정하지 않습니다.';
 };
 
+export const QUOTA_STALE_TEXT = '리셋 시각 경과 · 사용량 재확인 필요';
+
+const providerEntry = (state, name) => {
+  const fromStatus = Array.isArray(state?.providerStatus)
+    ? state.providerStatus.find((p) => p?.name === name)
+    : undefined;
+  const fromProviders = Array.isArray(state?.providers)
+    ? state.providers.find((p) => p?.name === name)
+    : undefined;
+  if (!fromStatus && !fromProviders) return null;
+  return {
+    ...(fromProviders || {}),
+    ...(fromStatus || {}),
+    quotaStale: Boolean(fromStatus?.quotaStale ?? fromProviders?.quotaStale),
+  };
+};
+
+const displayQuotaFor = (q, stale) => {
+  if (!q || !stale) return q;
+  const out = { ...q };
+  for (const key of ['five', 'week', 'planRemaining']) {
+    const raw = out[key];
+    if (raw !== null && raw !== undefined && raw !== '' && Number.isFinite(Number(raw)) && Number(raw) <= 0) {
+      delete out[key];
+    }
+  }
+  return out;
+};
+
 export const pauseNote = (state, name) => {
   const pause = state?.paused?.[name];
   if (!pause) return '';
-  const q = state?.quota?.[name];
+  const q = displayQuotaFor(state?.quota?.[name], Boolean(providerEntry(state, name)?.quotaStale));
   const five = pctOf(q?.five), week = pctOf(q?.week), plan = pctOf(q?.planRemaining);
   const readings = plan !== null ? [plan] : [five, week].filter((v) => v !== null);
   return pauseMessage(pause, readings.length > 0 && readings.every((v) => v > 0));
@@ -189,7 +218,7 @@ export function renderMeters(parent, state, now = Date.now()) {
   if (!parent) return;
   const doc = parent.ownerDocument || document;
   const available=state?.available||[]
-  const providers=state?.providerStatus||state?.providers||[]
+  const providers=state?.providerStatus?.length?state.providerStatus:state?.providers||[]
   const names=[...new Set([...available,...providers.map(p=>p.name)].filter(Boolean))]
   const en=doc.documentElement.lang==='en'
   const t=value=>en?translate(value):value
@@ -215,16 +244,23 @@ export function renderMeters(parent, state, now = Date.now()) {
     ? (state?.tiers && typeof state.tiers === 'object' ? state.tiers : devTiers(resolvedStats))
     : null;
   for (const name of names) {
-    const q = state?.quota?.[name];
+    const entry = providerEntry(state, name);
+    const quotaStale = Boolean(entry?.quotaStale);
+    const q = displayQuotaFor(state?.quota?.[name], quotaStale);
     const reason=state?.quotaReasons?.[name];
     const five = pctOf(q?.five), week = pctOf(q?.week),plan=pctOf(q?.planRemaining);
     const active = activeLabel(state, name), paused = Boolean(state?.paused?.[name]);
     const unavailable=!available.includes(name)
-    const status=active||(paused?'일시중지':unavailable?providers.find(p=>p.name===name)?.status||'비활성':'대기')
-    const cls = ['tide-meter', active && 'active', !active && paused && 'paused', five === null && 'unknown']
+    const rawStatus = entry?.status;
+    const inactiveStatus = quotaStale && (!rawStatus || rawStatus === '한도 소진')
+      ? '확인 필요'
+      : rawStatus || '비활성';
+    const status=active||(paused?'일시중지':unavailable?inactiveStatus:'대기')
+    const cls = ['tide-meter', active && 'active', !active && paused && 'paused', quotaStale && 'stale', five === null && 'unknown']
       .filter(Boolean).join(' ');
     const meter = meterElement(doc, 'article', cls);
     meter.dataset.provider = name;
+    if(quotaStale)meter.dataset.quotaStale='true';
     if(unavailable){
       meter.classList.add('inactive')
       meter.setAttribute('aria-disabled','true')
@@ -234,12 +270,15 @@ export function renderMeters(parent, state, now = Date.now()) {
     const summary=unavailable&&week===null?t(status):t('주간')+' '+weekLabel+' · '+t(status)
     info.append(meterElement(doc,'strong',null,name),meterElement(doc,'small','tide-summary',summary))
     info.append(meterElement(doc,'span','tide-status',t(status)))
+    if(quotaStale){
+      info.append(meterElement(doc,'small','quota-stale',t(QUOTA_STALE_TEXT)))
+    }
     if(reason==='unsupported'||reason==='failed'){
       info.append(meterElement(doc,'small','quota-missing',t(reason==='unsupported'?'한도 조회 미지원':'한도 조회 실패')))
     }
     if(five===null&&week===null&&plan===null){
       meter.classList.add('unmeasured')
-      if(!unavailable&&!reason)info.append(meterElement(doc,'small','quota-missing',t('한도 미측정')))
+      if(!unavailable&&!reason&&!quotaStale)info.append(meterElement(doc,'small','quota-missing',t('한도 미측정')))
     }else for(const [key,value,label] of plan!==null?[['plan',plan,'요금제']]:[['five',five,'5시간'],['week',week,'주간']]){
       const at=q?.[key+'ResetAt']
       const caption=meterElement(doc,'div','quota-caption')

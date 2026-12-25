@@ -12,7 +12,7 @@ import {conclude,options as autonomyOptions,prioritize,canSpend,heldEntry,contin
 import {devices,ownerAction,needsPin} from './devices.js'
 import {basename,dirname} from 'node:path'
 import * as manage from './management.js'
-import {createClaudeReader,readQuota,quotaChange} from './quota.js'
+import {createClaudeReader,readQuota,quotaChange,quotaState} from './quota.js'
 import {balance,devTiers,recoveryCandidates,reserveAllows,effectiveReserve} from './public/routing.js'
 import {devAction,stopAllPreviews} from './devtools.js'
 import {discoverCatalog,adapt} from './catalog.js'
@@ -79,6 +79,8 @@ function saveSettings(){
   fs.renameSync(settingsPath+'.tmp',settingsPath)
 }
 const verified=new Set()
+// When the last successful connection test of each AI started.
+const testedAt={}
 let available=[],providers=[],quota={},quotaReasons={},checkedAt=0,scanning,queue,claudeAccountStatus
 let catalog={models:{},versions:{}}
 const readingsPath=base+'/quota-history.json'
@@ -90,8 +92,9 @@ function saveReadings(values){
 function updateClaude(reading){
   providers=providers.map(p=>{
     if(p.name!=='Claude'||!p.enabled||!p.installed)return p
-    quota.Claude=reading
-    return providerStatus(p,reading,claudeAccountStatus)
+    const now=Date.now()
+    quota.Claude=quotaState(reading,now).reading
+    return providerStatus(p,reading,claudeAccountStatus,{now,testedAt:testedAt.Claude})
   })
   available=providers.filter(p=>p.ready).map(p=>p.name)
 }
@@ -148,6 +151,8 @@ function checkSignIns(result,checkedFrom){
     else if(['로그인 필요','로그인 확인 필요'].includes(status))health.markSignedOut(p.name)
   }
 }
+// Used up when last measured, even if the reset has passed since: chat may still use another AI meanwhile.
+const usedUp=name=>providers.some(p=>p.name===name&&(p.status==='한도 소진'||p.quotaStale))
 // A sign-in pause can be tested even while the AI itself looks usable.
 const testable=p=>p.canTest||Boolean(p.ready&&adapters[p.name]?.testArgs&&health.authPaused(p.name))
 function scan(){
@@ -155,12 +160,12 @@ function scan(){
 }
 function scanProviders(){
   const checkedFrom=Date.now()
-  if(!scanning)scanning=discover(settings.enabled,verified,claudeQuota).then(result=>{
+  if(!scanning)scanning=discover(settings.enabled,verified,claudeQuota,{testedAt}).then(result=>{
     ;({available,providers,quota,quotaReasons,checkedAt,claudeAccountStatus}=result)
     checkSignIns(result,checkedFrom)
     const {Claude:cachedClaude,...otherQuota}=quota
     const cached=claudeQuota.cached()
-    if(cached!==cachedClaude&&cached.checkedAt!==undefined)updateClaude(cached)
+    if(cached.checkedAt!==undefined&&cached.checkedAt!==cachedClaude?.checkedAt)updateClaude(cached)
     for(const [name,q] of Object.entries(quota||{})){
       if(q&&Object.keys(q).length)verified.add(name)
     }
@@ -557,7 +562,7 @@ function guidanceFor({remote,requester,access,owner}){
       if(!main)return false
       if(available.includes(main))mode=main
       else{
-        const spent=providers.find(p=>p.name===main)?.status==='한도 소진'
+        const spent=usedUp(main)
         mode=settings.routing.fallback&&spent&&once(['chat',ignoreReserve],()=>route({prompt:'',ignoreReserve})[0]?.name)
       }
     }
@@ -739,7 +744,9 @@ async function start(job,controller,ticket){
   const latest={}
   let claudeTask
   const measure=async names=>{
+    const startedAt=Date.now()
     const {quota:readings}=await readQuota(names,claudeQuota)
+    for(const [name,q] of Object.entries(readings))readings[name]=quotaState(q,Date.now(),q.checkedAt??startedAt).reading
     const {Claude,...otherQuota}=readings
     Object.assign(latest,otherQuota)
     jobNotifier(job).observeQuota(otherQuota)
@@ -1367,7 +1374,7 @@ function handler(external){
         data.routingPolicy={auto,crossReview,fallback,strategy}
       }
       data.quotaTrend=Object.fromEntries(available.map(n=>[n,{series:readings.filter(s=>n in s.values).map(s=>[s.at,s.values[n]]),projection:projection(readings,n,quota[n]?.fiveResetAt)}]))
-      data.providerStatus=providers.map(({name,status})=>({name,status}))
+      data.providerStatus=providers.map(({name,status,quotaStale})=>({name,status,quotaStale}))
       if(remote&&requester&&!device){
         data.creationMode=creationMode()
         data.creationResult=pendingCreation()?.owner===(slackSession||access)?{name:creationRequest.name,status:'pending'}:creationResults.get(slackSession||access)
@@ -1854,12 +1861,14 @@ function handler(external){
         if(jobs.some(j=>j.status==='실행 중'))return reply(409)
         settings.enabled[name]=body.enabled
         verified.delete(name)
+        delete testedAt[name]
         saveSettings()
         await scan()
       }else if(action==='test'&&providers.some(p=>p.name===name&&testable(p))){
         const checkedFrom=Date.now()
         if(!await verify(name))return reply(422)
         verified.add(name)
+        testedAt[name]=checkedFrom
         releaseAuth(name,checkedFrom)
         await scan()
       }else if(action==='prefer'&&Object.hasOwn(categories,category)&&(name===''||available.includes(name))){
@@ -2124,7 +2133,7 @@ function handler(external){
     if(chat){
       if(!settings.mainChat)return reply(409)
       const primaryAvailable=available.includes(settings.mainChat.name)
-      const primaryExhausted=providers.find(p=>p.name===settings.mainChat.name)?.status==='한도 소진'
+      const primaryExhausted=usedUp(settings.mainChat.name)
       const fallbackName=settings.routing.fallback&&!primaryAvailable&&primaryExhausted?route({prompt:typeof body.prompt==='string'?body.prompt:'',ignoreReserve})[0]?.name:null
       if(!primaryAvailable&&!fallbackName)return reply(409)
       if(primaryAvailable){
