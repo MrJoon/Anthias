@@ -418,7 +418,8 @@ Object.assign(en,{
   '반응을 불만으로 정정':'Set reaction to Dissatisfied',
   '반응을 무관으로 정정':'Set reaction to Unrelated',
   '연결이 끊어졌습니다. 최근 작업을 확인해 주세요.':'Connection lost. Check recent tasks.',
-  '리셋 시각 경과 · 사용량 재확인 필요':'Reset time passed · usage needs rechecking'
+  '리셋 시각 경과 · 사용량 재확인 필요':'Reset time passed · usage needs rechecking',
+  '재확인 필요':'recheck needed'
 })
 const stepReasonEn={
   '사용 한도 도달':'usage limit reached',
@@ -463,7 +464,7 @@ const QUOTA_NAME=quotaText('(?:(\\S+) )?WINDOWS (보존 한도|한도)')
 const QUOTA_NAME_ANY=quotaText('(Claude|Codex|Gemini|Grok) (보존 한도|사용 한도)')
 const QUOTA_USED=quotaText('(\\S+)의 (?:WINDOWS|사용) 한도가 소진되었습니다\\.')
 const QUOTA_RESERVED=quotaText('(\\S+)의 (?:WINDOWS )?잔여량이 보존 한도에 도달했습니다\\.')
-const QUOTA_TIME=quotaText('(첫 확인은 )?TIME(입니다\\.| 이후 다시 쓸 수 있습니다\\.| 이후 5분마다 확인합니다\\.| 이후 5분마다 확인| 리셋 예정)')
+const QUOTA_TIME=quotaText('(첫 확인은 )?TIME(입니다\\.| 이후 다시 쓸 수 있습니다\\.| 이후 5분마다 확인합니다\\.| 이후 5분마다 확인| 리셋 예정|까지)')
 function quotaWindows(text){
   const names=text.split('·').map(name=>QUOTA_WINDOWS[name])
   return names.length>1?names.slice(0,-1).join(', ')+' and '+names.at(-1):names[0]
@@ -471,7 +472,8 @@ function quotaWindows(text){
 function translateQuota(value){
   let m
   if((m=QUOTA_NAME.exec(value))){
-    const name=[m[1],quotaWindows(m[2])].filter(Boolean).join(' ')
+    const windows=quotaWindows(m[2])
+    const name=m[1]?m[1]+' '+windows:windows[0].toUpperCase()+windows.slice(1)
     return name+(m[3]==='보존 한도'?' reserve':m[2].includes('·')?' limits':' limit')
   }
   if((m=QUOTA_NAME_ANY.exec(value)))return m[1]+(m[2]==='보존 한도'?' quota reserve':' usage limit')
@@ -486,6 +488,7 @@ function translateQuota(value){
     if(kind===' 이후 5분마다 확인합니다.')return 'The quota is checked every 5 minutes after '+time+'.'
     if(kind===' 이후 5분마다 확인')return 'checking every 5 min after '+time
     if(kind===' 리셋 예정')return 'resets '+at
+    if(kind==='까지')return 'until '+time
   }
   if((m=/^지금 쓸 수 있는 다른 AI: (.+)$/.exec(value)))return 'Other AIs available now: '+m[1]
   return null

@@ -1,5 +1,7 @@
 import {command as cliCommand} from './platform.js'
 import {limits} from './slots.js'
+import {RETRY_MS,exhaustedWindows,openWindows,pauseEnd,pauseLabel,pauseMessage} from './exhaustion.js'
+export {pauseLabel,pauseMessage}
 import {imageArgs} from './attachments.js'
 import {reviewDiff,stamp} from './workspace.js'
 import {openPrompt} from './verify.js'
@@ -148,28 +150,79 @@ function reviewContext(dir,baseCommit) {
 }
 
 const AUTH_MINUTES=30,LIMIT_MINUTES=15
-// Sign-in and usage-limit pauses are kept apart, so confirming a sign-in never lifts a limit.
+const WINDOW_ORDER=['five','week','plan']
+const limitExpiry=(limit,now)=>limit?.windows&&limit.until<=now?limit.until+LIMIT_MINUTES*60000:limit?.until
+/* Sign-in and usage-limit pauses are kept apart, so confirming a sign-in never lifts a limit.
+   A limit pause starts at 15 minutes and then ends by itself. Once a reading names the used-up windows,
+   it lasts until they reset, and only a newer reading above 0% lifts it. If no reading settles it within
+   15 minutes after that, the AI may be tried again, so a failing check never pauses it for good. */
 export class AgentHealth {
   #paused = new Map()
-  record(name, result) {
+  record(name, result, at=Date.now()) {
     if(result.policy)return
     if(result.ok){this.#paused.delete(name);return}
     if(!result.auth&&!result.limited)return
-    const at=Date.now()
     const pause=(reason,minutes)=>({reason,at,until:at+minutes*60000})
     // A limit response alone means the sign-in was accepted, so it replaces a sign-in pause.
-    const entry=result.auth?{...this.#paused.get(name)}:{}
+    const previous=this.#paused.get(name)
+    const liveLimit=previous?.limit&&limitExpiry(previous.limit,at)>at?previous.limit:undefined
+    const entry=result.auth&&liveLimit?{limit:liveLimit}:{}
     if(result.auth)entry.auth=pause('인증 필요',AUTH_MINUTES)
-    if(result.limited)entry.limit=pause('한도 도달',LIMIT_MINUTES)
+    if(result.limited){
+      entry.limit=pause('한도 도달',LIMIT_MINUTES)
+      // Another refusal must not shorten a pause that already runs until a known reset.
+      if(liveLimit?.windows&&liveLimit.until>entry.limit.until)entry.limit={...liveLimit,at}
+    }
     this.#paused.set(name,entry)
   }
-  // One pause per AI. The sign-in comes first because only the user can fix it.
+  /* Fits a limit pause to a usage reading: {five,fiveResetAt,week,weekResetAt,planRemaining,planResetAt}.
+     `measuredAt` is when that reading was requested. Unless it is known to be as new as the failure
+     and newer than any reading already applied, the reading is ignored.
+     Returns 'limited' when the used-up windows now set the pause, 'released' when it was lifted, or null when nothing changed. */
+  updateLimit(name,reading,{measuredAt=reading?.checkedAt,now=Date.now()}={}){
+    const entry=this.#paused.get(name),limit=entry?.limit
+    if(!limit)return null
+    if(limitExpiry(limit,now)<=now){
+      delete entry.limit
+      if(!entry.auth)this.#paused.delete(name)
+      return null
+    }
+    if(limit.fixed||!Number.isFinite(measuredAt)||measuredAt<limit.at||limit.measuredAt!==undefined&&measuredAt<=limit.measuredAt)return null
+    const known=limit.windows||[],spent=exhaustedWindows(reading),open=openWindows(reading)
+    const unread=known.filter(k=>![...spent,...open].some(w=>w.window===k.window))
+    if(!spent.length){
+      if(!known.length){
+        // A post-limit reading with remaining quota settles this as a plain 15-minute pause;
+        // a later unrelated refresh showing 0% must not retroactively attach windows to it.
+        if(open.length)entry.limit={...limit,measuredAt,fixed:true}
+        return null
+      }
+      if(unread.length)return null
+      delete entry.limit
+      if(!entry.auth)this.#paused.delete(name)
+      return 'released'
+    }
+    const windows=[...spent.map(w=>({...w,resetAt:w.resetAt??known.find(k=>k.window===w.window)?.resetAt??null})),...unread]
+      .sort((a,b)=>WINDOW_ORDER.indexOf(a.window)-WINDOW_ORDER.indexOf(b.window))
+    const end=pauseEnd(windows,now)
+    if(end===null&&!known.length)return null
+    // Still used up with no reset ahead: look again as often as a task that waits for quota.
+    entry.limit={...limit,windows,measuredAt,until:end??now+RETRY_MS,recheck:end===null}
+    return 'limited'
+  }
+  /* One pause per AI. The sign-in comes first because only the user can fix it.
+     A limit pause with known windows also has `windows`, and `recheck` while only a new reading can lift it.
+     `until` is always ahead: once the reset has passed, it is when the AI may be tried without a reading. */
   snapshot(now = Date.now()) {
     const rows=[]
     for(const [name,entry] of this.#paused){
-      for(const kind of ['auth','limit'])if(entry[kind]?.until<=now)delete entry[kind]
-      const pause=entry.auth||entry.limit
-      if(pause)rows.push([name,{reason:pause.reason,until:pause.until}])
+      const {limit}=entry,due=Boolean(limit?.windows&&limit.until<=now)
+      const limitEnd=limitExpiry(limit,now)
+      if(entry.auth?.until<=now)delete entry.auth
+      if(limitEnd<=now)delete entry.limit
+      if(entry.auth)rows.push([name,{reason:entry.auth.reason,until:entry.auth.until}])
+      else if(entry.limit)rows.push([name,{reason:limit.reason,until:limitEnd,
+        ...(limit.windows?{windows:limit.windows.map(w=>({...w})),recheck:due||limit.recheck}:{})}])
       else this.#paused.delete(name)
     }
     return Object.fromEntries(rows)
@@ -187,7 +240,9 @@ export class AgentHealth {
   // Lifts only the sign-in pause. A check that started before the failure proves nothing about it.
   releaseAuth(name,checkedFrom=Date.now()){
     if(!this.authPaused(name)||this.#paused.get(name).auth.at>checkedFrom)return false
-    delete this.#paused.get(name).auth
+    const entry=this.#paused.get(name)
+    delete entry.auth
+    if(!entry.limit)this.#paused.delete(name)
     return true
   }
 }
@@ -213,7 +268,8 @@ export function exclusion({name,enabled=true,policy,status,quota,effective=quota
     return entry('exhausted','사용 한도 소진',resets.length&&resets.every(at=>at>now)?Math.max(...resets):undefined)
   }
   if(spent(effective).length)return entry('exhausted','진행 중인 작업의 예상 사용량을 빼면 남은 한도 없음')
-  if(pause)return entry('paused','한도 도달로 일시정지',pause.until)
+  if(pause)return {...entry('paused','한도 도달로 일시정지',pause.until),
+    ...(pause.windows?.length?{windows:pause.windows.map(w=>({...w})),recheck:Boolean(pause.recheck)}:{})}
   if(reserve)return entry('reserve',reserve)
   if(denied)return entry('denied','최근 권한 거부로 후순위')
 }

@@ -4,7 +4,7 @@ import {english,label as tr} from './language.js'
 import {efforts,isEditableRequest,models,publishBlock} from './planner.js'
 export {isEditableRequest}
 import {depthLabel,difficultyLabel} from './depth.js'
-import {formatLocalTime,slotBlockReason} from './conductor.js'
+import {formatLocalTime,pauseWindowText,slotBlockReason} from './conductor.js'
 import {reactionView} from './routing.js'
 
 // The task detail page reads conclusion first, then evidence, then technical data.
@@ -356,7 +356,7 @@ export function heldLine(entry){
   return `${name}${topicParticle(name)} 보존 한도(${reserve}%, 지금 기준 ${floor}%, 남은 ${remaining}%)로 이번 작업에서 빠졌습니다.`
 }
 
-export function excludedLine(entry,held){
+export function excludedLine(entry,held,now=Date.now()){
   if(!entry||typeof entry!=='object')return ''
   const name=typeof entry.name==='string'?entry.name.trim():''
   if(!name)return ''
@@ -372,9 +372,13 @@ export function excludedLine(entry,held){
     return [name,'인증 만료',clock?`해제 ${clock}`:'','설정 → AI 도구에서 연결 검사'].filter(Boolean).join(' · ')
   }
   if(reason==='exhausted'){
+    const pauseText=pauseWindowText(entry,now)
+    if(pauseText)return `${name} · 한도 소진 · ${pauseText}`
     return [name,'한도 소진',clock?`초기화 ${clock}`:''].filter(Boolean).join(' · ')
   }
   if(reason==='paused'){
+    const pauseText=pauseWindowText(entry,now)
+    if(pauseText)return `${name} · 일시정지 · ${pauseText}`
     return [name,'일시정지',clock?`해제 ${clock}`:''].filter(Boolean).join(' · ')
   }
   if(reason==='denied'){

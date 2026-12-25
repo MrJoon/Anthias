@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
+import {eligiblePool} from './public/assignment.js'
 import {exhaustedAgents,limitRefusal,limitReservation,limitRetryBody,limitWaitText,resetTime,waitReasonText} from './public/conductor.js'
 import {threadState} from './public/conversation.js'
+import {pauseMessage as uiPauseMessage,pauseNote,renderMeters} from './public/dashboard.js'
 import {translate} from './public/language.js'
-import {limitStartLine} from './public/detail.js'
-import {rejection,waitText} from './exhaustion.js'
+import {excludedLine,limitStartLine} from './public/detail.js'
+import {pauseMessage as serverPauseMessage,rejection,waitText} from './exhaustion.js'
 
 const HTML=readFileSync('public/index.html','utf8')
 const HANGUL=/[가-힣]/
@@ -429,4 +431,205 @@ test('서버의 거절 본문을 그대로 넣어도 같은 사유를 보여준�
   assert.equal(body.error,'exhausted')
   assert.deepEqual([view.alternatives,view.reservable],[['Claude'],true])
   assert.equal(view.lines[0],'Codex의 5시간 한도가 소진되었습니다. 23:10 이후 다시 쓸 수 있습니다.')
+})
+
+test('정지 안내는 원인 창과 종료 시각, 재확인 중, 15분 정지, 인증 정지를 한/영으로 정확히 표시한다',t=>{
+  const decNow=new Date(2026,11,25,9,0).getTime()
+  const dec27=new Date(2026,11,27,7,1).getTime()
+  const dec25_1205=new Date(2026,11,25,12,5).getTime()
+  const dec25_0915=new Date(2026,11,25,9,15).getTime()
+  const dec25_0930=new Date(2026,11,25,9,30).getTime()
+
+  const weekPause={reason:'한도 도달',until:dec27,windows:[{window:'week',resetAt:dec27}],recheck:false}
+  const fivePause={reason:'한도 도달',until:dec25_1205,windows:[{window:'five',resetAt:dec25_1205}],recheck:false}
+  const planPause={reason:'한도 도달',until:dec27,windows:[{window:'plan',resetAt:dec27}],recheck:false}
+  const bothPause={reason:'한도 도달',until:dec27,windows:[{window:'five',resetAt:dec25_1205},{window:'week',resetAt:dec27}],recheck:false}
+  const allPause={reason:'한도 도달',until:dec27,windows:[{window:'five',resetAt:dec25_1205},{window:'week',resetAt:dec27},{window:'plan',resetAt:dec27}],recheck:false}
+  const recheckPause={reason:'한도 도달',until:dec25_1205+15*60000,windows:[{window:'five',resetAt:dec25_1205}],recheck:true}
+  const plainPause={reason:'한도 도달',until:dec25_0915}
+  const authPause={reason:'인증 필요',until:dec25_0930}
+
+  const cases=[
+    [weekPause,'주간 한도 · 12월 27일 07:01까지','Weekly limit · until Dec 27, 07:01'],
+    [fivePause,'5시간 한도 · 12:05까지','5-hour limit · until 12:05'],
+    [planPause,'요금제 한도 · 12월 27일 07:01까지','Plan limit · until Dec 27, 07:01'],
+    [bothPause,'5시간·주간 한도 · 12월 27일 07:01까지','5-hour and weekly limits · until Dec 27, 07:01'],
+    [allPause,'5시간·주간·요금제 한도 · 12월 27일 07:01까지','5-hour, weekly and plan limits · until Dec 27, 07:01'],
+    [recheckPause,'5시간 한도 · 재확인 필요','5-hour limit · recheck needed'],
+  ]
+  for(const [pause,ko,en] of cases){
+    assert.equal(serverPauseMessage(pause,false,decNow),ko)
+    assert.equal(uiPauseMessage({...pause,message:ko},false,decNow),ko)
+    assert.equal(uiPauseMessage({...pause,message:ko},true,decNow),ko)
+    assert.equal(uiPauseMessage(pause,false,decNow),ko)
+    assert.equal(translate(ko),en)
+    assert.doesNotMatch(en,HANGUL)
+  }
+  assert.equal(translate('주간 한도 · 재확인 필요'),'Weekly limit · recheck needed')
+  assert.equal(translate('요금제 한도 · 재확인 필요'),'Plan limit · recheck needed')
+
+  // Unknown cause window keeps the existing 15-minute pause wording, including remaining quota prefix.
+  const plainMsg=serverPauseMessage(plainPause,false,decNow)
+  assert.equal(plainMsg,'한도 응답을 받아 09:15까지 배정하지 않습니다.')
+  assert.equal(uiPauseMessage({...plainPause,message:plainMsg},false,decNow),'한도 응답을 받아 09:15까지 배정하지 않습니다.')
+  assert.equal(uiPauseMessage({...plainPause,message:plainMsg},true,decNow),'잔량은 남아 있지만 한도 응답을 받아 09:15까지 배정하지 않습니다.')
+  assert.equal(translate(uiPauseMessage({...plainPause,message:plainMsg},false,decNow)),'Paused after a rate-limit response until 09:15.')
+  assert.equal(translate(uiPauseMessage({...plainPause,message:plainMsg},true,decNow)),'Quota remains, but a rate-limit response paused assignment until 09:15.')
+
+  // Sign-in pause stays unchanged even if extra fields are present.
+  assert.equal(uiPauseMessage(authPause,false,decNow),'인증이 필요해 09:30까지 배정하지 않습니다.')
+  assert.equal(uiPauseMessage({...authPause,windows:weekPause.windows,message:'주간 한도 · 12월 27일 07:01까지'},false,decNow),
+    '인증이 필요해 09:30까지 배정하지 않습니다.')
+  assert.equal(translate(uiPauseMessage(authPause,false,decNow)),'Sign-in required; assignment paused until 09:30.')
+
+  // excludedLine uses server pause message / window fields for paused & exhausted and keeps 15m/auth intact.
+  const excludedCases=[
+    [{name:'Codex',reason:'paused',until:dec27,detail:'한도 도달로 일시정지',windows:weekPause.windows,recheck:false,message:'주간 한도 · 12월 27일 07:01까지'},
+      'Codex · 일시정지 · 주간 한도 · 12월 27일 07:01까지','Codex · Paused · Weekly limit · until Dec 27, 07:01'],
+    [{name:'Codex',reason:'exhausted',until:dec27,detail:'사용 한도 소진',windows:weekPause.windows,recheck:false,message:'주간 한도 · 12월 27일 07:01까지'},
+      'Codex · 한도 소진 · 주간 한도 · 12월 27일 07:01까지','Codex · Exhausted · Weekly limit · until Dec 27, 07:01'],
+    [{name:'Grok',reason:'paused',until:dec27,detail:'한도 도달로 일시정지',windows:planPause.windows,recheck:false},
+      'Grok · 일시정지 · 요금제 한도 · 12월 27일 07:01까지','Grok · Paused · Plan limit · until Dec 27, 07:01'],
+    [{name:'Gemini',reason:'paused',until:recheckPause.until,detail:'한도 도달로 일시정지',windows:recheckPause.windows,recheck:true,message:'5시간 한도 · 재확인 필요'},
+      'Gemini · 일시정지 · 5시간 한도 · 재확인 필요','Gemini · Paused · 5-hour limit · recheck needed'],
+    [{name:'Grok',reason:'paused',until:dec25_0915,detail:'한도 도달로 일시정지'},
+      'Grok · 일시정지 · 해제 09:15','Grok · Paused · Resumes 09:15'],
+    [{name:'Claude',reason:'auth',until:dec25_0930,detail:'인증 실패로 일시정지'},
+      'Claude · 인증 만료 · 해제 09:30 · 설정 → AI 도구에서 연결 검사','Claude · Sign-in expired · Resumes 09:30 · Test connection in Settings → AI tools'],
+  ]
+  for(const [entry,ko,en] of excludedCases){
+    assert.equal(excludedLine(entry,undefined,decNow),ko)
+    assert.equal(translate(ko),en)
+    assert.doesNotMatch(en,HANGUL)
+  }
+
+  // After reset passes while still rechecking, preview eligibility and dashboard meter never mark the AI usable.
+  const state={
+    available:['Gemini','Grok'],
+    routingPolicy:{auto:true},
+    providers:[
+      {name:'Codex',installed:true,enabled:true,ready:false,status:'한도 소진'},
+      {name:'Gemini',installed:true,enabled:true,ready:false,status:'확인 필요',quotaStale:true},
+      {name:'Grok',installed:true,enabled:true,ready:true,status:'사용 가능'},
+      {name:'Claude',installed:true,enabled:true,ready:false,status:'로그인 필요'},
+    ],
+    quota:{
+      Codex:{five:60,week:0,weekResetAt:dec27},
+      Gemini:{five:0,fiveResetAt:dec25_1205,week:80},
+      Grok:{planRemaining:60},
+    },
+    paused:{
+      Codex:{...weekPause,message:'주간 한도 · 12월 27일 07:01까지'},
+      Gemini:{...recheckPause,message:'5시간 한도 · 재확인 필요'},
+      Grok:{...plainPause,message:plainMsg},
+      Claude:authPause,
+    }
+  }
+  assert.equal(pauseNote(state,'Codex',decNow),'주간 한도 · 12월 27일 07:01까지')
+  assert.equal(pauseNote(state,'Gemini',dec25_1205),'5시간 한도 · 재확인 필요')
+  assert.equal(pauseNote(state,'Grok',decNow),'잔량은 남아 있지만 한도 응답을 받아 09:15까지 배정하지 않습니다.')
+  assert.equal(pauseNote(state,'Claude',decNow),'인증이 필요해 09:30까지 배정하지 않습니다.')
+  // Even past recheckPause.until, Gemini stays out of eligiblePool while Grok's plain 15m pause expires.
+  assert.deepEqual(eligiblePool(state,{},dec25_1205+30*60000),['Grok'])
+
+  const dom=new JSDOM('<!doctype html><html lang="ko"><body><div id="meters"></div></body></html>')
+  t.after(()=>dom.window.close())
+  const root=dom.window.document.querySelector('#meters')
+  renderMeters(root,state,decNow)
+  const card=name=>root.querySelector(`[data-provider="${name}"]`)
+  assert.equal(card('Codex').querySelector('.quota-pause').textContent,'주간 한도 · 12월 27일 07:01까지')
+  assert.equal(card('Gemini').querySelector('.tide-status').textContent,'일시중지')
+  assert.equal(card('Gemini').classList.contains('paused'),true)
+  assert.equal(card('Gemini').querySelector('.quota-pause').textContent,'5시간 한도 · 재확인 필요')
+  assert.equal(card('Gemini').querySelector('.quota-pause').title,'')
+  assert.equal(card('Grok').querySelector('.quota-pause').textContent,'잔량은 남아 있지만 한도 응답을 받아 09:15까지 배정하지 않습니다.')
+  assert.equal(card('Claude').querySelector('.quota-pause').textContent,'인증이 필요해 09:30까지 배정하지 않습니다.')
+
+  dom.window.document.documentElement.lang='en'
+  renderMeters(root,state,decNow)
+  assert.equal(card('Codex').querySelector('.quota-pause').textContent,'Weekly limit · until Dec 27, 07:01')
+  assert.equal(card('Gemini').querySelector('.tide-status').textContent,'Paused')
+  assert.equal(card('Gemini').querySelector('.quota-pause').textContent,'5-hour limit · recheck needed')
+  assert.equal(card('Grok').querySelector('.quota-pause').textContent,'Quota remains, but a rate-limit response paused assignment until 09:15.')
+  assert.equal(card('Claude').querySelector('.quota-pause').textContent,'Sign-in required; assignment paused until 09:30.')
+  assert.doesNotMatch(root.textContent,HANGUL)
+})
+
+test('대시보드·설정·대화·작업 상세에 정지 안내가 한국어와 영어로 일관되게 표시된다',async t=>{
+  const dec27=new Date(2026,11,27,7,1).getTime()
+  const dec25_1205=new Date(2026,11,25,12,5).getTime()
+  const dec25_0915=new Date(2026,11,25,9,15).getTime()
+  const dec25_0930=new Date(2026,11,25,9,30).getTime()
+  const makeState=()=>({
+    available:['Grok'],
+    order:['Grok'],
+    providers:[
+      {name:'Codex',installed:true,enabled:true,ready:false,status:'한도 소진'},
+      {name:'Gemini',installed:true,enabled:true,ready:false,status:'확인 필요',quotaStale:true},
+      {name:'Grok',installed:true,enabled:true,ready:true,status:'사용 가능'},
+      {name:'Claude',installed:true,enabled:true,ready:false,status:'로그인 필요'},
+    ],
+    quota:{Codex:{five:50,week:0,weekResetAt:dec27},Gemini:{five:0,fiveResetAt:dec25_1205}},
+    paused:{
+      Codex:{reason:'한도 도달',until:dec27,windows:[{window:'week',resetAt:dec27}],recheck:false,message:'주간 한도 · 12월 27일 07:01까지'},
+      Gemini:{reason:'한도 도달',until:dec25_1205+15*60000,windows:[{window:'five',resetAt:dec25_1205}],recheck:true,message:'5시간 한도 · 재확인 필요'},
+      Grok:{reason:'한도 도달',until:dec25_0915,message:'한도 응답을 받아 09:15까지 배정하지 않습니다.'},
+      Claude:{reason:'인증 필요',until:dec25_0930},
+    },
+    jobs:[{
+      id:'j-pause',session:'기본',mode:'Discuss',status:'완료',date:Date.now(),prompt:'정지 확인',
+      excluded:[
+        {name:'Codex',reason:'paused',until:dec27,detail:'한도 도달로 일시정지',windows:[{window:'week',resetAt:dec27}],recheck:false,message:'주간 한도 · 12월 27일 07:01까지'},
+        {name:'Gemini',reason:'exhausted',until:dec25_1205+15*60000,detail:'사용 한도 소진',windows:[{window:'five',resetAt:dec25_1205}],recheck:true,message:'5시간 한도 · 재확인 필요'},
+        {name:'Grok',reason:'paused',until:dec25_0915,detail:'한도 도달로 일시정지'},
+        {name:'Claude',reason:'auth',until:dec25_0930,detail:'인증 실패로 일시정지'},
+      ],
+      steps:[{name:'Grok',role:'합의',status:'완료',text:'완료'}],
+    }],
+  })
+
+  await t.test('한국어',async st=>{
+    const ui=await boot(st,{lang:'ko',state:makeState()})
+    const expectedLines=[
+      'Codex · 일시정지 · 주간 한도 · 12월 27일 07:01까지',
+      'Gemini · 한도 소진 · 5시간 한도 · 재확인 필요',
+      'Grok · 일시정지 · 해제 09:15',
+      'Claude · 인증 만료 · 해제 09:30 · 설정 → AI 도구에서 연결 검사',
+    ]
+    assert.deepEqual(ui.all('#messages .held-line').map(n=>n.textContent),expectedLines)
+    assert.deepEqual(ui.all('#jobs .held-line').map(n=>n.textContent),expectedLines)
+    assert.equal(ui.el('#meters [data-provider="Codex"] .quota-pause').textContent,'주간 한도 · 12월 27일 07:01까지')
+    assert.equal(ui.el('#meters [data-provider="Gemini"] .quota-pause').textContent,'5시간 한도 · 재확인 필요')
+    assert.equal(ui.el('#meters [data-provider="Gemini"] .tide-status').textContent,'일시중지')
+    assert.deepEqual(ui.all('#connections .quota-pause').map(n=>n.textContent),[
+      '주간 한도 · 12월 27일 07:01까지',
+      '5시간 한도 · 재확인 필요',
+      '한도 응답을 받아 09:15까지 배정하지 않습니다.',
+      '인증이 필요해 09:30까지 배정하지 않습니다.',
+    ])
+  })
+
+  await t.test('영어',async st=>{
+    const ui=await boot(st,{lang:'en',state:makeState()})
+    const expectedLines=[
+      'Codex · Paused · Weekly limit · until Dec 27, 07:01',
+      'Gemini · Exhausted · 5-hour limit · recheck needed',
+      'Grok · Paused · Resumes 09:15',
+      'Claude · Sign-in expired · Resumes 09:30 · Test connection in Settings → AI tools',
+    ]
+    assert.deepEqual(ui.all('#messages .held-line').map(n=>n.textContent),expectedLines)
+    assert.deepEqual(ui.all('#jobs .held-line').map(n=>n.textContent),expectedLines)
+    assert.equal(ui.el('#meters [data-provider="Codex"] .quota-pause').textContent,'Weekly limit · until Dec 27, 07:01')
+    assert.equal(ui.el('#meters [data-provider="Gemini"] .quota-pause').textContent,'5-hour limit · recheck needed')
+    assert.equal(ui.el('#meters [data-provider="Gemini"] .tide-status').textContent,'Paused')
+    assert.deepEqual(ui.all('#connections .quota-pause').map(n=>n.textContent),[
+      'Weekly limit · until Dec 27, 07:01',
+      '5-hour limit · recheck needed',
+      'Paused after a rate-limit response until 09:15.',
+      'Sign-in required; assignment paused until 09:30.',
+    ])
+    for(const node of [...ui.all('#meters .quota-pause'),...ui.all('#connections .quota-pause'),...ui.all('#jobs .held-line')]){
+      assert.doesNotMatch(node.textContent,HANGUL)
+    }
+  })
 })

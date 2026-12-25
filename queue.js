@@ -30,7 +30,7 @@ export function waiting(jobs,job,now=Date.now()){
   return blocked(jobs,job)||(limited?'limit':null)
 }
 
-// `check` tells whether a task waiting for quota can run now: {usable,agent?,reason?,windows?,resetAt?}.
+// `check` tells whether a task waiting for quota can run now: {usable,pending?,agent?,reason?,windows?,resetAt?}.
 // The other fields replace the shown reason while the task keeps waiting.
 export function createQueue({jobs,currentId,active,launch,save,supports,check=job=>({usable:supports(job.mode,job)}),now=Date.now}){
   let timer,closed=false
@@ -108,6 +108,7 @@ export function createQueue({jobs,currentId,active,launch,save,supports,check=jo
       }
       if(job.limitWait){
         const state=check(job)
+        if(state?.pending)continue
         if(!state?.usable){
           defer(job,state)
           changed=true

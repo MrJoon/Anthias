@@ -61,7 +61,7 @@ Select **EN** at the top of the screen to use English. Some messages from checks
 | Recent chats | Select a conversation. Use Ctrl+K or Command+K to search. |
 | Projects → Create project | Create a project by name. On remote devices, the host controls whether creation is blocked, requires approval or runs immediately. Temporary request keys require host approval to switch. Owner keys can switch directly. |
 | Projects → Add existing folder | Open an existing Git project with at least one commit. Each tab and owner phone can view a different project. Temporary keys and webhooks follow the project marked **Use for remote access**; changing that one expires current keys. |
-| Dashboard | See recorded tokens, estimated API costs, last quota check time and pause reasons with retry times. Account quota can include other apps. AIs with a reserve show your setting and the [reserve in effect now](#quota-reserves), such as `Reserve 30% · now 2%`. Small print on each AI's card shows its [learning records and development tier](#routing-with-few-records). |
+| Dashboard | See recorded tokens, estimated API costs, last quota check time and pause notices (showing the cause window and end time or recheck state for usage-limit pauses, or retry times otherwise). Account quota can include other apps. AIs with a reserve show your setting and the [reserve in effect now](#quota-reserves), such as `Reserve 30% · now 2%`. Small print on each AI's card shows its [learning records and development tier](#routing-with-few-records). |
 | Settings → Quick start | Reopen the welcome guide. |
 
 The dashboard and automatic routing use Claude’s five-hour and weekly balances and reset times. Anthias reads Claude Code’s valid sign-in token without storing or refreshing it. Anthias checks at server startup, when a chat, development or review task that used Claude finishes, when a Claude stage hits a limit, and after a known five-hour or weekly reset. Otherwise it checks every 30 minutes. During a task, it checks once when reported input, output and cache-write tokens (cache reads excluded) since the last check reaches 200,000 tokens. Set the server environment variable `ANTHIAS_CLAUDE_QUOTA_TOKENS` to change that threshold.
@@ -355,7 +355,7 @@ If quota keeps a request from starting, `ask` prints the reason, when the AI can
 
 - **Running or queued** — It shows the `wait` command.
 - **Failed or stopped** — It shows the reason. If the terminal can send the same request again, it shows a sample `ask` command where you replace `<기존 요청 내용>` with your request. Actions the terminal cannot do, such as continuing or testing a connection, and retries of tasks with attachments or a budget are listed as things to do on the web.
-- **When AIs were skipped** — For each AI skipped due to a quota reserve, expired sign-in, exhausted quota, pause, recent permission denial, being turned off or a routing policy exclusion, `status` prints one line (`빠진 AI · …`) with the reason and next step. When a reset or resume time falls on another day, it includes the date. [Reasons and next steps](#reasons-an-ai-was-skipped)
+- **When AIs were skipped** — For each AI skipped due to a quota reserve, expired sign-in, exhausted quota, pause, recent permission denial, being turned off or a routing policy exclusion, `status` prints one line (`빠진 AI · …`) with the reason and next step. When a usage-limit pause has a known cause window, it shows the window and end time (or `재확인 필요` while rechecking); when a reset or resume time falls on another day, it includes the date. [Reasons and next steps](#reasons-an-ai-was-skipped)
 
 With `--json`, the reason is in `guidance.reason`, the next command in `command`, the web actions in `webActions`, and skipped AIs in `excluded` (with quota reserve numbers in `held`).
 
@@ -512,8 +512,8 @@ When an installed AI is left out of automatic routing, Multi-LLM Discuss or a fa
 |---|---|---|
 | **Quota reserve** | `Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).` (or `Codex · Quota reserve active (quota unknown)` when the balance is unknown) | Remaining quota is at or below the current reserve, or unknown. Use **Rerun ignoring reserve** or `ask --ignore-reserve` to ignore it for that task only. |
 | **Sign-in expired** | `Claude · Sign-in expired · Test connection in Settings → AI tools` (on the web, includes `Resumes HH:MM` when paused after a sign-in failure) | Sign-in expired, connection needs verification or the AI is paused after a sign-in failure. Sign in to that CLI again on the host computer, then run **Test connection** in **Settings → AI tools**. Codex has no connection test, so click **Check again**. [Details](#use-an-ai-again-after-signing-in) |
-| **Exhausted** | `Codex · Exhausted · Resets 09:05` (reset time omitted when unknown) | Five-hour, weekly or plan quota is 0%, or reaches 0% after subtracting estimated use of running tasks. It becomes eligible again once every exhausted window resets. If usage could not be read after the reset, you may first need to [recover it with a connection test](#when-a-reset-has-passed-but-usage-was-not-read); until then this notice shows **Sign-in expired**. |
-| **Paused** | `Grok · Paused · Resumes 14:30` | Temporarily paused (15 minutes) after a rate-limit response during a run. It resumes automatically at the listed time. Passing a connection test does not end it early. |
+| **Exhausted** | `Codex · Exhausted · Weekly limit · until Dec 27, 07:01` or `Codex · Exhausted · Resets 09:05` (reset time omitted when unknown) | Five-hour, weekly or plan quota is 0%, or reaches 0% after subtracting estimated use of running tasks. It becomes eligible again once every exhausted window resets and a fresh reading confirms recovery. If usage could not be read after the reset, you may first need to [recover it with a connection test](#when-a-reset-has-passed-but-usage-was-not-read); until then this notice shows **Sign-in expired**. |
+| **Paused** | `Codex · Paused · Weekly limit · until Dec 27, 07:01`, `Gemini · Paused · 5-hour limit · recheck needed` (or `Grok · Paused · Resumes 14:30` when the cause window is unknown) | Paused after a rate-limit response during a run. When an immediate recheck finds a window at 0%, the pause lasts until that window resets and lifts only when a fresh reading confirms recovery. Otherwise (check failed, unsupported, no reset time, or remaining quota above 0%), it stays at 15 minutes and ends automatically. Passing a connection test does not end it early. [Details](#when-an-ai-is-paused-after-a-usage-limit) |
 | **Permission denial** | `Grok · Deprioritized after recent permission denial` | A tool permission was recently denied for this role in the same project, so other candidates are favored for up to 15 minutes. Clears if no other AI is available or once it succeeds in that role. |
 | **Off** | `Gemini · Off · Turn on in Settings` | The AI is turned off in **Settings → AI tools**. Turn it back on in Settings to include it again. |
 | **Routing policy** | `Claude · Excluded by routing policy · Check routing policy in Settings` | Automatic routing is off, or the AI is excluded from Auto, remote or queued/scheduled work under **Settings → Advanced → Routing & review details**. Update your routing policy there if needed. |
@@ -521,6 +521,20 @@ When an installed AI is left out of automatic routing, Multi-LLM Discuss or a fa
 - **One most decisive reason per AI** — When multiple reasons apply to the same AI, Anthias keeps only the most decisive one, in this order: **Off → Excluded by routing policy → Sign-in expired → Exhausted → Paused → Quota reserve → Deprioritized after recent permission denial**. If an AI ends up running via fallback or recovery, it is removed from the list.
 - **Not recorded when you choose an AI directly** — Tasks assigned to a specific AI by name do not record skipped AIs. In light chat, exclusions are recorded only when the default AI had to be replaced because it was paused or exhausted.
 - **Existing reserve notice and compatibility preserved** — The reserve notice text and **Rerun ignoring reserve** button work as before, and older tasks that only saved `held` continue to display.
+
+#### When an AI is paused after a usage limit
+
+When an AI call fails with a usage-limit error, Anthias starts a 15-minute pause and immediately re-measures that AI's usage without blocking fallback to another AI. Concurrent measurements for the same AI are merged into one.
+
+| Result of the usage check | Pause length and release rule |
+|---|---|
+| One or more windows (five-hour, weekly or plan) read 0% with a future reset time | Extended until that window's reset time. When multiple windows are at 0%, each window's cap is applied first and the latest capped reset is used |
+| Check failed, quota check unsupported, reset time missing or past, or all windows above 0% | Stays at 15 minutes and expires automatically. AIs whose usage cannot be measured keep retrying at 15-minute intervals |
+
+- **Per-window caps** — To prevent an invalid or overly distant reset time from pausing an AI too long, each window has a cap: **5 hours for five-hour limits**, **7 days for weekly limits**, and **7 days for plan limits** (`plan`, such as Grok's, sharing the weekly cap).
+- **Five-minute rechecks and recovery-based release** — A pause tied to exhausted windows is not assumed to be over just because its reset time passed. Anthias re-measures the AI at the reset time and every **five minutes** while it remains at 0%, lifting the pause once a fresh reading confirms every exhausted window is above 0% (or earlier if a periodic check observes recovery). If no reading arrives within 15 minutes after the reset time, the pause expires so a failing check does not keep the AI paused indefinitely.
+- **Where and how it is shown** — When the cause window is known, the dashboard quota cards, **Settings → AI tools**, chat notices, task details and `bridge.mjs status` show the window and end time, such as **Weekly limit · until Dec 27, 07:01**, **5-hour limit · until 12:05**, **Plan limit · until Dec 27, 07:01**, or **5-hour and weekly limits · until Dec 27, 07:01**. While waiting for a recovery reading at or after the reset (or when still at 0% with no future reset), they show **5-hour limit · recheck needed** (or the corresponding window). A 15-minute pause without a known cause window keeps the existing wording (**Paused after a rate-limit response until 09:15.** / **Resumes 09:15**).
+- **Sign-in pauses are unchanged** — Sign-in failure pauses (30 minutes) and their release rules stay as before.
 
 #### Use an AI again after signing in
 
@@ -537,7 +551,7 @@ You can also leave it to the automatic status check, which runs every five minut
 | **Gemini, Grok** | Its usage is read again |
 | **Claude** | Its usage is read again, or it was seen signed out during the pause and is signed in again. Usage is read only at [certain times](#find-your-way-around), so **Test connection** can be faster. |
 
-- **Usage-limit pauses stay** — Only the sign-in pause is lifted. If the AI also hit a usage limit, the dashboard and task notice keep showing that pause and its end time, and the AI stays out of routing until then.
+- **Usage-limit pauses stay** — Only the sign-in pause is lifted. If the AI also hit a usage limit, the dashboard and task notice keep showing the limit pause (cause window and end time or recheck state, or the 15-minute end time when the window is unknown), and the AI stays out of routing until recovery is confirmed or the pause expires.
 - **A failed test changes nothing** — The pause and its end time stay the same. Check the CLI sign-in and your plan, then test again.
 - **The notices disappear too** — The pause message on the dashboard and the sign-in pause notice on tasks are removed. The log of the step that failed to sign in records the release.
 
@@ -794,7 +808,7 @@ The [notice about skipped AIs](#quota-reserves) — both quota reserves and othe
 
 It applies to that one task and changes no settings, so permission to change settings is not needed. AIs excluded from remote work stay excluded. With uncommitted changes in the original repository, this button also opens the [confirmation](#uncommitted-changes-on-remote-devices) first.
 
-A sign-in pause notice also disappears from remote screens once the [sign-in is confirmed](#use-an-ai-again-after-signing-in). **Test connection** and **Check again** work only on the host computer.
+A sign-in pause notice also disappears from remote screens once the [sign-in is confirmed](#use-an-ai-again-after-signing-in). For [usage-limit pauses](#when-an-ai-is-paused-after-a-usage-limit), remote dashboards and task details also show the cause window and end time (or **recheck needed**) and clear automatically once recovery is measured on the host. **Test connection** and **Check again** work only on the host computer.
 
 ### When quota runs out, on remote devices
 

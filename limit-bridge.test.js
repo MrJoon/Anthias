@@ -466,3 +466,49 @@ test('모의 HTTP 서버에서 소진 거절 → 예약 접수 → status·sessi
   assert.equal(cancelledAgain.code,1)
   assert.match(cancelledAgain.err,/취소할 수 있는 대기 작업이 아닙니다/)
 })
+
+test('status는 정지된 AI의 원인 창·종료 시각·재확인 중 문구를 출력하고 15분 정지와 인증 정지는 기존 형식을 유지한다',async()=>{
+  const decNow=new Date(2026,11,25,9,0).getTime()
+  const dec27=new Date(2026,11,27,7,1).getTime()
+  const dec25_1205=new Date(2026,11,25,12,5).getTime()
+  const dec25_0915=new Date(2026,11,25,9,15).getTime()
+  const dec25_0930=new Date(2026,11,25,9,30).getTime()
+  const excluded=[
+    {name:'Codex',reason:'paused',until:dec27,detail:'한도 도달로 일시정지',windows:[{window:'week',resetAt:dec27}],recheck:false,message:'주간 한도 · 12월 27일 07:01까지'},
+    {name:'Gemini',reason:'exhausted',until:dec25_1205+15*60000,detail:'사용 한도 소진',windows:[{window:'five',resetAt:dec25_1205}],recheck:true,message:'5시간 한도 · 재확인 필요'},
+    {name:'Grok',reason:'paused',until:dec25_0915,detail:'한도 도달로 일시정지'},
+    {name:'Claude',reason:'auth',until:dec25_0930,detail:'인증 실패로 일시정지'},
+  ]
+  const job={id,projectId:'p',session:'기본',mode:'Discuss',status:'완료',excluded,steps:[{name:'Grok',role:'합의',status:'완료',text:'완료'}]}
+
+  const res=await bridge(['status',id],{states:{projectId:'p',project:'test',jobs:[job]},startAt:decNow})
+  assert.equal(res.code,0,res.err)
+  const lines=res.out.split('\n').filter(line=>line.startsWith('빠진 AI'))
+  assert.deepEqual(lines,[
+    '빠진 AI · Codex · 일시정지 · 주간 한도 · 12월 27일 07:01까지',
+    '빠진 AI · Gemini · 한도 소진 · 5시간 한도 · 재확인 필요',
+    '빠진 AI · Grok · 일시정지 · 해제 09:15',
+    '빠진 AI · Claude · 인증 만료 · 설정 → AI 도구에서 연결 검사',
+  ])
+
+  const json=await bridge(['status',id,'--json'],{states:{projectId:'p',project:'test',jobs:[job]},startAt:decNow})
+  assert.equal(json.code,0,json.err)
+  assert.deepEqual(JSON.parse(json.out).excluded,excluded)
+
+  // When server message is omitted, status formats windows/until/recheck with exhaustion.js pauseLabel.
+  const withoutMessage={
+    ...job,
+    excluded:[
+      {name:'Codex',reason:'paused',until:dec25_1205,detail:'한도 도달로 일시정지',windows:[{window:'five',resetAt:dec25_1205}],recheck:false},
+      {name:'Grok',reason:'paused',until:dec27,detail:'한도 도달로 일시정지',windows:[{window:'plan',resetAt:dec27}],recheck:false},
+      {name:'Gemini',reason:'paused',until:dec25_1205+15*60000,detail:'한도 도달로 일시정지',windows:[{window:'five',resetAt:dec25_1205},{window:'week',resetAt:dec27}],recheck:true},
+    ],
+  }
+  const fallback=await bridge(['status',id],{states:{projectId:'p',project:'test',jobs:[withoutMessage]},startAt:decNow})
+  assert.equal(fallback.code,0,fallback.err)
+  assert.deepEqual(fallback.out.split('\n').filter(line=>line.startsWith('빠진 AI')),[
+    '빠진 AI · Codex · 일시정지 · 5시간 한도 · 12:05까지',
+    '빠진 AI · Grok · 일시정지 · 요금제 한도 · 12월 27일 07:01까지',
+    '빠진 AI · Gemini · 일시정지 · 5시간·주간 한도 · 재확인 필요',
+  ])
+})

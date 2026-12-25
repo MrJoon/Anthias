@@ -116,8 +116,8 @@ export function restartBannerText(restart) {
 }
 
 const LIMIT_WINDOWS = {five: '5시간', week: '주간', plan: '요금제'}
-const windowNames = limit => (Array.isArray(limit?.windows) ? limit.windows : [])
-  .map(w => LIMIT_WINDOWS[w?.window]).filter(Boolean).join('·')
+const windowNames = limit => [...new Set((Array.isArray(limit?.windows) ? limit.windows : [])
+  .map(w => LIMIT_WINDOWS[w?.window]).filter(Boolean))].join('·')
 const agentOf = limit => typeof limit?.agent === 'string' ? limit.agent.trim() : ''
 
 // A weekly reset can be days away, so any day but today is shown with its date.
@@ -128,6 +128,19 @@ export function resetTime(ms, now = Date.now()) {
   return date.toDateString() === new Date(now).toDateString()
     ? clock
     : `${date.getMonth() + 1}월 ${date.getDate()}일 ${clock}`
+}
+
+// Reads the server's pauseMessage when present, or formats window + end time from pause fields.
+// Returns '' when no window is known or for sign-in pauses.
+export function pauseWindowText(pause, now = Date.now()) {
+  if (!pause || pause.reason === '인증 필요' || pause.reason === 'auth') return ''
+  const message = typeof pause.message === 'string' ? pause.message.trim() : ''
+  if (message) return message
+  const names = windowNames(pause)
+  if (!names) return ''
+  const until = Number.isFinite(pause.until) && pause.until > 0 ? Math.ceil(pause.until) : null
+  const tail = pause.recheck ? '재확인 필요' : until ? resetTime(until, now) + '까지' : ''
+  return tail ? `${names} 한도 · ${tail}` : `${names} 한도`
 }
 
 function limitName(limit) {

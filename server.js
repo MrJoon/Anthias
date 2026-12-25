@@ -36,7 +36,7 @@ import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
 import {createQueue,waiting} from './queue.js'
-import {alternativesFor,limitFor,limitedAgents,limitOf,rejection,waitText} from './exhaustion.js'
+import {RETRY_MS,alternativesFor,limitFor,limitedAgents,limitOf,pauseMessage,rejection,waitText} from './exhaustion.js'
 import {createRestart} from './restart.js'
 import {blocked,limits} from './slots.js'
 import {browse,repoInfo} from './explorer.js'
@@ -47,7 +47,27 @@ import {createTunnel} from './tunnel.js'
 import {SERVER_STOPPED,failureGuidance,failureInfo} from './failure-guidance.js'
 
 const view=new AsyncLocalStorage()
+const MAX_TIMEOUT_MS=2_147_483_647
 const health = new AgentHealth()
+const recordHealth=health.record.bind(health)
+const measuring=new Map(),lastMeasuredAt=new Map(),quotaMeasuredAt=new Map(),limitCheckAt=new Map()
+let limitTimer=null
+health.record=(name,result,at=Date.now())=>{
+  recordHealth(name,result,at)
+  if(result?.policy)return
+  if(result?.ok){
+    limitCheckAt.delete(name)
+    scheduleLimitRecheck(at)
+    return
+  }
+  if(result?.limited&&!shuttingDown){
+    const next=health.snapshot(at)[name]
+    if(next?.reason==='한도 도달'&&next.windows)limitCheckAt.set(name,next.until)
+    else limitCheckAt.delete(name)
+    scheduleLimitRecheck(at)
+    void measureLimit(name,at)
+  }
+}
 const base = homedir()+'/.anthias/'+Buffer.from(process.cwd()).toString('base64url')
 fs.mkdirSync(base,{recursive:true,mode:0o700})
 const accessList=devices(base+'/devices.json')
@@ -91,6 +111,206 @@ function saveReadings(values){
   readings=recordQuota(readings,values)
   try{fs.writeFileSync(readingsPath,JSON.stringify(readings),{mode:0o600})}catch{}
 }
+function pausedState(now=Date.now()){
+  return Object.fromEntries(Object.entries(health.snapshot(now)).map(([name,pause])=>[
+    name,
+    pause.reason==='한도 도달'?{...pause,message:pauseMessage(pause,false,now)}:pause
+  ]))
+}
+function updateExcludedPause(name,prev,next,now=Date.now()){
+  if(!prev||prev.reason!=='한도 도달'||!next?.windows?.length)return
+  const message=pauseMessage(next,false,now)
+  let changed=false
+  for(const job of jobs){
+    if(!Array.isArray(job.excluded))continue
+    for(let i=0;i<job.excluded.length;i++){
+      const e=job.excluded[i]
+      if(e.name!==name||e.reason!=='paused'||e.until!==prev.until)continue
+      job.excluded[i]={...e,until:next.until,windows:next.windows.map(w=>({...w})),recheck:Boolean(next.recheck),message}
+      changed=true
+    }
+  }
+  if(changed)save()
+}
+function applyHealthLimit(name,reading,measuredAt,now=Date.now()){
+  const prev=health.snapshot(now)[name]
+  const change=health.updateLimit(name,reading,{measuredAt,now})
+  const next=health.snapshot(now)[name]
+  if(change==='released'){
+    limitCheckAt.delete(name)
+  }else if(change==='limited'&&next?.reason==='한도 도달'&&next.windows){
+    limitCheckAt.set(name,next.until)
+    updateExcludedPause(name,prev,next,now)
+  }else if(!next||next.reason!=='한도 도달'||!next.windows){
+    limitCheckAt.delete(name)
+  }
+  scheduleLimitRecheck(now)
+  return change
+}
+function applyMeasuredQuota(name,reading,{measuredAt,reason,now=Date.now(),fromLimit=false}={}){
+  if(reading&&Object.keys(reading).length){
+    verified.add(name)
+    quotaMeasuredAt.set(name,measuredAt)
+    if(reason)quotaReasons[name]=reason
+    else delete quotaReasons[name]
+    quota[name]=quotaState(reading,now,measuredAt).reading
+    providers=providers.map(p=>{
+      if(p.name!==name||!p.enabled||!p.installed)return p
+      const accountStatus=name==='Claude'?claudeAccountStatus
+        :adapters[name]?.status?adapters[name].status(null,reading,true):'사용 가능'
+      return providerStatus(p,reading,accountStatus,{now,measuredAt,testedAt:testedAt[name]})
+    })
+    available=providers.filter(p=>p.ready).map(p=>p.name)
+    applyHealthLimit(name,reading,measuredAt,now)
+    if(fromLimit){
+      const values={[name]:reading}
+      saveReadings(values)
+      slack.observeQuota(values)
+    }
+    return
+  }
+  if(reason)quotaReasons[name]=reason
+  applyHealthLimit(name,undefined,measuredAt,now)
+  const pause=health.snapshot(now)[name]
+  if(pause?.reason==='한도 도달'&&pause.windows){
+    if(reason==='unsupported')limitCheckAt.delete(name)
+    else if(pause.recheck)limitCheckAt.set(name,Math.min(now+RETRY_MS,pause.until))
+  }
+  scheduleLimitRecheck(now)
+}
+async function readAgentQuota(name,{minAt=0,fromLimit=false}={}){
+  if(shuttingDown)return {reading:undefined,reason:undefined,startedAt:Date.now()}
+  const active=measuring.get(name)
+  if(active){
+    if(fromLimit)active.fromLimit=true
+    if(active.startedAt>=minAt)return active.promise
+    await active.promise
+    return readAgentQuota(name,{minAt,fromLimit})
+  }
+  const startedAt=Date.now()
+  const entry={startedAt,fromLimit,promise:null}
+  entry.promise=(async()=>{
+    let reading,reason
+    try{
+      const result=await readQuota([name])
+      reading=result?.quota?.[name]
+      reason=result?.quotaReasons?.[name]
+      if(!shuttingDown){
+        const now=Date.now()
+        lastMeasuredAt.set(name,startedAt)
+        applyMeasuredQuota(name,reading,{measuredAt:reading?.checkedAt??startedAt,reason,now,fromLimit:entry.fromLimit})
+      }
+    }catch{
+      lastMeasuredAt.set(name,startedAt)
+    }finally{
+      if(measuring.get(name)===entry)measuring.delete(name)
+      if(!shuttingDown){
+        if(entry.fromLimit||limitCheckAt.has(name))scheduleLimitRecheck()
+        if(entry.fromLimit)queue?.pump()
+      }
+    }
+    return {reading,reason,startedAt}
+  })()
+  measuring.set(name,entry)
+  return entry.promise
+}
+function measureLimit(name,minAt=0){
+  if(shuttingDown)return Promise.resolve()
+  if(name==='Claude'){
+    const active=measuring.get('Claude')
+    if(active)return active.promise
+    const startedAt=Date.now()
+    const pending=claudeQuota.task().limited()
+    if(!pending){
+      lastMeasuredAt.set('Claude',startedAt)
+      scheduleLimitRecheck()
+      return Promise.resolve()
+    }
+    const entry={startedAt,fromLimit:true,promise:null}
+    entry.promise=Promise.resolve(pending).catch(()=>undefined).finally(()=>{
+      lastMeasuredAt.set('Claude',startedAt)
+      if(measuring.get('Claude')===entry)measuring.delete('Claude')
+      if(!shuttingDown){
+        scheduleLimitRecheck()
+        queue?.pump()
+      }
+    })
+    measuring.set('Claude',entry)
+    return entry.promise
+  }
+  return readAgentQuota(name,{minAt,fromLimit:true})
+}
+function releaseStaleFailed(name,now){
+  if(name==='Claude')return false
+  const p=providers.find(row=>row.name===name)
+  if(!p||!p.installed||!p.enabled||p.status!=='한도 소진')return false
+  const q=quota[name]
+  if(!q)return false
+  const expired=quotaState(q,now,quotaMeasuredAt.get(name)).stale||
+    ['failed','unsupported'].includes(quotaReasons[name])&&(lastMeasuredAt.get(name)??0)>(quotaMeasuredAt.get(name)??0)
+  if(!expired)return false
+  delete quota[name]
+  providers=providers.map(row=>row.name!==name?row:providerStatus(row,undefined,'사용 가능',{now,testedAt:testedAt[name]}))
+  available=providers.filter(row=>row.ready).map(row=>row.name)
+  return true
+}
+function scheduleLimitRecheck(now=Date.now()){
+  clearTimeout(limitTimer)
+  limitTimer=null
+  if(shuttingDown)return
+  const paused=health.snapshot(now)
+  let next=Infinity
+  for(const name of [...limitCheckAt.keys()]){
+    const p=paused[name]
+    if(!p||p.reason!=='한도 도달'||!p.windows)limitCheckAt.delete(name)
+  }
+  for(const [name,p] of Object.entries(paused)){
+    if(p.reason!=='한도 도달')continue
+    if(p.windows){
+      const checkAt=limitCheckAt.get(name)
+      if(!measuring.has(name)&&Number.isFinite(checkAt))next=Math.min(next,checkAt)
+      if(Number.isFinite(p.until))next=Math.min(next,p.until)
+    }else if(Number.isFinite(p.until)){
+      next=Math.min(next,p.until)
+    }
+  }
+  if(!Number.isFinite(next))return
+  limitTimer=setTimeout(onLimitTimer,Math.min(Math.max(0,next-now),MAX_TIMEOUT_MS))
+  limitTimer.unref?.()
+}
+function onLimitTimer(){
+  limitTimer=null
+  if(shuttingDown)return
+  const now=Date.now()
+  const tracked=[...limitCheckAt.keys()]
+  const paused=health.snapshot(now)
+  let releasedAny=false
+  for(const name of tracked){
+    const p=paused[name]
+    if(!p||p.reason!=='한도 도달'||!p.windows){
+      limitCheckAt.delete(name)
+      if(!p){
+        releaseStaleFailed(name,now)
+        releasedAny=true
+      }
+      continue
+    }
+    const checkAt=limitCheckAt.get(name)
+    if(Number.isFinite(checkAt)&&checkAt<=now&&!measuring.has(name)){
+      if(quotaReasons[name]==='unsupported'){
+        limitCheckAt.delete(name)
+      }else{
+        limitCheckAt.set(name,Math.min(now+RETRY_MS,p.until))
+        void measureLimit(name,now)
+      }
+    }
+  }
+  for(const name of Object.keys(quota)){
+    if(!paused[name]&&releaseStaleFailed(name,now))releasedAny=true
+  }
+  scheduleLimitRecheck(now)
+  if(releasedAny||!Object.keys(paused).length)queue?.pump()
+}
 function updateClaude(reading){
   providers=providers.map(p=>{
     if(p.name!=='Claude'||!p.enabled||!p.installed)return p
@@ -114,6 +334,12 @@ const claudeQuota=createClaudeReader({
     verified.add('Claude')
     releaseAuth('Claude',claudeReadFrom)
     updateClaude(reading)
+    const now=Date.now()
+    if(Number.isFinite(reading?.checkedAt)){
+      quotaMeasuredAt.set('Claude',reading.checkedAt)
+      lastMeasuredAt.set('Claude',reading.checkedAt)
+    }
+    applyHealthLimit('Claude',reading,reading?.checkedAt,now)
     const values={Claude:reading}
     saveReadings(values)
     const projectIds=new Set([config.selected,...claudeProjects])
@@ -127,7 +353,12 @@ function releaseAuth(name,checkedFrom){
   if(!health.releaseAuth(name,checkedFrom))return
   const message=name+' 인증 확인 · 일시정지 해제'
   console.log(message)
-  const now=Date.now(),left=exclusion({name,pause:health.snapshot()[name]},now)
+  const now=Date.now(),leftPause=health.snapshot(now)[name]
+  const baseLeft=exclusion({name,pause:leftPause},now)
+  const left=baseLeft&&leftPause?.reason==='한도 도달'&&leftPause.windows?.length
+    ?{...baseLeft,message:pauseMessage(leftPause,false,now)}:baseLeft
+  if(leftPause?.reason==='한도 도달'&&leftPause.windows&&!limitCheckAt.has(name))limitCheckAt.set(name,leftPause.until)
+  scheduleLimitRecheck(now)
   let stopped
   for(const job of jobs){
     if(job.excluded?.some(e=>e.name===name&&e.detail===AUTH_PAUSED&&e.until>now)){
@@ -163,11 +394,32 @@ function scan(){
 function scanProviders(){
   const checkedFrom=Date.now()
   if(!scanning)scanning=discover(settings.enabled,verified,claudeQuota,{testedAt}).then(result=>{
+    const prevQuota=quota,prevProviders=providers
     ;({available,providers,quota,quotaReasons,checkedAt,claudeAccountStatus}=result)
     checkSignIns(result,checkedFrom)
+    // Keep a newer single-AI measurement taken while this scan was still in flight.
+    for(const [name,measuredAt] of quotaMeasuredAt){
+      if(name==='Claude'||measuredAt<=checkedFrom||!prevQuota[name])continue
+      const nextRow=providers.find(p=>p.name===name)
+      const prevRow=prevProviders.find(p=>p.name===name)
+      if(nextRow?.installed&&nextRow.enabled&&prevRow){
+        quota[name]=prevQuota[name]
+        providers=providers.map(p=>p.name===name?prevRow:p)
+      }
+    }
+    available=providers.filter(p=>p.ready).map(p=>p.name)
     const {Claude:cachedClaude,...otherQuota}=quota
+    for(const [name,q] of Object.entries(otherQuota)){
+      if(q&&Object.keys(q).length&&(quotaMeasuredAt.get(name)??0)<=checkedFrom){
+        const measuredAt=q.checkedAt??checkedFrom
+        quotaMeasuredAt.set(name,measuredAt)
+        lastMeasuredAt.set(name,checkedFrom)
+        applyHealthLimit(name,q,measuredAt,checkedAt)
+      }
+    }
     const cached=claudeQuota.cached()
     if(cached.checkedAt!==undefined&&cached.checkedAt!==cachedClaude?.checkedAt)updateClaude(cached)
+    if(cached.checkedAt!==undefined)applyHealthLimit('Claude',cached,cached.checkedAt,checkedAt)
     for(const [name,q] of Object.entries(quota||{})){
       if(q&&Object.keys(q).length)verified.add(name)
     }
@@ -176,7 +428,10 @@ function scanProviders(){
     void discoverCatalog([...available]).then(c=>{catalog=c}).catch(()=>{})
   }).finally(()=>{
     scanning=null
-    if(!shuttingDown)queue?.pump()
+    if(!shuttingDown){
+      scheduleLimitRecheck()
+      queue?.pump()
+    }
   })
   return scanning
 }
@@ -380,14 +635,25 @@ const RESERVE_DETAIL='보존 한도 적용 중'
 function exclusionFor(job,name,{source=quota,reserve=reservesFor(job)[name],denied=false}={}){
   const provider=providers.find(p=>p.name===name)
   if(!provider?.installed)return
+  const now=Date.now()
   const effective=allowance(source,jobs,job.id)[name],rules=settings.routing
   const policy=candidates([name],rules,job).length?'':!rules.auto?'자동 배정 꺼짐':
     rules.excluded.includes(name)?'자동 배정에서 제외':
     job.remote&&rules.remoteExcluded.includes(name)?'원격 작업에서 제외':'예약·대기열 작업에서 제외'
   const measured=[effective?.five,effective?.week,effective?.planRemaining].some(Number.isFinite)
+  const pause=health.snapshot(now)[name]
   const entry=exclusion({name,enabled:settings.enabled[name]!==false,policy,status:provider.status,quota:source[name],effective,
-    pause:health.snapshot()[name],reserve:reserveAllows(effective,reserve)?'':measured?RESERVE_DETAIL:'잔여량 미확인으로 보존 한도 적용',denied})
+    pause,reserve:reserveAllows(effective,reserve,now)?'':measured?RESERVE_DETAIL:'잔여량 미확인으로 보존 한도 적용',denied},now)
   if(['reserve','denied'].includes(entry?.reason)&&!canSpend(effective,job.floor))return
+  if(entry&&['paused','exhausted'].includes(entry.reason)&&pause?.reason==='한도 도달'&&pause.windows?.length){
+    return {
+      ...entry,
+      ...(Number.isFinite(pause.until)&&pause.until>now?{until:pause.until}:{}),
+      windows:pause.windows.map(w=>({...w})),
+      recheck:Boolean(pause.recheck),
+      message:pauseMessage(pause,false,now)
+    }
+  }
   return entry
 }
 function addExcluded(job,entries){
@@ -465,11 +731,19 @@ function limitAllowed(job,scope){
   return candidates(installedEnabled().map(p=>p.name),settings.routing,limitScope(job,scope),!named)
 }
 function limitsFor(job,scope={}){
+  const now=Date.now()
   const named=Object.hasOwn(agents,job.mode)
   const reserves=named?{}:reservesFor(job)
+  const paused=health.snapshot(now)
   return limitedAgents({
     providers,quota,effective:allowance(quota,jobs,job.id),reserves,
-    paused:health.snapshot(),allowed:limitAllowed(job,scope),now:Date.now()
+    paused,allowed:limitAllowed(job,scope),now
+  }).map(limit=>{
+    const pause=paused[limit.agent]
+    if(limit.reason==='exhausted'&&!limit.windows.length&&pause?.reason==='한도 도달'&&pause.windows?.length){
+      return {...limit,windows:pause.windows.map(w=>({...w})),resetAt:limit.resetAt??pause.until}
+    }
+    return limit
   })
 }
 function usableNow(job,scope={}){
@@ -499,10 +773,25 @@ function limitBlock(job,scope={},reservable=false){
   })
   return rejection({limits,agent:named,alternatives,reservable,now:Date.now()})
 }
+function freshCheck(name,resetAt,when,now){
+  const lastAt=lastMeasuredAt.get(name)??0
+  if(lastAt>=when)return true
+  return (resetAt==null||lastAt>=resetAt)&&now-lastAt<RETRY_MS
+}
 function limitCheck(job){
+  const now=Date.now()
   const named=Object.hasOwn(agents,job.mode)?job.mode:null
   const limits=limitsFor(job,{when:job.when})
   if(supports(job.mode,job)&&!spentLimit(limits,named))return {usable:true}
+  const paused=health.snapshot(now)
+  const due=limits.filter(l=>(!named||l.agent===named)&&(l.resetAt==null||l.resetAt<=now||paused[l.agent]?.recheck)&&
+    quotaReasons[l.agent]!=='unsupported'&&!freshCheck(l.agent,l.resetAt,job.when,now))
+  let pending=false
+  for(const l of due){
+    if(!measuring.has(l.agent))void measureLimit(l.agent,job.when)
+    if(measuring.has(l.agent))pending=true
+  }
+  if(pending)return {pending:true}
   const current=limitFor(limits,named)||limitFor(limits)
   return current?{usable:false,...current}:{usable:false}
 }
@@ -826,9 +1115,19 @@ async function start(job,controller,ticket){
   const latest={}
   let claudeTask
   const measure=async names=>{
-    const startedAt=Date.now()
-    const {quota:readings}=await readQuota(names,claudeQuota)
-    for(const [name,q] of Object.entries(readings))readings[name]=quotaState(q,Date.now(),q.checkedAt??startedAt).reading
+    const readings={}
+    await Promise.all([...new Set(names)].map(async name=>{
+      if(name==='Claude'){
+        const {quota:found}=await readQuota(['Claude'],claudeQuota)
+        const q=found.Claude
+        if(q&&Object.keys(q).length)readings.Claude=quotaState(q,Date.now(),q.checkedAt).reading
+        return
+      }
+      const {reading,startedAt}=await readAgentQuota(name)
+      if(reading&&Object.keys(reading).length){
+        readings[name]=quotaState(reading,Date.now(),reading.checkedAt??startedAt).reading
+      }
+    }))
     const {Claude,...otherQuota}=readings
     Object.assign(latest,otherQuota)
     jobNotifier(job).observeQuota(otherQuota)
@@ -847,7 +1146,6 @@ async function start(job,controller,ticket){
     if(result.limited&&!result.policy){
       if(name==='Claude'&&claudeTask&&!shuttingDown){
         claudeProjects.add(job.projectId)
-        void claudeTask.limited()
       }
       if(!controller.signal.aborted){
         void jobNotifier(job).notifyQuotaReached(name,name==='Claude'?quota.Claude:latest[name]??quota[name])
@@ -1273,6 +1571,8 @@ function shutdown(scheduled=false){
   const readings=scheduled?measured:undefined
   if(readings)void readings.then(()=>claudeQuota.stop())
   else claudeQuota.stop()
+  clearTimeout(limitTimer)
+  limitTimer=null
   queue.close()
   void closeScreens().catch(()=>{})
   tunnel.stop()
@@ -1450,7 +1750,7 @@ function handler(external){
         sourceDirty:remote?{count:sourceDirty.count}:{count:sourceDirty.count,files:sourceDirty.files},
         routingPolicy:settings.routing,depth:resolveDepth(settings),effort:normalizeEffort(settings.effort),limitAction:settings.limitAction,project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
         quotaReasons:{...quotaReasons,Claude:providers.some(p=>p.name==='Claude'&&p.installed&&p.enabled)?claudeQuota.reason():undefined},
-        order:route({prompt:'',remote},current(),learned).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared,{remote,external,...identity,requester,access})}
+        order:route({prompt:'',remote},current(),learned).map(r=>r.name),metrics:metrics(scoped()),paused:pausedState(),jobs:history(remote,directShared,{remote,external,...identity,requester,access})}
       if(remote){
         const {auto,crossReview,fallback,strategy}=settings.routing
         data.routingPolicy={auto,crossReview,fallback,strategy}

@@ -580,7 +580,7 @@ function providerPanel(data){
     if(pause){
       const note=element(row,'small',uiLabel(pauseNote(data,p.name)))
       note.className='quota-pause'
-      if(Number.isFinite(pause.until))note.title=new Date(pause.until).toLocaleString(inEnglish()?'en':'ko')
+      if(!pause.recheck&&Number.isFinite(pause.until))note.title=new Date(pause.until).toLocaleString(inEnglish()?'en':'ko')
     }
     const commands={Codex:'codex login',Claude:'claude auth login',Grok:'grok login',Gemini:'agy login'}
     if((!p.ready||pause?.reason==='인증 필요')&&commands[p.name]&&p.enabled)element(row,'code',p.installed?commands[p.name]:({Claude:'npm install -g @anthropic-ai/claude-code',Codex:'npm install -g @openai/codex',Gemini:'https://antigravity.google/',Grok:'https://docs.grok.com/build/overview'})[p.name])

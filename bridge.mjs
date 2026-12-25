@@ -11,7 +11,7 @@ import {heldLine} from './public/detail.js'
 import {evaluateQuality} from './verify.js'
 import {agents} from './providers/index.js'
 import {failureGuidance} from './failure-guidance.js'
-import {limitLabel,waitText} from './exhaustion.js'
+import {limitLabel,pauseLabel,waitText} from './exhaustion.js'
 
 const AI_NAMES=Object.keys(agents)
 const MODES=['Discuss','Auto','Review','Parallel','Chat']
@@ -278,9 +278,14 @@ function excludedLines(job,now){
   const held=new Map(listed(job.held).map(e=>[e.name,e])),entries=new Map()
   for(const entry of [...listed(job.excluded),...[...held.keys()].map(name=>({name,reason:'reserve'}))])
     if(!entries.has(entry.name))entries.set(entry.name,entry)
-  return [...entries.values()].map(({name,reason,until,detail})=>{
+  return [...entries.values()].map(entry=>{
+    const {name,reason,until,detail}=entry
     const line=reason==='reserve'&&heldLine(held.get(name))
     if(line)return '빠진 AI · '+line
+    if(['paused','exhausted'].includes(reason)){
+      const pauseText=(typeof entry.message==='string'&&entry.message.trim())||pauseLabel(entry,now)
+      if(pauseText)return `빠진 AI · ${name} · ${reason==='paused'?'일시정지':'한도 소진'} · ${pauseText}`
+    }
     const text=Object.hasOwn(EXCLUDED_TEXT,reason)?EXCLUDED_TEXT[reason](Number.isFinite(until)?clockTime(until,now):''):detail||'이유 확인 불가'
     return `빠진 AI · ${name} · ${text}`
   })

@@ -20,7 +20,9 @@ export function canSpend(q,floor){
 }
 
 function isPausedAt(pause,now){
-  return Boolean(pause&&!(Number.isFinite(pause.until)&&pause.until<=now))
+  if(!pause)return false
+  if(pause.recheck||Array.isArray(pause.windows)&&pause.windows.length>0)return true
+  return !(Number.isFinite(pause.until)&&pause.until<=now)
 }
 
 // Builds the same automatic routing candidate pool as server.js route(), using reserveAllows

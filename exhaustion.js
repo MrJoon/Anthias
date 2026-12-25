@@ -12,6 +12,7 @@ const windowsWhere=(quota,test)=>WINDOWS.filter(([,key,reset])=>Number.isFinite(
   .map(([window,,reset])=>({window,resetAt:timeOf(quota[reset])}))
 
 export const exhaustedWindows=quota=>windowsWhere(quota,key=>quota[key]<=0)
+export const openWindows=quota=>windowsWhere(quota,key=>quota[key]>0)
 
 // The windows whose own reserve is reached. As in the reserve rules, the plan counts only without a weekly window.
 export const reservedWindows=(quota,reserve,now=Date.now())=>windowsWhere(quota,(key,reset)=>
@@ -22,6 +23,14 @@ export function latestReset(windows){
   const known=windows.map(w=>w.resetAt).filter(Number.isFinite)
   return known.length?Math.max(...known):null
 }
+
+const HOUR=3600000
+// The longest a used-up window may pause an AI. A plan has no fixed length, so it shares the weekly 7-day cap.
+const PAUSE_CAP={five:5*HOUR,week:7*24*HOUR,plan:7*24*HOUR}
+// When a pause for these used-up windows ends, or null when none of them has a reset still to come.
+export const pauseEnd=(windows,now=Date.now())=>latestReset((windows||[])
+  .filter(w=>Number.isFinite(w?.resetAt)&&w.resetAt>now&&Object.hasOwn(PAUSE_CAP,w.window))
+  .map(({window,resetAt})=>({resetAt:Math.min(Math.ceil(resetAt),now+PAUSE_CAP[window])})))
 
 /* Why one AI has no quota to spend, or null when quota is not the reason.
    `quota` is the measured reading. `effective` also subtracts what running tasks are expected to use,
@@ -57,15 +66,54 @@ export const alternativesFor=({usable,limits,paused={},agent})=>
 
 export const firstCheckAt=(resetAt,now=Date.now())=>timeOf(resetAt)>now?timeOf(resetAt):now+RETRY_MS
 
+function shortClock(ms){
+  const date=new Date(ms)
+  return `${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`
+}
+
 function clockTime(at,now){
   const date=new Date(at),time=date.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
   // A weekly reset can be days away, so the time alone would read as today.
   return date.toDateString()===new Date(now).toDateString()?time:`${date.getMonth()+1}월 ${date.getDate()}일 ${time}`
 }
 
-export function limitLabel({agent,reason,windows}){
-  const names=windows.map(w=>LABELS[w.window]).join('·')
+export function limitLabel({agent,reason,windows=[]}={}){
+  const names=[...new Set((Array.isArray(windows)?windows:[]).map(w=>LABELS[w?.window]).filter(Boolean))].join('·')
   return [agent,names,reason==='reserved'?'보존 한도':names?'한도':'사용 한도'].filter(Boolean).join(' ')
+}
+
+// Which window pauses an AI and until when, or '' when the window is unknown or this is a sign-in pause.
+// `pause` is an entry of AgentHealth.snapshot().
+export function pauseLabel(pause,now=Date.now()){
+  if(!pause||pause.reason==='인증 필요'||!Array.isArray(pause.windows))return ''
+  const names=[...new Set(pause.windows.map(w=>LABELS[w?.window]).filter(Boolean))].join('·')
+  if(!names)return ''
+  const until=timeOf(pause.until)
+  const tail=pause.recheck?'재확인 필요':until?clockTime(until,now)+'까지':''
+  return tail?`${names} 한도 · ${tail}`:`${names} 한도`
+}
+
+// Full pause notice for an AgentHealth.snapshot() entry. Uses the window format when the cause window
+// is known, and keeps the existing wording when the window is unknown or for sign-in pauses.
+export function pauseMessage(pause,hasRemaining=false,now=Date.now()){
+  if(!pause)return ''
+  const reason=typeof pause.reason==='string'?pause.reason.trim():''
+  if(reason==='한도 도달'){
+    const detail=pauseLabel(pause,now)
+    if(detail)return detail
+  }
+  const until=Number.isFinite(pause.until)?shortClock(pause.until):''
+  if(reason==='한도 도달'){
+    const prefix=hasRemaining?'잔량은 남아 있지만 ':''
+    return until?`${prefix}한도 응답을 받아 ${until}까지 배정하지 않습니다.`:`${prefix}한도 응답을 받아 일시 배정하지 않습니다.`
+  }
+  if(reason==='인증 필요'){
+    return until?`인증이 필요해 ${until}까지 배정하지 않습니다.`:'인증이 필요해 일시 배정하지 않습니다.'
+  }
+  if(reason){
+    return until?`${reason} · ${until}까지 배정하지 않습니다.`:`${reason} · 일시적으로 배정하지 않습니다.`
+  }
+  return until?`${until}까지 배정하지 않습니다.`:'일시적으로 배정하지 않습니다.'
 }
 
 export function waitText(wait,now=Date.now()){

@@ -1,5 +1,6 @@
 import {english,label as tr,translate} from './language.js'
 import {statusLabel} from './allocation.js'
+import {pauseWindowText} from './conductor.js'
 import {devTiers,effectiveReserve,learn} from './routing.js'
 const local=(ko,en)=>english()?en:ko
 const intFmt = new Intl.NumberFormat('ko-KR');
@@ -129,9 +130,17 @@ const measuredLabel = (checkedAt, now = Date.now()) => {
   return `${Math.floor(diff / 86400000)}일 전 측정`;
 };
 
-export const pauseMessage = (pause, hasRemaining) => {
+export const pauseMessage = (pause, hasRemaining, now = Date.now()) => {
   if (!pause) return '';
   const reason = typeof pause.reason === 'string' ? pause.reason.trim() : '';
+  if (reason === '한도 도달') {
+    const serverMessage = pauseWindowText(pause, now);
+    if (serverMessage) {
+      return hasRemaining && !pause.windows?.length && serverMessage.startsWith('한도 응답을 받아 ')
+        ? '잔량은 남아 있지만 ' + serverMessage
+        : serverMessage;
+    }
+  }
   const until = Number.isFinite(pause.until) ? formatClock(pause.until) : '';
   if (reason === '한도 도달') {
     const prefix = hasRemaining ? '잔량은 남아 있지만 ' : '';
@@ -175,13 +184,13 @@ const displayQuotaFor = (q, stale) => {
   return out;
 };
 
-export const pauseNote = (state, name) => {
+export const pauseNote = (state, name, now = Date.now()) => {
   const pause = state?.paused?.[name];
   if (!pause) return '';
   const q = displayQuotaFor(state?.quota?.[name], Boolean(providerEntry(state, name)?.quotaStale));
   const five = pctOf(q?.five), week = pctOf(q?.week), plan = pctOf(q?.planRemaining);
   const readings = plan !== null ? [plan] : [five, week].filter((v) => v !== null);
-  return pauseMessage(pause, readings.length > 0 && readings.every((v) => v > 0));
+  return pauseMessage(pause, readings.length > 0 && readings.every((v) => v > 0), now);
 };
 
 const TIER_LABELS = { lead: '주력', light: '경량', support: '보조' };
@@ -317,8 +326,8 @@ export function renderMeters(parent, state, now = Date.now()) {
     }
     const pause=state.paused?.[name]
     if(pause){
-      const note=meterElement(doc,'small','quota-pause',t(pauseNote(state,name)))
-      if(Number.isFinite(pause.until))note.title=new Date(pause.until).toLocaleString(en?'en':'ko')
+      const note=meterElement(doc,'small','quota-pause',t(pauseNote(state,name,now)))
+      if(!pause.recheck&&Number.isFinite(pause.until))note.title=new Date(pause.until).toLocaleString(en?'en':'ko')
       info.append(note)
     }
     const reserve=Number(state?.reserve?.[name])
