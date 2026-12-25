@@ -78,6 +78,16 @@ When there is no task or chat history at all, **Getting started** appears near t
 
 **Close** is remembered in that browser, so the guide does not come back. Other browsers and devices remember it separately, and clearing the browser's site data can bring it back. It also goes away once there is any history, even if you do not close it. It appears only on the host computer and owner devices. The step-by-step welcome window that takes you from setup to a first task is separate; open it from **Settings → Quick start**.
 
+## Easy-to-miss features
+
+These already exist but are easy to overlook.
+
+- **Run again ignoring the reserve** — When a saved reserve leaves an AI out, the reason and this button appear under the reply. It reruns that one task without the reserve. From a terminal: `node bridge.mjs ask --ignore-reserve <name>`.
+- **Match the latest source** — Appears in task details when the source commit moved during a task and the result can no longer be applied. It moves the change to a fresh copy and checks it again.
+- **Other projects' status** — In the project list, **N running** and **N need attention** next to a name show work in other projects.
+- **Rating buttons are optional** — Writing "that didn't work" or "great" in your next request in the same conversation counts as a reaction to the previous result. Applying, committing or undoing it counts more.
+- **Terminal commands** — `node bridge.mjs wait <task ID>` resumes waiting after a dropped connection, and `ask --continue` keeps fixing the same result. `grade <task ID> --result pass|fail` records a result you checked yourself, `apply <task ID> --accept-unmet` applies once you have checked the open items, and `restart` waits for running work before restarting the server.
+
 ## Troubleshooting
 
 - **Stop** by pressing Ctrl+C in the launcher window. Next time, double-click the same launcher. It may reopen your last project.

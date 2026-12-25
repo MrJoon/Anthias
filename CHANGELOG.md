@@ -59,6 +59,8 @@
 
 ### Changed
 
+- The guides gain an **Easy-to-miss features** section: rerunning without the reserve, matching the latest source, other projects' status, optional rating buttons and the terminal commands.
+
 - When `npm test` runs out of time, Anthias no longer starts an automatic fix, since the code may be fine. Task details say that the tests timed out. This also covers a recheck after another fix and a review item that only points out the timeout; other findings in the same review are still fixed.
 - A scheduled restart no longer waits for queued tasks that are set to start after its deadline. They stay in the queue and start at their set time after the restart. Changing the deadline decides again which tasks to wait for.
 - The request preview now ranks AIs with the same development tiers and time-scaled quota reserves as the server on the host computer and owner devices. Before, it left out development tiers and could name a different AI. The actual AI can still differ if quota or an AI's status changes after the preview. Other remote devices keep showing a simpler estimate.
