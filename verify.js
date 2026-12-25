@@ -3,6 +3,7 @@ import { constants as fsConstants, realpathSync } from 'node:fs';
 import { lstat, open, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { hasIndependentReview } from './public/planner.js';
+import { aboutTestsOnly, lowerUntested, onlyUntested } from './review-validation.js';
 
 const SUPPORTED_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.json']);
 // Source files without a built-in syntax check. Without a test run they stay unverified.
@@ -944,15 +945,27 @@ function cap(rows, limit) {
 }
 
 export function parseVerdicts(text) {
-  const lines = String(text || '').split(/\r?\n/).map((line) => line.trim());
+  const source = String(text || '').split(/\r?\n/);
+  const lines = source.map((line) => line.trim());
   const rows = [];
   // Quoted code is an example, not a verdict, unless the whole answer sits in one block.
   let quoted = false;
   const fenced = lines.map((line) => { const mark = /^(?:```|~~~)/.test(line); if (mark) quoted = !quoted; return mark || quoted; });
   if (!lines.some((line, i) => !fenced[i] && readVerdict(line))) fenced.fill(false);
+  // Only the tagged line becomes the reason. Note when the lines under it add another finding, so
+  // the reason alone is not mistaken for the whole complaint.
+  const saysMore = (from) => {
+    for (let i = from, gap = false; i < lines.length; i++) {
+      if (!lines[i]) { gap = true; continue; }
+      if (!fenced[i] && (readVerdict(lines[i]) || /^#{1,6}\s/.test(lines[i])) || gap && !/^\s/.test(source[i])) return false;
+      if (!aboutTestsOnly(lines[i].replace(LEAD, ''))) return true;
+    }
+    return false;
+  };
   lines.forEach((line, i) => {
     const verdict = !fenced[i] && readVerdict(line);
     if (!verdict) return;
+    let from = i + 1;
     if (verdict.status === '미충족' && !verdict.id) {
       if (NOTHING_OPEN.test(verdict.reason)) return;
       if (!verdict.reason) {
@@ -960,9 +973,11 @@ export function parseVerdicts(text) {
         const next = lines.slice(i + 1).find(Boolean) || '';
         const detail = readVerdict(next) ? '' : next.replace(/\*\*|`/g, '').replace(LEAD, '').trim();
         if (NOTHING_OPEN.test(detail)) return;
+        if (detail) from = lines.indexOf(next, i + 1) + 1;
         verdict.reason = detail.slice(0, 250) || EMPTY;
       }
     }
+    if (verdict.status === '미충족' && saysMore(from)) verdict.more = true;
     if (verdict.reason || verdict.id) rows.push(verdict);
   });
   return cap(rows, 50);
@@ -975,19 +990,24 @@ export function mergeVerdicts(prior, text) {
   const merged = prior.map((old, i) => {
     const title = old.item || old.reason;
     const rows = answers.filter((a) => a.id === i + 1);
-    const failed = rows.find((a) => a.status === '미충족');
-    if (failed) return { status: '미충족', reason: failed.reason || old.reason, item: title };
+    const unmet = rows.filter((a) => a.status === '미충족');
+    const failed = unmet[0];
+    if (failed) {
+      const more = unmet.some((a) => a.more || (a !== failed && !onlyUntested(a.reason))) || (!failed.reason && old.more);
+      return { status: '미충족', reason: failed.reason || old.reason, item: title, ...(more ? { more: true } : {}) };
+    }
     const met = rows.length > 0 && rows.every((a) => a.status === '충족' && a.reason);
     if (met) return { status: '충족', reason: rows[0].reason, item: title };
-    return { status: old.status === '미충족' ? '미충족' : '미확인', reason: old.reason, item: title };
+    const open = old.status === '미충족';
+    return { status: open ? '미충족' : '미확인', reason: old.reason, item: title, ...(open && old.more ? { more: true } : {}) };
   });
   // Problems the reviewer found outside the numbered list are new open items.
   const extra = answers.filter((a) => a.status === '미충족' && !(a.id >= 1 && a.id <= prior.length))
-    .map(({ status, reason }) => ({ status, reason: reason || EMPTY }));
+    .map(({ status, reason, more }) => ({ status, reason: reason || EMPTY, ...(more ? { more } : {}) }));
   return cap([...merged, ...extra], 60);
 }
 
-const plainRows = (rows) => rows.map(({ status, reason }) => ({ status, reason }));
+const plainRows = (rows) => rows.map(({ status, reason, more }) => ({ status, reason, ...(more ? { more } : {}) }));
 
 // Verdicts of one review step. `open` lists items still unmet when the task was resumed with a
 // new instruction; a review of the new work releases them only by number.
@@ -1029,9 +1049,10 @@ export function evaluateQuality(job) {
   const open = Array.isArray(job?.openVerdicts) ? job.openVerdicts : [];
   const resumed = open.length > 0 && reviewIndex < (job.openFrom || 0);
   const own = stepVerdicts(latest, resumed ? [] : open);
-  const verdicts = !latest || resumed
+  // The final check can finish after the last review, for example when a repair followed it.
+  const verdicts = lowerUntested(!latest || resumed
     ? [...open, ...own.filter((v) => v.status !== '미충족').map((v) => ({ ...v, status: '미확인' }))]
-    : fresh ? own : own.map((v) => v.status === '미충족' ? v : { ...v, status: '미확인' });
+    : fresh ? own : own.map((v) => v.status === '미충족' ? v : { ...v, status: '미확인' }), validation);
   const unmet = verdicts.filter(v=>v.status==='미충족').length;
   const unknown = verdicts.filter(v=>v.status==='미확인').length;
   const reviewOk = Boolean(fresh && !unmet && !unknown);

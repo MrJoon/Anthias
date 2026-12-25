@@ -131,6 +131,32 @@ Automatic checks cannot tell whether you were happy with a result, so routing al
 
 Routing statistics keep only counts and scores, never your requests or notes.
 
+### How reviews use automatic checks
+
+A reviewing AI cannot run tests itself. So right before a cross-review, a re-review or the review of combined parallel work, the server checks the current change and tells the reviewer whether `npm test` ran, whether it passed and a short summary. If the change is the same, the earlier result is reused; after a fix, the checks run again.
+
+- **When `npm test` passed** — An item marked **Unmet** only because the tests were not run or not confirmed becomes **Unconfirmed** and does not block applying. The review step's log in task details records how many items changed and why.
+- **What still blocks** — An item stays **Unmet** if it gives any other reason, such as failing or missing tests, a missing feature or a check on a physical device.
+- **When an automatic fix after the review makes the tests pass** — If the reviewer had judged the failing version and left unmet items, it judges again with the new result.
+
+`npm test` runs only for local tasks with the test option on, either in **Task options** or with [`ask --repair`](#automatic-checks-and-restart-recovery-from-a-terminal). Otherwise the reviewer is told that the tests did not run, and no verdict is changed.
+
+### When a task stops
+
+When a task fails, stops, runs out of time, reaches its budget or a usage limit, fails its checks or needs sign-in, the answer and task details show the **Reason** and **What you can do**. Only buttons the server would accept right now appear.
+
+| Button | What it does |
+|---|---|
+| **Retry** | Starts a new task with the same request and settings. |
+| **Continue** | Carries on in the same work folder. You can add instructions. |
+| **Continue with new budget** | Allocates the task's budget again and carries on in the same folder. It replaces **Continue** when the budget is used up. |
+| **Try another AI** | Fills in the original request and selects another AI. Check it, then send it yourself. |
+| **Test connection** | Sends a short request to the AI that had the problem. It asks first because this may use quota. If Anthias cannot tell which AI to test, it opens the AI connections in Settings. |
+
+- **A missing button** means the action is not possible now. For example, **Test connection** is hidden while another task runs, and **Continue** is hidden once the result is applied.
+- **Reasons are short sentences.** When an error occurs during a task, the stack trace, file paths, addresses and secrets are removed before it is saved. Unfamiliar system errors become a general message, so check the terminal or log of the server for details.
+- For alerts and remote screens, see [Why a task stopped, on remote devices](#why-a-task-stopped-on-remote-devices).
+
 ### Reading reactions from conversation
 
 You do not need to press a rating button. Anthias reads your reaction to the earlier result from your next message.
@@ -195,14 +221,14 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 | Command | Purpose |
 |---|---|
 | `node bridge.mjs open` | Open this computer's browser already signed in. |
-| `node bridge.mjs ask --mode Auto "request"` | Run a task in the current folder's project and wait for the result. Also accepts `Review`, `Discuss` and `Chat`. Add `--timeout 1800` for long tasks. |
+| `node bridge.mjs ask --mode Auto "request"` | Run a task in the current folder's project and wait for the result. Also accepts `Review`, `Discuss` and `Chat`. It waits 180 seconds by default; add `--timeout 1800` for long tasks. |
 | `node bridge.mjs ask --continue "request"` | Continue from the last result in the same conversation. |
 | `node bridge.mjs ask --ignore-reserve [name,...] "request"` | Ignore the [quota reserves](#quota-reserves) of the named AIs for this task only. Without names, it covers every available AI. |
 | `node bridge.mjs ask --mode Auto --repair "request"` | Run `npm test` when the task finishes. If it fails, fix it automatically and check again. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
 | `node bridge.mjs ask --mode Auto --recover "request"` | Resume the interrupted task once if the server restarts. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
 | `node bridge.mjs ask --mode Auto --quiet-dirty "request"` | Send the request without the uncommitted-change warning. [Details](#uncommitted-changes-in-the-original-repository) |
 | `node bridge.mjs sessions` | List conversations with their state and latest task ID. |
-| `node bridge.mjs status <task ID>` · `wait <task ID>` | Check progress or wait for the end, also after a disconnect. |
+| `node bridge.mjs status <task ID>` · `wait <task ID>` | Check progress and why a task stopped, or wait for the end, also after a disconnect. [Details](#when-the-wait-times-out) |
 | `node bridge.mjs diff <task ID>` | Show the change and its checks. For a task with its merge on hold, show the reason and each lane's changed files and folder. |
 | `node bridge.mjs diff <task ID> --lane <number>` | Print the patch of one lane of a split task. |
 | `node bridge.mjs apply <task ID> [--accept-unmet]` | Apply a change you have read. It does not commit. Add `--accept-unmet` when you have checked the open review items yourself. |
@@ -215,6 +241,28 @@ Separate AI names with commas, as in `--ignore-reserve Codex,Grok "request"`. Up
 `grade` finds a task in any project by its ID and works only on the host computer. The task must be finished and have a completed development step. Grading again replaces the earlier grade, and continuing the same task with new work clears it. AI tools started by Anthias cannot grade tasks through the bridge.
 
 `apply` needs a clean working tree at the commit where the task started and no unmet items. It tells you why when it refuses. AI tools started by Anthias cannot use the bridge to start more tasks. Synced notes are not counted as AI usage.
+
+### When the wait times out
+
+`--timeout` is how long the terminal waits. When it runs out, the task is not cancelled and keeps running on the server. `ask` and `wait` print a command with the task ID on stderr, and running it continues the wait. Bridge messages are in Korean; this one says the wait timed out, the task is still running on the server, and how to keep waiting:
+
+```text
+브리지 대기 시간 초과 · 작업은 서버에서 계속 실행 중입니다. 이어서 기다리기: node bridge.mjs wait <task ID>
+```
+
+| `ask` and `wait` exit code | Meaning |
+|---|---|
+| `0` | The task completed. |
+| `1` | The task ended without completing, or the server could not be reached. This includes a task that passed its scheduled end time. |
+| `2` | The command or an option is wrong. |
+| `3` | Only the wait timed out. The task is still running. |
+
+`status <task ID>` also tells you what to do next.
+
+- **Running or queued** — It shows the `wait` command.
+- **Failed or stopped** — It shows the reason. If the terminal can send the same request again, it shows a sample `ask` command where you replace `<기존 요청 내용>` with your request. Actions the terminal cannot do, such as continuing or testing a connection, and retries of tasks with attachments or a budget are listed as things to do on the web.
+
+With `--json`, the reason is in `guidance.reason`, the next command in `command` and the web actions in `webActions`.
 
 ### Automatic checks and restart recovery from a terminal
 
@@ -468,6 +516,16 @@ The [notice about AIs skipped because of a reserve](#quota-reserves) also appear
 - **Notice only** — View-only keys, guests, view-only webhook sessions, and every device except an owner's while remote requests are turned off for the project. The server also refuses requests sent directly.
 
 It applies to that one task and changes no settings, so permission to change settings is not needed. AIs excluded from remote work stay excluded.
+
+### Why a task stopped, on remote devices
+
+Remote screens also show the [reason a task stopped](#when-a-task-stops), but the buttons depend on the device.
+
+- **Host computer, owner device** — Every action possible at that moment.
+- **Devices that can request tasks** — Only **Retry** and **Try another AI**. A request that needs approval waits for it as usual.
+- **View-only devices** — The reason only.
+
+With the completion and failure alerts on, webhook alerts for a stopped task add the reason, such as `Reason: Codex usage limit reached`. It is left out when the status already says everything, as with a reached budget. Free text from task notes, file paths and secrets are not sent. Phone push notifications do not include the reason.
 
 ### Webhook addresses
 

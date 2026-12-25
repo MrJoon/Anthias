@@ -3,6 +3,7 @@ import {createHash,randomBytes,randomInt,timingSafeEqual} from 'node:crypto'
 import fs from 'node:fs'
 import {statusLabel} from './public/allocation.js'
 import {agents} from './providers/index.js'
+import {noticeReason} from './failure-guidance.js'
 import {detectConversationLanguage,messagesFor,normalizeLanguage,resolveNotifyLanguage} from './notify-language.js'
 
 const minute=60000
@@ -281,6 +282,8 @@ export class SlackAccess{
     }
     const shown=statusLabel(job)
     const parts=[job.status==='완료'&&shownStatuses.includes(shown)?(copy.shown[shown]||shown):title]
+    const reason=noticeReason(job,this.#lang())
+    if(reason)parts.push(reason)
     if(id)parts.push(copy.jobId(id))
     const mode=safeMode(job.mode)
     if(mode)parts.push(copy.mode(mode))

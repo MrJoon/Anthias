@@ -252,8 +252,59 @@ Object.assign(en,{
   '미커밋 변경 확인':'Uncommitted changes',
   '변경된 파일':'Modified files',
   '이 세션에서 다시 묻지 않기':"Don't ask again in this session",
-  '계속':'Continue'
+  '계속':'Continue',
+  '원인':'Reason',
+  '할 수 있는 일':'What you can do',
+  '원인 및 할 수 있는 일':'Reason and available actions',
+  '다시 실행':'Retry',
+  '이어하기':'Continue',
+  '예산 늘려 계속':'Continue with new budget',
+  '다른 AI로':'Try another AI',
+  '재개하면 설정한 예산을 새로 배정합니다. 계속할까요?':'Resuming allocates a fresh budget for this task. Continue?',
+  '같은 작업 폴더에서 이어갑니다. 추가 지시가 없으면 그대로 확인하세요.':'Continue in the same workspace folder. Leave blank to continue without extra instructions.',
+  '작업을 실행하는 중 오류가 발생했습니다. 자세한 내용은 서버 로그를 확인하세요.':'The job hit an unexpected error. Check the server log for details.',
+  '서버가 종료되어 작업이 중단되었습니다.':'The server stopped before the job finished.',
+  '사용 가능한 AI가 없습니다. 로그인이나 사용량을 확인하세요.':'No AI is available. Check sign-in and usage.',
+  '실행 가능한 도구가 없습니다.':'No AI could run the next step.',
+  '사용 가능한 CLI를 확인하세요.':'No AI CLI is available.',
+  '최소 잔여량을 충족하는 AI가 없거나 한도 미확인입니다.':'No AI meets the minimum quota, or its quota is unknown.',
+  '디스크 공간이 부족합니다.':'The disk is full.',
+  '파일이나 폴더에 접근할 권한이 없습니다.':'A file or folder could not be accessed.',
+  '필요한 프로그램을 찾을 수 없습니다.':'A required program was not found.',
+  '필요한 파일이나 폴더를 찾을 수 없습니다.':'A required file or folder was not found.',
+  '내부 명령의 실행 시간이 초과되었습니다.':'An internal command timed out.',
+  'Git 작업을 처리하지 못했습니다. 저장소 상태를 확인하세요.':'A Git operation failed. Check the repository.',
+  '업로드 폴더가 비어 있거나 안전하게 복사할 수 없습니다.':'The upload folder is empty or could not be copied safely.',
+  '첨부 파일을 작업 폴더에 복사할 수 없습니다. 파일을 다시 첨부하세요.':'The attachments could not be copied. Attach them again.',
+  '선택한 시안을 다시 확인하세요.':'The selected design is not available.',
+  '작업 폴더의 Git 설정이 안전하지 않습니다.':'The work copy has unsafe Git settings.',
+  '작업 폴더의 Git 설정을 확인할 수 없습니다.':'The Git settings in the work copy could not be checked.',
+  '작업 폴더의 Git 설정에 실행 항목이 있어 중단했습니다.':'The job stopped because the Git settings in the work copy could run a command.',
+  '작업 폴더 없음':'The work copy no longer exists.',
+  '순환 의존성이 감지되었습니다.':'The planned tasks depend on each other in a loop.',
+  '유효하지 않은 기준 커밋입니다.':'The starting commit is not valid.',
+  '설정한 종료 시각이 지나 작업을 멈췄습니다.':'The job stopped because the scheduled end time passed.',
+  '설정한 토큰 또는 비용 예산에 도달했습니다.':'The job reached its token or cost budget.',
+  '자동 검증을 통과하지 못했습니다.':'Automatic checks did not pass.',
+  'AI 로그인이 필요합니다.':'AI sign-in is required.',
+  'AI 사용 한도에 도달했습니다.':'AI usage limit reached.',
+  '작업을 완료하지 못했습니다.':'The job did not finish.',
+  '작업이 완료되기 전에 중단되었습니다.':'The job stopped before finishing.',
+  '보존 한도 도달 또는 잔여량 미확인':'Quota reserve reached or quota unknown',
+  '오늘 미측정 AI 호출 상한 도달':'Daily limit for unmetered calls reached',
+  '배정 권한이 없습니다.':'Not allowed for this job',
+  '권한 거부':'Permission denied'
 })
+const stepReasonEn={
+  '사용 한도 도달':'usage limit reached',
+  '인증 필요':'sign-in required',
+  '응답 시간 초과':'response timed out',
+  'CLI 실행 실패':'CLI run failed',
+  '최종 응답 누락 또는 형식 오류':'no usable final answer',
+  '보존 한도 도달 또는 잔여량 미확인':'quota reserve reached or quota unknown',
+  '오늘 미측정 AI 호출 상한 도달':'daily limit for unmetered calls reached',
+  '배정 권한이 없습니다.':'not allowed for this job'
+}
 export function translate(value){
   if(typeof value!=='string')return value
   if(Object.hasOwn(en,value))return en[value]
@@ -342,6 +393,11 @@ export function translate(value){
   if((m=/^(\d+)개 작업 동시 실행 중$/.exec(value)))return m[1]+' tasks running concurrently'
   if((m=/^재시작 예약됨 · 작업 (\d+)개 끝나면 재시작\(최대 (\d{2}:\d{2})\)$/.exec(value)))return `Restart scheduled · Restarting after ${m[1]} ${m[1]==='1'?'task':'tasks'} (by ${m[2]})`
   if((m=/^재시작 예약됨 · 작업 (\d+)개 끝나면 재시작$/.exec(value)))return `Restart scheduled · Restarting after ${m[1]} ${m[1]==='1'?'task':'tasks'}`
+  if((m=/^(.+?)에 짧은 확인 요청 1건을 보냅니다\. 사용량이 차감될 수 있습니다\. 계속할까요\?$/.exec(value)))return `Send one short test request to ${m[1]}? This may use quota. Continue?`
+  if((m=/^(Claude|Codex|Gemini|Grok) (.+)$/.exec(value))){
+    if(Object.hasOwn(stepReasonEn,m[2]))return `${m[1]} ${stepReasonEn[m[2]]}`
+    if(/권한 거부$/.test(m[2]))return `${m[1]} permission denied`
+  }
   if(value.includes(' · ')){
     const parts=value.split(' · ').map(part=>translate(part))
     const joined=parts.join(' · ')

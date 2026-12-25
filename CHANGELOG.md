@@ -37,6 +37,10 @@
 - Task details show one line when a task started while the original repository had uncommitted changes, with the count only: **Started with N uncommitted changes in the original repository.**
 - `node bridge.mjs ask` prints the same warning on stderr for those editable requests and still sends the task. `--quiet-dirty` turns only that warning off.
 - Local `/state` reports a summary of uncommitted changes in the current project's original repository: the file count and up to five paths. The summary is cached for five seconds so Git is not queried on every refresh. Remote `/state` includes the count only, without file paths.
+- When a task fails, stops, runs out of time or reaches its budget or a usage limit, the answer and task details now show the **Reason** and **What you can do**. Only actions the server would accept at that moment appear: **Retry**, **Continue**, **Continue with new budget**, **Try another AI** and **Test connection**. They use the existing features, and devices that can only view see just the reason.
+- An unexpected error while a task runs is now saved with the task as a short reason instead of appearing only in the server console. Stack traces, file paths, addresses and secrets are left out, and unfamiliar system errors become a general message that points to the server log.
+- Slack and other webhook alerts for a stopped task add the reason when it says more than the status, such as `Reason: Codex usage limit reached`.
+- `node bridge.mjs status` shows why a task stopped and what to do next: a `wait` command for a running task, a sample command to retry when the terminal can send the same request, and a list of actions to use on the web for the rest.
 - One automatic fix and a second review when a reviewer reports an unmet requirement.
 - Separate design defaults, Google Stitch Canvas requests, and Claude HTML designs rendered locally without publishing.
 - Mobile project creation and uploads, device access, approval and recovery, and private webhook destinations.
@@ -44,6 +48,9 @@
 
 ### Changed
 
+- Automatic checks now run before a cross-review, a re-review and the review of combined parallel work, and the reviewer is told whether `npm test` ran, whether it passed and a short summary. A result is reused while the change stays the same, so tests do not run twice for it. If an automatic repair fixes a failure the reviewer had seen, the reviewer judges the result again.
+- When `npm test` passed on the server, a review item marked unmet only because the tests were not run or not confirmed becomes **Unconfirmed** and no longer blocks applying. The step log records why. Failing or missing tests, missing features and any other reason still block.
+- `bridge.mjs ask` and `wait` now say that the task is still running on the server when their own `--timeout` runs out, and print the `wait` command with the task ID. They end with exit code 3. A failed task, a task that reached its scheduled end time and a connection error end with exit code 1.
 - `bridge apply --accept-unmet` applies a result whose open review items you have checked yourself, like **Apply anyway** on the web.
 
 - The `npm test` limit for automatic checks rises from 20 seconds to three minutes (at most ten), since real suites, this repository's included, take longer than 20 seconds.

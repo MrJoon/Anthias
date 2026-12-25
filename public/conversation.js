@@ -4,7 +4,7 @@ import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
 import {english,label as tr} from './language.js'
 import {renderReply} from './prose.js'
-import {canSubmitJobs,finalStep,isRerunBlocked,renderHeld} from './detail.js'
+import {canSubmitJobs,finalStep,isRerunBlocked,normalizeGuidance,renderFailureGuidance,renderHeld} from './detail.js'
 import {mountGraph} from './studio.js'
 import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText,isQueuedForRestart} from './conductor.js'
 const $=q=>document.querySelector(q)
@@ -36,7 +36,7 @@ export function usageLine(job){
   }).join('  /  ')
 }
 const labels={chat:'대화',dash:'대시보드',tools:'프로젝트',prefs:'설정',detail:'실행 상세'}
-let selectView,onRerunHeld
+let selectView,onRerunHeld,onGuidanceAction
 let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false
 const session=j=>j.session||'기본'
 export function threadState(threadJobs,limits,restart){
@@ -432,6 +432,7 @@ function timeline(rows){
     head.hidden=status==='완료'
     if(!head.hidden)add(head,'span','phase',tr(status))
     const last=finalStep(j)
+    const guidance=normalizeGuidance(j)
     const running=j.steps.filter(s=>s.status==='실행 중').map(s=>s.role?s.name+' · '+tr(s.role):s.name)
     const body=add(reply,'div','prose')
     if(j.status==='대기열'){
@@ -451,12 +452,19 @@ function timeline(rows){
           add(body,'h3','',step.taskTitle||step.name)
           renderReply(body,step.text)
         }
-      }else renderReply(body,last?.text||j.note||tr(j.status))
+      }else if(last?.text){
+        renderReply(body,last.text)
+      }else if(guidance){
+        const note=typeof j.note==='string'?j.note.trim():''
+        if(note&&note!==guidance.reason)renderReply(body,tr(note))
+        else body.hidden=true
+      }else renderReply(body,j.note||tr(j.status))
     }
     if(j.status==='검토 필요'&&j.note&&last?.text)add(reply,'p','footnote',j.note)
     const transfer=j.steps.findLast(s=>s.handoff)
     if(transfer)add(reply,'p','footnote',transfer.handoff.from+' · '+tr(transfer.handoff.reason)+' → '+transfer.name)
     renderHeld(reply,j,{canRerun,disabled:isRerunBlocked(data,j),onRerun:onRerunHeld})
+    renderFailureGuidance(reply,j,{onAction:onGuidanceAction})
     const meta=add(reply,'div','footnote')
     if(j.source==='orca')add(meta,'span','sourceBadge',tr('Orca 동기화'))
     if(j.mode==='Discuss')add(meta,'span','sourceBadge',tr('다중 논의'))
@@ -1179,9 +1187,43 @@ function setup(){
   $('#newThread').onclick=()=>$('#fresh').click()
   mountGraph(data)
 }
-export function mountConversation(state,changeView,rerun){
+export function prepareAgentSwitch(job,agent){
+  if(!data||!job)return false
+  if(!$('#quickOptions').children.length)setup()
+  const targetSession=job.session||'기본'
+  if(thread!==targetSession||screen!=='chat')changeThread(targetSession)
+  asChat=false
+  updateMode()
+  const ta=$('#compose textarea')
+  if(ta&&job.prompt){
+    ta.value=job.prompt
+    ta.dispatchEvent(new window.Event('input',{bubbles:true}))
+  }
+  const mode=$('#mode')
+  if(mode&&agent&&Array.from(mode.options).some(o=>o.value===agent&&!o.disabled)){
+    mode.value=agent
+    mode.dispatchEvent(new window.Event('change',{bubbles:true}))
+  }
+  options(true)
+  mode?.focus?.()
+  return true
+}
+export function openProvidersPanel(){
+  if(!data)return false
+  show('prefs')
+  const panel=$('#providers')
+  if(panel){
+    panel.open=true
+    const target=panel.querySelector('#connections button:not(:disabled)')||panel.querySelector('summary')
+    target?.focus?.()
+    panel.scrollIntoView?.({block:'start'})
+  }
+  return true
+}
+export function mountConversation(state,changeView,rerun,guidanceAction){
   selectView=changeView??selectView
   onRerunHeld=rerun??onRerunHeld
+  onGuidanceAction=guidanceAction??onGuidanceAction
   const switched=data?.projectId!==state.projectId||!$('#messages').children.length
   data=state
   $("#dock").classList.toggle("remote",state.remote)

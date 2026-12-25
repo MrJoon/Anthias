@@ -6,8 +6,8 @@ import {smallTalk,explainOnly} from './planner.js'
 import {statusLabel,priority,deferDenied,SPARE_REASON} from './allocation.js'
 import {connectSession,authorized,pendingRequest} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
-import {mountConversation,continuationId} from './conversation.js'
-import {DIRTY_SKIP_KEY,canSubmitJobs,dirtyConfirmSummary,elapsed,isRerunBlocked,rememberOpen,renderAnswer,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,shouldWarnDirtySource} from './detail.js'
+import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch} from './conversation.js'
+import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
@@ -550,9 +550,7 @@ function providerPanel(data){
     if(p.canTest){
       const test=element(row,'button','연결 검사')
       test.disabled=disabled
-      test.onclick=()=>{
-        if(confirm(p.name+'에 짧은 확인 요청 1건을 보냅니다. 사용량이 차감될 수 있습니다. 계속할까요?'))configure({action:'test',name:p.name})
-      }
+      test.onclick=()=>testProviderConnection(p.name)
     }
   }
   $('#rescan').disabled=disabled
@@ -803,16 +801,58 @@ function controls(card,job,data,running,byId){
     }
     try{await loadReview()}catch{alert(uiLabel('변경 비교를 불러오지 못했습니다.'))}
   }
-  if(job.applied)return
+  if(job.applied||normalizeGuidance(job)){
+    if(!actions.childNodes.length)actions.remove()
+    return
+  }
   const resume=element(actions,'button',uiLabel('이어서 작업'))
   resume.className='light'
-  resume.onclick=()=>{
-    const used=k=>job.steps.reduce((n,s)=>n+(k==='usd'?s.usage?.usd||0:(s.usage?.input||0)+(s.usage?.output||0)),0)
-    const spent=job.tokens&&used('tokens')>=job.tokens||job.usd&&used('usd')>=job.usd
-    if((['예산 도달','중단'].includes(job.status)||spent)&&(job.tokens||job.usd)&&!confirm('재개하면 설정한 예산을 새로 배정합니다. 계속할까요?'))return
-    const next=prompt('같은 작업 폴더에서 이어갑니다. 추가 지시가 없으면 그대로 확인하세요.','')
-    if(next!==null)post('/control',{id:job.id,action:'resume',prompt:next})
+  resume.onclick=()=>resumeJob(job)
+}
+
+function askConfirm(message){
+  return (globalThis.confirm??window.confirm)(message)
+}
+function askPrompt(message,initial=''){
+  return (globalThis.prompt??window.prompt)(message,initial)
+}
+function testProviderConnection(name){
+  if(!context||context.remote||context.jobs.some(j=>j.status==='실행 중'))return false
+  if(!context.providers?.some(p=>p.name===name&&p.canTest))return false
+  if(!askConfirm(uiLabel(name+'에 짧은 확인 요청 1건을 보냅니다. 사용량이 차감될 수 있습니다. 계속할까요?')))return false
+  return configure({action:'test',name})
+}
+async function resumeJob(job){
+  if(!job)return false
+  const used=k=>(job.steps||[]).reduce((n,s)=>n+(k==='usd'?s.usage?.usd||0:(s.usage?.input||0)+(s.usage?.output||0)),0)
+  const spent=job.tokens&&used('tokens')>=job.tokens||job.usd&&used('usd')>=job.usd
+  if((['예산 도달','중단'].includes(job.status)||spent)&&(job.tokens||job.usd)&&!askConfirm(uiLabel('재개하면 설정한 예산을 새로 배정합니다. 계속할까요?')))return false
+  const next=askPrompt(uiLabel('같은 작업 폴더에서 이어갑니다. 추가 지시가 없으면 그대로 확인하세요.'),'')
+  if(next===null)return false
+  return post('/control',{id:job.id,action:'resume',prompt:next})
+}
+async function retryJob(job){
+  if(!context||!canSubmitJobs(context)||!job)return false
+  const targetProject=context.projectId
+  const payload=retryJobPayload(context,job)
+  if(!payload.prompt)return false
+  if(shouldWarnDirtySource({state:context,prompt:payload.prompt,mode:payload.mode,chat:Boolean(payload.chat),resolve:Boolean(payload.resolve),suppressed:dirtySkip.get()==='yes'})){
+    const proceed=await confirmDirtySource(context.sourceDirty)
+    if(!proceed||context?.projectId!==targetProject)return false
   }
+  return post('/jobs',payload)
+}
+async function handleGuidanceAction(action,job){
+  if(!context||!job)return false
+  if(action==='retry')return retryJob(job)
+  if(action==='continue'||action==='raise-budget')return resumeJob(job)
+  if(action==='switch-agent')return prepareAgentSwitch(job,alternativeAgent(context,job))
+  if(action==='check-connection'){
+    const target=connectionCheckTarget(context,job)
+    if(target)return testProviderConnection(target)
+    return openProvidersPanel()
+  }
+  return false
 }
 
 function syncSubmit(){
@@ -974,6 +1014,7 @@ function draw(data){
     renderSummary(card,j,{tokens:known.length&&count(known.reduce((sum,s)=>sum+s.usage.input+s.usage.output,0))+' '+uiLabel('토큰')+
       (priced.length?' · '+money(priced.reduce((sum,s)=>sum+s.usage.usd,0)):'')+(priced.length<j.steps.length?' ('+uiLabel('일부만 집계')+')':'')})
     renderHold(card,j)
+    renderFailureGuidance(card,j,{onAction:handleGuidanceAction})
     if(j.status==='승인 대기')element(card,'p',(j.model||'모델 자동')+' · '+(j.effort||'auto'))
     if(j.status==='승인 대기'&&!data.remote){
       const actions=element(card,'section','')
@@ -1374,7 +1415,7 @@ async function refreshState(){
       for(const mount of [mountConductor,mountAttachments,mountNotifications,mountDevUI]){
         try{mount(data)}catch(error){console.error(error)}
       }
-      try{mountConversation(data,selectView,rerunWithoutReserve)}catch(error){console.error(error)}
+      try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction)}catch(error){console.error(error)}
       mountManagement(data,headers,refresh,post,selectView)
       mountStation(data,post,refresh)
       mountHub(data,refresh)

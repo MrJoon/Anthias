@@ -41,7 +41,9 @@ import {blocked,limits} from './slots.js'
 import {browse,repoInfo} from './explorer.js'
 import {contextFor} from './memory.js'
 import {verifyChanges,evaluateQuality,stepVerdicts,mergeVerdicts} from './verify.js'
+import {lowerUntested,validationBrief} from './review-validation.js'
 import {createTunnel} from './tunnel.js'
+import {SERVER_STOPPED,failureGuidance,failureInfo} from './failure-guidance.js'
 
 const view=new AsyncLocalStorage()
 const health = new AgentHealth()
@@ -179,6 +181,7 @@ for(const job of jobs) if(job.status==='실행 중'||job.status==='복구 대기
     job.status='복구 대기'
     recoveries.set(key,job)
   }
+  if(job.status==='중단')job.failure??={reason:SERVER_STOPPED,at:Date.now()}
   for(const step of job.steps) if(step.status==='실행 중') step.status='중단'
 }
 save()
@@ -284,6 +287,7 @@ function launch(job){
   job.started=Date.now()
   delete job.finished
   delete job.note
+  delete job.failure
   delete job.validation
   delete job.noPatch
   delete job.outcome
@@ -367,19 +371,72 @@ const tickSchedules=()=>{
     center.tick(project.id,enqueueFor(project),id=>!id||accessList.list().some(d=>d.role==='owner'&&d.id===id))
   }catch{console.error('반복 작업 저장 실패')}
 }
+// Repeats the checks of POST /jobs, POST /control resume and POST /providers test, so that every action
+// offered for a stopped job is one the server would accept from this viewer now.
+function guidanceFor({remote,requester,access}){
+  const cache=new Map()
+  const once=(key,read)=>{
+    const id=JSON.stringify(key)
+    if(!cache.has(id))cache.set(id,read())
+    return cache.get(id)
+  }
+  // Ranking reads the whole history, so jobs with the same conditions share one answer.
+  const usable=(mode,scope)=>once(['usable',mode,scope.remote,scope.when===undefined,scope.ignoreReserve],()=>supports(mode,scope))
+  const approval=remote&&!access?.direct&&access?.remaining===0
+  const testable=remote||jobs.some(j=>j.status==='실행 중')?[]:providers.filter(p=>p.canTest).map(p=>p.name)
+  function submit(job,mode){
+    if(shuttingDown||remote&&(!requester||restart.draining||job.chat||current().policy?.allowRemote===false))return false
+    if(locked()&&!restart.draining||!job.prompt?.trim()||job.prompt.length>4000)return false
+    if((job.useUploads||job.attachments)&&remote&&!access.direct)return false
+    // Attachments are handed to the first work copy and cannot be sent twice.
+    if(job.attachments)try{resolveAttachments(base,viewId(),job.attachments.map(a=>a.id))}catch{return false}
+    if(job.continueFrom){
+      const parent=jobs.find(j=>j.id===job.continueFrom)
+      if(!canContinue(parent,{projectId:viewId(),session:job.session,remote})||!parent.dir||porting.has(parent.id)||remote&&parent.requestedBy!==access.name)return false
+    }
+    if(job.designId){
+      if(settings.designOptions?.mode==='off'||remote&&!current().shareDesign)return false
+      try{board.reference(viewId(),settings.design,job.designId)}catch{return false}
+    }
+    const ignoreReserve=(job.ignoreReserve||[]).filter(n=>available.includes(n))
+    if(job.chat){
+      const main=settings.mainChat?.name
+      if(!main)return false
+      if(available.includes(main))mode=main
+      else{
+        const spent=providers.find(p=>p.name===main)?.status==='한도 소진'
+        mode=settings.routing.fallback&&spent&&once(['chat',ignoreReserve],()=>route({prompt:'',ignoreReserve})[0]?.name)
+      }
+    }
+    const named=available.includes(mode)
+    if(!named&&(!['Auto','Review','Parallel','Discuss'].includes(mode)||!settings.routing.auto))return false
+    const reason=once(['waiting',job.session,!!job.chat],()=>waiting(jobs,{projectId:viewId(),session:job.session,chat:job.chat}))
+    const queued=!remote&&(restart.draining||!!reason)
+    const scope={...(queued?{when:0}:{remote}),projectId:viewId(),ignoreReserve}
+    if(named?!permitted(scope,false).includes(mode):permitted(scope).length<(mode==='Review'?2:1))return false
+    if(approval)return scoped().filter(j=>j.status===pending).length<5
+    return queued||!(remote&&reason)&&usable(mode,scope)
+  }
+  return job=>failureGuidance(job,{
+    resume:!remote&&!restart.draining&&!shuttingDown&&!locked()&&!porting.has(job.id)&&!blocked(jobs,job)&&
+      usable(job.mode,{projectId:job.projectId,remote:job.remote,when:job.when,ignoreReserve:job.ignoreReserve}),
+    submit:mode=>submit(job,mode),available,testable
+  })
+}
 const shareDirectChat=process.env.ANTHIAS_SHARE_DIRECT_CHAT==='1'
-function history(remote,includeChat=false){
+function history(remote,includeChat=false,viewer={remote}){
+  const guide=guidanceFor(viewer)
   const own=scoped().filter(j=>!remote||includeChat||!j.chat)
   const visible=own.filter(j=>j.status===pending || j.status==='실행 중' || j.status==='대기열')
   const rest=own.filter(j=>!visible.includes(j))
   const recent=remote?[...visible,...rest].slice(0,30):[...visible,...rest]
   if(!remote) return recent.map(job=>{
-    if(job.status==='대기열')return {...job,waiting:waiting(jobs,job)}
+    if(job.status==='대기열')return {...job,guidance:null,waiting:waiting(jobs,job)}
     const owner=job.status===pending&&approvableSession(job)
-    return owner?{...job,sessionApprovalUntil:owner.expires}:job
+    return {...job,guidance:guide(job),...(owner?{sessionApprovalUntil:owner.expires}:{})}
   })
-  return recent.map(({dir,steps,parts,hold,ports,receipt,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,...j})=>({
-    ...j,...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),steps:steps.map(({rating,...s})=>({...s,text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))
+  return recent.map(job=>[job,guide(job)]).map(([{dir,steps,parts,hold,ports,receipt,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,...j},guidance])=>({
+    ...j,guidance,...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),steps:steps.map(({rating,...s})=>({...s,text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))
   }))
 }
 const port=Number(process.env.PORT||4317)
@@ -683,8 +740,21 @@ async function start(job,controller,ticket){
         return name
       }
     }
+    // A check is reused only while the change it looked at is untouched, so a review never sees the
+    // result of an earlier version and an unchanged result is not tested twice.
+    let checked,reviewed
+    const verifyCurrent=async()=>{
+      const key=()=>{try{return changes(job).hash}catch{}}
+      if(checked&&checked.key===key())return checked.result
+      checked=undefined
+      const result=await runVerify(job,controller.signal)
+      const now=controller.signal.aborted?undefined:key()
+      if(now)checked={key:now,result}
+      return result
+    }
+    const verifyReview=async()=>reviewed=await verifyCurrent()
     const runStart=job.steps.length
-    let status=await workflow(job,save,pool,health,controller.signal,context,call,rank,manual?undefined:learn(jobs),manual?undefined:recover,reviewOnly,reactTarget)
+    let status=await workflow(job,save,pool,health,controller.signal,context,call,rank,manual?undefined:learn(jobs),manual?undefined:recover,reviewOnly,reactTarget,verifyReview)
     if(status==='중단'&&!manual&&job.steps.at(-1)?.status==='실패'){
       hold()
       const now=Date.now()
@@ -694,9 +764,11 @@ async function start(job,controller,ticket){
     // Bounded fix passes for [미충족] review findings, each followed by a read-only re-review.
     const lastReview=status==='완료'&&!controller.signal.aborted&&job.steps.slice(runStart).findLast(s=>s.role==='검토'&&s.status==='완료')
     const open=job.openVerdicts||[]
-    let judged=lastReview?stepVerdicts(lastReview,open):open
+    let judged=lowerUntested(lastReview?stepVerdicts(lastReview,open):open,reviewed)
     const recheck=async(reviewer,priorVerdicts)=>{
       if(controller.signal.aborted||over(job)||!reviewer||!permittedFor(job,reviewer))return null
+      const validation=await verifyReview()
+      if(controller.signal.aborted)return null
       const choice=plan(job,reviewer,true)
       const step={...choice,name:reviewer,category:'review',role:'재검토',status:'실행 중',started:Date.now()}
       job.steps.push(step)
@@ -708,7 +780,7 @@ async function start(job,controller,ticket){
         '도구나 명령을 실행하지 마세요. 이전 교차 검토의 모든 항목을 현재 변경 기준으로 다시 판정하세요. 수정 때문에 기존 [충족]이 깨졌는지도 확인하세요.',
         '번호마다 한 줄씩 "[충족] #번호 근거" 형식으로 쓰고 [충족], [미충족], [미확인] 중 하나를 고르세요. 번호를 바꾸거나 합치거나 빠뜨리지 마세요. 새로 발견한 문제는 번호 없이 [미충족]으로 쓰고, 없으면 아무것도 쓰지 마세요.',
         diff.truncated?'현재 변경의 일부가 생략되었습니다. 생략된 부분에 근거가 필요한 항목은 [충족]이 아니라 [미확인]으로 쓰세요.':'',
-        '[이전 판정]\n'+priorVerdicts.map((v,i)=>'#'+(i+1)+' ['+v.status+'] '+v.reason).join('\n'),'[수정 요약]\n'+summary.slice(-1500),diff.text?'[현재 변경]\n'+diff.text:'','[원래 요청]\n'+reviewRequest(job)
+        '[이전 판정]\n'+priorVerdicts.map((v,i)=>'#'+(i+1)+' ['+v.status+'] '+v.reason).join('\n'),'[수정 요약]\n'+summary.slice(-1500),diff.text?'[현재 변경]\n'+diff.text:'',validationBrief(validation),'[원래 요청]\n'+reviewRequest(job)
       ].filter(Boolean).join('\n\n'),job.dir,choice,{signal:controller.signal,chat:true,log:stepLog(step,save)})
       step.finished=Date.now()
       if(result.model)step.model=result.model
@@ -722,7 +794,7 @@ async function start(job,controller,ticket){
         if(result.ok)step.verdicts=mergeVerdicts(priorVerdicts,result.text)
       }
       save()
-      return !controller.signal.aborted&&result.ok?step.verdicts:null
+      return !controller.signal.aborted&&result.ok?lowerUntested(step.verdicts,validation):null
     }
     const fixLimit=maxFixPasses(job.depth,Boolean(job.risky))
     const assignRepair=(review,pass,initialValidation)=>{
@@ -737,6 +809,7 @@ async function start(job,controller,ticket){
         const critique=judged.filter(v=>v.status==='미충족').map(v=>'[미충족] '+v.reason).join('\n').slice(0,4000)
         const fixed=await run({...job,mode:name,resuming:true,prompt:job.prompt+'\n\n교차 검토에서 아래 [미충족] 사항이 지적되었습니다. 해당 부분만 정확히 수정하세요:\n'+critique},
           save,[name],call,health,{signal:controller.signal,context,handoff,editRole:'수정',over:()=>over(job)})
+        checked=undefined
         if(fixed!=='완료')break
         const nextVerdicts=await recheck(lastReview.name,judged)
         if(!nextVerdicts)break
@@ -747,7 +820,7 @@ async function start(job,controller,ticket){
       judged=await recheck(job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료')?.name,open)||judged
     }
     if(status==='완료'&&!controller.signal.aborted){
-      job.validation=await runVerify(job)
+      job.validation=await verifyCurrent()
       save()
       if(controller.signal.aborted){
         status='중단'
@@ -767,13 +840,18 @@ async function start(job,controller,ticket){
               status='중단'
               break
             }
-            const retested=await runVerify(job)
+            checked=undefined
+            const retested=await verifyCurrent()
             repaired=repairResult==='완료'
             job.validation={...retested,repaired,retested:true}
             save()
             if(repairResult!=='완료')break
           }
           if(!controller.signal.aborted)status=repaired&&job.validation.ok?'완료':'검증 실패'
+          // The review judged a failing version. Ask again now that the checks pass, or its finding
+          // about the failure would keep blocking a repaired result.
+          if(status==='완료'&&reviewed?.ok===false&&lowerUntested(judged,job.validation).some(v=>v.status==='미충족'))
+            judged=await recheck(job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료')?.name,judged)||judged
         }else{
           status='검증 실패'
         }
@@ -803,6 +881,11 @@ async function start(job,controller,ticket){
   }catch(e){
     console.error(e.message)
     job.status='중단'
+    // Stopping a job can make its current call throw. The stop is the cause then, not the error.
+    if(!controller.signal.aborted){
+      job.failure=failureInfo(e)
+      job.note||=job.failure.reason
+    }
   }finally{
     clearTimeout(timer)
     controllers.delete(job.id)
@@ -813,6 +896,7 @@ async function start(job,controller,ticket){
     }
     for(const step of job.steps)if(step.status==='실행 중')step.status='중단'
     if(shuttingDown&&job.recover&&job.status==='중단')job.status='복구 대기'
+    if(shuttingDown&&job.status==='중단')job.failure??={reason:SERVER_STOPPED,at:Date.now()}
     let hasPatch
     if(!job.chat&&job.status==='완료'&&job.steps.some(s=>s.role==='개발')){
       try{
@@ -826,6 +910,9 @@ async function start(job,controller,ticket){
     conclude(job,hasPatch)
     if(job.boardTasks&&job.status==='완료'&&hasPatch===false){job.status='검토 필요';job.note='묶음 작업의 변경 사항이 없습니다.'}
     if(!job.chat)job.quality=evaluateQuality(job)
+    const lowered=job.quality?.evidence.verdicts.filter(v=>v.basis).length
+    const lastJudged=lowered&&job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료')
+    if(lastJudged)stepLog(lastJudged,save)('테스트 미실행·미확인만 지적한 미충족 '+lowered+'건을 미확인으로 변경 · 근거: 서버 npm test 통과')
     if(!job.note&&job.steps.some(s=>s.role==='수정')&&job.quality?.evidence?.verdicts?.some(v=>v.status==='미충족'))
       job.note='자동 수정 후에도 해결이 확인되지 않은 [미충족] 항목이 있어 푸시를 차단합니다.'
     if(job.needsPort&&!job.note?.includes('최신 원본에 맞추기가 필요합니다'))
@@ -1051,7 +1138,7 @@ function handler(external){
         sourceDirty:remote?{count:sourceDirty.count}:{count:sourceDirty.count,files:sourceDirty.files},
         routingPolicy:settings.routing,depth:resolveDepth(settings),effort:normalizeEffort(settings.effort),project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
         quotaReasons:{...quotaReasons,Claude:providers.some(p=>p.name==='Claude'&&p.installed&&p.enabled)?claudeQuota.reason():undefined},
-        order:route({prompt:'',remote}).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared)}
+        order:route({prompt:'',remote}).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared,{remote,requester,access})}
       if(remote){
         const {auto,crossReview,fallback,strategy}=settings.routing
         data.routingPolicy={auto,crossReview,fallback,strategy}
@@ -1707,7 +1794,7 @@ function handler(external){
         if(job.status==='예산 도달'||job.status==='중단'||over(job))job.budgetStart=job.steps.length
         // A later review of the new request must not silently erase earlier open findings.
         // A crash leaves no quality record, so read the verdicts from the steps when needed.
-        const open=unmetVerdicts(job).map(({reason,item})=>({status:'미충족',reason,...(item?{item}:{})}))
+        const open=unmetVerdicts(job).map(({reason,item,more})=>({status:'미충족',reason,...(item?{item}:{}),...(more?{more}:{})}))
         if(open.length){job.openVerdicts=open;job.openFrom=job.steps.length}
         else{delete job.openVerdicts;delete job.openFrom}
         ;(job.resumes??=[]).push(job.steps.length)

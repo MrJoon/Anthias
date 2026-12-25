@@ -3,6 +3,7 @@ import {limits} from './slots.js'
 import {imageArgs} from './attachments.js'
 import {reviewDiff,stamp} from './workspace.js'
 import {openPrompt} from './verify.js'
+import {validationBrief} from './review-validation.js'
 import { spawn, spawnSync } from 'node:child_process'
 
 import {authorsOf,reviewRequest,plan,needsReview,smallTalk,explainOnly,followUp} from './public/planner.js'
@@ -205,6 +206,9 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
   while(queue.length) {
     if(options.signal?.aborted)return '중단'
     if(options.over?.())return '예산 도달'
+    // Check the change before it is reviewed, so the reviewer knows whether the tests passed.
+    const validation=draft&&options.verify?await options.verify():undefined
+    if(options.signal?.aborted)return '중단'
     const name = queue.shift()
     const selection=plan(job,name,!!draft,{stats:options.stats})
     const files=!!job.attachments?.length
@@ -214,7 +218,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     if(handoff){step.handoff=handoff;handoff=null}
     job.steps.push(step)
     save()
-    const instruction = talk?files?'대화만 하세요. 첨부 파일을 읽는 것 외에는 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':'대화만 하세요. 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':draft ? '도구나 명령을 실행하지 마세요. 아래 발췌 자료와 개발자 요약만으로 검토하세요. 원래 요청의 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 근거를 쓰세요. 자료가 부족하면 미확인으로 표시하세요.\n'+reviewContext(job.dir,job.baseCommit)+openPrompt(job.openVerdicts)+'\n개발자 요약 '+draft.slice(-1800)
+    const instruction = talk?files?'대화만 하세요. 첨부 파일을 읽는 것 외에는 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':'대화만 하세요. 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':draft ? '도구나 명령을 실행하지 마세요. 아래 발췌 자료와 개발자 요약만으로 검토하세요. 원래 요청의 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 근거를 쓰세요. 자료가 부족하면 미확인으로 표시하세요.\n'+reviewContext(job.dir,job.baseCommit)+(options.verify?'\n'+validationBrief(validation)+'\n':'')+openPrompt(job.openVerdicts)+'\n개발자 요약 '+draft.slice(-1800)
       : explain&&name==='Codex'?'읽기 전용으로 파일 목록과 필요한 문서를 확인해 답하세요. 변경과 프로젝트 스크립트 실행은 금지합니다.'
       : explain?'파일 읽기 도구만 사용해 질문에 답하세요. 터미널 명령이나 파일 변경은 금지합니다.'
       : ['Gemini','Grok'].includes(name)?'이 작업 폴더 안에서 파일 읽기와 편집 도구로만 작업하세요. 터미널 명령은 실행하지 마세요. 검증은 호스트에서 별도로 수행합니다. 명령이 필요한 경우 미실행 사항을 명시하세요.'

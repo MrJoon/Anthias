@@ -9,6 +9,7 @@ import {canContinue,readOnlyRequest} from './public/planner.js'
 import {statusLabel} from './public/allocation.js'
 import {evaluateQuality} from './verify.js'
 import {agents} from './providers/index.js'
+import {failureGuidance} from './failure-guidance.js'
 
 const AI_NAMES=Object.keys(agents)
 const MODES=['Discuss','Auto','Review','Parallel','Chat']
@@ -28,8 +29,10 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
          바로 뒤 인수가 AI 이름(${AI_NAMES.join(', ')})만 쉼표로 이은 목록일 때만 이름으로 읽고, 아니면 요청 내용으로 봅니다.
          --ignore-reserve=이름,... 형식은 항상 이름으로 읽습니다. 요청이 AI 이름으로 시작하면 이 형식이나 -- 로 구분하세요.
   sessions           대화의 상태와 최근 작업 ID 보기
-  status <작업 ID>   담당 AI, 단계, 대기 이유 및 미충족 수 보기
+  status <작업 ID>   담당 AI, 단계, 대기 이유, 미충족 수, 중단 원인과 다음 행동 보기
   wait   <작업 ID> [--timeout <초>] [--json]   작업이 끝날 때까지 기다리기
+         ask와 wait의 종료 코드 3: 브리지 대기 시간(--timeout)만 초과했습니다. 서버 작업은 중단되지 않습니다.
+         작업 실패, 서버의 시간 종료, 연결 오류는 종료 코드 1입니다.
   diff   <작업 ID> [--lane <번호>]   작업이 만든 변경과 검증 결과 보기 (--lane은 나눠 진행한 레인 하나의 패치)
   apply  <작업 ID> [--accept-unmet]   확인한 변경을 원본에 반영 (커밋하지 않음)
          --accept-unmet: 미충족 검토 항목을 직접 확인했으면 그대로 반영합니다(웹의 '그래도 반영'과 같음).
@@ -143,11 +146,44 @@ const waitingLabel={approval:'승인 필요',recovery:'재시작 후 복구',sch
   session:'같은 대화의 작업',project:'프로젝트 실행 한도',server:'서버 실행 한도',queue:'순서 대기'}
 const unmetCount=job=>(job.quality?.evidence?.verdicts??evaluateQuality(job).evidence.verdicts).filter(v=>v.status==='미충족').length
 
-function jobStatus(job){
+const waitCommand=id=>'node bridge.mjs wait '+id
+const actionLabels=new Map([
+  ['retry','다시 실행'],['continue','이어하기'],['raise-budget','예산 늘려 계속'],
+  ['switch-agent','다른 AI로 실행'],['check-connection','연결 검사']
+])
+
+function retryCommand(job){
+  const mode=job.chat?'Chat':job.mode
+  // Keep retries on the web when ask would lose the source context or spending limits.
+  if(!MODES.includes(mode)||job.continueFrom||job.attachments||job.designId||job.boardTasks)return
+  if(job.tokens||job.usd||job.floor||job.ignoreReserve?.length)return
+  const args=['node bridge.mjs ask --mode',mode]
+  for(const [flag,value] of [['--project',job.projectId],['--session',job.session]]){
+    if(!value)continue
+    // Do not interpolate shell syntax from a project or conversation name.
+    if(!/^[\p{L}\p{N} ._-]+$/u.test(value))return
+    args.push(flag,'"'+value+'"')
+  }
+  if(job.repair)args.push('--repair')
+  if(job.recover)args.push('--recover')
+  return [...args,'-- "<기존 요청 내용>"'].join(' ')
+}
+
+function jobStatus(job,worker){
   const steps=(job.steps||[]).filter(s=>s.status==='실행 중')
   if(!steps.length&&job.steps?.length)steps.push(job.steps.at(-1))
-  return {id:job.id,projectId:job.projectId,session:job.session||'기본',status:job.status,label:statusLabel(job),mode:job.mode,
+  const status={id:job.id,projectId:job.projectId,session:job.session||'기본',status:job.status,label:statusLabel(job),mode:job.mode,
     steps:steps.map(({name,role,status})=>({name,role,status})),waiting:waitingReason(job),unmet:unmetCount(job)}
+  if(RUNNING.has(job.status))return {...status,command:waitCommand(job.id)}
+  // Older servers have no guidance. Use the shared reason fallback without granting any actions.
+  const guidance=job.guidance??failureGuidance(job)
+  if(!guidance)return status
+  const actions=Array.isArray(guidance.actions)?guidance.actions.filter(id=>actionLabels.has(id)):[]
+  const reason=guidance.reason||job.failure?.reason
+  // ask --continue accepts only completed parents. It cannot resume a stopped job.
+  const command=!worker&&actions.includes('retry')?retryCommand(job):undefined
+  const webActions=actions.filter(id=>id!=='retry'||!command)
+  return {...status,guidance:{reason,actions},command,webActions}
 }
 
 const isHeld=job=>job.status==='통합 보류'
@@ -282,7 +318,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       job??=(await request('/state')).jobs?.find(j=>j.id===id)
       if(!job)throw Error('작업을 찾을 수 없습니다. ('+id+')')
       if(!RUNNING.has(job.status))break
-      if(now()>=deadline)return fail('시간 초과 · 작업은 계속 실행 중입니다 ('+id+', '+job.status+')',3)
+      if(now()>=deadline)return fail('브리지 대기 시간 초과 · 작업은 서버에서 계속 실행 중입니다. 이어서 기다리기: '+waitCommand(id),3)
       job=undefined
       await sleep(Math.min(pollMs,Math.max(0,deadline-now())))
     }
@@ -446,13 +482,16 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       const job=await findJob(id,state)
       if(command==='wait')return await waitForJob(id,timeout,job)
       if(command==='status'){
-        const status=jobStatus(job)
+        const status=jobStatus(job,worker)
         const hold=isHeld(job)?job.hold??(await heldChange(job)).hold:undefined
         if(args.json)print(JSON.stringify(isHeld(job)?{...status,note:job.note||'',hold}:status,null,2))
         else{
           print(`[${status.label}] ${status.session} · ${status.mode||'-'} · ${id} · 미충족 ${status.unmet}건`)
           for(const step of status.steps)print(`- ${step.name||'-'} · ${step.role||'-'} · ${step.status}`)
           if(status.waiting)print('대기 이유 · '+(waitingLabel[status.waiting]||status.waiting))
+          if(status.guidance?.reason)print('원인 · '+status.guidance.reason)
+          if(status.command)print((status.guidance?'다시 실행 예시':'이어서 기다리기')+': '+status.command)
+          if(status.webActions?.length)print('웹 화면에서 할 수 있는 일 · '+status.webActions.map(id=>actionLabels.get(id)).join(', '))
           if(isHeld(job))print(holdText(job,hold))
         }
         return 0

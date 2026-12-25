@@ -123,12 +123,14 @@ export function renderSummary(card,job,{tokens}={}){
   for(const f of facts)add(head,'span','',f)
   renderDirtyAtStart(card,job)
 
+  const guidance=normalizeGuidance(job)
+  const note=typeof job.note==='string'&&job.note&&!(guidance&&job.note.trim()===guidance.reason)?job.note:''
   const verdicts=verdictsOf(job),open=verdicts.filter(v=>v.status==='미충족')
   const failed=job.validation&&!job.validation.ok
   const unverified=Boolean(job.validation?.ok&&job.validation.unverified)
   const blocked=publishBlock(job,{acceptUnverified:true})
   const riskyBlocked=blocked?.code==='risky_unreviewed'
-  if(open.length||job.note||failed||unverified||riskyBlocked){
+  if(open.length||note||failed||unverified||riskyBlocked){
     const alert=add(card,'section','detail-alert'+(open.length||failed||riskyBlocked?' is-bad':''))
     if(open.length){
       add(alert,'b','',english()?'Push blocked · '+open.length+' unmet':'푸시 차단 · 미충족 '+open.length+'건')
@@ -151,7 +153,7 @@ export function renderSummary(card,job,{tokens}={}){
       add(alert,'b','',tr('미검증')+(detail?' · '+tr(detail):''))
     }
     // With open items listed, the generic push-block note would only repeat the heading.
-    if(job.note&&!(open.length&&/푸시를 차단/.test(job.note)))add(alert,'p','',tr(job.note))
+    if(note&&!(open.length&&/푸시를 차단/.test(note)))add(alert,'p','',tr(note))
   }
 
   const unknown=verdicts.filter(v=>v.status==='미확인')
@@ -278,12 +280,15 @@ export function mergedIgnoreReserve(job){
 }
 
 const VALID_STRATEGIES=new Set(['balanced','quality','economy','quota','custom'])
-export function rerunWithoutReservePayload(state,job){
+export function retryJobPayload(state,job,{ignoreReserve,includeAttachments=true,includeContinue=true}={}){
   const remote=Boolean(state?.remote)
   const chat=!remote&&job?.chat===true
   const mode=job?.mode||'Auto'
   const effort=efforts.includes(job?.effort)?job.effort:'auto'
   const model=typeof job?.model==='string'&&job.model&&models[mode]?.includes?.(job.model)?job.model:''
+  const reserveList=ignoreReserve!==undefined
+    ?ignoreReserve
+    :(Array.isArray(job?.ignoreReserve)?job.ignoreReserve.filter(n=>typeof n==='string'&&n.trim()&&(!Array.isArray(state?.available)||state.available.includes(n))):[])
   const payload={
     ...(state?.projectId!==undefined?{projectId:state.projectId}:{}),
     prompt:job?.prompt||'',
@@ -291,7 +296,7 @@ export function rerunWithoutReservePayload(state,job){
     session:job?.session||'기본',
     effort,
     model,
-    ignoreReserve:mergedIgnoreReserve(job)
+    ...(ignoreReserve!==undefined||reserveList.length?{ignoreReserve:[...new Set(reserveList)]}:{})
   }
   if(job?.depth)payload.depth=job.depth
   if(chat)payload.chat=true
@@ -305,7 +310,121 @@ export function rerunWithoutReservePayload(state,job){
     if(Number.isInteger(job?.floor)&&job.floor>0&&job.floor<=95)payload.floor=job.floor
   }
   if(job?.designId&&(!remote||state?.design))payload.designId=job.designId
+  if(includeContinue&&typeof job?.continueFrom==='string'&&job.continueFrom&&!chat&&mode!=='Discuss'){
+    payload.continueFrom=job.continueFrom
+    if(job.resolve)payload.resolve=true
+  }
+  if(includeAttachments&&!remote&&Array.isArray(job?.attachments)&&job.attachments.length&&job.attachments.every(a=>typeof a?.id==='string'&&a.id)){
+    payload.attachments=job.attachments.map(a=>a.id)
+  }
   return payload
+}
+
+export function rerunWithoutReservePayload(state,job){
+  return retryJobPayload(state,job,{
+    ignoreReserve:mergedIgnoreReserve(job),
+    includeAttachments:false,
+    includeContinue:false
+  })
+}
+
+export const GUIDANCE_STATUSES=new Set(['실패','중단','시간 종료','예산 도달','한도 도달','검증 실패','인증 필요'])
+export const GUIDANCE_ACTIONS=Object.freeze(['retry','continue','raise-budget','switch-agent','check-connection'])
+export const GUIDANCE_LABELS=Object.freeze({
+  retry:'다시 실행',
+  continue:'이어하기',
+  'raise-budget':'예산 늘려 계속',
+  'switch-agent':'다른 AI로',
+  'check-connection':'연결 검사'
+})
+const STEP_FAILURES=new Set(['한도 도달','인증 필요','실패'])
+const NO_CLI_NOTES=new Set(['사용 가능한 CLI를 확인하세요.','최소 잔여량을 충족하는 AI가 없거나 한도 미확인입니다.'])
+
+function currentRunSteps(job){
+  const steps=(Array.isArray(job?.steps)?job.steps:[]).filter(Boolean)
+  return steps.filter(s=>(s.started??job.started??0)>=(job.started??0))
+}
+function failedStepOf(job){
+  const steps=currentRunSteps(job)
+  if(job?.status==='인증 필요')return steps.findLast(s=>s.status==='인증 필요')
+  if(!['중단','실패','한도 도달'].includes(job?.status))return undefined
+  const last=steps.at(-1)
+  return STEP_FAILURES.has(last?.status)||last?.status==='보류'?last:undefined
+}
+
+export function normalizeGuidance(job){
+  if(!job||typeof job!=='object'||job.synced||!GUIDANCE_STATUSES.has(job.status))return null
+  const raw=job.guidance
+  if(!raw||typeof raw!=='object')return null
+  const reason=(typeof raw.reason==='string'&&raw.reason.trim())
+    ||(typeof job.failure?.reason==='string'&&job.failure.reason.trim())
+    ||''
+  const allowed=Array.isArray(raw.actions)?new Set(raw.actions.filter(id=>GUIDANCE_ACTIONS.includes(id))):new Set()
+  const actions=GUIDANCE_ACTIONS.filter(id=>allowed.has(id))
+  if(!reason&&!actions.length)return null
+  return {reason,actions}
+}
+
+export function alternativeAgent(state,job){
+  const available=Array.isArray(state?.available)?state.available:[]
+  if(!available.length)return ''
+  const steps=currentRunSteps(job)
+  const failed=failedStepOf(job)
+  const last=failed||steps.findLast(s=>['개발','수정'].includes(s.role))||steps.at(-1)
+  const tried=new Set([last?.name,job?.mode].filter(Boolean))
+  const order=Array.isArray(state?.order)?state.order:[]
+  const ranked=[...new Set([...order,...available])].filter(n=>available.includes(n)&&!tried.has(n))
+  return ranked[0]||''
+}
+
+export function connectionCheckTarget(state,job){
+  const testable=(Array.isArray(state?.providers)?state.providers:[]).filter(p=>p?.canTest).map(p=>p.name)
+  if(!testable.length)return ''
+  const steps=currentRunSteps(job)
+  const failed=failedStepOf(job)
+  const nobody=failed?.status==='보류'||!steps.length&&NO_CLI_NOTES.has(job?.note)
+  const suspects=nobody?(testable.includes(job?.mode)?[job.mode]:testable):(failed?[failed.name]:[])
+  const matches=suspects.filter(name=>testable.includes(name))
+  return matches.length===1?matches[0]:''
+}
+
+export function renderFailureGuidance(parent,job,{onAction}={}){
+  const guidance=normalizeGuidance(job)
+  if(!guidance)return null
+  const warnTone=['예산 도달','한도 도달','인증 필요'].includes(job.status)
+  const box=add(parent,'section','failure-guidance'+(warnTone?' is-warn':''))
+  box.setAttribute('aria-label',tr('원인 및 할 수 있는 일'))
+  if(guidance.reason){
+    const reasonBox=add(box,'div','guidance-reason')
+    add(reasonBox,'strong','guidance-label',tr('원인'))
+    add(reasonBox,'p','guidance-text',tr(guidance.reason))
+  }
+  if(guidance.actions.length){
+    const nextBox=add(box,'div','guidance-next')
+    add(nextBox,'strong','guidance-label',tr('할 수 있는 일'))
+    const row=add(nextBox,'div','guidance-actions')
+    row.setAttribute('role','group')
+    row.setAttribute('aria-label',tr('할 수 있는 일'))
+    for(const id of guidance.actions){
+      const btn=add(row,'button','light guidance-action',tr(GUIDANCE_LABELS[id]))
+      btn.type='button'
+      btn.dataset.action=id
+      if(onAction){
+        let pending=false
+        btn.onclick=async()=>{
+          if(pending||btn.disabled)return
+          pending=true
+          btn.disabled=true
+          try{await onAction(id,job)}
+          finally{
+            pending=false
+            if(btn.isConnected)btn.disabled=false
+          }
+        }
+      }
+    }
+  }
+  return box
 }
 
 export function renderHeld(parent,job,{canRerun=false,disabled=false,onRerun}={}){

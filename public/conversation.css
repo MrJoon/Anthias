@@ -769,6 +769,22 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 @media(max-width:760px){
   #messages .held-notice .held-rerun,#jobs .held-notice .held-rerun{min-height:44px}
 }
+.failure-guidance{display:grid;gap:10px;margin-top:12px;padding:12px 14px;border-radius:14px;background:#d143331a;border:1px solid color-mix(in srgb,#b02a1c 22%,transparent);font-size:14px;line-height:1.5;min-width:0;overflow-wrap:anywhere}
+.failure-guidance.is-warn{background:var(--warn-bg);border-color:color-mix(in srgb,var(--warn-text) 24%,transparent)}
+:root[data-theme=dark] .failure-guidance:not(.is-warn){border-color:color-mix(in srgb,#ff9d90 28%,transparent)}
+.guidance-reason,.guidance-next{display:grid;gap:4px;min-width:0}
+.guidance-label,#jobs .failure-guidance .guidance-label{display:block;margin:0;font-size:12px;font-weight:700;letter-spacing:0;color:#b02a1c}
+.failure-guidance.is-warn .guidance-label,#jobs .failure-guidance.is-warn .guidance-label{color:var(--warn-text)}
+:root[data-theme=dark] .failure-guidance:not(.is-warn) .guidance-label,:root[data-theme=dark] #jobs .failure-guidance:not(.is-warn) .guidance-label{color:#ff9d90}
+.guidance-text,#jobs .failure-guidance .guidance-text{margin:0;font-size:14px;color:var(--ink);overflow-wrap:anywhere;word-break:keep-all}
+.guidance-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
+.failure-guidance .guidance-action,#messages .failure-guidance .guidance-action,#jobs .failure-guidance .guidance-action{flex:0 1 auto;min-height:36px;padding:7px 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--brand);background:var(--paper);border:1px solid var(--line);max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}
+.failure-guidance .guidance-action:focus-visible,#messages .failure-guidance .guidance-action:focus-visible,#jobs .failure-guidance .guidance-action:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.failure-guidance .guidance-action:disabled,#messages .failure-guidance .guidance-action:disabled,#jobs .failure-guidance .guidance-action:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:760px){
+  .failure-guidance{padding:11px 12px}
+  .failure-guidance .guidance-action,#messages .failure-guidance .guidance-action,#jobs .failure-guidance .guidance-action{min-height:44px;min-width:44px;padding:9px 12px}
+}
 #restartBanner:not([hidden]){display:flex;flex:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 20px;background:var(--warn-bg);color:var(--warn-text);border-bottom:1px solid color-mix(in srgb,var(--warn-text) 24%,transparent);font-size:14px;font-weight:500;line-height:1.45;min-width:0}
 #restartMessage{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 #cancelRestart{flex:none;padding:6px 12px;min-height:36px;border-radius:9px;font-size:13px;font-weight:600;color:var(--brand);background:var(--paper);border:1px solid var(--line)}

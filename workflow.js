@@ -1,4 +1,5 @@
 import {openPrompt} from './verify.js'
+import {validationBrief} from './review-validation.js'
 import {run,invoke,REVIEW_LIMIT,stepLog} from './runner.js'
 import {git,branch,combine,holdReport,assertSafeConfig,reviewDiff} from './workspace.js'
 import {classify} from './public/routing.js'
@@ -213,9 +214,9 @@ function selectReviewers(pool,health,route,job,authors,lastWaveAuthors){
   return [...independent,...nonLast,...rest]
 }
 
-export async function workflow(job,save,pool,health,signal,context,call=invoke,route,stats,recover,reviewOnly,reactionTarget){
+export async function workflow(job,save,pool,health,signal,context,call=invoke,route,stats,recover,reviewOnly,reactionTarget,verify){
   let recoveryUsed=false
-  const options={signal,context,stats,reviewOnly,fallback:job.fallback,retry:true,over:()=>over(job),recover:async()=>{
+  const options={signal,context,stats,reviewOnly,verify,fallback:job.fallback,retry:true,over:()=>over(job),recover:async()=>{
     if(!recover||recoveryUsed||signal?.aborted||over(job))return
     recoveryUsed=true
     return recover()
@@ -383,6 +384,9 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
       const sum=summarize(lanes[i])
       return sum?`- ${t.title}: ${sum}`:`- ${t.title}: 완료`
     })
+    // Check the merged result first, so the reviewer knows whether the tests passed.
+    const validation=await verify?.()
+    if(signal?.aborted)return '중단'
     const diffText=integratedDiffContext(job.dir,baseCommit)
     const reviewPrompt=[
       '도구나 명령을 실행하지 마세요. 병렬 작업이 통합된 최종 결과를 독립적으로 교차 검토하세요.',
@@ -391,6 +395,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
       '[병렬 작업 요약]',
       laneLines.join('\n'),
       diffText?'[통합 변경 요약]\n'+diffText:'',
+      verify?validationBrief(validation):'',
       context?context.trim():'',
       openPrompt(job.openVerdicts),
       '[원래 요청]',
