@@ -307,7 +307,7 @@ test('실패 전환 기록과 배정 이유를 로컬·원격 작업 응답에 �
   assert.equal(localJob.status,'완료')
   assert.deepEqual(localJob.expected,{agent:'Codex',model:'gpt-6.2-sol'})
   assert.equal(localJob.routing.name,'Codex')
-  assert.match(localJob.routing.reason,/사용자 우선순위 5 \/ 5/)
+  assert.match(localJob.routing.reason,/^사용자 순서 1순위/)
   assert.equal(localJob.steps[0].name,'Codex')
   assert.equal(localJob.steps[0].status,'한도 도달')
   assert.equal(localJob.steps[1].name,'Grok')
@@ -317,8 +317,8 @@ test('실패 전환 기록과 배정 이유를 로컬·원격 작업 응답에 �
   const remoteJob=(await s.state(s.member.secret)).jobs.find(j=>j.id===id)
   assert.deepEqual(remoteJob.expected,{agent:'Codex',model:'gpt-6.2-sol'})
   assert.equal(remoteJob.routing.name,'Codex')
-  assert.ok(!remoteJob.routing.reason.includes('5 / 5'))
-  assert.match(remoteJob.routing.reason,/사용자 우선순위/)
+  assert.doesNotMatch(remoteJob.routing.reason,/\d+순위|\d+ \/ 5/)
+  assert.match(remoteJob.routing.reason,/^사용자 우선순위/)
   assert.deepEqual(remoteJob.steps[1].handoff,{from:'Codex',reason:'사용 한도 도달'})
 
   // Static asset allowlist: /routing.js serves reserveAllows; /plan-rules.js is registered; unknown paths require auth.

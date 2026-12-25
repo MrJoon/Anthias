@@ -383,6 +383,9 @@ Object.assign(en,{
   '작업 적합도·평가·재작업 이력':'Task fit, ratings and rework history',
   '보존분 제외 잔여량 우선':'Most quota above reserve',
   '사용자 우선순위':'User priority',
+  '한 AI씩 순서대로 쓰기':'Use one AI at a time, in order',
+  '1순위 AI를 먼저 쓰고, 소진되거나 보존 한도에 걸리면 다음 순위로 넘어갑니다. 1순위 한도가 다시 차면 1순위로 돌아옵니다.':'Uses your first AI until its quota runs out or reaches its reserve, then moves to the next. When the first AI’s quota refills, routing returns to it.',
+  '순서를 채웠습니다. 배정 설정 저장을 누르면 적용됩니다.':'Order filled in. Select Save routing to apply it.',
   '비교 자료 부족':'Insufficient comparison data',
   '균형 배정':'Balanced routing',
   '최근 권한 거부 도구 후순위':'Deprioritized recently denied tool',
@@ -541,6 +544,8 @@ export function translate(value){
   if((m=/^예상 담당 (.+?) → 실제 담당 (.+?) · (.+)$/.exec(value)))return `Expected ${m[1]} → Actual ${m[2]} · ${translate(m[3])}`
   if((m=/^학습 전\(기록 (\d+)건\)$/.exec(value)))return m[1]==='1'?'Not yet trained (1 record)':'Not yet trained ('+m[1]+' records)'
   if((m=/^학습 기록 (\d+)건$/.exec(value)))return m[1]==='1'?'Learning: 1 record':'Learning: '+m[1]+' records'
+  if((m=/^사용자 순서 (\d+)순위$/.exec(value)))return 'Your order: #'+m[1]
+  if((m=/^(\S+) (위로|아래로) 이동$/.exec(value)))return 'Move '+m[1]+(m[2]==='위로'?' up':' down')
   if((m=/^사용자 우선순위 (\d+) \/ 5$/.exec(value)))return 'User priority '+m[1]+' / 5'
   if((m=/^직전 작업\(([\s\S]+)\)에 대한 반응: (만족|불만|무관) · (AI 판정|사용자 정정)$/.exec(value)))return `Reaction to previous task (${m[1]}): ${translate(m[2])} · ${translate(m[3])}`
   if((m=/^직전 작업에 대한 반응: (만족|불만|무관) · (AI 판정|사용자 정정)$/.exec(value)))return `Reaction to previous task: ${translate(m[1])} · ${translate(m[2])}`

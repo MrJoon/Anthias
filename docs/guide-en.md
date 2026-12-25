@@ -423,8 +423,23 @@ In development mode open the model label **→ Autonomy, overnight work and rout
 | Quality | Prioritizes task fit and ratings. |
 | Economy | Compares average tokens when every candidate has enough measurements, then API-equivalent cost when comparable, otherwise balanced ranking. Estimates are not subscription charges. |
 | Remaining quota | Subtracts the [reserve in effect now](#quota-reserves) from each known five-hour and weekly balance, then compares the smaller margin. |
+| Custom | Picks the AI with the highest configured weight (1–5) first, using scores only to break ties between equal weights. Use the **Use one AI at a time, in order** preset to fill weights 5, 4, 3 and 2 in your chosen order. |
 
 Routing counts tokens as `max(0, input - cached) + max(0, output)`. Input already includes cache reads, so Anthias subtracts them once. Missing or invalid cache counts default to zero. Even if cache reads exceed the input count, all output tokens still count.
+
+### Use one AI at a time, in order
+
+Use this when you would rather spend one AI's quota first and then move to the next, instead of spreading work across AIs.
+
+1. Open **Settings → Advanced → Routing & review details** and go to the routing strategy area.
+2. Arrange the AIs with the up and down buttons. When no weights are saved yet, the default order is **Codex → Claude → Grok → Gemini**.
+3. Select the **Use one AI at a time, in order** preset. The routing strategy switches to **Custom** (`custom`) and fills each AI's **Priority** (its weight) as **5, 4, 3 and 2** in that order (any unsaved AI weight defaults to 3, as before).
+4. Click **Save routing** to save your changes.
+
+- **Moves to the next AI on exhaustion or reserve** — When your #1 AI runs out of quota or hits its [quota reserve](#quota-reserves) (or is paused or turned off), Anthias moves on to #2, and then #3 and #4 if needed.
+- **Returns to #1 when quota recovers** — Once your #1 AI's quota resets and recovers above its reserve (and any pause clears), Anthias automatically returns to #1 for new tasks without changing your settings.
+- **Kept across Work depth presets** — Because the strategy is **Custom**, switching [Work depth](#work-depth) presets keeps your sequential order intact.
+- **Assignment reason** — The request preview and task details show **Your order: #N**. The rank is counted across all registered AIs rather than only the remaining candidates, so when #1 is exhausted or held by its reserve, #2 still displays **Your order: #2**. Equal weights share a rank, and **· Not yet trained (N records)** is appended when the AI has fewer than five records in that category. On remote devices other than owner devices, task details show only **User priority**, without the rank.
 
 ### Remaining quota and target shares
 
@@ -544,7 +559,7 @@ An AI with fewer than 8 observations stays at `lead` and receives neither a tier
 
 ### Reading assignment reasons
 
-Outside Balanced, score adjustments change the order only when the strategy's primary comparison is tied. Economy falls back to Balanced when it lacks comparable data. Anthias removes each adjustment in turn and attaches the reasons below only to candidates whose rank changed. Task details show the reason for the initial pick only. The request preview ranks AIs by [the same rules](#request-preview-and-the-actual-ai), development tiers included.
+Outside Balanced, score adjustments change the order only when the strategy's primary comparison is tied. Economy falls back to Balanced when it lacks comparable data. With the **Custom** strategy, the base assignment reason is **Your order: #N** ([Use one AI at a time, in order](#use-one-ai-at-a-time-in-order)). Anthias removes each adjustment in turn and attaches the reasons below only to candidates whose rank changed. Task details show the reason for the initial pick only. The request preview ranks AIs by [the same rules](#request-preview-and-the-actual-ai), development tiers included.
 
 | Assignment reason | What changed for this AI |
 |---|---|
@@ -704,7 +719,7 @@ Remote screens can send the same editable tasks as the host computer. When the o
 
 An owner device shows the same [request preview](#request-preview-and-the-actual-ai) as the host computer. Other remote devices do not receive development tiers, reserve settings or past-result statistics. They show the first AI in the server's current order, which already reflects tiers and reserves but not the type of request, with the note **Estimated · Host policy applies at runtime**. The actual AI differs from the preview more often there.
 
-For the same reason, the dashboard's [learning records and development tier](#routing-with-few-records) and the [first-run guide](#first-run-guide) appear only on the host computer and owner devices. On an owner device, the guide tells you to test connections on the host computer. **Not yet trained (N records)** in a task's assignment reason is visible on other remote devices too.
+For the same reason, the dashboard's [learning records and development tier](#routing-with-few-records) and the [first-run guide](#first-run-guide) appear only on the host computer and owner devices. On an owner device, the guide tells you to test connections on the host computer. **Not yet trained (N records)** in a task's assignment reason is visible on other remote devices too. With the **Custom** strategy, those devices show **User priority** instead of **Your order: #N**.
 
 The **Expected → Actual** line in task details also appears on view-only devices. Except on owner devices, some evidence stays on the host computer, so the reason can read **Reason not confirmed** where the host shows a specific one. For requests that wait for approval, the expectation dates from when you sent the request, not from the approval.
 

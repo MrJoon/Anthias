@@ -52,7 +52,7 @@ test('다른 분야·다른 AI의 기록과 실제 작업이 아닌 단계는 �
 test('모든 배정 기준에 붙고 직접 지정에는 배정 이유 자체가 없다',()=>{
   const weights={Codex:5}
   for(const [strategy,base] of [
-    ['quality','작업 적합도·평가·재작업 이력'],['quota','보존분 제외 잔여량 우선'],['custom','사용자 우선순위 5 / 5']
+    ['quality','작업 적합도·평가·재작업 이력'],['quota','보존분 제외 잔여량 우선'],['custom','사용자 순서 1순위']
   ])assert.equal(reasonOf(records('Codex',2),{strategy,weights}),base+note(2))
   assert.equal(decision(serverRank([]),true),undefined)
 })

@@ -600,7 +600,7 @@ function history(remote,includeChat=false,viewer={remote}){
       // A reaction names the earlier task and tells what its requester thought of it.
       if(row.reaction&&!(ownsRemote(job,viewer)&&ownsRemote(own.find(j=>j.id===job.reaction.target),viewer)))delete row.reaction
       const {dir,steps,parts,hold,ports,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,validation,...j}=row
-      const remoteRouting=routing?{name:routing.name,reason:typeof routing.reason==='string'?routing.reason.replace(/^사용자 우선순위 \d+ \/ 5/,'사용자 우선순위'):'',...(routing.resetsSoon?{resetsSoon:true}:{}),...(routing.level?{level:routing.level}:{})}:undefined
+      const remoteRouting=routing?{name:routing.name,reason:typeof routing.reason==='string'?routing.reason.replace(/^사용자 (?:우선순위 \d+ \/ 5|순서 \d+순위)/,'사용자 우선순위'):'',...(routing.resetsSoon?{resetsSoon:true}:{}),...(routing.level?{level:routing.level}:{})}:undefined
       return {...j,guidance:guide(job),...(validation?{validation:remoteValidation(validation)}:{}),...(remoteRouting?{routing:remoteRouting}:{}),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
         steps:steps.map(({rating,handoff,...s})=>({...s,...(handoff?{handoff:{from:handoff.from,reason:handoff.reason,...(handoff.repair?{repair:true}:{})}}:{}),text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))}
     }

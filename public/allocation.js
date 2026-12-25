@@ -62,6 +62,25 @@ function explainOrder(sorted){
   })
 }
 
+// Same names and order as the adapters in providers/index.js, which browser code cannot import.
+const AI_ORDER=['Codex','Claude','Grok','Gemini']
+const weightOf=(weights,name)=>weights?.[name]??3
+// Use one AI until its quota runs out, then the next: the custom strategy with one weight per place.
+export function sequentialPreset(order){
+  const chosen=(Array.isArray(order)?order:[]).filter(name=>AI_ORDER.includes(name))
+  const names=[...new Set([...chosen,...AI_ORDER])]
+  return {strategy:'custom',weights:Object.fromEntries(names.map((name,i)=>[name,5-i]))}
+}
+export function sequentialOrder(weights){
+  return [...AI_ORDER].sort((a,b)=>weightOf(weights,b)-weightOf(weights,a))
+}
+// Counts every AI, not only the candidates, so the second choice stays second while the first is used up.
+// Equal weights share a place and the next lower weight takes the next one.
+function userPlace(weights,name){
+  const own=weightOf(weights,name)
+  return 1+new Set(AI_ORDER.map(other=>weightOf(weights,other)).filter(weight=>weight>own)).size
+}
+
 export function priority(rows,strategy,quota,reserve={},weights={},now=Date.now()){
   if(!rows.length)return []
   const comparable=k=>rows.every(r=>Number.isFinite(r[k])&&r[k]>=0)
@@ -75,8 +94,8 @@ export function priority(rows,strategy,quota,reserve={},weights={},now=Date.now(
     const base=r.score??0
     let priority=0,reason='작업 적합도·잔여 한도·실행 부하'
     if(mode==='custom'){
-      priority=weights[r.name]??3
-      reason='사용자 우선순위 '+priority+' / 5'
+      priority=weightOf(weights,r.name)
+      reason='사용자 순서 '+userPlace(weights,r.name)+'순위'
     }else if(mode==='economy'&&unit){
       priority=-r[unit]
       reason=unit==='tokens'?'유형별 평균 토큰 절약':'API 환산액 기준 절약'

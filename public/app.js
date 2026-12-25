@@ -2,7 +2,7 @@ import {attached,detach,intercept} from './design-flow.js'
 import {mountLanguage,english as inEnglish,label as uiLabel} from './language.js'
 import {mountDesign} from './design-ui.js'
 import {mountHub,setupPasskey} from './hub-ui.js'
-import {statusLabel,SPARE_REASON} from './allocation.js'
+import {statusLabel,SPARE_REASON,sequentialOrder,sequentialPreset} from './allocation.js'
 import {previewAssignment,renderAssignmentMismatch} from './assignment.js'
 import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
@@ -429,6 +429,16 @@ function providerPanel(data){
     for(const [id,ko,en] of [['balanced','균형','Balanced'],['economy','절약','Economy'],['quality','성능','Quality'],['quota','잔여 한도','Remaining quota'],['custom','사용자 정의','Custom']])
       strategy.add(new Option(tr(ko,en),id))
     strategy.value=rules.strategy||'balanced'
+    const sequence=element(strategyBox,'div','')
+    sequence.id='routeSequence'
+    sequence.setAttribute('role','group')
+    sequence.setAttribute('aria-labelledby','applySequence')
+    element(sequence,'p',uiLabel('1순위 AI를 먼저 쓰고, 소진되거나 보존 한도에 걸리면 다음 순위로 넘어갑니다. 1순위 한도가 다시 차면 1순위로 돌아옵니다.'))
+    const orderList=element(sequence,'ol','')
+    const applySequence=element(sequence,'button',uiLabel('한 AI씩 순서대로 쓰기'))
+    applySequence.id='applySequence'
+    applySequence.type='button'
+    applySequence.className='light'
     if(effortBox){
       const effortSel=element(element(effortBox,'label',tr('기본 추론 강도','Default effort')),'select','')
       effortSel.id='routeEffortSelect'
@@ -466,12 +476,64 @@ function providerPanel(data){
       weight.setAttribute('aria-label',provider.name+' '+label.textContent)
       for(const n of [5,4,3,2,1])weight.add(new Option(String(n),n))
       weight.value=String(rules.weights?.[provider.name]??3)
+      // Priorities edited by hand change the order too.
+      weight.onchange=()=>{
+        order=savedOrder(currentWeights())
+        drawOrder()
+      }
+    }
+    const currentWeights=()=>Object.fromEntries([...choices.querySelectorAll('.weight select')].map(n=>[n.name,Number(n.value)]))
+    const savedOrder=weights=>sequentialOrder(weights).filter(name=>data.providers.some(p=>p.name===name))
+    let order=savedOrder(rules.weights)
+    const applyOrder=()=>{
+      const preset=sequentialPreset(order)
+      strategy.value=preset.strategy
+      for(const weight of choices.querySelectorAll('.weight select'))if(Object.hasOwn(preset.weights,weight.name))weight.value=String(preset.weights[weight.name])
+    }
+    const orderApplied=()=>{
+      const {weights}=sequentialPreset(order),current=currentWeights()
+      return strategy.value==='custom'&&order.every(name=>current[name]===weights[name])
+    }
+    const move=(index,step)=>{
+      // Once the preset is filled in, later moves refill it so that saving never keeps an older order.
+      const applied=orderApplied()
+      const name=order[index]
+      order.splice(index,1)
+      order.splice(index+step,0,name)
+      if(applied)applyOrder()
+      drawOrder()
+      // The list was redrawn, so return the focus to the AI that moved.
+      const buttons=[...orderList.children[index+step].querySelectorAll('button')]
+      const same=buttons[step<0?0:1]
+      ;(same.disabled?buttons.find(b=>!b.disabled):same)?.focus()
+    }
+    const drawOrder=()=>{
+      orderList.replaceChildren()
+      order.forEach((name,index)=>{
+        const item=element(orderList,'li','')
+        element(item,'strong',name)
+        for(const [step,arrow,title] of [[-1,'↑','위로'],[1,'↓','아래로']]){
+          const button=element(item,'button',arrow)
+          button.type='button'
+          button.className='light'
+          button.setAttribute('aria-label',uiLabel(name+' '+title+' 이동'))
+          button.disabled=!auto.checked||!order[index+step]
+          button.onclick=()=>move(index,step)
+        }
+      })
     }
     const hint=element(reviewBox,'p',tr('5가 가장 높습니다. 동점이면 균형 기준을 적용합니다.','5 has highest priority. Balanced routing breaks ties.'))
     const sync=()=>{
-      strategy.disabled=fallback.disabled=review.disabled=!auto.checked
+      strategy.disabled=fallback.disabled=review.disabled=applySequence.disabled=!auto.checked
       hint.hidden=strategy.value!=='custom'
       for(const label of choices.querySelectorAll('.weight'))label.hidden=hint.hidden
+      drawOrder()
+    }
+    applySequence.onclick=()=>{
+      applyOrder()
+      sync()
+      const notice=$('#routingSaving')
+      if(notice)notice.textContent=uiLabel('순서를 채웠습니다. 배정 설정 저장을 누르면 적용됩니다.')
     }
     auto.onchange=strategy.onchange=sync
     sync()

@@ -527,6 +527,13 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #routeCandidates .weight[hidden]{display:none}
 #routeCandidates select,#routeStrategy select{width:auto;max-width:100%;padding-block:5px}
 #routeStrategy label{flex-wrap:wrap}
+#routeSequence{border-block:1px solid var(--line);margin-block:12px;padding-block:12px}
+#routeSequence p{margin:0}
+#routeSequence ol{margin:8px 0 12px;padding-inline-start:1.6em}
+#routeSequence li{padding-block:3px}
+#routeSequence li strong{display:inline-block;min-width:5em}
+#routeSequence li button{min-width:44px;min-height:44px;padding:6px;margin-inline-start:6px}
+#routeSequence #applySequence{min-height:44px;max-width:100%;white-space:normal}
 @media(max-width:550px){#routeCandidates strong{flex-basis:100%}#routeCandidates>div{gap:2px 10px}}
 
 /* Quota cards use a full row per interval and pair compact, unmeasured providers. */
