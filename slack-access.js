@@ -211,10 +211,10 @@ export class SlackAccess{
     try{return Boolean(await this.send(this.#notifyUrl||this.#url,text,this.#notifyUrl?this.notifyKind:this.kind))}
     catch{return false}
   }
-  async notifyServer(event){
+  async notifyServer(event,scheduled=false){
     if(!this.notifications||!this.events.server||!['start','stop'].includes(event))return false
     const copy=this.#text()
-    return this.#sendEvent(event==='start'?copy.serverStart:copy.serverStop)
+    return this.#sendEvent(event==='start'?copy.serverStart:scheduled?copy.serverRestart:copy.serverStop)
   }
   async #quotaEvent(name,reached,reading,window=quotaWindow(reading,this.now())){
     if(!this.notifications||!this.events.quota||!Object.hasOwn(agents,name))return false

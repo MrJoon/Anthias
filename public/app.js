@@ -8,7 +8,7 @@ import {connectSession,authorized,pendingRequest} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId} from './conversation.js'
 import {canSubmitJobs,elapsed,isRerunBlocked,rememberOpen,renderAnswer,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload} from './detail.js'
-import {mountConductor,readRemoteDefaultLlm,slotBlockReason} from './conductor.js'
+import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
 import {mountDevUI} from './devui.js'
@@ -748,10 +748,62 @@ function syncSubmit(){
   const pending=context.remote && grant && !grant.direct && !grant.remaining
   const sessionName=$('#session')?.value?.trim()||'기본'
   const reason=slotBlockReason(context,{session:sessionName,chat:false})
-  const queued=!context.remote && (!!$('#queue')?.checked || Boolean(reason))
+  const queued=!context.remote && (Boolean(context.restart) || !!$('#queue')?.checked || Boolean(reason))
   const button=$('#startWork')
   button.disabled=!context.available.length||(context.remote&&!pending&&Boolean(reason))
   button.textContent=pending?'승인 요청 ↗':queued?'대기열에 추가 ↗':context.remote&&reason?'실행 중':'작업 시작 ↗'
+}
+
+let cancellingRestart=false
+function renderRestartBanner(data){
+  const banner=$('#restartBanner'),message=$('#restartMessage'),cancel=$('#cancelRestart')
+  if(!banner||!message||!cancel)return
+  const info=data?.restart
+  if(!info){
+    banner.hidden=true
+    message.textContent=''
+    cancel.hidden=true
+    return
+  }
+  message.textContent=uiLabel(restartBannerText(info))
+  const allowCancel=data.canRestart===true
+  cancel.hidden=!allowCancel
+  cancel.textContent=uiLabel('재시작 취소')
+  cancel.disabled=cancellingRestart
+  banner.hidden=false
+}
+
+async function cancelRestart(){
+  if(cancellingRestart||!context?.canRestart||!context?.restart)return false
+  cancellingRestart=true
+  const btn=$('#cancelRestart')
+  if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true')}
+  showErrorToast('')
+  try{
+    const r=await authorized('/restart',{method:'DELETE'})
+    if(r.status===401){requireKey();return false}
+    if(!r.ok){
+      const error=await r.json().catch(()=>({}))
+      showErrorToast(uiLabel(error.reason||({
+        403:'권한 또는 확인 암호를 확인하세요.',
+        503:'서버 재시작이 예정되어 있습니다. 재시작 후 다시 요청해 주세요.'
+      })[r.status]||'재시작 예약을 취소하지 못했습니다.'))
+      return false
+    }
+    if(refreshTask)await refreshTask
+    last=''
+    await refresh()
+    return true
+  }catch{
+    showErrorToast(uiLabel('서버 연결을 확인해 주세요.'))
+    return false
+  }finally{
+    cancellingRestart=false
+    if(btn){
+      btn.removeAttribute('aria-busy')
+      btn.disabled=false
+    }
+  }
 }
 
 function initSchedule(){
@@ -785,6 +837,7 @@ function initSchedule(){
 }
 
 function draw(data){
+  renderRestartBanner(data)
   preferences(data)
   slackSettings(data)
   tunnelSettings(data)
@@ -884,6 +937,7 @@ function draw(data){
       }
     }
     if(j.status==='대기열'&&!data.remote){
+      if(isQueuedForRestart(j,data.restart))element(card,'p',uiLabel('재시작 후 시작됩니다.')).className='detail-note'
       if(j.when)element(card,'p','예약 시각 · '+new Date(j.when).toLocaleString('ko'))
       const actions=element(card,'section','')
       actions.className='actions'
@@ -1155,6 +1209,7 @@ function requireKey(){
   $('#newThread').hidden=true
   $('#pageName').textContent=''
   $('#project').textContent=''
+  renderRestartBanner(null)
   $('#room').hidden=true
   $('#messages').replaceChildren()
   $('#jobs').replaceChildren()
@@ -1294,6 +1349,11 @@ async function post(path,body,onError){
     if(r.status===401){requireKey();return false}
     if(!r.ok){
       if(onError){onError(await r.json().catch(()=>({})));return false}
+      if(r.status===503){
+        const error=await r.json().catch(()=>({}))
+        showErrorToast(uiLabel(error.reason||'서버 재시작이 예정되어 있습니다. 재시작 후 다시 요청해 주세요.'))
+        return false
+      }
       if(path==='/jobs'&&(body.continueFrom||body.ignoreReserve)){
         const error=await r.json().catch(()=>({}))
         if(error.reason){showErrorToast(uiLabel(error.reason));return false}
@@ -1318,6 +1378,7 @@ async function rerunWithoutReserve(job){
 function init(){
   setupPasskey(openJob)
   $('#error').onclick=()=>showErrorToast('')
+  if($('#cancelRestart'))$('#cancelRestart').onclick=cancelRestart
   $('#mode').onchange=chooseMode
   $('#model').onchange=$('#effort').onchange=$('#compose textarea').oninput=preview
   $('#session')?.addEventListener('change',syncSubmit)

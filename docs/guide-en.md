@@ -205,6 +205,7 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 | `node bridge.mjs apply <task ID>` | Apply a change you have read. It does not commit. |
 | `node bridge.mjs grade <task ID> --result pass\|fail` | Record a result you checked outside Anthias, so routing learns from it. Add `--note "text"` for a reason. |
 | `node bridge.mjs pull` · `sync` | Read session memory, or record work done in another tool. |
+| `node bridge.mjs restart [--wait minutes] [--now] [--cancel]` | Restart the server once the tasks in progress finish, and wait until it is back. [Details](#restart-the-server-safely) |
 
 Separate AI names with commas, as in `--ignore-reserve Codex,Grok "request"`. Upper and lower case are treated the same. The next argument is read as names only if it is a list made up entirely of AI names; otherwise it is taken as the request. If the request itself is just an AI name, attach the names with `=`, as in `--ignore-reserve=Codex "request"`, or put `--` before the request. If a name is not available, no task is created and the available names are listed.
 
@@ -228,6 +229,29 @@ These two options do the same as the task options on the web and are off by defa
 - **They also work with `--continue`.** Settings from the earlier task are not carried over, so add the options each time, as in `node bridge.mjs ask --continue --repair "request"`.
 - **`--recover` has exclusions.** Tasks you stopped yourself and split parallel work, among others, do not resume, and only one task resumes per conversation. When the server goes down, a waiting `ask` ends with a connection error. Once the server is back, keep waiting with `wait <task ID>`.
 - **Neither option applies on a remote connection.** The terminal shows a warning, and the request goes ahead without the option.
+
+### Restart the server safely
+
+Simply stopping the server cuts off every running task. `restart` schedules the restart instead, and waits for the tasks already running or queued in any project to finish first.
+
+> [!IMPORTANT]
+> The command only stops the server. launchd is what starts it again. On macOS, stop any server started with `npm start`, then run `python3 install-login.py` in the Anthias folder to have launchd start the server at login and keep it running. A server started with `npm start` or the launcher stays off until you start it yourself.
+
+| Command | What it does |
+|---|---|
+| `node bridge.mjs restart` | Waits up to 30 minutes, then restarts. |
+| `node bridge.mjs restart --wait 60` | Sets how long to wait, from 1 to 120 minutes. |
+| `node bridge.mjs restart --now` | Restarts right away. Running tasks are stopped. |
+| `node bridge.mjs restart --cancel` | Cancels the scheduled restart. Tasks held back for it can start right away. |
+
+- **When the time runs out, tasks still running are stopped** and the server restarts. Tasks with automatic resume (`--recover`) continue once if they [qualify](#automatic-checks-and-restart-recovery-from-a-terminal), and queued tasks stay in the queue.
+- **Tasks and chat messages you send in the meantime start after the restart.** They wait in the queue until then. Approve, resume or move a task to the latest source after the restart. You can still review, apply and commit changes while a restart is scheduled.
+- **Tasks set to start later also count.** If one starts long after the deadline, the server waits until the deadline, then restarts and keeps the task in the queue. Requests waiting for approval are not waited for and stay as they are.
+- **Work that is not in the task list is not waited for.** Preview servers, design drafts being generated and the temporary tunnel stop when the server restarts.
+- **Scheduling again only changes the deadline.** The tasks it waits for stay the same as when you first scheduled it.
+- **A banner appears on the web and remote screens.** It shows how many tasks are left and the latest time of the restart, with a **Cancel restart** button on the host computer and owner devices. You can schedule a restart only from a terminal. [Remote permissions](#server-restarts-and-remote-devices)
+
+The command waits until the server answers again. Interrupting it does not cancel the restart; use `--cancel` for that. Exit codes are 0 when done, 1 if the restart was cancelled elsewhere or refused, 2 for incorrect usage, and 3 if the server is not back two minutes after the deadline. AI tools started by Anthias cannot use this command. If you updated from a version without this feature, restart the server yourself the first time.
 
 ## Work from your own phone
 
@@ -402,6 +426,19 @@ After a network interruption, check recent jobs first. If a submission did not r
 ### Send tasks remotely from a terminal
 
 When `node bridge.mjs ask` connects to a remote address, `--repair` (run npm test and fix failures) and `--recover` (resume after a server restart) do not apply. It shows a warning for each option and sends the request without it. If you need project tests, send the task from the host computer or test the result yourself. [About these options](#automatic-checks-and-restart-recovery-from-a-terminal)
+
+### Server restarts and remote devices
+
+The [scheduled restart](#restart-the-server-safely) banner also appears on remote screens, but permissions differ by device.
+
+| Device | Schedule or cancel | New tasks while a restart is scheduled |
+|---|---|---|
+| Host computer, owner device | Yes | Queued, then started after the restart |
+| Other remote sessions (collaborators, guests, temporary keys, webhook sign-in) | No. The server answers 403, and the banner has no cancel button | Refused with 503 and the reason. Send them again after the restart |
+
+To use `restart` from another computer, set `ANTHIAS_URL` to the HTTPS address and `ANTHIAS_KEY` to an owner key. A tunnel you turned on in Settings closes with the server and gets a new address, so the command cannot see the server come back and ends with exit code 3. In that case, run it on the host computer. Temporary keys and webhook sign-ins expire on restart, while registered device keys keep working.
+
+If you turned on the server start and shutdown alert, the shutdown message for a scheduled restart reads **Server stopped · Scheduled restart**.
 
 ### Rerun without the reserve remotely
 

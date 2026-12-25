@@ -6,7 +6,7 @@ import {english,label as tr} from './language.js'
 import {renderReply} from './prose.js'
 import {canSubmitJobs,finalStep,isRerunBlocked,renderHeld} from './detail.js'
 import {mountGraph} from './studio.js'
-import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText} from './conductor.js'
+import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText,isQueuedForRestart} from './conductor.js'
 const $=q=>document.querySelector(q)
 function add(parent,tag,cls,text){
   const n=document.createElement(tag)
@@ -39,7 +39,7 @@ const labels={chat:'대화',dash:'대시보드',tools:'프로젝트',prefs:'설�
 let selectView,onRerunHeld
 let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false
 const session=j=>j.session||'기본'
-export function threadState(threadJobs,limits){
+export function threadState(threadJobs,limits,restart){
   const list=Array.isArray(threadJobs)?threadJobs:[]
   const en=english()
   const recent=list[0]
@@ -66,7 +66,7 @@ export function threadState(threadJobs,limits){
   }
   const queued=list.findLast(j=>j.status==='대기열')
   if(queued){
-    return {kind:'queued',label:(en?'Queued · ':'대기 · ')+waitReasonText(queued.waiting,limits,queued),attention}
+    return {kind:'queued',label:(en?'Queued · ':'대기 · ')+waitReasonText(queued.waiting,limits,queued,restart),attention}
   }
   if(flag)return {kind:'warn',label:tr(flag),attention}
   if(hasFail){
@@ -321,7 +321,7 @@ function updateMode(){
   $('#dock').classList.toggle('talking',asChat)
   const pendingApproval=data.remote&&!(data.grant?.direct||data.grant?.remaining)
   const slotReason=slotBlockReason(data,{session:thread||'기본',chat:Boolean(asChat)})
-  const willQueue=!data.remote&&(Boolean($('#queue')?.checked)||Boolean(slotReason))
+  const willQueue=!data.remote&&(Boolean(data.restart)||Boolean($('#queue')?.checked)||Boolean(slotReason))
   $('#compose textarea').placeholder=asChat?'메시지':pendingApproval?'작업 요청 · 승인 필요':$('#queue')?.checked?'예약할 작업':'작업 요청'
   $('#compose textarea').setAttribute('aria-label',asChat?'메시지':'작업 요청')
   btn.setAttribute('aria-label',willQueue?'대기열에 추가':asChat?'메시지 보내기':pendingApproval?'승인 요청 보내기':'작업 시작')
@@ -329,7 +329,7 @@ function updateMode(){
   const hint=$('#composeQueueHint')
   if(hint){
     const lim={session:1,project:2,server:3,...(data.limits||{})}
-    const canShow=!$('#compose')?.hidden&&!pendingApproval&&Boolean(slotReason)
+    const canShow=!$('#compose')?.hidden&&!pendingApproval&&(Boolean(slotReason)||(!data.remote&&Boolean(data.restart)))
     if(!canShow){
       hint.hidden=true
       hint.textContent=''
@@ -338,6 +338,9 @@ function updateMode(){
         :slotReason==='project'?`프로젝트 ${lim.project}개 실행 중이라 끝난 뒤 보낼 수 있습니다.`
         :`전체 ${lim.server}개 실행 중이라 끝난 뒤 보낼 수 있습니다.`
       hint.textContent=tr(text)
+      hint.hidden=false
+    }else if(data.restart){
+      hint.textContent=tr('재시작이 예약되어 있어 새 작업은 대기열에 들어가며 재시작 후 시작됩니다.')
       hint.hidden=false
     }else{
       const text=slotReason==='session'?'이 대화의 앞 작업이 있어 대기열에 추가됩니다.'
@@ -371,7 +374,7 @@ function timeline(rows){
   const target=$('#messages')
   const canRerun=canSubmitJobs(data)
   const blocked=rows.map(j=>j.held?.length?isRerunBlocked(data,j):false)
-  const key=JSON.stringify([thread,rows,canRerun,blocked,english()])
+  const key=JSON.stringify([thread,rows,canRerun,blocked,Boolean(data.restart),data.restart?.scheduledAt??null,english()])
   if(renderKey===key)return
   const pin=!renderKey||target.scrollHeight-target.scrollTop-target.clientHeight<100
   const pos=target.scrollTop
@@ -432,9 +435,13 @@ function timeline(rows){
     const running=j.steps.filter(s=>s.status==='실행 중').map(s=>s.role?s.name+' · '+tr(s.role):s.name)
     const body=add(reply,'div','prose')
     if(j.status==='대기열'){
-      const why=waitReasonText(j.waiting,data.limits,j)
       const whenNote=j.when&&j.when>Date.now()?(english()?` · Scheduled ${new Date(j.when).toLocaleString('en')}`:` · 예약 ${new Date(j.when).toLocaleString('ko')}`):''
-      body.textContent=english()?`Queued · Waiting: ${why}${whenNote}`:`대기열에 등록됨 · ${why} 대기 중${whenNote}`
+      if(isQueuedForRestart(j,data.restart)){
+        body.textContent=english()?`Queued · Starts after restart${whenNote}`:`대기열에 등록됨 · 재시작 후 시작됩니다${whenNote}`
+      }else{
+        const why=waitReasonText(j.waiting,data.limits,j)
+        body.textContent=english()?`Queued · Waiting: ${why}${whenNote}`:`대기열에 등록됨 · ${why} 대기 중${whenNote}`
+      }
     }else if(running.length)body.textContent=running.join(' / ')+' '+tr('진행 중…')
     else {
       const lanes=j.steps.filter(s=>s.role==='개발'&&s.status==='완료'&&s.text)
@@ -512,7 +519,7 @@ function paint(){
     if(recent)add(b,'time','threadTime',when(recent.date))
     b.dataset.name=name
     b.setAttribute('aria-current',String(thread===name&&screen==='chat'))
-    const st=threadState(byThread.get(name)||[],data.limits)
+    const st=threadState(byThread.get(name)||[],data.limits,data.restart)
     if(st.attention)attentionCount++
     b.dataset.attention=st.attention?'yes':'no'
     if(st.label)add(b,'small','thread-status is-'+st.kind,st.label)

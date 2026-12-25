@@ -98,9 +98,32 @@ export function slotBlockReason(state, {session = '기본', chat = false, includ
   return null
 }
 
-export function waitReasonText(reason, limits, job) {
+export function formatLocalTime(ms) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return ''
+  const d = new Date(ms)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+export function restartBannerText(restart) {
+  if (!restart || typeof restart !== 'object') return ''
+  const running = typeof restart.running === 'number' && Number.isFinite(restart.running) ? Math.max(0, Math.round(restart.running)) : 0
+  const clock = formatLocalTime(restart.deadline)
+  return clock
+    ? `재시작 예약됨 · 작업 ${running}개 끝나면 재시작(최대 ${clock})`
+    : `재시작 예약됨 · 작업 ${running}개 끝나면 재시작`
+}
+
+export function isQueuedForRestart(job, restart) {
+  if (!restart || job?.status !== '대기열') return false
+  if (Number.isFinite(job.date) && Number.isFinite(restart.scheduledAt) && job.date >= restart.scheduledAt) return true
+  return !job.waiting && !(job.when > Date.now())
+}
+
+export function waitReasonText(reason, limits, job, restart) {
   const lim = {session: 1, project: 2, server: 3, ...(limits || {})}
   const en = globalThis.document?.documentElement?.lang === 'en'
+  if (isQueuedForRestart(job, restart)) return en ? 'Starts after restart' : '재시작 후 시작'
   if (reason === 'session') return en ? 'Earlier task in this chat' : '이 대화의 앞 작업'
   if (reason === 'project') return en ? `${lim.project} running in project` : `프로젝트 ${lim.project}개 실행 중`
   if (reason === 'server') return en ? `${lim.server} running on server` : `전체 ${lim.server}개 실행 중`
@@ -518,7 +541,7 @@ function updateChatButton(state) {
   const mainExhausted = Array.isArray(state.providers) && state.providers.some(p => p?.name === mainChat?.name && p.status === '한도 소진')
   const hasAnyProvider = Boolean(mainChat?.name && (available.includes(mainChat.name) || (mainExhausted && state.routingPolicy?.auto!==false && state.routingPolicy?.fallback!==false && (state.order||available).length>0)))
   ui.chatBtn.disabled = !hasAnyProvider
-  if (reason) {
+  if (reason || state.restart) {
     ui.chatBtn.textContent = mainChat ? `대기열에 추가 · ${mainChat.name}` : '대기열에 추가'
     ui.chatBtn.setAttribute('aria-label', '대기열에 추가')
   } else {

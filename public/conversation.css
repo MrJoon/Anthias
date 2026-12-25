@@ -769,3 +769,11 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 @media(max-width:760px){
   #messages .held-notice .held-rerun,#jobs .held-notice .held-rerun{min-height:44px}
 }
+#restartBanner:not([hidden]){display:flex;flex:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 20px;background:var(--warn-bg);color:var(--warn-text);border-bottom:1px solid color-mix(in srgb,var(--warn-text) 24%,transparent);font-size:14px;font-weight:500;line-height:1.45;min-width:0}
+#restartMessage{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+#cancelRestart{flex:none;padding:6px 12px;min-height:36px;border-radius:9px;font-size:13px;font-weight:600;color:var(--brand);background:var(--paper);border:1px solid var(--line)}
+#cancelRestart:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:760px){
+  #restartBanner:not([hidden]){padding:10px 14px;font-size:13px}
+  #cancelRestart{min-height:44px}
+}

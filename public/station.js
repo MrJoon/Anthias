@@ -43,7 +43,13 @@ function dialog(title){
 }
 async function api(path,body){
   const r=await authorized(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-  if(!r.ok)throw Error(({403:'권한이나 확인 암호를 확인하세요.',409:'작업 상태와 프로젝트의 최신 변경을 확인하세요.',422:path==='/capture'?'Chrome과 미리보기 서버 실행 여부를 확인하세요.':'입력값, 선행 작업, 필요한 도구 설치와 연결 상태를 확인하세요.',428:'확인 취소'})[r.status]||'입력값과 연결 상태를 확인하세요.')
+  if(!r.ok){
+    if(r.status===503){
+      const error=await r.json().catch(()=>({}))
+      throw Error(error.reason||'서버 재시작이 예정되어 있습니다. 재시작 후 다시 요청해 주세요.')
+    }
+    throw Error(({403:'권한이나 확인 암호를 확인하세요.',409:'작업 상태와 프로젝트의 최신 변경을 확인하세요.',422:path==='/capture'?'Chrome과 미리보기 서버 실행 여부를 확인하세요.':'입력값, 선행 작업, 필요한 도구 설치와 연결 상태를 확인하세요.',428:'확인 취소'})[r.status]||'입력값과 연결 상태를 확인하세요.')
+  }
   return r.json()
 }
 export function setupExecution(field){

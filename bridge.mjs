@@ -32,14 +32,23 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
   apply  <작업 ID>   확인한 변경을 원본에 반영 (커밋하지 않음)
   grade  <작업 ID> --result pass|fail [--note <텍스트>] [--json]   외부에서 확인한 결과를 배정 학습에 기록 (이 PC에서만)
   open   이 PC의 브라우저를 로그인된 상태로 열기
+  restart [--url <주소>] [--wait <분>] [--now] [--cancel]   진행 중인 작업이 끝나면 서버를 재시작하고, 다시 켜질 때까지 기다리기
+         --wait: 작업을 기다릴 최대 시간(1~120분, 기본 30). 이 시간이 지나면 작업이 남아 있어도 재시작합니다.
+         --now: 작업을 기다리지 않고 바로 재시작합니다. 실행 중인 작업은 중단됩니다.
+         --cancel: 예약된 재시작을 취소합니다. --now와 함께 쓸 수 없습니다.
+         이 PC나 소유자 기기에서만 사용할 수 있습니다. 종료 코드: 0 완료, 1 취소·오류, 2 잘못된 사용, 3 시간 초과
   memory [--url <주소>] [--session <이름>] [--goal <텍스트>] [--summary <텍스트>] [--clear] [--json]
 프로젝트 옵션: --project <이름|ID|경로> (로컬에서는 현재 폴더로 자동 선택)
 환경 변수: ANTHIAS_URL (원격 HTTPS 또는 로컬), ANTHIAS_KEY (원격 Bearer 키), ANTHIAS_PORT 또는 PORT (기본 4317)`
 
-const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project','lane','note'])
+const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project','lane','note','wait'])
 const MULTI_FLAGS=new Set(['decision','issue','resolve'])
 const LOCAL_ASK_FLAGS=['repair','recover']
-const BOOL_FLAGS=new Set(['json','no-timeline','clear','help',...LOCAL_ASK_FLAGS])
+const RESTART_FLAGS=['now','cancel']
+const BOOL_FLAGS=new Set(['json','no-timeline','clear','help',...LOCAL_ASK_FLAGS,...RESTART_FLAGS])
+// While shutting down, the old server still answers for up to 6.5 seconds and no longer reports the reservation.
+const STOPPING_MS=10000
+const RETURN_MS=120000
 const MODES=['Discuss','Auto','Review','Chat']
 const RUNNING=new Set(['실행 중','대기열','승인 대기','복구 대기'])
 const JOB_ID=/^[a-f0-9-]{36}$/i
@@ -74,7 +83,7 @@ export function parseArgs(argv){
       out['ignore-reserve']=names===true||before===true?true:[...new Set([...(before||[]),...names])]
       continue
     }
-    if(value!==undefined&&LOCAL_ASK_FLAGS.includes(name))throw Error('--'+name+'는 값 없이 사용하세요.')
+    if(value!==undefined&&[...LOCAL_ASK_FLAGS,...RESTART_FLAGS].includes(name))throw Error('--'+name+'는 값 없이 사용하세요.')
     if(BOOL_FLAGS.has(name)){out[name]=true;continue}
     if(!VALUE_FLAGS.has(name))throw Error('알 수 없는 옵션: --'+name)
     if(value===undefined){
@@ -164,6 +173,9 @@ function sessionList(state){
     return {session,status:states[0]||lastJob(jobs)?.status||'기록 없음',states,recentId:lastJob(jobs)?.id??null}
   })
 }
+const restartText=({deadline,running})=>running
+  ?`재시작 예약됨 · 작업 ${running}개 끝나면 재시작(최대 ${new Date(deadline).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})})`
+  :'재시작 예약됨 · 남은 작업이 없어 곧 재시작합니다.'
 const compactJob=job=>({id:job.id,date:job.date,mode:job.mode,status:job.status,source:job.source||'',prompt:job.prompt,
   note:job.note||'',reply:finalStep(job)?.text||'',agents:[...new Set((job.steps||[]).map(s=>s.name).filter(Boolean))]})
 
@@ -177,6 +189,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   if(!command||args.help)return command||args.help?(print(USAGE),0):fail(USAGE,2)
 
   if(worker&&['ask','apply','open'].includes(command))return fail('Anthias가 실행한 작업 안에서는 새 작업을 맡기거나 반영할 수 없습니다. 직접 처리하세요.',2)
+  if(worker&&command==='restart')return fail('Anthias가 실행한 작업 안에서는 서버를 재시작할 수 없습니다. 작업이 끝난 뒤 직접 실행하세요.',2)
   if(worker&&command==='grade')return fail('Anthias가 실행한 작업은 결과를 직접 채점할 수 없습니다.',2)
 
   const targetUrl=args.url||baseUrl
@@ -193,19 +206,20 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   if(!isLoopback&&!apiKey)return fail('외부 HTTPS 연결에는 ANTHIAS_KEY 환경 변수가 필요합니다.',2)
 
   let selected
-  async function request(path,body,projectId=selected){
+  async function request(path,body,{method=body===undefined?'GET':'POST',signal}={}){
+    const projectId=selected
     let res
     const headers=apiKey?{authorization:'Bearer '+apiKey}:isLoopback&&localKey?{authorization:'Bearer '+localKey}:{}
     if(projectId)headers['x-anthias-view']=projectId
     if(body!==undefined&&apiKey&&projectId)headers['x-anthias-project']=projectId
     try{
-      res=await fetchImpl(origin+path,body===undefined?{method:'GET',headers}:{
-        method:'POST',body:JSON.stringify(body),headers:{...headers,'content-type':'application/json',origin}
+      res=await fetchImpl(origin+path,method==='GET'?{method,headers,signal}:{
+        method,signal,body:body===undefined?undefined:JSON.stringify(body),headers:{...headers,'content-type':'application/json',origin}
       })
     }catch{throw Error('Anthias 서버에 연결할 수 없습니다 ('+origin+')')}
     let data={}
     try{data=await res.json()}catch{}
-    if(res.status===401&&data.local)throw Error('로컬 인증 키가 맞지 않습니다. 서버를 실행한 사용자 계정에서 다시 실행하세요.')
+    if(res.status===401&&data.local)throw Object.assign(Error('로컬 인증 키가 맞지 않습니다. 서버를 실행한 사용자 계정에서 다시 실행하세요.'),{status:401})
     if(!res.ok)throw Object.assign(Error(typeof data?.reason==='string'&&data.reason?data.reason:'요청 실패 '+path+' ('+res.status+')'),{status:res.status,code:data?.error})
     return data
   }
@@ -274,6 +288,53 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     return job.status==='완료'?0:1
   }
 
+  async function restartServer(){
+    const before=await request('/state')
+    if(!before.bootId)return fail('실행 중인 서버가 재시작 예약을 지원하지 않습니다. 서버를 직접 한 번 재시작한 뒤 사용하세요.')
+    let plan
+    try{
+      if(args.cancel){
+        await request('/restart',undefined,{method:'DELETE'})
+        print(before.restart?'재시작 예약을 취소했습니다.':'예약된 재시작이 없습니다.')
+        return 0
+      }
+      ;({restart:plan}=await request('/restart',args.now?{now:true}:{wait:waitMinutes}))
+    }catch(error){
+      if(error.status===403)error.message+='\n이 PC나 소유자 기기에서만 서버를 재시작하거나 예약을 취소할 수 있습니다.'
+      throw error
+    }
+    if(!plan)return fail('재시작 예약을 확인하지 못했습니다.')
+    let shown
+    const show=text=>{if(text!==shown)print(shown=text)}
+    if(args.now)print('바로 재시작합니다.'+(plan.running?` 남은 작업 ${plan.running}개를 기다리지 않습니다.`:''))
+    else{
+      show(restartText(plan))
+      if(plan.running)print('취소하려면: node bridge.mjs restart --cancel')
+    }
+    // Count from this computer's clock, which may differ from the server's.
+    let deadline=plan.deadline,limit=now()+deadline-plan.scheduledAt+RETURN_MS,missing
+    for(;;){
+      await sleep(pollMs)
+      let state
+      try{state=await request('/state',undefined,{signal:AbortSignal.timeout(10000)})}
+      catch(error){if([401,403].includes(error.status))throw error}
+      if(!state?.bootId)show('서버 연결이 끊겼습니다. 다시 켜질 때까지 기다립니다.')
+      else if(state.bootId!==before.bootId){print('재시작 완료 · 서버가 다시 응답합니다.');return 0}
+      else if(state.restart){
+        missing=undefined
+        if(state.restart.deadline!==deadline){
+          deadline=state.restart.deadline
+          limit=now()+deadline-state.restart.scheduledAt+RETURN_MS
+        }
+        if(!args.now)show(restartText(state.restart))
+      }else{
+        missing??=now()
+        if(now()-missing>=STOPPING_MS)return fail('재시작 예약이 다른 곳에서 취소되었습니다. 서버는 재시작되지 않았습니다.')
+      }
+      if(now()>=limit)return fail('재시작 실패 · 제한 시간 안에 서버가 다시 켜진 것을 확인하지 못했습니다. 서버 상태를 직접 확인하세요.',3)
+    }
+  }
+
   const session=args.session===undefined?'기본':String(args.session).trim()
   if(!session||session.length>60)return fail('세션 이름은 1~60자여야 합니다.',2)
   const memoryPath='/sessions/memory?session='+encodeURIComponent(session)
@@ -286,11 +347,18 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   if(args.continue!==undefined&&(command!=='ask'||args.continue!==true&&!JOB_ID.test(args.continue)))return fail('--continue는 ask에서 작업 ID와 함께 또는 단독으로 사용하세요.',2)
   if(args['ignore-reserve']!==undefined&&command!=='ask')return fail('--ignore-reserve는 ask에서만 사용할 수 있습니다.',2)
   for(const name of LOCAL_ASK_FLAGS)if(args[name]&&command!=='ask')return fail('--'+name+'는 ask에서만 사용할 수 있습니다.',2)
+  for(const name of ['wait',...RESTART_FLAGS])if(args[name]!==undefined&&command!=='restart')return fail('--'+name+'는 restart에서만 사용할 수 있습니다.',2)
+  const waitMinutes=args.wait===undefined?30:/^\d+(\.\d+)?$/.test(args.wait)?Number(args.wait):NaN
+  if(command==='restart'){
+    if(rest.length)return fail('restart에서 사용할 수 없는 값: '+rest.join(' ')+'\n기다릴 시간은 --wait <분>으로 지정하세요.',2)
+    if(!(waitMinutes>=1&&waitMinutes<=120))return fail('--wait는 1~120 사이의 분이어야 합니다.',2)
+    if(args.now&&args.cancel)return fail('--now와 --cancel은 함께 사용할 수 없습니다.',2)
+  }
   if(command==='grade'){
     if(!isLoopback)return fail('grade는 이 PC의 로컬 주소에서만 사용할 수 있습니다.',2)
     if(!['pass','fail'].includes(args.result))return fail('--result는 pass 또는 fail이어야 합니다.',2)
   }
-  if(!['pull','sync','diff','apply','status','wait','grade','sessions','ask','memory','open'].includes(command))return fail('알 수 없는 명령: '+command+'\n'+USAGE,2)
+  if(!['pull','sync','diff','apply','status','wait','grade','sessions','ask','memory','open','restart'].includes(command))return fail('알 수 없는 명령: '+command+'\n'+USAGE,2)
   const prompt=rest.join(' ').trim()
   const mode=args.mode||(args.continue?'Auto':'Discuss')
   if(command==='ask'){
@@ -306,6 +374,8 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       print('브라우저를 열었습니다.')
       return 0
     }
+
+    if(command==='restart')return await restartServer()
 
     const initial=await request('/state')
     selected=selectProject(initial)

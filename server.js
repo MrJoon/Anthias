@@ -36,6 +36,7 @@ import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
 import {createQueue,waiting} from './queue.js'
+import {createRestart} from './restart.js'
 import {blocked,limits} from './slots.js'
 import {browse,repoInfo} from './explorer.js'
 import {contextFor} from './memory.js'
@@ -312,16 +313,27 @@ function launch(job){
   view.exit(()=>void start(job,handle,overlap||job.resuming?null:ticket))
 }
 
+const bootId=randomUUID()
+const restart=createRestart({
+  pending:()=>jobs.filter(job=>['실행 중','대기열','복구 대기'].includes(job.status)||porting.has(job.id)),
+  shutdown:()=>shutdown(true)
+})
+const restarting={error:'restarting',reason:'서버 재시작이 예정되어 있습니다. 재시작 후 다시 요청해 주세요.'}
 const queues=new Map()
 function queueFor(id){
-  if(!queues.has(id))queues.set(id,view.exit(()=>createQueue({jobs,currentId:()=>id,active:()=>locked(id),launch,save,supports})))
+  if(!queues.has(id))queues.set(id,view.exit(()=>createQueue({
+    jobs,currentId:()=>id,active:()=>locked(id),launch,save,
+    supports:(mode,job)=>restart.allows(job)&&supports(mode,job)
+  })))
   return queues.get(id)
 }
 queue={
   enqueue:(job,when)=>view.exit(()=>queueFor(job.projectId).enqueue(job,when)),
   cancel(id){
     const job=scoped().find(j=>j.id===id)
-    return job&&view.exit(()=>queueFor(job.projectId).cancel(id))
+    if(!job||!view.exit(()=>queueFor(job.projectId).cancel(id)))return false
+    restart.finished(job)
+    return true
   },
   pump:()=>view.exit(pumpQueues),
   close:()=>{for(const q of queues.values())q.close()}
@@ -838,27 +850,29 @@ async function start(job,controller,ticket){
       }).catch(()=>{if(job.started===started)job.meter={reason:'조회 실패'};try{save()}catch{/* the reading is optional */}})
       if(job.trial)await finish
     }
-    void mobile.notify(job).catch(()=>{})
-    void jobNotifier(job).notify(job).catch(()=>{})
+    // A scheduled restart begins as its last job ends, so shutdown waits for these to be sent.
+    alerts=Promise.allSettled([alerts,mobile.notify(job),jobNotifier(job).notify(job)]).then(()=>{})
+    restart.finished(job)
     if(!shuttingDown)queue.pump()
   }
 }
-let shuttingDown=false
-function shutdown(){
+let shuttingDown=false,alerts
+function shutdown(scheduled=false){
   if(shuttingDown)return
   shuttingDown=true
+  restart.cancel()
   claudeQuota.stop()
   queue.close()
   void closeScreens().catch(()=>{})
   tunnel.stop()
   void stopAllPreviews(350).catch(()=>{})
   for(const controller of controllers.values())controller.abort()
-  const notice=slack.notifyServer('stop')
+  const notice=slack.notifyServer('stop',scheduled)
   setTimeout(()=>process.exit(),6500)
-  setTimeout(()=>void notice.finally(()=>process.exit()),500)
+  setTimeout(()=>void Promise.allSettled([notice,alerts]).finally(()=>process.exit()),500)
 }
-process.on('SIGTERM',shutdown)
-process.on('SIGINT',shutdown)
+process.on('SIGTERM',()=>shutdown())
+process.on('SIGINT',()=>shutdown())
 const assets={
   ...Object.fromEntries(['language.js','design-ui.js','design-flow.js','hub-ui.js','auth.js','station.js','manage.js','conversation.js','conversation.css','prose.js','detail.js','depth.js','studio.js','conductor.js','devui.js','attach.js','notifications.js','sw.js','studio.css','conductor.css','devui.css'].map(p=>['/'+p,['/'+p,p.endsWith('.css')?'text/css':'text/javascript']])),
   '/manifest.webmanifest':['/manifest.webmanifest','application/manifest+json'],
@@ -1015,7 +1029,8 @@ function handler(external){
     if(remote&&!device&&(slackSession?slack.session(secret)!==slackSession:!sameSecret(secret,key)&&!sameSecret(secret,currentGrant()?.secret)))return reply(401,{slack:slack.mode!=='off'})
     if(req.method==='GET' && req.url==='/state'){
       const directShared=Boolean(shareDirectChat&&slackSession?.direct)
-      const data={routingPolicy:settings.routing,depth:resolveDepth(settings),effort:normalizeEffort(settings.effort),project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
+      const data={bootId,canRestart:localOrOwner,restart:restart.state(),
+        routingPolicy:settings.routing,depth:resolveDepth(settings),effort:normalizeEffort(settings.effort),project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
         quotaReasons:{...quotaReasons,Claude:providers.some(p=>p.name==='Claude'&&p.installed&&p.enabled)?claudeQuota.reason():undefined},
         order:route({prompt:'',remote}).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared)}
       if(remote){
@@ -1087,10 +1102,21 @@ function handler(external){
         return reply(200,{entry:sessionMemory.get(pid,session,memRemote),markdown:sessionMemory.renderContext(pid,session,'',{remote:memRemote,maxChars:2400}),sessions:sessionMemory.list(pid,memRemote)})
       }catch{return reply(400)}
     }
+    if(!external&&req.headers.origin!=='http://'+req.headers.host)return reply(403)
+    if(req.url==='/restart'&&req.method==='DELETE'){
+      if(!localOrOwner)return reply(403)
+      if(shuttingDown)return reply(503,restarting)
+      if(restart.draining){
+        restart.cancel()
+        queue.pump()
+      }
+      return reply(200,{restart:null})
+    }
     if(req.method!=='POST'||req.headers['content-type']!=='application/json') return reply(403)
     if(remote){
+      if(req.url==='/jobs'&&(restart.draining||shuttingDown))return reply(503,restarting)
       if(!requester || !['/jobs','/switch-request','/project-create','/upload','/sessions/memory'].includes(req.url)&&!(req.url==='/design'&&remoteDesign())) return reply(403)
-    }else if(!external&&req.headers.origin!=='http://'+req.headers.host) return reply(403)
+    }
 
     let body=''
     req.setEncoding('utf8')
@@ -1104,6 +1130,13 @@ function handler(external){
     if((remote&&id!==config.selected)||(device&&!validDevice()))return reply(401)
     if(!current())return reply(409,{error:'project'})
     if(remote&&!device&&(slackSession?slack.session(secret)!==slackSession:!sameSecret(secret,currentGrant()?.secret)))return reply(401)
+    // Restart is server-wide, independent of the project selected on an owner device.
+    if(req.url==='/restart'){
+      if(!localOrOwner)return reply(403)
+      if(shuttingDown)return reply(503,restarting)
+      const plan=!Array.isArray(body)&&restart.schedule(body)
+      return plan?reply(200,{restart:plan}):reply(400)
+    }
     if(!external&&req.url==='/devices'){
       if(body.action==='list')return reply(200,{devices:accessList.list()})
       if(body.action==='revoke'){accessList.revoke(body.id);mobile.revoke(body.id);return reply(200)}
@@ -1574,6 +1607,7 @@ function handler(external){
         controllers.get(job.id)?.abort()
         return reply(200)
       }
+      if((restart.draining||shuttingDown)&&['resume','port'].includes(body.action))return reply(503,restarting)
       if(locked())return reply(409,integrationBusy)
       if(body.action==='resume'){
         const reason=blocked(jobs,job)
@@ -1629,7 +1663,7 @@ function handler(external){
         }catch(error){
           if(copy&&job.dir!==copy.dir)fs.rmSync(dirname(copy.dir),{recursive:true,force:true})
           return reply(409,integrationError(error,'변경을 최신 원본에 옮기지 못했습니다.'))
-        }finally{porting.delete(job.id)}
+        }finally{porting.delete(job.id);restart.finished(job)}
       }
       if(job.applied)return reply(409,integrationUnavailable)
       if(body.action==='resume' && (!job.parts||job.merged)){
@@ -1677,6 +1711,7 @@ function handler(external){
         job.status='거절'
         save()
       }else if(body.action==='approve'||body.action==='approveSession'){
+        if(restart.draining||shuttingDown)return reply(503,restarting)
         if(locked())return reply(409)
         const reason=blocked(jobs,job)
         if(reason)return reply(409,{error:'busy',reason})
@@ -1696,7 +1731,8 @@ function handler(external){
     if(remote && !device && (slackSession?slack.session(secret)!==slackSession:currentGrant()!==access)) return reply(401,{slack:slack.mode!=='off'})
     if(slackSession?.away&&access!==slackSession&&currentGrant()!==access)return reply(409)
     if(body.projectId && body.projectId!==viewId())return reply(409,body.continueFrom?invalidParent:{})
-    if(locked())return reply(409,integrationBusy)
+    if(shuttingDown||remote&&restart.draining)return reply(503,restarting)
+    if(locked()&&!restart.draining)return reply(409,integrationBusy)
     if(remote&&current().policy?.allowRemote===false)return reply(403)
     // A lost response must not enqueue work twice. Store only a digest,
     // scoped to this session and project, including the full original payload.
@@ -1749,7 +1785,7 @@ function handler(external){
       catch(error){return reply(409,integrationError(error,'앞 작업의 변경을 가져오지 못했습니다.'))}
     }
     const reason=waiting(jobs,job)
-    const queued=localOrOwner&&(body.queue===true||!!reason)
+    const queued=localOrOwner&&(restart.draining||body.queue===true||!!reason)
     const when=body.queue===true?body.when||0:0
     const scope={...(queued?{when}:{remote}),projectId:job.projectId,ignoreReserve}
     if(available.includes(mode)?!permitted(scope,false).includes(mode):permitted(scope).length<(mode==='Review'?2:1))return reply(409)
