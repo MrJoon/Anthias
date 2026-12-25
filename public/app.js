@@ -4,7 +4,7 @@ import {mountDesign} from './design-ui.js'
 import {mountHub,setupPasskey} from './hub-ui.js'
 import {smallTalk,explainOnly} from './planner.js'
 import {statusLabel,priority,deferDenied,SPARE_REASON} from './allocation.js'
-import {connectSession,authorized,pendingRequest} from './auth.js'
+import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch} from './conversation.js'
 import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource} from './detail.js'
@@ -44,6 +44,7 @@ const tabView=setting('sessionStorage','anthias.view',lastView.get())
 if(tabView.get())tabView.set(tabView.get())
 let localMode=false
 const pendingSubmission=pendingRequest(setting('sessionStorage','anthias.pending'),window.crypto)
+const sentRequests=requestHistory(()=>window.localStorage)
 const alerts=setting('localStorage','alerts')
 function sessionFlag(name){
   let fallback=''
@@ -925,6 +926,160 @@ async function cancelRestart(){
   }
 }
 
+// What became of the requests this device sent. The list is kept per device, so
+// it also covers requests sent from a closed tab or before signing in again.
+const REQUEST_LABELS={checking:'접수 확인 중',sending:'전송 중',accepted:'접수됨',approval:'승인 대기',waiting:'대기 중',running:'실행 중',done:'완료',failed:'실패',cancelled:'취소됨',missing:'미접수',unknown:'확인할 수 없음',gone:'확인할 수 없음'}
+const REQUEST_REPLIES=['accepted','approval','waiting','running','done','failed','cancelled','missing']
+const REQUEST_ENDED=['done','failed','cancelled']
+// Other job statuses are left for the server to interpret.
+const REQUEST_JOB_STATES={'승인 대기':'approval','대기열':'waiting','복구 대기':'waiting','실행 중':'running','완료':'done'}
+const REQUEST_RECHECK_MS=5000
+const requestStates=new Map(),requestsInFlight=new Set()
+let requestCheck=null,requestEpoch=0,requestCheckedAt=0,recheckRequests=true,resendingRequest=''
+const projectRequests=()=>context?sentRequests.list().filter(row=>!row.projectId||row.projectId===context.projectId):[]
+const requestSending=row=>requestsInFlight.has(row.id)||sentRequests.sending(row)
+function requestState(row){
+  const state=requestStates.get(row.id)
+  if(row.confirmed)return !state||state==='missing'?'accepted':state
+  if(requestSending(row))return 'sending'
+  return state||'checking'
+}
+function checkRequests(){
+  if(requestCheck)return requestCheck
+  const check=queryRequests().finally(()=>{
+    if(requestCheck===check)requestCheck=null
+    renderRequests()
+  })
+  return requestCheck=check
+}
+async function checkRequestsAgain(){
+  await requestCheck
+  await checkRequests()
+}
+async function queryRequests(){
+  const asked=projectRequests()
+  if(!asked.length)return
+  const epoch=requestEpoch
+  requestCheckedAt=Date.now()
+  const controller=new AbortController()
+  const timer=setTimeout(()=>controller.abort(),15000)
+  let replies=null,denied=false
+  try{
+    const r=await authorized('/request-status',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({requestIds:asked.map(row=>row.id)}),signal:controller.signal})
+    denied=r.status===401
+    const rows=r.ok?(await r.json()).requests:null
+    if(Array.isArray(rows))replies=new Map(rows.map(row=>[row?.requestId,row]))
+  }catch{}
+  finally{clearTimeout(timer)}
+  // Signing in again starts a new check, so an answer for the old session is dropped.
+  if(epoch!==requestEpoch)return
+  const current=new Map(sentRequests.list().map(row=>[row.id,row]))
+  for(const before of asked){
+    const row=current.get(before.id)
+    // The request was sent again or confirmed while this check was on its way.
+    if(!row||row.sentAt!==before.sentAt||row.confirmed!==before.confirmed||requestsInFlight.has(row.id))continue
+    const reply=replies?.get(row.id)
+    if(!REQUEST_REPLIES.includes(reply?.status)){
+      if(!REQUEST_ENDED.includes(requestStates.get(row.id)))requestStates.set(row.id,'unknown')
+    }else if(reply.status!=='missing'){
+      sentRequests.confirm(row.id,reply.jobId)
+      requestStates.set(row.id,reply.status)
+    }else if(row.confirmed)requestStates.set(row.id,'gone')
+    else if(sentRequests.sending(row))requestStates.delete(row.id)
+    else requestStates.set(row.id,'missing')
+  }
+  if(denied)requireKey()
+}
+function syncRequests(data){
+  let unsettled=false
+  for(const row of projectRequests()){
+    const job=row.jobId&&data.jobs?.find(job=>job.id===row.jobId)
+    const state=job&&REQUEST_JOB_STATES[job.status]
+    if(state)requestStates.set(row.id,state)
+    else if(!requestsInFlight.has(row.id)&&![...REQUEST_ENDED,'missing','gone'].includes(requestStates.get(row.id)))unsettled=true
+  }
+  renderRequests()
+  if(recheckRequests||unsettled&&Date.now()-requestCheckedAt>=REQUEST_RECHECK_MS){
+    recheckRequests=false
+    void checkRequests()
+  }
+}
+function renderRequests(){
+  const banner=$('#requestBanner'),list=$('#requestList'),clear=$('#clearRequests')
+  if(!banner||!list||!clear)return
+  const rows=projectRequests().reverse()
+  const put=(node,text)=>{if(node.textContent!==text)node.textContent=text}
+  const known=new Map(Array.from(list.children,item=>[item.dataset.request,item]))
+  rows.forEach((row,index)=>{
+    let item=known.get(row.id)
+    known.delete(row.id)
+    if(!item){
+      item=document.createElement('li')
+      item.dataset.request=row.id
+      item.setAttribute('aria-atomic','true')
+      element(item,'strong','').className='request-state'
+      for(const name of ['request-summary','request-time']){
+        const node=element(item,'span','')
+        node.className=name
+        node.setAttribute('translate','no')
+      }
+      element(item,'span','').className='request-note'
+      const resend=element(item,'button',uiLabel('다시 보내기'))
+      resend.className='light request-resend'
+      resend.onclick=()=>resendRequest(row.id)
+      const close=element(item,'button','×')
+      close.className='light request-close'
+      close.setAttribute('aria-label',uiLabel('요청 상태 닫기'))
+      close.onclick=()=>closeRequests([row.id])
+      resend.type=close.type='button'
+    }
+    if(list.children[index]!==item)list.insertBefore(item,list.children[index]||null)
+    const state=requestState(row),missing=state==='missing',busy=resendingRequest===row.id
+    const whole=sentRequests.restorable(row),allowed=canSubmitJobs(context)
+    const [label,summary,time,note,resend,close]=item.children
+    if(item.dataset.state!==state)item.dataset.state=state
+    put(label,uiLabel(REQUEST_LABELS[state]))
+    put(summary,row.summary||uiLabel('내용 없는 요청'))
+    put(time,new Date(row.at).toLocaleString(inEnglish()?'en':'ko',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))
+    put(note,missing&&!whole?uiLabel('원래 요청을 모두 복원할 수 없습니다. 내용을 다시 입력하고 첨부 파일도 다시 추가해 보내 주세요.'):'')
+    note.hidden=!note.textContent
+    resend.hidden=!missing||!whole||!allowed
+    resend.disabled=!!resendingRequest
+    if(busy)resend.setAttribute('aria-busy','true')
+    else resend.removeAttribute('aria-busy')
+    close.hidden=busy||state==='sending'
+  })
+  for(const item of known.values())item.remove()
+  clear.hidden=rows.filter(row=>REQUEST_ENDED.includes(requestState(row))).length<2
+  banner.hidden=!rows.length
+}
+function closeRequests(ids){
+  sentRequests.remove(ids)
+  for(const id of ids)requestStates.delete(id)
+  renderRequests()
+}
+async function resendRequest(id){
+  if(resendingRequest||sending)return
+  resendingRequest=id
+  renderRequests()
+  try{
+    // It may have arrived late, or another tab may have sent it already.
+    await checkRequestsAgain()
+    const row=projectRequests().find(row=>row.id===id)
+    if(!row||requestState(row)!=='missing'||!sentRequests.restorable(row)||!canSubmitJobs(context))return
+    if(await post('/jobs',row.body,undefined,true)){
+      // The unsent text is still in the message box after a lost connection.
+      const box=$('#compose textarea')
+      if(row.body.prompt&&box?.value.trim()===row.body.prompt){box.value='';preview()}
+    }
+    await checkRequestsAgain()
+  }finally{
+    resendingRequest=''
+    renderRequests()
+  }
+}
+
 function initSchedule(){
   if($('#schedule'))return
   const compose=$('#compose')
@@ -1331,6 +1486,12 @@ function requireKey(){
   $('#pageName').textContent=''
   $('#project').textContent=''
   renderRestartBanner(null)
+  requestEpoch++
+  requestCheck=null
+  recheckRequests=true
+  requestStates.clear()
+  renderRequests()
+  $('#requestLogin').hidden=!sentRequests.list().some(row=>!row.confirmed)
   $('#room').hidden=true
   $('#messages').replaceChildren()
   $('#jobs').replaceChildren()
@@ -1425,6 +1586,7 @@ async function refreshState(){
       }
     }
     stage='render'
+    if(context?.projectId!==data.projectId)recheckRequests=true
     const snapshot=JSON.stringify(data)
     if(snapshot!==last){
       connectSession(headers,data)
@@ -1439,6 +1601,7 @@ async function refreshState(){
       $('#monitor').hidden=!data.jobs.some(j=>['실행 중','승인 대기','대기열'].includes(j.status))
       last=snapshot
     }
+    syncRequests(data)
     const jobLink=window.location.hash.match(/^#job-([0-9a-f-]+)$/i)?.[1]
     if(jobLink){
       window.history.replaceState(null,'',window.location.pathname+window.location.search)
@@ -1465,29 +1628,51 @@ function showErrorToast(msg){
     errorTimer=setTimeout(()=>{if(el.textContent===msg)el.textContent='';errorTimer=null},6000)
   }
 }
-async function post(path,body,onError){
+async function post(path,body,onError,resend=false){
   if(sending)return
   sending=true
   let ok=false
   showErrorToast('')
+  let tracked=''
+  const untrack=()=>{
+    if(!tracked)return
+    // Whether it arrived is unknown until the server is asked.
+    requestsInFlight.delete(tracked)
+    sentRequests.interrupted(tracked)
+    requestStates.set(tracked,'unknown')
+    recheckRequests=true
+    tracked=''
+    renderRequests()
+  }
   try{
     if(path==='/jobs'&&window.crypto?.randomUUID){
       const session=accessKey.get()
-      const requestId=await pendingSubmission.forBody(body,session)
+      const requestId=resend?body.requestId:await pendingSubmission.forBody(body,session)
       if(session!==accessKey.get())return false
       body={...body,requestId}
+      sentRequests.start(body,context?.projectId)
+      requestsInFlight.add(requestId)
+      requestStates.delete(requestId)
+      tracked=requestId
+      renderRequests()
     }
     const r=await authorized(path,{method:'POST',headers:{'Content-Type':'application/json',
       ...headers()},body:JSON.stringify(body)})
-    if(r.status===401){requireKey();return false}
+    if(r.status===401){untrack();requireKey();return false}
     if(!r.ok){
+      // A refusal already has an answer on screen. Only a resend keeps its copy.
+      if(tracked&&!resend&&r.status<500&&r.status!==408){
+        requestsInFlight.delete(tracked)
+        closeRequests([tracked])
+        tracked=''
+      }else untrack()
       if(onError){onError(await r.json().catch(()=>({})));return false}
       if(r.status===503){
         const error=await r.json().catch(()=>({}))
         showErrorToast(uiLabel(error.reason||'서버 재시작이 예정되어 있습니다. 재시작 후 다시 요청해 주세요.'))
         return false
       }
-      if(path==='/jobs'&&(body.continueFrom||body.ignoreReserve)){
+      if(path==='/jobs'&&(body.continueFrom||body.ignoreReserve||resend)){
         const error=await r.json().catch(()=>({}))
         if(error.reason){showErrorToast(uiLabel(error.reason));return false}
       }
@@ -1496,8 +1681,22 @@ async function post(path,body,onError){
     }
     if(path==='/jobs')pendingSubmission.reset()
     ok=true
+    if(tracked){
+      const id=tracked
+      let jobId
+      sentRequests.confirm(id)
+      sentRequests.replaceCopies(body)
+      try{jobId=(await r.json())?.id}catch{}
+      if(jobId)sentRequests.confirm(id,jobId)
+      requestsInFlight.delete(id)
+      requestStates.set(id,'accepted')
+      requestCheckedAt=Date.now()
+      tracked=''
+      renderRequests()
+    }
     return true
   }catch{
+    untrack()
     if(onError){onError({reason:'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.'});return false}
     showErrorToast(uiLabel(path==='/jobs'&&body.requestId?'응답을 받지 못했습니다. 최근 작업을 확인하세요. 같은 탭에서 동일한 요청을 다시 보내면 중복 접수를 방지합니다.':'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.'))}
   finally{sending=false;refresh(ok)}
@@ -1676,6 +1875,7 @@ function init(){
     $('#unlock input').focus()
   }
   $('#leave').onclick=()=>{
+    sentRequests.remove(sentRequests.list().map(row=>row.id))
     logout()
     location.reload()
   }
@@ -1689,7 +1889,9 @@ function init(){
   })
   if(window.location.hash.startsWith('#local='))void redeemLocal().then(refresh)
   else refresh()
-  window.addEventListener('online',refresh)
+  $('#clearRequests').onclick=()=>closeRequests(projectRequests().filter(row=>REQUEST_ENDED.includes(requestState(row))).map(row=>row.id))
+  window.addEventListener('storage',event=>{if(event.key===REQUESTS_KEY||event.key===null)renderRequests()})
+  window.addEventListener('online',()=>{recheckRequests=true;refresh()})
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
   setInterval(()=>{if(!document.hidden)refresh()},2000)
 }

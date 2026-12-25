@@ -23,7 +23,7 @@ import http from 'node:http'
 import {AsyncLocalStorage} from 'node:async_hooks'
 import fs from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import {workflow,over} from './workflow.js'
 import {prepare,prepareContinuation,readPatch,lanePatch,holdReport,stamp,settle,unresolved,changes,comparison,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,dirtySummary,clearDirtyCache,WorkspaceError,project as register} from './workspace.js'
 import {metrics,isSynced} from './metrics.js'
@@ -236,6 +236,51 @@ function approvableSession(job){
   return session && !session.direct && slack.contains(session) ? session : null
 }
 const pending='승인 대기'
+const validRequestId=id=>typeof id==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)
+function requestStatus(job){
+  switch(job.status){
+    case pending:return 'approval'
+    case '대기열':case '복구 대기':return 'waiting'
+    case '실행 중':return 'running'
+    case '완료':case '검토 필요':return 'done'
+    case '거절':case '취소됨':return 'cancelled'
+    case '중단':return job.stoppedByUser?'cancelled':'failed'
+    case '실패':case '검증 실패':case '시간 종료':case '예산 도달':
+    case '한도 도달':case '인증 필요':case '검토 미완료':case '통합 보류':return 'failed'
+    default:return 'accepted'
+  }
+}
+// One phone may sign in with different keys, so its browser counts as well.
+const ownsRequest=(job,owners)=>owners.some(owner=>owner===job.requestOwner||owner===job.requestBrowser)
+function requestStatuses(requestIds,owners){
+  // The host can inspect the whole project. Prefer its own submission if
+  // separate devices happened to use the same id.
+  const wanted=new Set(requestIds),matches=new Map()
+  for(const job of scoped()){
+    if(!wanted.has(job.requestId))continue
+    if(ownsRequest(job,owners)||owners.includes('local')&&!matches.has(job.requestId))matches.set(job.requestId,job)
+  }
+  return requestIds.map(requestId=>{
+    const job=matches.get(requestId)
+    if(!job)return {requestId,status:'missing'}
+    return {requestId,status:requestStatus(job),jobId:job.id}
+  })
+}
+function previousRequest(body,owners,secret){
+  const rows=scoped()
+  const existing=rows.find(j=>j.requestId===body.requestId&&ownsRequest(j,owners))
+  if(existing||!rows.some(j=>j.receipt&&!j.requestId))return existing
+  // An exact retry is the only way to identify a pre-upgrade receipt.
+  const receipt=createHash('sha256').update(JSON.stringify([secret,viewId(),body])).digest('hex')
+  const legacy=rows.find(j=>!j.requestId&&j.receipt===receipt)
+  if(legacy){
+    legacy.requestId=body.requestId
+    legacy.requestOwner=owners[0]
+    delete legacy.receipt
+    save()
+  }
+  return legacy
+}
 let managing=false, switchRequest=null, creationRequest=null
 const creationResults=new WeakMap()
 const creationMode=()=>current().policy?.allowRemote===false?'off':current().creation?.mode||'direct'
@@ -356,6 +401,7 @@ function launch(job){
   controllers.set(job.id,handle)
   job.started=Date.now()
   delete job.finished
+  delete job.stoppedByUser
   delete job.note
   delete job.failure
   delete job.validation
@@ -500,18 +546,46 @@ function history(remote,includeChat=false,viewer={remote}){
   const visible=own.filter(j=>j.status===pending || j.status==='실행 중' || j.status==='대기열')
   const rest=own.filter(j=>!visible.includes(j))
   const recent=remote?[...visible,...rest].slice(0,30):[...visible,...rest]
-  if(!remote) return recent.map(job=>{
-    if(job.status==='대기열')return {...job,guidance:null,waiting:waiting(jobs,job)}
+  return recent.map(job=>{
+    const {requestOwner,requestBrowser,receipt,...row}=job
+    if(viewer.external&&!ownsRequest(job,viewer.requestOwners))delete row.requestId
+    if(remote){
+      const {dir,steps,parts,hold,ports,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,...j}=row
+      return {...j,guidance:guide(job),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
+        steps:steps.map(({rating,...s})=>({...s,text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))}
+    }
+    if(job.status==='대기열')return {...row,guidance:null,waiting:waiting(jobs,job)}
     const owner=job.status===pending&&approvableSession(job)
-    return {...job,guidance:guide(job),...(owner?{sessionApprovalUntil:owner.expires}:{})}
+    return {...row,guidance:guide(job),...(owner?{sessionApprovalUntil:owner.expires}:{})}
   })
-  return recent.map(job=>[job,guide(job)]).map(([{dir,steps,parts,hold,ports,receipt,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,...j},guidance])=>({
-    ...j,guidance,...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),steps:steps.map(({rating,...s})=>({...s,text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))
-  }))
 }
 const port=Number(process.env.PORT||4317)
 // Only automated tests turn this off. Workers cannot change the server's own environment.
 const localKey=process.env.ANTHIAS_LOCAL_AUTH==='off'?'':ensureLocalKey()
+// A registered device keeps its id across key and passkey logins. Webhook
+// logins and shared temporary grants have no device record. Give every remote
+// browser a signed identifier on /state, never usable as authentication.
+const browserKey=createHmac('sha256',localKey||newKey()).update('anthias/request-browser/v1').digest()
+const browserSignature=id=>createHmac('sha256',browserKey).update(id).digest('base64url')
+const temporaryOwners=new WeakMap()
+function requestBrowser(req,res){
+  const cookie=/(?:^|;\s*)__Host-anthias-requests=([a-f0-9-]{36})\.([\w-]{43})(?:;|$)/.exec(req.headers.cookie)
+  if(cookie&&sameSecret(cookie[2],browserSignature(cookie[1])))return 'browser:'+cookie[1]
+  if(req.method==='GET'&&req.url==='/state'){
+    const id=randomUUID()
+    res.setHeader('Set-Cookie','__Host-anthias-requests='+id+'.'+browserSignature(id)+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000')
+  }
+}
+function requestOwnersOf(req,res,device,session){
+  const browser=requestBrowser(req,res)
+  if(device)return ['device:'+device.id,...(browser?[browser]:[])]
+  if(browser)return [browser]
+  // A view-only key without a cookie cannot be told apart from other devices.
+  if(!session)return []
+  // A client without cookie storage can retry only within its current grant.
+  if(!temporaryOwners.has(session))temporaryOwners.set(session,'temporary:'+randomUUID())
+  return [temporaryOwners.get(session)]
+}
 const loginCodes=localCodes()
 const tunnel=createTunnel({remotePort:port+1})
 // Folder paths on this computer stay local.
@@ -1171,10 +1245,11 @@ function handler(external){
     const id=localOrOwner?req.headers['x-anthias-view']??config.selected:config.selected
     if(!config.items.some(p=>p.id===id))return reply(409,{error:'project'})
     // The authorized project stays fixed while reading the body or awaiting tools.
-    return view.run(id,handleView,req,reply,{id,external,device,trusted,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,requester})
+    const requestOwners=external?requestOwnersOf(req,res,device,requester&&(slackSession||access)):['local']
+    return view.run(id,handleView,req,reply,{id,external,device,trusted,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,requester,requestOwners})
   }
 
-  async function handleView(req,reply,{id,external,device,trusted,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,requester}){
+  async function handleView(req,reply,{id,external,device,trusted,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,requester,requestOwners}){
     if(!remote&&req.method==='GET'&&req.url.startsWith('/jobs/project/')){
       const job=jobs.find(j=>j.id===req.url.slice('/jobs/project/'.length))
       if(!job||!config.items.some(p=>p.id===job.projectId))return reply(404)
@@ -1219,7 +1294,7 @@ function handler(external){
         sourceDirty:remote?{count:sourceDirty.count}:{count:sourceDirty.count,files:sourceDirty.files},
         routingPolicy:settings.routing,depth:resolveDepth(settings),effort:normalizeEffort(settings.effort),project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
         quotaReasons:{...quotaReasons,Claude:providers.some(p=>p.name==='Claude'&&p.installed&&p.enabled)?claudeQuota.reason():undefined},
-        order:route({prompt:'',remote}).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared,{remote,requester,access})}
+        order:route({prompt:'',remote}).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared,{remote,external,requestOwners,requester,access})}
       if(remote){
         const {auto,crossReview,fallback,strategy}=settings.routing
         data.routingPolicy={auto,crossReview,fallback,strategy}
@@ -1300,7 +1375,8 @@ function handler(external){
       return reply(200,{restart:null})
     }
     if(req.method!=='POST'||req.headers['content-type']!=='application/json') return reply(403)
-    if(remote){
+    const checkingRequests=req.url==='/request-status'
+    if(remote&&!checkingRequests){
       if(req.url==='/jobs'&&(restart.draining||shuttingDown))return reply(503,restarting)
       if(!requester || !['/jobs','/switch-request','/project-create','/upload','/sessions/memory'].includes(req.url)&&!(req.url==='/design'&&remoteDesign())) return reply(403)
     }
@@ -1308,7 +1384,7 @@ function handler(external){
     let body=''
     req.setEncoding('utf8')
     try{
-      for await(const chunk of req){body+=chunk;if(body.length>(req.url==='/upload'?14000000:!remote&&req.url==='/dev'?300000:!remote&&req.url==='/sessions/memory'?60000:18000)) return reply(413)}
+      for await(const chunk of req){body+=chunk;if(body.length>(req.url==='/upload'?14000000:!remote&&req.url==='/dev'?300000:!remote&&req.url==='/sessions/memory'?60000:18000)) return reply(checkingRequests?400:413)}
       body=JSON.parse(body)
       if(!body || typeof body!=='object') return reply(400)
     }catch{return reply(400)}
@@ -1316,7 +1392,13 @@ function handler(external){
     // The body may arrive after the project or remote grant was changed.
     if((remote&&id!==config.selected)||(device&&!validDevice()))return reply(401)
     if(!current())return reply(409,{error:'project'})
-    if(remote&&!device&&(slackSession?slack.session(secret)!==slackSession:!sameSecret(secret,currentGrant()?.secret)))return reply(401)
+    if(remote&&!device&&(slackSession?slack.session(secret)!==slackSession:!sameSecret(secret,currentGrant()?.secret)&&!(checkingRequests&&sameSecret(secret,key))))return reply(401)
+    if(checkingRequests){
+      if(trusted&&req.headers['x-anthias-project']!==viewId())return reply(409)
+      const {requestIds}=body
+      if(!Array.isArray(requestIds)||requestIds.length>10||!requestIds.every(validRequestId))return reply(400)
+      return reply(200,{requests:requestStatuses(requestIds,requestOwners)})
+    }
     // Restart is server-wide, independent of the project selected on an owner device.
     if(req.url==='/restart'){
       if(!localOrOwner)return reply(403)
@@ -1803,6 +1885,7 @@ function handler(external){
       }
       if(body.action==='stop'&&job.status==='실행 중'){
         job.recover=false
+        job.stoppedByUser=true
         controllers.get(job.id)?.abort()
         return reply(200)
       }
@@ -1934,13 +2017,10 @@ function handler(external){
     if(shuttingDown||remote&&restart.draining)return reply(503,restarting)
     if(locked()&&!restart.draining)return reply(409,integrationBusy)
     if(remote&&current().policy?.allowRemote===false)return reply(403)
-    // A lost response must not enqueue work twice. Store only a digest,
-    // scoped to this session and project, including the full original payload.
-    let receipt
+    // A retry may carry a new bearer or a differently serialized body.
     if(body.requestId!==undefined){
-      if(typeof body.requestId!=='string'||!/^[a-f0-9-]{36}$/i.test(body.requestId))return reply(400)
-      receipt=createHash('sha256').update(JSON.stringify([external?secret:'local',viewId(),body])).digest('hex')
-      const existing=scoped().find(j=>j.receipt===receipt)
+      if(!validRequestId(body.requestId))return reply(400)
+      const existing=previousRequest(body,requestOwners,external?secret:'local')
       if(existing)return reply(202,{id:existing.id,status:existing.status})
     }
     if(body.resolve!==undefined&&typeof body.resolve!=='boolean')return reply(400,invalidParent)
@@ -2015,7 +2095,10 @@ function handler(external){
       try{board.reference(viewId(),settings.design,body.designId)}catch{return reply(409)}
       job.designId=body.designId
     }
-    if(receipt)job.receipt=receipt
+    if(body.requestId){
+      const [requestOwner,requestBrowser]=requestOwners
+      Object.assign(job,{requestId:body.requestId,requestOwner,...(requestBrowser?{requestBrowser}:{})})
+    }
     if(device)job.requestedBy=device.name
     if(!remote&&!device&&body.source==='orca')job.source='orca'
     if(chatFallbackFrom)job.note=chatFallbackFrom+' 한도 소진으로 '+mode+'로 대체 대화했습니다.'

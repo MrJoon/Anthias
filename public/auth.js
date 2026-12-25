@@ -29,6 +29,81 @@ export function pendingRequest(storage,crypto,now=Date.now){
   }
   return {forBody,reset}
 }
+// Requests sent from this device, shared by its tabs so a new tab can ask what
+// became of them. The original body is kept only until the server confirms it.
+export const REQUESTS_KEY='anthias.requests'
+export const REQUEST_LIMIT=10
+const SENDING_MS=30000
+// The server refuses a whole check if one ID is malformed.
+const requestUuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
+const plainObject=value=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value)
+function storedRequest(value){
+  if(!plainObject(value)||typeof value.id!=='string'||!requestUuid.test(value.id)||!Number.isFinite(value.at))return null
+  const confirmed=value.confirmed===true
+  return {
+    id:value.id,at:value.at,
+    summary:typeof value.summary==='string'?value.summary.slice(0,80):'',
+    projectId:typeof value.projectId==='string'?value.projectId:'',
+    sentAt:!confirmed&&Number.isFinite(value.sentAt)?value.sentAt:0,
+    confirmed,
+    ...(confirmed&&typeof value.jobId==='string'&&requestUuid.test(value.jobId)?{jobId:value.jobId}:{}),
+    ...(!confirmed&&plainObject(value.body)&&value.body.requestId===value.id?{body:value.body}:{})
+  }
+}
+// Long unbroken strings are likely keys, and the summary outlives the body.
+const summarize=prompt=>{
+  const text=String(prompt||'').replace(/\s+/g,' ').trim().replace(/[A-Za-z0-9_-]{24,}/g,'…')
+  const letters=Array.from(text)
+  return letters.length>60?letters.slice(0,59).join('')+'…':text
+}
+export function requestHistory(area,now=Date.now){
+  let memory=[],usable=true
+  function list(){
+    if(!usable)return memory
+    let raw
+    try{raw=area().getItem(REQUESTS_KEY)}catch{usable=false;return memory}
+    try{
+      const rows=JSON.parse(raw||'[]')
+      memory=(Array.isArray(rows)?rows:[]).map(storedRequest)
+        .filter((row,i,all)=>row&&all.findIndex(other=>other?.id===row.id)===i).slice(-REQUEST_LIMIT)
+    }catch{memory=[]}
+    return memory
+  }
+  function save(rows){
+    memory=rows.slice(-REQUEST_LIMIT)
+    if(!usable)return
+    try{
+      if(memory.length)area().setItem(REQUESTS_KEY,JSON.stringify(memory))
+      else area().removeItem(REQUESTS_KEY)
+    }catch{
+      // Continue in memory, without leaving an outdated copy behind.
+      usable=false
+      try{area().removeItem(REQUESTS_KEY)}catch{}
+    }
+  }
+  const change=(id,update)=>save(list().map(row=>row.id===id?update(row):row))
+  const content=body=>JSON.stringify({...body,requestId:''})
+  return {
+    list,
+    start(body,projectId=''){
+      const id=body.requestId,at=now()
+      // Attachments may be gone by the time this is resent. Never send a part of a request.
+      const whole=!body.attachments?.length
+      save([...list().filter(row=>row.id!==id),{id,at,summary:summarize(body.prompt),projectId:body.projectId||projectId,sentAt:at,confirmed:false,...(whole?{body}:{})}])
+    },
+    interrupted(id){change(id,row=>({...row,sentAt:0}))},
+    confirm(id,jobId){change(id,({body,jobId:known,...row})=>storedRequest({...row,sentAt:0,confirmed:true,jobId:jobId||known}))},
+    // The same text sent again under a new ID replaces the copy that never got an answer.
+    replaceCopies(body){
+      const text=content(body)
+      save(list().filter(row=>row.id===body.requestId||!row.body||content(row.body)!==text))
+    },
+    remove(ids){save(list().filter(row=>!ids.includes(row.id)))},
+    // Another tab may still be waiting for the answer.
+    sending:row=>row.sentAt>0&&now()>=row.sentAt&&now()-row.sentAt<SENDING_MS,
+    restorable:row=>Boolean(row.body)&&!(row.body.deadline&&row.body.deadline<=now())
+  }
+}
 export async function authorized(path,options={}){
   const headers={...options.headers,...getHeaders()}
   if(current&&!current.remote&&current.projectId)headers['X-Anthias-View']=current.projectId

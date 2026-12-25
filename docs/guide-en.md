@@ -157,6 +157,29 @@ When a task fails, stops, runs out of time, reaches its budget or a usage limit,
 - **Reasons are short sentences.** When an error occurs during a task, the stack trace, file paths, addresses and secrets are removed before it is saved. Unfamiliar system errors become a general message, so check the terminal or log of the server for details.
 - For alerts and remote screens, see [Why a task stopped, on remote devices](#why-a-task-stopped-on-remote-devices).
 
+### Whether a request was received
+
+A banner at the top of the screen shows what became of the requests sent from this browser. You can tell whether an earlier request was received even if the connection dropped before the answer, you opened a new tab or you had to sign in again.
+
+| Status | Meaning |
+|---|---|
+| **Sending** · **Checking** | Still waiting for the server's answer. |
+| **Received** | The server has the request. It soon changes to one of the states below. |
+| **Awaiting approval** | Received, and starts once approved. |
+| **Waiting** · **Running** | In the queue, or in progress. |
+| **Done** | The task ended. This includes tasks that ended as **Needs review**, so check the result in Details. |
+| **Failed** | Stopped by an error, a failed check, a time, budget or usage limit, an expired sign-in, a merge on hold and similar. |
+| **Cancelled** | The approval was rejected, or you cancelled it in the queue or stopped it. |
+| **Not received** | The server has no such request from this device. |
+| **Unable to check** | No answer because of a connection problem, or the task was deleted after it was received. It does not mean the request was not received. |
+
+- **When it checks** — When the page opens, after you sign in again and when the network returns. Unfinished requests keep updating while the page is open.
+- **Send again** — Appears when a request is **Not received**, its original is still available and you can request tasks. It asks the server once more and, only if the request is still missing, sends it with its original request ID. Only one task is created even if the first one arrives late or several tabs send it. Typing the same text again after signing in again makes a separate request, so use this button instead.
+- **What is kept** — Each browser keeps its latest 10 requests and shows those of the project you are viewing. **×** and **Dismiss all finished** remove them from the list without affecting the tasks. **Disconnect** in Settings clears the whole list.
+- **What stays in the browser** — Until receipt is confirmed, the original text and options are kept in this browser's storage (localStorage) so the request can be sent again. Once confirmed, the original is deleted and only a summary of up to 60 characters, the time, and the project and task IDs remain. Access keys are not stored with it. A password or key you type into a request stays in the original until it is received, so leave them out.
+- **When it cannot be restored** — The original of a request with attachments is not kept, and an autonomous request whose end time has passed cannot be sent again. Follow the note: enter the request again and re-attach the files. If browser storage is blocked, the list is lost when you close or reload the tab.
+- **Who can check** — A remote device can check only the requests it sent. [Differences on remote devices](#after-a-connection-is-lost)
+
 ### Reading reactions from conversation
 
 You do not need to press a rating button. Anthias reads your reaction to the earlier result from your next message.
@@ -462,7 +485,7 @@ Outside Balanced, score adjustments change the order only when the strategy's pr
 
 ### Usage and failover
 
-Under **Dashboard → Task efficiency**, average tokens per completion include only fully measured jobs. **Successful failovers** means a fallback succeeded. **Needs review** asks you to inspect the result, for example when a requested edit produced no Git changes. After a tool denial, Auto favors alternatives for that role in the same project for up to 15 minutes. Check recent jobs before resending an interrupted request from the same tab.
+Under **Dashboard → Task efficiency**, average tokens per completion include only fully measured jobs. **Successful failovers** means a fallback succeeded. **Needs review** asks you to inspect the result, for example when a requested edit produced no Git changes. After a tool denial, Auto favors alternatives for that role in the same project for up to 15 minutes. After an interrupted request, check the [status banner](#whether-a-request-was-received) and choose **Send again** if it says **Not received**.
 
 ## Project workspace
 
@@ -522,7 +545,16 @@ Webhook notifications are sent in Korean or English. The language is chosen in t
 
 **Low quota (10% or less) and limit reached** sends separate alerts for low quota and for a zero balance or a limit hit during a task. Claude checks follow the schedule above. Other providers’ balances are checked during scans and around tasks. Each alert goes out once per AI until all measured balances exceed 10% or the reset time passes. Known reset times use the server’s local time.
 
-After a network interruption, check recent jobs first. If a submission did not receive a response, resubmit it unchanged within ten minutes in the same tab and session. The browser uses a one-time request ID to avoid duplicates. It keeps only a digest, timestamp and ID for that retry. Reload recovery requires browser session storage and Web Crypto.
+### After a connection is lost
+
+Opening the page again or reconnecting reads the state again, and a [banner](#whether-a-request-was-received) shows whether the requests sent from this device were received. This also works in a new tab or after signing in again. If a request is **Not received**, choose **Send again**; it goes out with the same request ID, so no duplicate task is created.
+
+- **Only your own requests** — A remote device can check requests sent from the same browser or with the same registered device key. For another device's request it always gets **Not received**, whether or not that request exists. The host computer can check every request in the project.
+- **Changing keys** — Signing in on the same browser with another key, a webhook code or a passkey keeps the status of earlier requests. The server sets a cookie for up to 30 days to recognize the browser. It cannot be used to sign in and only identifies the browser.
+- **When a received request can look like Not received** — If cookies are blocked or have been deleted, and you used a temporary key or webhook sign-in, the server cannot recognize the browser after you sign in again. Check recent tasks before choosing **Send again** in that case. Registered device keys work without the cookie.
+- **When the address changes** — Browsers keep storage and cookies per address, so a temporary tunnel with a new address does not show requests sent from the old one. Check recent tasks.
+
+Resubmitting the same request unchanged within ten minutes in the same tab and sign-in also reuses its request ID. After a reload, this requires browser session storage and Web Crypto.
 
 ### Uncommitted changes on remote devices
 
