@@ -1,3 +1,6 @@
+import {fileScope,expectsSplit} from './plan-rules.js'
+export {fileScope}
+
 // Standard text rates in USD per million tokens, checked 2026-12-13.
 // https://developers.openai.com/api/docs/pricing
 // https://ai.google.dev/gemini-api/docs/pricing
@@ -45,21 +48,6 @@ const trickyAreas=[
   /리스너.{0,16}(?:해제|제거|정리)|\bremoveEventListener\b|\b(?:remov(?:e|ing|al)|detach|clean[ -]?up|unregister)\b.{0,24}\blisteners?\b|\blisteners?\s+(?:removal|cleanup|teardown)\b/i
 ]
 
-// Planning and difficulty should agree about repeated paths and supporting tests.
-const FILE_TOKEN=/(?<![\w가-힣./\\-])[\w가-힣./\\-]+\.(?:[cm]?[jt]sx?|json|s?css|html?|vue|svelte|py|go|rs|md|sql|ya?ml|java|kt|swift|rb|php|[ch](?:pp)?|cs|sh|txt|csv)\b/gi
-const TEST_FILE=/(?:^|\/)(?:__tests__|tests?|specs?)\/|(?:^|\/)test_|(?:^|[./_-])(?:tests?|spec)\.[^./]+$/i
-export function fileScope(prompt){
-  const files=new Set()
-  const domainPrompt=prompt.replace(FILE_TOKEN,file=>{
-    const path=file.replaceAll('\\','/').replace(/^\.\//,'')
-    // Dotted keys such as 'a.b.c' read like a C file named a.b; a real name has a longer part somewhere.
-    if(!path.includes('/')&&/^(?:\w\.)+\w$/.test(path))return file
-    if(TEST_FILE.test(path))return ' '
-    files.add(path.toLowerCase())
-    return file
-  })
-  return {count:files.size,domainPrompt}
-}
 // Keep greetings and capability questions narrow so an edit request never becomes chat.
 export function followUp(prompt){
   return /^(?:그래서(?:요|\s*어떻게\s*(?:된거야|됐어))?|그럼(?:요)?|그\s*다음은?|왜(?:요|지|그런데|그런거야)?|무슨\s*(?:뜻|말)(?:이야|인가요)?|좀\s*더\s*자세히|다시\s*설명해\s*줘|what next|why|so what)[.?!？~\s]*$/i.test(String(prompt||'').trim())
@@ -263,7 +251,14 @@ function priceTokens(model,input,output){
   return (i*rate[0]+o*rate[2])/1e6
 }
 
-export function forecast(job={},jobs=[]){
+// Predicts the tokens and cost of a request before it is sent, using the same split rule as the server.
+// job: {prompt:string, mode:'Auto'|'Review'|'Parallel'|<AI name>, resolve?:boolean, ...plan() inputs}
+//   A missing mode never predicts a split. resolve is true for a conflict-resolution job, which is never split.
+// jobs: earlier jobs, newest first.
+// options.agents?: number of AIs that can take work now (integer, e.g. state.available.length).
+//   Splitting needs two; when omitted, enough AIs are assumed.
+// Returns split: 'parallel' | 'complex' | false, the value shouldPlan gives when the split can run.
+export function forecast(job={},jobs=[],options={}){
   const safeJob=job&&typeof job==='object'?job:{}
   const prompt=String(safeJob.prompt||'')
   const category=safeJob.category||detectCategory(prompt)
@@ -273,7 +268,8 @@ export function forecast(job={},jobs=[]){
   const model=pick.model||null
   const effort=pick.effort||'medium'
   const review=Boolean(safeJob.review??needsReview(safeJob))
-  const parallel=safeJob.mode==='Parallel'||(safeJob.mode==='Auto'&&/병렬|동시에|in parallel/i.test(prompt))
+  const split=expectsSplit({...safeJob,prompt},options?.agents)
+  const parallel=Boolean(split)
 
   const baseTier=initialTier(workLevel(safeJob),safeJob.depth)
   const promptTok=Math.ceil(prompt.length/2.5)
@@ -353,5 +349,5 @@ export function forecast(job={},jobs=[]){
   }
   if(usd!=null)usd=Math.round(usd*1e6)/1e6
 
-  return {tokens:Math.max(0,predTokens),usd,samples,category,model,effort}
+  return {tokens:Math.max(0,predTokens),usd,samples,category,model,effort,split}
 }

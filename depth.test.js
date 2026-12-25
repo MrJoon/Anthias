@@ -572,7 +572,15 @@ test('설정 화면 UI(한국어 · AI 2개): 3단 프리셋, 한 줄 설명, �
   input.value='a.js와 b.js 금액 반올림 수정'
   input.oninput()
   assert.match(ko.el('#preview').textContent,/난이도 · 어려움/)
-  assert.equal(ko.window.document.querySelectorAll('#preview b').length,2)
+  // 두 파일 요청은 서버가 나누므로 미리보기도 검토가 아니라 개발 담당 둘을 보여준다.
+  const roles=()=>Array.from(ko.window.document.querySelectorAll('#preview b'),b=>b.textContent.split(' · ')[0])
+  assert.deepEqual(roles(),['개발','개발'])
+
+  // 나뉘지 않는 한 파일 요청은 꼼꼼에서 검토가 붙는다.
+  await ko.el('[data-depth=thorough]').onclick()
+  input.value='a.js 기능 구현'
+  input.oninput()
+  assert.deepEqual(roles(),['개발','검토'])
 
   // 절약 클릭 -> /routing {depth:'lean'} 전송 및 반영
   await ko.el('[data-depth=lean]').onclick()
@@ -580,7 +588,11 @@ test('설정 화면 UI(한국어 · AI 2개): 3단 프리셋, 한 줄 설명, �
   assert.equal(ko.el('#workDepthBadge').textContent,'절약')
   assert.equal(ko.el('[data-depth=lean]').getAttribute('aria-pressed'),'true')
   input.oninput()
-  assert.equal(ko.window.document.querySelectorAll('#preview b').length,1)
+  assert.deepEqual(roles(),['개발'])
+  // 작업 강도는 분할 여부를 바꾸지 않고 추론 강도만 한 단계 낮춘다.
+  input.value='a.js와 b.js 금액 반올림 수정'
+  input.oninput()
+  assert.deepEqual(roles(),['개발','개발'])
   assert.match(ko.el('#preview b').textContent,/medium/)
 
   // 고급에서 교차 검토 토글을 바꾸고 저장 -> 사용자 정의

@@ -50,9 +50,12 @@
 - Separate design defaults, Google Stitch Canvas requests, and Claude HTML designs rendered locally without publishing.
 - Mobile project creation and uploads, device access, approval and recovery, and private webhook destinations.
 - English interface labels, setup diagnostics, contributor guide, CI checks and tagged release drafts.
+- When the AI or model that did the work differs from the request preview, task details show one line with the reason, such as **Expected Codex (gpt-6.2-sol) → Actual Gemini (gemini-4-neon) · Switched after usage limit**. The reason comes only from the task record; without evidence it says **Reason not confirmed**. It is left out when they match, and for chat, Discuss and tasks sent from a terminal.
 
 ### Changed
 
+- The request preview now ranks AIs with the same development tiers and time-scaled quota reserves as the server on the host computer and owner devices. Before, it left out development tiers and could name a different AI. The actual AI can still differ if quota or an AI's status changes after the preview. Other remote devices keep showing a simpler estimate.
+- The preview and the usage estimate now decide whether a request will be split with the same rules as the server, instead of expecting parallel work whenever "동시에" appears. The preview also shows complex requests, such as those naming several files, as split, and expects no split when only one AI can take work.
 - Automatic checks now run before a cross-review, a re-review and the review of combined parallel work, and the reviewer is told whether `npm test` ran, whether it passed and a short summary. A result is reused while the change stays the same, so tests do not run twice for it. If an automatic repair fixes a failure the reviewer had seen, the reviewer judges the result again.
 - When `npm test` passed on the server, a review item marked unmet only because the tests were not run or not confirmed becomes **Unconfirmed** and no longer blocks applying. The step log records why. Failing or missing tests, missing features and any other reason still block.
 - `bridge.mjs ask` and `wait` now say that the task is still running on the server when their own `--timeout` runs out, and print the `wait` command with the task ID. They end with exit code 3. A failed task, a task that reached its scheduled end time and a connection error end with exit code 1.

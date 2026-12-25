@@ -118,7 +118,7 @@ When you continue a result to ask for a correction and leave the AI assignment a
 
 Anthias blocks a push while an item is unmet or when a risky task has no independent review. A review in which nothing could be confirmed does not count. Unmet items stay open when you continue the task, until a new review confirms each one. **Unverified** means no tests ran and some changes could not be syntax-checked: no supported file, code such as Python or TypeScript, or more than 100 files, so pushing asks you to confirm once more. Completed tasks with unmet review items appear as **Needs fixes** and unverified ones as **Unverified** across chat, recent status, task details and notifications. The approval inbox and task details explain that approval runs the AI in a separate working copy. Details also explain when approval has to wait and summarize up to three unconfirmed review items. Applying to your own files follows the rules in [Apply a result](#apply-a-result).
 
-**Auto** also plans and splits a request when you ask for parallel work or the request is complex: 220 characters or more, two or more list items, several files, different areas such as backend and UI, or several actions in a stated order ("step by step", "after that"). If it names one target file and has no list or ordering words, the length limit is 400 characters. Test files and adding tests do not count as a separate file or area.
+**Auto** also plans and splits a request when you ask for parallel work or the request is complex: 220 characters or more, two or more list items, several files, different areas such as backend and UI, or several actions in a stated order ("step by step", "after that"). If it names one target file and has no list or ordering words, the length limit is 400 characters. Test files and adding tests do not count as a separate file or area. A word that only describes the data, such as "동시에" in "items that can be placed at the same time", does not count as asking for parallel work.
 
 Split tasks (lanes) may edit the same file as long as the edits are in different places. If two lanes change the same part differently, or a lane fails, the task stops as **Merge on hold** and every lane folder is kept. Task details list the conflicting files and each lane's changed files and folder.
 
@@ -474,7 +474,7 @@ An AI with fewer than 8 observations stays at `lead` and receives neither a tier
 
 ### Reading assignment reasons
 
-Outside Balanced, score adjustments change the order only when the strategy's primary comparison is tied. Economy falls back to Balanced when it lacks comparable data. Anthias removes each adjustment in turn and attaches the reasons below only to candidates whose rank changed. Task details show the reason for the initial pick only. The request preview omits development tiers, so the actual assignment can differ.
+Outside Balanced, score adjustments change the order only when the strategy's primary comparison is tied. Economy falls back to Balanced when it lacks comparable data. Anthias removes each adjustment in turn and attaches the reasons below only to candidates whose rank changed. Task details show the reason for the initial pick only. The request preview ranks AIs by [the same rules](#request-preview-and-the-actual-ai), development tiers included.
 
 | Assignment reason | What changed for this AI |
 |---|---|
@@ -482,6 +482,31 @@ Outside Balanced, score adjustments change the order only when the strategy's pr
 | **Recently busy · spreading work** | Moved up because another AI exceeded its target share |
 | **Weak development record · simple work and reviews** | Moved down because of the development tier penalty |
 | **Used for review** | Moved up because of the review bonus |
+
+### Request preview and the actual AI
+
+The preview in the task options shows which AI, model and effort to expect before you send a request. On the host computer and owner devices, it ranks AIs with the same [development tiers](#development-history-and-review-roles), [reserve in effect now](#quota-reserves) and routing strategy as the server.
+
+- **Requests that will be split** — The preview uses the server's own [splitting rules](#review-checks-and-pushing). When it expects a split, it shows two developing AIs and **Tasks are reassigned after planning.** Nothing is split when only one AI can take work or when you choose an AI yourself. The number of subtasks and who handles them are settled only after planning, and a review of the combined result is not shown in the preview.
+- **When it can differ** — The preview is an estimate for that moment. The actual AI can change if quota or an AI's status changes afterwards, or if a run fails. The preview also does not apply the rule that skips the previous AI when you [continue a result to ask for a correction](#review-checks-and-pushing).
+- **Other remote devices** — They show a simpler estimate that ignores the type of request. [What differs on remote screens](#request-preview-on-remote-devices)
+
+When the actual AI or model of a task sent from the web differs from the preview, task details show one line. Nothing appears when they match.
+
+> Expected Codex (gpt-6.2-sol) → Actual Gemini (gemini-4-neon) · Switched after usage limit
+
+| Reason | Meaning |
+|---|---|
+| **Switched after usage limit**, **Switched due to sign-in required**, **Switched after failure** | The expected AI started but could not finish, and another AI took over |
+| **Switched after re-review** | Items were still **Unmet** after a re-review, so another AI took over the fix |
+| **Model changed after failure** | The same AI finished with another model after a failure |
+| **Quota changed** | Estimated use or quota about to reset affected the assignment. If the AI was skipped, the line adds **Quota reserve active**, **Exhausted** or **Paused** |
+| **Excluded due to expired sign-in**, **Deprioritized after permission denial**, **Turned off in Settings**, **Excluded by routing policy** | The expected AI was [skipped for that reason](#reasons-an-ai-was-skipped) |
+| **Previous developer excluded** | A follow-up correction skipped the previous AI |
+| **Quota comparison experiment** | A comparison experiment assigned another AI |
+| **Reason not confirmed** | The task record holds no evidence, so no cause is guessed |
+
+For split work, the line is left out if the expected AI finished at least one subtask. Chat, Multi-LLM Discuss, `ask` from a terminal, tasks created directly by a button such as **Retry**, and tasks from before this feature have no recorded expectation, so they never show it.
 
 ### Usage and failover
 
@@ -559,6 +584,12 @@ Resubmitting the same request unchanged within ten minutes in the same tab and s
 ### Uncommitted changes on remote devices
 
 Remote screens can send the same editable tasks as the host computer. When the original repository has uncommitted changes, the confirmation still appears, but it shows only the count. File paths from the host computer are not sent to remote devices. Task details still show **Started with N uncommitted changes in the original repository.**
+
+### Request preview on remote devices
+
+An owner device shows the same [request preview](#request-preview-and-the-actual-ai) as the host computer. Other remote devices do not receive development tiers, reserve settings or past-result statistics. They show the first AI in the server's current order, which already reflects tiers and reserves but not the type of request, with the note **Estimated · Host policy applies at runtime**. The actual AI differs from the preview more often there.
+
+The **Expected → Actual** line in task details also appears on view-only devices. Except on owner devices, some evidence stays on the host computer, so the reason can read **Reason not confirmed** where the host shows a specific one. For requests that wait for approval, the expectation dates from when you sent the request, not from the approval.
 
 ### Send tasks remotely from a terminal
 

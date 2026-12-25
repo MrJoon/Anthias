@@ -796,6 +796,7 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
   #cancelRestart{min-height:44px}
 }
 #jobs .detail-dirty-start{margin:10px 0 0;padding:8px 12px;border-radius:10px;background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn-text) 24%,transparent);color:var(--warn-text);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+#jobs .detail-assignment-diff{margin:10px 0 0;padding:8px 12px;border-radius:10px;background:var(--mist);border:1px solid var(--line);color:var(--ink);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
 #dirtyConfirm{width:min(460px,calc(100vw - 28px));max-height:86dvh;overflow:auto;overscroll-behavior:contain;padding:20px 22px;border:1px solid var(--line);border-radius:18px;background:var(--paper);color:var(--ink);box-shadow:0 20px 60px #0004;overflow-wrap:anywhere}
 #dirtyConfirm::backdrop{background:#11182766;backdrop-filter:blur(4px)}
 #dirtyConfirm .strip{margin:0 0 10px}

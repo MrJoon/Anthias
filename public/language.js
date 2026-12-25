@@ -327,7 +327,21 @@ Object.assign(en,{
   '소유자 확인을 취소했습니다.':'Owner confirmation was cancelled.',
   '작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.':'Check the task status and uncommitted changes in the original repo. Changes cannot be applied if the repo changed after review.',
   '승인 대기 요청은 최대 5건입니다.':'Up to 5 requests can await approval at once.',
-  '아직 기록된 실행 로그가 없습니다.':'No execution logs recorded yet.'
+  '아직 기록된 실행 로그가 없습니다.':'No execution logs recorded yet.',
+  '예상 담당':'Expected',
+  '실제 담당':'Actual',
+  '한도 변화':'Quota changed',
+  '실패 전환':'Switched after failure',
+  '한도 도달로 전환':'Switched after usage limit',
+  '인증 필요로 전환':'Switched due to sign-in required',
+  '재검토 후 전환':'Switched after re-review',
+  '실패 후 모델 변경':'Model changed after failure',
+  '보존 한도 적용':'Quota reserve active',
+  '인증 만료로 제외':'Excluded due to expired sign-in',
+  '권한 거부로 후순위':'Deprioritized after permission denial',
+  '설정에서 꺼짐':'Turned off in Settings',
+  '앞 작업 담당자 제외':'Previous developer excluded',
+  '이유 확인되지 않음':'Reason not confirmed'
 })
 const stepReasonEn={
   '사용 한도 도달':'usage limit reached',
@@ -410,7 +424,7 @@ export function translate(value){
   if((m=/^시안 ([A-Z0-9]+) ×$/.exec(value)))return 'Design '+m[1]+' ×'
   if((m=/^최근 작업 · (.+)$/.exec(value)))return 'Recent · '+translate(m[1])
   if((m=/^(.+) · 사용 불가$/.exec(value)))return m[1]+' · Unavailable'
-  if((m=/^(.+) · 한도 소진$/.exec(value)))return m[1]+' · Exhausted'
+  if((m=/^(.+) · 한도 소진$/.exec(value)))return translate(m[1])+' · Exhausted'
   if((m=/^(.+) · 현재 사용 불가$/.exec(value)))return m[1]+' · Unavailable'
   if((m=/^(.+) · 비활성$/.exec(value)))return m[1]+' · Inactive'
   if((m=/^남은 글자 수: ([\d,]+)자$/.exec(value)))return 'Remaining characters: '+m[1]
@@ -449,6 +463,7 @@ export function translate(value){
   if((m=/^(Claude|Codex|Gemini|Grok) 인증 확인 · 일시정지 해제$/.exec(value)))return `${m[1]} sign-in verified · pause lifted`
   if((m=/^실패 시 보존 한도 적용 · (\S+)로 전환$/.exec(value)))return `Applied fallback reserve · switched to ${m[1]}`
   if((m=/^(Claude|Codex|Gemini|Grok) 한도 도달 · (\S+)로 대체 대화$/.exec(value)))return `${m[1]} limit reached · switched chat to ${m[2]}`
+  if((m=/^예상 담당 (.+?) → 실제 담당 (.+?) · (.+)$/.exec(value)))return `Expected ${m[1]} → Actual ${m[2]} · ${translate(m[3])}`
   if((m=/^테스트 미실행·미확인만 지적한 미충족 (\d+)건을 미확인으로 변경 · 근거: 서버 npm test 통과$/.exec(value)))return `Changed ${m[1]} unmet ${m[1]==='1'?'item':'items'} citing untested checks to unverified · Basis: server npm test passed`
   if((m=/^(Claude|Codex|Gemini|Grok) (.+)$/.exec(value))){
     if(Object.hasOwn(stepReasonEn,m[2]))return `${m[1]} ${stepReasonEn[m[2]]}`

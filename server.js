@@ -370,19 +370,36 @@ function dropExcluded(job,name){
 }
 const validIgnoreReserve=names=>names===undefined||Array.isArray(names)&&names.every(n=>available.includes(n))
 const invalidIgnoreReserve={error:'invalid_ignore_reserve',reason:'보존 한도를 무시할 AI는 사용 가능한 AI 이름의 배열이어야 합니다.'}
+const MAX_EXPECTED_MODEL=80
+// Optional preview expectation saved for display only; invalid values are ignored and never affect routing.
+function parseExpected(value){
+  if(!value||typeof value!=='object'||Array.isArray(value))return
+  const {agent,model}=value
+  if(typeof agent!=='string'||!Object.hasOwn(agents,agent))return
+  if(model===undefined||model===null||model==='')return {agent}
+  if(typeof model!=='string')return
+  const trimmed=model.trim()
+  if(!trimmed)return {agent}
+  if(trimmed.length>MAX_EXPECTED_MODEL||/[\x00-\x1f\x7f]/.test(trimmed))return
+  return {agent,model:trimmed}
+}
 const permitted=(job,auto=true)=>candidates(available.filter(n=>settings.enabled[n]!==false),settings.routing,job,auto)
 const permittedFor=(job,name)=>permitted(job,!Object.hasOwn(agents,job.mode)||job.mode!==name).includes(name)
-function route(job,project=current()){
+function learnedRouting(){
+  const stats=learn(jobs)
+  return {stats,tiers:devTiers(stats)}
+}
+function route(job,project=current(),learned=learnedRouting()){
   const paused=health.snapshot()
   const preferredDefault=job?.defaultLlm&&available.includes(job.defaultLlm)?job.defaultLlm:project.policy?.preferred||settings.mainChat?.name
   const effective=allowance(quota,jobs,job.id)
   const prefs=center.get(project.id)
   const capped=prefs.unknownLimit&&prefs.usageDay===new Date().toDateString()&&prefs.unknownCalls>=prefs.unknownLimit
   const pool=permitted(job).filter(n=>!paused[n]&&!reserved(n,effective,Date.now(),job)&&(!capped||Number.isFinite(effective[n]?.five)||Number.isFinite(effective[n]?.week)||Number.isFinite(effective[n]?.planRemaining)))
-  const stats=learn(jobs)
+  const {stats,tiers}=learned
   const rows=recommend(pool,stats,effective,job,{...settings.preferred,...center.get(project.id).roles})
   const request={...job,strategy:job.strategy||settings.routing.strategy,weights:settings.routing.weights}
-  const ranked=prioritize(balance(rows,request,effective,preferredDefault,jobs,devTiers(stats)),request,effective,reservesFor(job))
+  const ranked=prioritize(balance(rows,request,effective,preferredDefault,jobs,tiers),request,effective,reservesFor(job))
   if(!job.prompt||job.chat||smallTalk(job.prompt)||explainOnly(job.prompt)||job.category==='architecture')return ranked
   const role=job.category==='review'?'검토':'개발'
   return deferDenied(ranked,deniedRecently(jobs.filter(j=>j.projectId===project.id),role))
@@ -551,7 +568,8 @@ function history(remote,includeChat=false,viewer={remote}){
     if(viewer.external&&!ownsRequest(job,viewer.requestOwners))delete row.requestId
     if(remote){
       const {dir,steps,parts,hold,ports,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,...j}=row
-      return {...j,guidance:guide(job),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
+      const remoteRouting=routing?{name:routing.name,reason:typeof routing.reason==='string'?routing.reason.replace(/^사용자 우선순위 \d+ \/ 5/,'사용자 우선순위'):'',...(routing.resetsSoon?{resetsSoon:true}:{}),...(routing.level?{level:routing.level}:{})}:undefined
+      return {...j,guidance:guide(job),...(remoteRouting?{routing:remoteRouting}:{}),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
         steps:steps.map(({rating,...s})=>({...s,text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))}
     }
     if(job.status==='대기열')return {...row,guidance:null,waiting:waiting(jobs,job)}
@@ -1141,6 +1159,8 @@ const assets={
   '/style.css':['/style.css','text/css'],
   '/app.js':['/app.js','text/javascript'],
   '/planner.js':['/planner.js','text/javascript'],
+  '/plan-rules.js':['/plan-rules.js','text/javascript'],
+  '/assignment.js':['/assignment.js','text/javascript'],
   '/allocation.js':['/allocation.js','text/javascript'],
   '/routing.js':['/routing.js','text/javascript'],
   '/dashboard.js':['/dashboard.js','text/javascript'],
@@ -1290,11 +1310,12 @@ function handler(external){
     if(req.method==='GET' && req.url==='/state'){
       const directShared=Boolean(shareDirectChat&&slackSession?.direct)
       const sourceDirty=readSourceDirty(current().root)
+      const learned=learnedRouting()
       const data={bootId,canRestart:localOrOwner,restart:restart.state(),
         sourceDirty:remote?{count:sourceDirty.count}:{count:sourceDirty.count,files:sourceDirty.files},
         routingPolicy:settings.routing,depth:resolveDepth(settings),effort:normalizeEffort(settings.effort),project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
         quotaReasons:{...quotaReasons,Claude:providers.some(p=>p.name==='Claude'&&p.installed&&p.enabled)?claudeQuota.reason():undefined},
-        order:route({prompt:'',remote}).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared,{remote,external,requestOwners,requester,access})}
+        order:route({prompt:'',remote},current(),learned).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared,{remote,external,requestOwners,requester,access})}
       if(remote){
         const {auto,crossReview,fallback,strategy}=settings.routing
         data.routingPolicy={auto,crossReview,fallback,strategy}
@@ -1332,7 +1353,7 @@ function handler(external){
         data.sessionMemory=sessionMemory.list(viewId(),!directShared)
       }
       if(slackSession)data.sessionExpires=slackSession.expires
-      if(!remote) Object.assign(data,{design:designState(),versions:catalog.versions,mainChat:settings.mainChat||null,tunnel:tunnel.status(),notifications:!!slack.notifications,slack:slack.status(),key,grant:access,projects:config.items,providers:providers.map(p=>({...p,canTest:testable(p)})),preferred:settings.preferred,reserve:settings.reserve,recoveryFloor:settings.recoveryFloor,stats:learn(jobs)})
+      if(!remote) Object.assign(data,{design:designState(),versions:catalog.versions,mainChat:settings.mainChat||null,tunnel:tunnel.status(),notifications:!!slack.notifications,slack:slack.status(),key,grant:access,projects:config.items,providers:providers.map(p=>({...p,canTest:testable(p)})),preferred:settings.preferred,reserve:settings.reserve,recoveryFloor:settings.recoveryFloor,stats:learned.stats,tiers:learned.tiers})
       if(!remote){
         data.hub=center.get(viewId())
         data.savings=report(scoped(),data.hub.experiment?.baseline)
@@ -2055,7 +2076,8 @@ function handler(external){
     if(typeof prompt!=='string'|| !prompt.trim()||prompt.length>4000||!available.length||
        !['Auto','Review','Parallel','Discuss',...available].includes(mode)) return reply(400)
     if(!available.includes(mode)&&!settings.routing.auto)return reply(409)
-    const job={chat,recover:!remote&&body.recover===true,repair:!remote&&body.repair===true,id:randomUUID(),projectId:viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...(ignoreReserve.length?{ignoreReserve}:{}),remote,date:Date.now(),steps:[],status:pending}
+    const expected=parseExpected(body.expected)
+    const job={chat,recover:!remote&&body.recover===true,repair:!remote&&body.repair===true,id:randomUUID(),projectId:viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),remote,date:Date.now(),steps:[],status:pending}
     if(body.continueFrom){
       job.continueFrom=body.continueFrom
       if(body.resolve)job.resolve=true

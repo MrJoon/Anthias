@@ -3,7 +3,9 @@ import {validationBrief} from './review-validation.js'
 import {run,invoke,REVIEW_LIMIT,stepLog} from './runner.js'
 import {git,branch,combine,holdReport,assertSafeConfig,reviewDiff} from './workspace.js'
 import {classify} from './public/routing.js'
-import {authorsOf,reviewRequest,plan,needsReview,autoReview,fileScope} from './public/planner.js'
+import {authorsOf,reviewRequest,plan,needsReview,autoReview} from './public/planner.js'
+import {shouldPlan} from './public/plan-rules.js'
+export {shouldPlan}
 
 const PLAN_PROMPT=`도구와 파일을 사용하지 마세요. 다음 요청을 2~5개의 작업 DAG로 나눌 수 있으면 JSON 배열만 반환하세요.
 형식: [{"title":"짧은 제목","prompt":"구체적 지시 및 담당 파일","dependsOn":[0]}]
@@ -11,19 +13,6 @@ const PLAN_PROMPT=`도구와 파일을 사용하지 마세요. 다음 요청을 
 - 같은 단계에서 병렬 실행되는 작업은 서로 다른 파일을 수정해야 합니다.
 - 공통 분석은 한 번만 수행하고 필요한 작업들이 해당 분석에 의존하게 하세요.
 - 나눌 수 없으면 []만 반환하세요.\n`
-
-const DOMAIN_PATTERNS=[
-  /백엔드|서버|엔드포인트|라우트|미들웨어|데이터베이스|스키마|\b(?:api|db|backend|server|endpoint|database|schema)\b/i,
-  /프론트|화면|레이아웃|컴포넌트|스타일|\b(?:ui|ux|css|frontend|component|page)\b/i,
-  /인증|권한|보안|세션|\b(?:oauth|jwt|auth|security)\b/i,
-  /마이그레이션|아키텍처|설계|리팩터링|분리|모듈화|\b(?:migration|architecture|refactor)\b/i,
-  /문서|설정|배포|파이프라인|\b(?:readme|ci|config)\b/i
-]
-// "먼저" that describes order in data ("먼저 와야 하는 노드") is not a request to work in steps.
-// A bare "이후" also means "after" inside a spec ("+ 이후는 무시"), so only sequencing phrases count.
-const PHASE_CUE_RE=/먼저(?!\s*(?:와야|와서|오는|오도록|오게|온\s|나와|나오|놓|위치|등장))|그\s*다음|(?:그|이|완료|끝난|마친)\s*(?:이후|후에)|한\s*(?:이후|후에)|단계별|1단계|2단계|차례로|순차적으로|and then|after that|step by step|then\s+(?:add|update|write|run|test|integrate)/i
-const ACTION_VERB_RE=/구현|작성|추가|수정|연동|검증|테스트|분리|적용|리팩터링|생성|개선|설계|통합|\b(?:implement|add|update|write|build|refactor|integrate|test|design|migrate)\b/gi
-const TRIVIAL_EDIT_RE=/^(?:단일\s*파일\s*)?(?:오타|문구|번역|요약|색상|주석|typo|copy|color).{0,24}$/i
 
 // Steps that never consumed a provider call (rate limit, deferred, failed with no usage)
 // must not trip the fail-closed missing-usage check, or fallback after a limit is aborted.
@@ -37,29 +26,6 @@ export function over(job){
     (job.tokens && (billed.some(s=>!s.usage||!Number.isFinite(s.usage.input)||!Number.isFinite(s.usage.output))||used.reduce((n,s)=>n+num(s.usage?.input)+num(s.usage?.output),0)>=job.tokens)) ||
     (job.usd && (billed.some(s=>!Number.isFinite(s.usage?.usd))||used.reduce((n,s)=>n+num(s.usage?.usd),0)>=job.usd))
   )
-}
-
-export function shouldPlan(job){
-  const prompt=(job.prompt||'').trim()
-  if(job.mode==='Parallel')return 'parallel'
-  if(job.mode!=='Auto')return false
-  // "동시에" alone also describes the data ("nodes that can sit side by side"); ask for parallel work only
-  // when it is tied to doing the work.
-  if(/병렬|동시에\s*(?:진행|작업|처리|실행|개발|수정|구현|맡|나눠|돌려)|in parallel/i.test(prompt))return 'parallel'
-  if(prompt.length>=400)return 'complex'
-  const bullets=(prompt.match(/^\s*(?:[-*•]|\d+[.)])\s+\S/gm)||[]).length
-  if(bullets>=2)return 'complex'
-  if(!prompt||TRIVIAL_EDIT_RE.test(prompt))return false
-  const {count,domainPrompt}=fileScope(prompt)
-  if(count>=2)return 'complex'
-  const hasPhaseCue=PHASE_CUE_RE.test(prompt)
-  const singleFileWithoutSteps=count===1&&bullets===0&&!hasPhaseCue
-  if(prompt.length>=220&&!singleFileWithoutSteps)return 'complex'
-  const domainHits=DOMAIN_PATTERNS.reduce((n,re)=>n+(re.test(domainPrompt)?1:0),0)
-  const verbs=new Set((prompt.match(ACTION_VERB_RE)||[]).map(v=>v.toLowerCase()))
-  if(domainHits>=2&&(verbs.size>=1||prompt.length>=18))return 'complex'
-  if(hasPhaseCue&&verbs.size>=2)return 'complex'
-  return false
 }
 
 export function parsePlan(text){

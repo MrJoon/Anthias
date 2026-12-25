@@ -2,8 +2,8 @@ import {attached,detach,intercept} from './design-flow.js'
 import {mountLanguage,english as inEnglish,label as uiLabel} from './language.js'
 import {mountDesign} from './design-ui.js'
 import {mountHub,setupPasskey} from './hub-ui.js'
-import {smallTalk,explainOnly} from './planner.js'
-import {statusLabel,priority,deferDenied,SPARE_REASON} from './allocation.js'
+import {statusLabel,SPARE_REASON} from './allocation.js'
+import {previewAssignment,renderAssignmentMismatch} from './assignment.js'
 import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch} from './conversation.js'
@@ -13,11 +13,11 @@ import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
 import {mountDevUI} from './devui.js'
 if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>{})
-import {classify,categories,recommend,balance} from './routing.js'
+import {classify,categories} from './routing.js'
 import {mountManagement} from './manage.js'
 import {dashboard,pauseNote,usageView} from './dashboard.js'
-import {estimate,models,plan,needsReview,publishBlock} from './planner.js'
-import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthBehavior,depthLabel,difficultyLabel,normalizeEffort,resolveDepth,resolveJobEffort} from './depth.js'
+import {estimate,models,publishBlock} from './planner.js'
+import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthLabel,difficultyLabel,normalizeEffort,resolveDepth} from './depth.js'
 import {mountExtras} from './extras.js'
 import {showBrowser} from './browser.js'
 const $=s=>document.querySelector(s)
@@ -259,31 +259,18 @@ let context
 function preview(){
   if(!context)return
   const raw=selection()
-  const discuss=raw.mode==='Discuss'
-  const auto=['Auto','Review','Parallel','Discuss'].includes(raw.mode)
-  const effectiveStrategy=(!context.remote&&$('#strategy')?.value)||context.routingPolicy?.strategy
-  const depth=context.depth||resolveDepth({routing:context.routingPolicy,effort:context.effort})
-  const effectiveEffort=resolveJobEffort({...raw,depth,manual:!auto,strategy:effectiveStrategy},context)
-  const job={...raw,depth,effort:effectiveEffort,prompt:$('#compose textarea').value,crossReview:context.order.length>1?(context.routingPolicy?.crossReview||undefined):false}
-  const parallel=job.mode==='Parallel'||job.mode==='Auto'&&/병렬|동시에|in parallel/i.test(job.prompt)
-  const defaultLlm=context.remote?readRemoteDefaultLlm():context.mainChat
-  const defaultName=defaultLlm?.name&&context.available.includes(defaultLlm.name)?defaultLlm.name:null
-  const effective=context.effectiveQuota||context.quota
-  const floor=context.remote?0:Number($('#minQuota')?.value||0)
-  const ranked=category=>{
-    const rows=balance(recommend(context.order,context.stats||{},effective,{...job,category},context.preferred),{...job,strategy:effectiveStrategy,floor},effective,defaultName,context.jobs)
-    const list=priority(rows.filter(r=>!floor||r.remaining>floor),effectiveStrategy,effective,context.reserve,context.routingPolicy?.weights)
-    return category==='review'||smallTalk(job.prompt)||explainOnly(job.prompt)?list:deferDenied(list,context.deferred||[])
-  }
-  const kind=classify(job.prompt)
-  const rows=ranked(kind)
-  const first=rows[0]
-  const discussMax=depthBehavior(depth).discussMax
-  const names=discuss?(context.remote?context.order:rows.map(r=>r.name)).slice(0,discussMax):auto?(context.remote?context.order:rows.map(r=>r.name)).slice(0,1):[job.mode]
-  if(auto&&!discuss&&(parallel||job.mode==='Review'||(needsReview(job)&&!smallTalk(job.prompt)&&!explainOnly(job.prompt)))){
-    const second=parallel?context.order.find(n=>n!==names[0]):ranked('review').find(r=>r.name!==names[0])?.name
-    if(second)names.push(second)
-  }
+  const queue=!context.remote&&!!$('#queue')?.checked
+  const whenValue=!context.remote&&$('#when')?.value?Date.parse($('#when').value):0
+  const when=queue?(Number.isFinite(whenValue)?whenValue:0):undefined
+  const remoteDef=context.remote?readRemoteDefaultLlm():null
+  const {kind,job,parallel,discuss,auto,defaultName,rows,first,names,assignments}=previewAssignment(context,{
+    ...raw,
+    prompt:$('#compose textarea').value,
+    strategy:!context.remote?$('#strategy')?.value:undefined,
+    floor:context.remote?0:Number($('#minQuota')?.value||0),
+    when,
+    defaultLlm:context.remote?remoteDef?.name:undefined
+  })
   const box=$('#preview')
   box.replaceChildren()
   if(first&&auto){
@@ -306,11 +293,9 @@ function preview(){
     if(parallel)element(box,'small','계획 후 세부 작업별로 다시 배정합니다.')
     if(discuss)element(box,'small','가용 AI가 독립 의견 · 교차 반박 후 합의안을 정리합니다.')
   }
-  for(const [i,name] of names.entries()){
-    const pick=plan(job,name,i>0&&!parallel&&!discuss,{stats:auto?context.stats:undefined})
-    const role=discuss?'의견':i&&!parallel?'검토':'개발'
-    element(box,'b',role+' · '+(pick.model||name)+' · '+pick.effort)
-    const samples=context.jobs.flatMap(j=>j.steps).filter(s=>s.status==='완료'&&s.role===role&&s.name===name&&s.effort===pick.effort&&s.model===pick.model&&s.usage?.usd!=null).slice(0,5)
+  for(const item of assignments){
+    element(box,'b',item.role+' · '+(item.model||item.name)+' · '+item.effort)
+    const samples=(context.jobs||[]).flatMap(j=>j.steps||[]).filter(s=>s.status==='완료'&&s.role===item.role&&s.name===item.name&&s.effort===item.effort&&s.model===item.model&&s.usage?.usd!=null).slice(0,5)
     if(samples.length){
       const mean=measure=>samples.reduce((sum,s)=>sum+measure(s.usage),0)/samples.length
       element(box,'small','같은 설정 최근 '+samples.length+'건 평균 · '+count(Math.round(mean(u=>u.input+u.output)))+' 토큰 · '+money(mean(u=>u.usd)))
@@ -1174,6 +1159,7 @@ function draw(data){
     const priced=known.filter(s=>s.usage.usd!=null)
     renderSummary(card,j,{tokens:known.length&&count(known.reduce((sum,s)=>sum+s.usage.input+s.usage.output,0))+' '+uiLabel('토큰')+
       (priced.length?' · '+money(priced.reduce((sum,s)=>sum+s.usage.usd,0)):'')+(priced.length<j.steps.length?' ('+uiLabel('일부만 집계')+')':'')})
+    renderAssignmentMismatch(card,j,uiLabel)
     renderHold(card,j)
     renderFailureGuidance(card,j,{onAction:handleGuidanceAction})
     if(j.status==='승인 대기')element(card,'p',(j.model||'모델 자동')+' · '+(j.effort||'auto'))
@@ -1816,19 +1802,28 @@ function init(){
     const tokens=chat?0:Number($('#tokens').value)
     const usd=chat?0:Number($('#usd').value)
     preparing=true
-    let attachments
+    let attachments,latestContext
     try{
       attachments=await attachmentIds(targetSession)
       if(!attachments||context?.projectId!==targetProject)return
       if(!chat&&!attachments.length&&intercept(targetContext,prompt))return
       if(!prompt)return
-      const latestContext=context?.projectId===targetProject?context:targetContext
+      latestContext=context?.projectId===targetProject?context:targetContext
       if(shouldWarnDirtySource({state:latestContext,prompt,mode:picked.mode,chat,suppressed:dirtySkip.get()==='yes'})){
         const proceed=await confirmDirtySource(latestContext.sourceDirty)
         if(!proceed||context?.projectId!==targetProject)return
       }
     }finally{preparing=false}
-    if(await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...(defaultLlm?{defaultLlm}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair})){
+    const submitContext=context?.projectId===targetProject?context:latestContext||targetContext
+    const expected=!chat?previewAssignment(submitContext,{
+      ...picked,
+      prompt,
+      strategy:!submitContext.remote?execution.strategy:undefined,
+      floor:!submitContext.remote?execution.floor:0,
+      when:queue?when:undefined,
+      defaultLlm:defaultLlm||undefined
+    }).expected:null
+    if(await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...(defaultLlm?{defaultLlm}:{}),...(expected?{expected}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair})){
       const currentSession=$('#session').value.trim()||'기본'
       if(currentSession===targetSession&&context?.projectId===targetProject){
         // Keep anything typed while the server was answering.
