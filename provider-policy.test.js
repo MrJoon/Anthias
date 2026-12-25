@@ -205,3 +205,9 @@ test('샌드박스 밖 명령 거부만 있으면 Claude 단계를 실패로 보
   const other=finish([{tool_name:'Bash'},{tool_name:'WebFetch'}])
   assert.deepEqual([other.failed,other.denied],[true,true])
 })
+
+test('Gemini 읽기 전용 호출에는 터미널 대신 파일 도구를 쓰라는 안내가 붙는다',async()=>{
+  const {default:gemini}=await import('./providers/gemini.js')
+  assert.match(gemini.prompt('질문','/repo',{chat:true}),/^이 실행에서는 터미널 명령이 거부됩니다[^\n]*\n질문$/)
+  assert.doesNotMatch(gemini.prompt('수정','/repo',{}),/터미널 명령이 거부/)
+})

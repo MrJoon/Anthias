@@ -9,8 +9,9 @@ const MAX_PARTICIPANTS=4
 const ANSWER_LIMIT=1200
 const ROUND_CAP=2400
 // Every CLI already runs read-only here, in a copy of the project. Reading lets claims rest on the code
-// instead of guesses; some CLIs (Codex) read only through shell commands, so those stay allowed.
-const READ_ONLY='현재 디렉터리는 이 프로젝트 저장소의 복사본입니다. 근거가 필요하면 파일을 읽고 검색하세요(cat·rg 같은 읽기 명령 허용). 파일 수정, 패키지 설치, 네트워크 접근, 테스트·빌드·서버 실행은 하지 마세요. 필요한 파일만 골라 읽고, 코드에 근거한 주장에는 파일:행을 적으세요. 요청과 같은 언어로 답하세요(기본 한국어).'
+// instead of guesses. File tools come first: Gemini's read-only mode refuses shell commands and stops
+// without an answer. Codex has no file tools and reads through shell commands, so those stay allowed.
+const READ_ONLY='현재 디렉터리는 이 프로젝트 저장소의 복사본입니다. 근거가 필요하면 파일을 읽고 검색하세요. 파일 읽기·검색 도구가 있으면 그것을 쓰고, 없을 때만 cat·rg 같은 읽기 명령을 쓰세요. 파일 수정, 패키지 설치, 네트워크 접근, 테스트·빌드·서버 실행은 하지 마세요. 필요한 파일만 골라 읽고, 코드에 근거한 주장에는 파일:행을 적으세요. 요청과 같은 언어로 답하세요(기본 한국어).'
 
 const excerpt=(text,n)=>{
   const s=String(text||'').trim().replace(/<\/(round-[12])/gi,'<\\/$1')
