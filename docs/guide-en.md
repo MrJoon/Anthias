@@ -314,11 +314,13 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 | `node bridge.mjs ask --mode Auto "request"` | Run a task in the current folder's project and wait for the result. Also accepts `Review`, `Discuss` and `Chat`. It waits 180 seconds by default; add `--timeout 1800` for long tasks. |
 | `node bridge.mjs ask --continue "request"` | Continue from the last result in the same conversation. |
 | `node bridge.mjs ask --ignore-reserve [name,...] "request"` | Ignore the [quota reserves](#quota-reserves) of the named AIs for this task only. Without names, it covers every available AI. |
+| `node bridge.mjs ask --reserve-on-limit "request"` | If quota keeps the request from starting, schedule this one request after the reset instead of refusing it. It applies whatever **When quota runs out** is set to. [Details](#when-quota-runs-out) |
 | `node bridge.mjs ask --mode Auto --repair "request"` | Run `npm test` when the task finishes. If it fails, fix it automatically and check again. A timeout is not fixed. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
 | `node bridge.mjs ask --mode Auto --recover "request"` | Resume the interrupted task once if the server restarts. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
 | `node bridge.mjs ask --mode Auto --quiet-dirty "request"` | Send the request without the uncommitted-change warning. [Details](#uncommitted-changes-in-the-original-repository) |
 | `node bridge.mjs sessions` | List conversations with their state and latest task ID. |
 | `node bridge.mjs status <task ID>` · `wait <task ID>` | Check progress, skipped AIs with next steps, and why a task stopped, or wait for the end, also after a disconnect. [Details](#when-the-wait-times-out) |
+| `node bridge.mjs cancel <task ID>` | Cancel a queued task or one scheduled after a quota reset. It does not stop a running task. |
 | `node bridge.mjs diff <task ID>` | Show the change and its checks. For a task with its merge on hold, show the reason and each lane's changed files and folder. |
 | `node bridge.mjs diff <task ID> --lane <number>` | Print the patch of one lane of a split task. |
 | `node bridge.mjs apply <task ID> [--accept-unmet]` | Apply a change you have read. It does not commit. Add `--accept-unmet` when you have checked the open review items yourself. |
@@ -332,6 +334,8 @@ Separate AI names with commas, as in `--ignore-reserve Codex,Grok "request"`. Up
 
 `apply` needs a clean working tree at the commit where the task started and no unmet items. It tells you why when it refuses. AI tools started by Anthias cannot use the bridge to start more tasks. Synced notes are not counted as AI usage.
 
+If quota keeps a request from starting, `ask` prints the reason, when the AI can be used again and the other AIs on stderr, and ends with exit code `1`. If the request is scheduled, by `--reserve-on-limit` or the **Schedule automatically** setting, it prints the task ID, the scheduled time and the `wait` and `cancel` commands, then ends with `0` without waiting for the result.
+
 ### When the wait times out
 
 `--timeout` is how long the terminal waits. When it runs out, the task is not cancelled and keeps running on the server. `ask` and `wait` print a command with the task ID on stderr, and running it continues the wait. Bridge messages are in Korean; this one says the wait timed out, the task is still running on the server, and how to keep waiting:
@@ -342,7 +346,7 @@ Separate AI names with commas, as in `--ignore-reserve Codex,Grok "request"`. Up
 
 | `ask` and `wait` exit code | Meaning |
 |---|---|
-| `0` | The task completed. |
+| `0` | The task completed. For `ask`, also when the request was scheduled after a quota reset. |
 | `1` | The task ended without completing, or the server could not be reached. This includes a task that passed its scheduled end time. |
 | `2` | The command or an option is wrong. |
 | `3` | Only the wait timed out. The task is still running. |
@@ -400,6 +404,7 @@ Simply stopping the server cuts off every running task. `restart` schedules the 
 - **When the time runs out, tasks still running are stopped** and the server restarts. Tasks with automatic resume (`--recover`) continue once if they [qualify](#automatic-checks-and-restart-recovery-from-a-terminal), and queued tasks stay in the queue.
 - **Tasks and chat messages you send in the meantime start after the restart.** They wait in the queue until then. Approve, resume or move a task to the latest source after the restart. You can still review, apply and commit changes while a restart is scheduled.
 - **Tasks set to start later count only if they start before the deadline.** A task scheduled for after the deadline is not waited for or included in the number of tasks left. It stays in the queue and starts at its set time after the restart. Changing the deadline decides this again. Requests waiting for approval are not waited for either and stay as they are.
+- **Tasks waiting for a quota reset are not waited for.** They stay in the queue and [keep checking](#when-quota-runs-out) after the restart.
 - **Work that is not in the task list is not waited for.** Preview servers, design drafts being generated and the temporary tunnel stop when the server restarts.
 - **The last task's usage is saved before the server stops.** If the reading does not finish, the server waits about 6.5 seconds at most.
 - **Scheduling again only changes the deadline.** Tasks sent after you first scheduled the restart still start after it, even with a later deadline.
@@ -601,6 +606,41 @@ When the actual AI or model of a task sent from the web differs from the preview
 
 For split work, the line is left out if the expected AI finished at least one subtask. Chat, Multi-LLM Discuss, `ask` from a terminal, tasks created directly by a button such as **Retry**, and tasks from before this feature have no recorded expectation, so they never show it.
 
+### When quota runs out
+
+If the AI you chose has used up its quota, or every AI that could take the request is used up or held back by a [quota reserve](#quota-reserves), the request does not start and Anthias tells you why. The notice names the blocked AI, the limit (5-hour, weekly or plan), when it can be used again and which other AIs are available now. Your message and attachments stay where they are. Chat shows the same notice when the default AI is used up and no other AI can answer, or failover is off.
+
+| Button | What it does |
+|---|---|
+| **Send to another AI** | Sends the same request right away to the AI you pick from the list. Because you chose it yourself, its reserve is ignored. |
+| **Schedule after reset** | Puts the request in the queue and starts it after the quota resets. |
+
+Set the default under **Settings → Advanced → Routing & review details → When quota runs out**. Like the other routing settings, it can be saved only while no task is running.
+
+| Setting | Behavior |
+|---|---|
+| **Ask each time** (default) | Explains why and lets you choose with the buttons. |
+| **Schedule automatically** | Schedules the request at once instead of refusing it, and tells you so. |
+| **Do not schedule** | Shows only the reason and the other AIs, without the scheduling button. |
+
+A scheduled request is handled in this order.
+
+1. **First check** — At the reset time of the used-up limit: the 5-hour reset for a 5-hour limit, the weekly reset for a weekly limit, and the later of the two if both are used up. A request that does not name an AI, such as **Auto**, uses the AI that resets first. If the reset time is unknown, the first check is five minutes later. If you set a start time yourself and it is later, that time is used.
+2. **Still not usable** — The task does not fail. Anthias checks again five minutes later and repeats until an AI can be used.
+3. **Usable** — The task starts from the latest commit at that moment. As with any task, uncommitted changes in the original repository are not included; if there are any, task details record how many.
+
+While it waits, the reason appears in the conversation, in task details, on phones and in `bridge.mjs status` (in Korean there).
+
+> Waiting for quota reset · Codex 5-hour limit · checking every 5 min after 23:10
+
+- **Cancel** — Press **Cancel queued** in the conversation or task details, or run `node bridge.mjs cancel <task ID>`. This works on the host computer and owner devices.
+- **It does not hold up other work** — Later requests in the same conversation can start first. A [scheduled server restart](#restart-the-server-safely) does not wait for it either, and the schedule continues after the restart.
+- **Task record** — The times it was scheduled, checked again and started are saved with the task. Task details say that it started after waiting for a quota reset and how many times it was postponed.
+- **When it cannot be scheduled** — An AI excluded from queued and scheduled work could not run even after a reset, so the request is refused with the reason only. The queue holds up to 20 tasks across the server.
+- **The server must be running** — Checks missed while it was off are made when it starts again.
+
+For remote devices, see [quota on remote devices](#when-quota-runs-out-on-remote-devices).
+
 ### Usage and failover
 
 Under **Dashboard → Task efficiency**, average tokens per completion include only fully measured jobs. **Successful failovers** means a fallback succeeded. **Needs review** asks you to inspect the result, for example when a requested edit produced no Git changes. After a tool denial, Auto favors alternatives for that role in the same project for up to 15 minutes. After an interrupted request, check the [status banner](#whether-a-request-was-received) and choose **Send again** if it says **Not received**.
@@ -755,6 +795,18 @@ The [notice about skipped AIs](#quota-reserves) — both quota reserves and othe
 It applies to that one task and changes no settings, so permission to change settings is not needed. AIs excluded from remote work stay excluded. With uncommitted changes in the original repository, this button also opens the [confirmation](#uncommitted-changes-on-remote-devices) first.
 
 A sign-in pause notice also disappears from remote screens once the [sign-in is confirmed](#use-an-ai-again-after-signing-in). **Test connection** and **Check again** work only on the host computer.
+
+### When quota runs out, on remote devices
+
+Remote screens show the same [quota notice](#when-quota-runs-out). Scheduling uses the queue, so the existing queue rules for remote requests apply unchanged.
+
+| Connection | Quota notice | Schedule after reset and cancel |
+|---|---|---|
+| Host computer, owner device | Shown | Yes |
+| Other devices that can request tasks | Shown | No. The **Schedule automatically** setting and `--reserve-on-limit` do not schedule their requests either. |
+
+- **Send to another AI** works on devices that can request tasks. AIs excluded from remote work are not suggested, and a request that needs approval still waits for it.
+- The reason a task scheduled on the host computer or an owner device is waiting appears on every device that can see the task.
 
 ### Why a task stopped, on remote devices
 

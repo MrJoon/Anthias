@@ -313,6 +313,15 @@ test('기한 뒤로 예약된 대기 작업은 세지 않고, 기한을 바꾸�
   assert.equal(delayed,30*minute)
 })
 
+test('사용량 리셋을 기다리는 작업은 재시작을 늦추지 않고 다음 서버에 남는다',()=>{
+  const at=1700000000000,limited={status:'대기열',when:at+60000,waiting:'limit',limitWait:{}}
+  let delayed
+  const restart=createRestart({pending:()=>[limited],shutdown(){},clock:()=>at,setTimer:(fn,ms)=>{delayed=ms},clearTimer(){}})
+  assert.equal(restart.schedule({wait:30}).running,0)
+  assert.equal(delayed,0)
+  assert.equal(restart.allows(limited),false)
+})
+
 test('기한 뒤 작업은 대기열에 남아 재시작 뒤 실행되고, 기한 전 작업은 기다린다',unix,async t=>{
   const s=await server(t),minute=60000
   const soon=await s.submit({session:'soon',queue:true,when:Date.now()+10*minute})

@@ -274,6 +274,25 @@ Object.assign(en,{
   '재시작 예약을 취소하지 못했습니다.':'Could not cancel the scheduled restart.',
   '서버 재시작이 예정되어 있습니다. 재시작 후 다시 요청해 주세요.':'A server restart is scheduled. Please try again after the restart.',
   '재시작이 예약되어 있어 새 작업은 대기열에 들어가며 재시작 후 시작됩니다.':'A restart is scheduled. New tasks will be queued and start after the restart.',
+  '사용량 소진 시':'When quota runs out',
+  '매번 묻기':'Ask each time',
+  '자동 예약':'Schedule automatically',
+  '예약 안 함':'Do not schedule',
+  '요청에 쓸 수 있는 AI의 사용량이 모두 소진되었을 때 적용됩니다. 자동 예약을 고르면 사용량이 리셋된 뒤 작업을 시작합니다.':'Applies when every AI the request can use is out of quota. With automatic scheduling, the task starts after the quota resets.',
+  '요청을 보낼 AI':'AI to send the request to',
+  '다른 AI로 보내기':'Send to another AI',
+  '리셋 후 실행 예약':'Schedule after reset',
+  '사용량이 소진되어 요청을 시작하지 못했습니다.':'Your request did not start because the quota is used up.',
+  '보존 한도 때문에 요청을 시작하지 못했습니다.':'Your request did not start because of a quota reserve.',
+  '사용량이 리셋되면 시작하도록 예약했습니다.':'Scheduled to start after the quota resets.',
+  '리셋 시각을 알 수 없습니다.':'The reset time is unknown.',
+  '예약하면 5분마다 확인합니다.':'If you schedule it, the quota is checked every 5 minutes.',
+  '리셋 시각을 알 수 없어 5분마다 확인합니다.':'The reset time is unknown, so the quota is checked every 5 minutes.',
+  '지금 쓸 수 있는 다른 AI가 없습니다.':'No other AI is available right now.',
+  '사용량 리셋 대기':'Waiting for quota reset',
+  '리셋 시각 미확인':'reset time unknown',
+  '5분마다 확인':'checking every 5 min',
+  '사용량 리셋을 기다린 뒤 시작했습니다.':'Started after waiting for a quota reset.',
   '재시작 후 시작':'Starts after restart',
   '재시작 후 시작됩니다.':'Starts after restart.',
   '대기열에 등록됨 · 재시작 후 시작됩니다':'Queued · Starts after restart',
@@ -436,10 +455,47 @@ const missingReasonEn={
   '시간 초과':'timed out',
   '실패':'failed'
 }
+const QUOTA_WINDOWS={'5시간':'5-hour','주간':'weekly','요금제':'plan'}
+const QUOTA_LIST='(?:5시간|주간|요금제)(?:·(?:5시간|주간|요금제))*'
+const RESET_AT='(?:(\\d{1,2})월 (\\d{1,2})일 )?(\\d{2}:\\d{2})'
+const quotaText=shape=>new RegExp('^'+shape.replaceAll('WINDOWS','('+QUOTA_LIST+')').replaceAll('TIME',RESET_AT)+'$')
+const QUOTA_NAME=quotaText('(?:(\\S+) )?WINDOWS (보존 한도|한도)')
+const QUOTA_NAME_ANY=quotaText('(Claude|Codex|Gemini|Grok) (보존 한도|사용 한도)')
+const QUOTA_USED=quotaText('(\\S+)의 (?:WINDOWS|사용) 한도가 소진되었습니다\\.')
+const QUOTA_RESERVED=quotaText('(\\S+)의 (?:WINDOWS )?잔여량이 보존 한도에 도달했습니다\\.')
+const QUOTA_TIME=quotaText('(첫 확인은 )?TIME(입니다\\.| 이후 다시 쓸 수 있습니다\\.| 이후 5분마다 확인합니다\\.| 이후 5분마다 확인| 리셋 예정)')
+function quotaWindows(text){
+  const names=text.split('·').map(name=>QUOTA_WINDOWS[name])
+  return names.length>1?names.slice(0,-1).join(', ')+' and '+names.at(-1):names[0]
+}
+function translateQuota(value){
+  let m
+  if((m=QUOTA_NAME.exec(value))){
+    const name=[m[1],quotaWindows(m[2])].filter(Boolean).join(' ')
+    return name+(m[3]==='보존 한도'?' reserve':m[2].includes('·')?' limits':' limit')
+  }
+  if((m=QUOTA_NAME_ANY.exec(value)))return m[1]+(m[2]==='보존 한도'?' quota reserve':' usage limit')
+  if((m=QUOTA_USED.exec(value)))return m[1]+' has used up its '+(m[2]?quotaWindows(m[2])+(m[2].includes('·')?' limits.':' limit.'):'quota.')
+  if((m=QUOTA_RESERVED.exec(value)))return m[1]+' has reached its '+(m[2]?quotaWindows(m[2])+' ':'')+'quota reserve.'
+  if((m=QUOTA_TIME.exec(value))){
+    const [,first,month,day,clock,kind]=m
+    const date=month?new Date(2000,month-1,day).toLocaleDateString('en-US',{month:'short',day:'numeric'})+', ':''
+    const time=date+clock,at=(date?'on ':'at ')+time
+    if(first)return kind==='입니다.'?'The first check is '+at+'.':null
+    if(kind===' 이후 다시 쓸 수 있습니다.')return 'It can be used again after '+time+'.'
+    if(kind===' 이후 5분마다 확인합니다.')return 'The quota is checked every 5 minutes after '+time+'.'
+    if(kind===' 이후 5분마다 확인')return 'checking every 5 min after '+time
+    if(kind===' 리셋 예정')return 'resets '+at
+  }
+  if((m=/^지금 쓸 수 있는 다른 AI: (.+)$/.exec(value)))return 'Other AIs available now: '+m[1]
+  return null
+}
+
 export function translate(value){
   if(typeof value!=='string')return value
   if(Object.hasOwn(en,value))return en[value]
-  let m
+  let m=translateQuota(value)
+  if(m)return m
   // File names and lane titles are user content, so only the words around them change.
   if((m=/^통합 충돌로 작업 폴더를 보존했습니다: ([\s\S]+?)(?: 외 (\d+)개)?$/.exec(value)))return 'Merge conflict. The task folders were kept: '+m[1].replace(/([(,] ?)레인 (\d+)(?= ‘|, 레인|\))/g,'$1lane $2')+(m[2]?' and '+m[2]+' more':'')
   // An earlier note may come first, so this runs before patterns that would swallow the whole line.
@@ -512,6 +568,7 @@ export function translate(value){
   if((m=/^외 (\d+)건$/.exec(value)))return 'and '+m[1]+' more'
   if((m=/^외 (\d+)개$/.exec(value)))return 'and '+m[1]+' more'
   if((m=/^원본에 커밋하지 않은 변경 (\d+)개가 있습니다\. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다\.$/.exec(value)))return `The original repository has ${m[1]} uncommitted ${m[1]==='1'?'change':'changes'}. AI works from the last commit, and you will need to clean up before applying.`
+  if((m=/^사용량 리셋을 기다린 뒤 시작했습니다\. 5분 뒤로 미룬 횟수 (\d+)번\.$/.exec(value)))return `Started after waiting for a quota reset. Postponed by 5 minutes ${m[1]==='1'?'once':m[1]+' times'}.`
   if((m=/^원본에 커밋하지 않은 변경 (\d+)개가 있는 상태로 시작했습니다\.$/.exec(value)))return `Started with ${m[1]} uncommitted ${m[1]==='1'?'change':'changes'} in the original repository.`
   if((m=/^(\d+)분 전 측정$/.exec(value)))return 'Checked '+m[1]+'m ago'
   if((m=/^(\d+)시간 전 측정$/.exec(value)))return 'Checked '+m[1]+'h ago'

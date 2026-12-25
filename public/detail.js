@@ -109,6 +109,13 @@ export function renderDirtyAtStart(parent,job){
   return add(parent,'p','detail-dirty-start',tr(text))
 }
 
+// Shown on a task that waited for a quota reset before it started.
+export function limitStartLine(job){
+  if(!job?.limitWait||!job.started||job.status==='대기열')return ''
+  const checks=Math.round(Number(job.limitWait.attempts))||0
+  return checks>0?`사용량 리셋을 기다린 뒤 시작했습니다. 5분 뒤로 미룬 횟수 ${checks}번.`:'사용량 리셋을 기다린 뒤 시작했습니다.'
+}
+
 const VALIDATION_REASONS=Object.freeze({
   passed:'테스트 통과',
   failed:'테스트 실패',
@@ -209,6 +216,7 @@ export function renderSummary(card,job,{tokens}={}){
   if(job.routing?.resetsSoon)facts.push(job.routing.name+' · '+tr(SPARE_REASON))
   for(const f of facts)add(head,'span','',f)
   renderDirtyAtStart(card,job)
+  if(limitStartLine(job))add(card,'p','detail-note',tr(limitStartLine(job)))
 
   const guidance=normalizeGuidance(job)
   const note=typeof job.note==='string'&&job.note&&!(guidance&&job.note.trim()===guidance.reason)?job.note:''

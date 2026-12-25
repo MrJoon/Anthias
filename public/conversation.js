@@ -6,7 +6,7 @@ import {english,label as tr,translate} from './language.js'
 import {renderReply} from './prose.js'
 import {canSubmitJobs,finalStep,hasReserveExclusion,isRerunBlocked,normalizeGuidance,renderFailureGuidance,renderHeld} from './detail.js'
 import {mountGraph} from './studio.js'
-import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText,isQueuedForRestart} from './conductor.js'
+import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText,isQueuedForRestart,exhaustedAgents,limitRefusal} from './conductor.js'
 const $=q=>document.querySelector(q)
 function add(parent,tag,cls,text){
   const n=document.createElement(tag)
@@ -301,8 +301,7 @@ function updateContinuation(mode){
 function updateMode(){
   const chat=$('#cd-chat-submit')
   $('#dock').dataset.policy=!data.remote?'':!data.grant?'조회 전용':!(data.grant.direct||data.grant.remaining)?'승인 후 실행':'바로 실행'
-  const mainExhausted=data.providers?.some(p=>p.name===data.mainChat?.name&&p.status==='한도 소진')
-  const allowed=!data.remote&&!!data.mainChat?.name&&(data.available.includes(data.mainChat.name)||(mainExhausted&&data.routingPolicy?.auto!==false&&data.routingPolicy?.fallback!==false&&(data.order||data.available).length>0))
+  const allowed=!data.remote&&!!data.mainChat?.name&&(data.available.includes(data.mainChat.name)||exhaustedAgents(data).includes(data.mainChat.name))
   if(!allowed)asChat=false
   else if(asChat==null)asChat=true
   $('#intentSwitch').hidden=!allowed
@@ -437,7 +436,10 @@ function timeline(rows){
     const body=add(reply,'div','prose')
     if(j.status==='대기열'){
       const whenNote=j.when&&j.when>Date.now()?(english()?` · Scheduled ${new Date(j.when).toLocaleString('en')}`:` · 예약 ${new Date(j.when).toLocaleString('ko')}`):''
-      if(isQueuedForRestart(j,data.restart)){
+      if(j.waiting==='limit'){
+        // The text already names the time of the next check.
+        body.textContent=(english()?'Queued · ':'대기열에 등록됨 · ')+waitReasonText(j.waiting,data.limits,j)
+      }else if(isQueuedForRestart(j,data.restart)){
         body.textContent=english()?`Queued · Starts after restart${whenNote}`:`대기열에 등록됨 · 재시작 후 시작됩니다${whenNote}`
       }else{
         const why=waitReasonText(j.waiting,data.limits,j)
@@ -682,6 +684,10 @@ function wizard(dialog,dismiss,tr,toggle){
     message.textContent=tr('확인 중…')
     try{
       const r=await authorized(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+      if(r.status===409&&path==='/jobs'){
+        const answer=await r.json().catch(()=>({}))
+        if(answer.error==='exhausted'){const {title,lines}=limitRefusal(answer);throw Error([title,...lines].join(' '))}
+      }
       if(!r.ok)throw Error(r.status===409?tr('작업이 끝나거나 프로젝트가 갱신된 뒤 다시 시도하세요.'):path==='/project'?tr('커밋이 있는 Git 저장소의 최상위 경로를 확인하세요.'):tr('설치 및 로그인 상태를 확인하세요.'))
       const result=await r.json()
       if(!dialog.open||dialog.wizard!==render)return

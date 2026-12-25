@@ -42,9 +42,15 @@ export function policy(input){
   check(typeof allowRemote==='boolean'&&typeof listed==='boolean')
   return {preferred,rules,tokens,usd,allowRemote,listed}
 }
+export const LIMIT_ACTIONS=['ask','auto','off']
+export function limitAction(value='ask'){
+  check(LIMIT_ACTIONS.includes(value))
+  return value
+}
 export function backup(input){
   const {mainChat=null}=input
   const result={mainChat:null}
+  if(input.limitAction!==undefined)result.limitAction=limitAction(input.limitAction)
   if(input.routing!==undefined)result.routing=routingPolicy(input.routing)
   if(input.depth!==undefined){check(['lean','standard','thorough','custom'].includes(input.depth));result.depth=input.depth}
   if(input.effort!==undefined){check(efforts.includes(input.effort));result.effort=input.effort}

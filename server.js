@@ -36,6 +36,7 @@ import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
 import {createQueue,waiting} from './queue.js'
+import {alternativesFor,limitFor,limitedAgents,limitOf,rejection,waitText} from './exhaustion.js'
 import {createRestart} from './restart.js'
 import {blocked,limits} from './slots.js'
 import {browse,repoInfo} from './explorer.js'
@@ -74,6 +75,7 @@ settings.reserve??={}
 settings.recoveryFloor??={}
 settings.effort=normalizeEffort(settings.effort)
 settings.depth=resolveDepth(settings)
+settings.limitAction=manage.limitAction(['ask','auto','off'].includes(settings.limitAction)?settings.limitAction:'ask')
 function saveSettings(){
   fs.writeFileSync(settingsPath+'.tmp',JSON.stringify(settings),{mode:0o600})
   fs.renameSync(settingsPath+'.tmp',settingsPath)
@@ -226,8 +228,26 @@ for(const j of jobs){
 }
 const controllers=new Map()
 const porting=new Set()
+function recordLimit(job,event,text){
+  const log=job.limitLog||[],last=log.at(-1)
+  // A weekly limit can take hundreds of checks, so the same answer in a row stays one entry.
+  if(event==='retry'&&last?.event===event&&last.text===text)job.limitLog=[...log.slice(0,-1),{...last,at:Date.now(),count:(last.count||1)+1}]
+  else job.limitLog=[...log,{at:Date.now(),event,text}]
+}
+function refreshLimitText(job){
+  if(job?.status==='대기열'&&job.limitWait){
+    job.waiting??= 'limit'
+    job.waitingText=waitText(job.limitWait)
+    const attempts=job.limitWait.attempts||0
+    if(attempts>(job.limitLoggedAttempts||0)){
+      recordLimit(job,'retry',job.waitingText)
+      job.limitLoggedAttempts=attempts
+    }
+  }else if(job?.limitWait)delete job.waitingText
+}
 function save(replacement){
   const rows=replacement?jobs.map(job=>job.id===replacement.id?replacement:job):jobs
+  for(const job of rows)refreshLimitText(job)
   fs.writeFileSync(file+'.tmp',JSON.stringify(rows),{mode:0o600})
   fs.renameSync(file+'.tmp',file)
 }
@@ -436,6 +456,62 @@ function supports(mode,job={}){
   if(!project)return false
   return route({prompt:'',remote:job.remote,when:job.when,id:job.id,ignoreReserve:job.ignoreReserve},project).length>=(mode==='Review'?2:1)
 }
+const installedEnabled=()=>providers.filter(p=>p.installed&&settings.enabled[p.name]!==false)
+function limitScope(job,scope={}){
+  return {remote:job.remote,when:scope.when??job.when,projectId:job.projectId??scope.projectId,ignoreReserve:job.ignoreReserve??scope.ignoreReserve}
+}
+function limitAllowed(job,scope){
+  const named=Object.hasOwn(agents,job.mode)
+  return candidates(installedEnabled().map(p=>p.name),settings.routing,limitScope(job,scope),!named)
+}
+function limitsFor(job,scope={}){
+  const named=Object.hasOwn(agents,job.mode)
+  const reserves=named?{}:reservesFor(job)
+  return limitedAgents({
+    providers,quota,effective:allowance(quota,jobs,job.id),reserves,
+    paused:health.snapshot(),allowed:limitAllowed(job,scope),now:Date.now()
+  })
+}
+function usableNow(job,scope={}){
+  const paused=health.snapshot()
+  return permitted({...job,...limitScope(job,scope)},false).filter(name=>!paused[name])
+}
+const spentLimit=(limits,name)=>limits.find(limit=>limit.agent===name&&limit.reason==='exhausted')
+// The limit a queued request would wait for, or null when no reset can make it run.
+function limitToAwait(job,scope){
+  const named=Object.hasOwn(agents,job.mode)?job.mode:null,limits=limitsFor(job,scope)
+  if(!named&&limits.length+route({...limitScope(job,scope),prompt:'',id:job.id}).length<(job.mode==='Review'?2:1))return null
+  return limitFor(limits,named)
+}
+function limitBlock(job,scope={},reservable=false){
+  const named=Object.hasOwn(agents,job.mode)?job.mode:null
+  const limits=limitsFor(job,scope)
+  if(named){
+    const spent=spentLimit(limits,named)
+    if(!spent)return null
+    // A pause after one refused call is a guess, so an AI chosen by name is still tried. A chat with fallback moves on by itself.
+    if(available.includes(named)&&(!spent.windows.length||job.chat&&settings.routing.auto&&settings.routing.fallback))return null
+  }else if(supports(job.mode,{...job,...limitScope(job,scope)})||!limits.length||limits.length+route({...limitScope(job,scope),prompt:'',id:job.id}).length<(job.mode==='Review'?2:1))return null
+  const alternatives=alternativesFor({
+    usable:usableNow(job,scope),
+    limits:limitedAgents({providers,quota,effective:allowance(quota,jobs,job.id),reserves:{},paused:health.snapshot(),allowed:limitAllowed(job,scope)}),
+    paused:health.snapshot(),agent:named
+  })
+  return rejection({limits,agent:named,alternatives,reservable,now:Date.now()})
+}
+function limitCheck(job){
+  const named=Object.hasOwn(agents,job.mode)?job.mode:null
+  const limits=limitsFor(job,{when:job.when})
+  if(supports(job.mode,job)&&!spentLimit(limits,named))return {usable:true}
+  const current=limitFor(limits,named)||limitFor(limits)
+  return current?{usable:false,...current}:{usable:false}
+}
+function canReserveLimit({localOrOwner,reserveOnLimit}){
+  return localOrOwner&&(reserveOnLimit===true||settings.limitAction==='auto')
+}
+function reservableLimit(localOrOwner){
+  return localOrOwner&&settings.limitAction!=='off'
+}
 
 let measurement=0
 function launch(job){
@@ -466,6 +542,9 @@ function launch(job){
     job.dir=fs.mkdtempSync(root+'/w-')+'/repo'
   }
   job.status='실행 중'
+  if(job.limitWait){
+    recordLimit(job,'started','사용량을 다시 확인한 뒤 작업을 시작합니다.')
+  }
   delete job.meter
   delete job.weekUsed
   delete job.quotaUsed
@@ -484,13 +563,16 @@ const restarting={error:'restarting',reason:'서버 재시작이 예정되어 �
 const queues=new Map()
 function queueFor(id){
   if(!queues.has(id))queues.set(id,view.exit(()=>createQueue({
-    jobs,currentId:()=>id,active:()=>locked(id),launch,save,
-    supports:(mode,job)=>restart.allows(job)&&supports(mode,job)
+    // Before the first scan every AI looks unusable, and a due quota check would be put off for nothing.
+    jobs,currentId:()=>id,active:()=>locked(id)||!checkedAt,launch,save,
+    supports:(mode,job)=>restart.allows(job)&&supports(mode,job),
+    check:job=>limitCheck(job)
   })))
   return queues.get(id)
 }
 queue={
   enqueue:(job,when)=>view.exit(()=>queueFor(job.projectId).enqueue(job,when)),
+  reserve:(job,limit,notBefore)=>view.exit(()=>queueFor(job.projectId).reserve(job,limit,notBefore)),
   cancel(id){
     const job=scoped().find(j=>j.id===id)
     if(!job||!view.exit(()=>queueFor(job.projectId).cancel(id)))return false
@@ -601,10 +683,10 @@ function history(remote,includeChat=false,viewer={remote}){
       if(row.reaction&&!(ownsRemote(job,viewer)&&ownsRemote(own.find(j=>j.id===job.reaction.target),viewer)))delete row.reaction
       const {dir,steps,parts,hold,ports,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,validation,...j}=row
       const remoteRouting=routing?{name:routing.name,reason:typeof routing.reason==='string'?routing.reason.replace(/^사용자 (?:우선순위 \d+ \/ 5|순서 \d+순위)/,'사용자 우선순위'):'',...(routing.resetsSoon?{resetsSoon:true}:{}),...(routing.level?{level:routing.level}:{})}:undefined
-      return {...j,guidance:guide(job),...(validation?{validation:remoteValidation(validation)}:{}),...(remoteRouting?{routing:remoteRouting}:{}),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
+      return {...j,guidance:guide(job),...(job.status==='대기열'&&job.limitWait?{waiting:waiting(jobs,job),waitingText:waitText(job.limitWait)}:{}),...(validation?{validation:remoteValidation(validation)}:{}),...(remoteRouting?{routing:remoteRouting}:{}),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
         steps:steps.map(({rating,handoff,...s})=>({...s,...(handoff?{handoff:{from:handoff.from,reason:handoff.reason,...(handoff.repair?{repair:true}:{})}}:{}),text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))}
     }
-    if(job.status==='대기열')return {...row,guidance:null,waiting:waiting(jobs,job)}
+    if(job.status==='대기열')return {...row,guidance:null,waiting:waiting(jobs,job),...(job.limitWait?{waitingText:waitText(job.limitWait)}:{})}
     const owner=job.status===pending&&approvableSession(job)
     return {...row,guidance:guide(job),...(owner?{sessionApprovalUntil:owner.expires}:{})}
   })
@@ -1366,7 +1448,7 @@ function handler(external){
       const learned=learnedRouting()
       const data={bootId,canRestart:localOrOwner,restart:restart.state(),
         sourceDirty:remote?{count:sourceDirty.count}:{count:sourceDirty.count,files:sourceDirty.files},
-        routingPolicy:settings.routing,depth:resolveDepth(settings),effort:normalizeEffort(settings.effort),project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
+        routingPolicy:settings.routing,depth:resolveDepth(settings),effort:normalizeEffort(settings.effort),limitAction:settings.limitAction,project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
         quotaReasons:{...quotaReasons,Claude:providers.some(p=>p.name==='Claude'&&p.installed&&p.enabled)?claudeQuota.reason():undefined},
         order:route({prompt:'',remote},current(),learned).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared,{remote,external,...identity,requester,access})}
       if(remote){
@@ -1621,6 +1703,7 @@ function handler(external){
           settings.routing=routingPolicy(settings.routing)
           settings.effort=normalizeEffort(settings.effort)
           settings.depth=resolveDepth(settings)
+          settings.limitAction=manage.limitAction(settings.limitAction??'ask')
           saveSettings()
           await scan()
         }else if(action==='thread'){
@@ -1704,6 +1787,11 @@ function handler(external){
     if(!remote&&req.url==='/routing'){
       if(jobs.some(j=>j.status==='실행 중'))return reply(409)
       try{
+        if(Object.hasOwn(body,'limitAction')&&Object.keys(body).every(k=>k==='limitAction')){
+          try{settings.limitAction=manage.limitAction(body.limitAction)}catch{return reply(400)}
+          saveSettings()
+          return reply(200,{limitAction:settings.limitAction})
+        }
         if(Object.hasOwn(body,'depth')&&Object.keys(body).every(k=>k==='depth')){
           const applied=applyDepthPreset(settings,body.depth)
           settings.routing=routingPolicy(applied.routing)
@@ -1715,12 +1803,14 @@ function handler(external){
         }
         if(!Object.hasOwn(body,'auto')||!Object.hasOwn(body,'fallback')||!Object.hasOwn(body,'excluded'))return reply(400)
         if(Object.hasOwn(body,'effort')&&!efforts.includes(body.effort))return reply(400)
-        const {effort:nextEffort,depth:_ignored,...routingBody}=body
+        const {effort:nextEffort,depth:_ignored,limitAction:nextLimitAction=settings.limitAction,...routingBody}=body
+        const limitAction=manage.limitAction(nextLimitAction)
         const prev={routing:{...settings.routing},effort:settings.effort,depth:settings.depth}
         const nextRouting=routingPolicy({...settings.routing,...routingBody})
         const effort=Object.hasOwn(body,'effort')?nextEffort:settings.effort
         settings.routing=nextRouting
         settings.effort=effort
+        settings.limitAction=limitAction
         settings.depth=depthAfterAdvanced(prev,nextRouting,effort)
         saveSettings()
         queue.pump()
@@ -1884,6 +1974,9 @@ function handler(external){
         else settings.recoveryFloor[name]=percent
         saveSettings()
         if(!shuttingDown)queue.pump()
+      }else if(action==='limitAction'){
+        try{settings.limitAction=manage.limitAction(body.value??body.limitAction)}catch{return reply(400)}
+        saveSettings()
       }else return reply(400)
       return reply(200)
     }
@@ -2127,16 +2220,21 @@ function handler(external){
         body.prompt=RESOLVE_PROMPT
     }
     if(!validIgnoreReserve(body.ignoreReserve))return reply(400,invalidIgnoreReserve)
+    if(body.reserveOnLimit!==undefined&&typeof body.reserveOnLimit!=='boolean')return reply(400)
     const ignoreReserve=[...new Set(body.ignoreReserve)]
     const chat=!remote&&body.chat===true
     let chatFallbackFrom=''
     if(chat){
       if(!settings.mainChat)return reply(409)
       const primaryAvailable=available.includes(settings.mainChat.name)
+      const primary=providers.find(p=>p.name===settings.mainChat.name)
       const primaryExhausted=usedUp(settings.mainChat.name)
       const fallbackName=settings.routing.fallback&&!primaryAvailable&&primaryExhausted?route({prompt:typeof body.prompt==='string'?body.prompt:'',ignoreReserve})[0]?.name:null
-      if(!primaryAvailable&&!fallbackName)return reply(409)
-      if(primaryAvailable){
+      if(!primaryAvailable&&!fallbackName){
+        const limit=limitOf(primary||{},{quota:quota[settings.mainChat.name],pause:health.snapshot()[settings.mainChat.name]})
+        if(!limit)return reply(409)
+        Object.assign(body,settings.mainChat,{mode:settings.mainChat.name,repair:false,recover:false,queue:false})
+      }else if(primaryAvailable){
         Object.assign(body,settings.mainChat,{mode:settings.mainChat.name,repair:false,recover:false,queue:false})
       }else{
         chatFallbackFrom=settings.mainChat.name
@@ -2146,11 +2244,21 @@ function handler(external){
     const {prompt,mode,effort='auto',model='',defaultLlm='',tokens=0,usd=0,session='기본'}=body
     if(!Number.isSafeInteger(tokens)||tokens<0||!Number.isFinite(usd)||usd<0||
        typeof session!=='string'||!session.trim()||session.length>60)return reply(400,body.continueFrom?invalidParent:{})
-    if(typeof defaultLlm!=='string'||(defaultLlm&&!available.includes(defaultLlm)))return reply(400)
+    const spentAgent=name=>{
+      const provider=Object.hasOwn(agents,name)&&!available.includes(name)&&providers.find(p=>p.name===name)
+      return !!provider&&!!limitOf(provider,{quota:quota[name],pause:health.snapshot()[name]})
+    }
+    if(typeof defaultLlm!=='string'||(defaultLlm&&!available.includes(defaultLlm)&&!spentAgent(defaultLlm)))return reply(400)
     if(!efforts.includes(effort)||typeof model!=='string'||(model && !models[mode]?.includes?.(model))) return reply(400)
-    if(typeof prompt!=='string'|| !prompt.trim()||prompt.length>4000||!available.length||
-       !['Auto','Review','Parallel','Discuss',...available].includes(mode)) return reply(400)
-    if(!available.includes(mode)&&!settings.routing.auto)return reply(409)
+    const namedMode=Object.hasOwn(agents,mode)
+    const namedExhausted=namedMode&&settings.enabled[mode]!==false&&spentAgent(mode)
+    const autoMode=['Auto','Review','Parallel','Discuss'].includes(mode)
+    const anyLimit=limitedAgents({providers,quota,paused:health.snapshot(),allowed:installedEnabled().map(p=>p.name)}).length>0
+    if(typeof prompt!=='string'|| !prompt.trim()||prompt.length>4000)return reply(400)
+    if(namedMode){
+      if(!available.includes(mode)&&!namedExhausted)return reply(400)
+    }else if(!autoMode||!available.length&&!anyLimit)return reply(400)
+    if(!available.includes(mode)&&!namedExhausted&&!settings.routing.auto)return reply(409)
     const expected=parseExpected(body.expected)
     const job={chat,recover:!remote&&body.recover===true,repair:!remote&&body.repair===true,id:randomUUID(),projectId:viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),remote,owner:identity.owner,date:Date.now(),steps:[],status:pending}
     if(body.continueFrom){
@@ -2163,12 +2271,20 @@ function handler(external){
     const queued=localOrOwner&&(restart.draining||body.queue===true||!!reason)
     const when=body.queue===true?body.when||0:0
     const scope={...(queued?{when}:{remote}),projectId:job.projectId,ignoreReserve}
-    if(available.includes(mode)?!permitted(scope,false).includes(mode):permitted(scope).length<(mode==='Review'?2:1))return reply(409)
     const wait=remote&&!access.direct&&access.remaining===0
+    const allowed=namedMode?permitted(scope,false).includes(mode):permitted(scope).length>=(mode==='Review'?2:1)
+    // Queued requests and those awaiting approval start later, so today's quota does not refuse them.
+    const startsNow=!queued&&!wait
+    // A task waiting for a reset sits in the queue, so only AIs allowed there can be waited for.
+    const awaited=localOrOwner?limitToAwait(job,{...scope,when}):null
+    const refusal=!allowed||startsNow?limitBlock(job,scope,!!awaited&&reservableLimit(localOrOwner)):null
+    if(refusal){
+      if(!awaited||!canReserveLimit({localOrOwner,reserveOnLimit:body.reserveOnLimit}))return reply(409,refusal)
+    }else if(!allowed)return reply(409)
     if(wait&&scoped().filter(j=>j.status===pending).length>=5)return reply(429)
     // A request that still needs approval may be filed at any time.
     if(!localOrOwner&&!wait&&reason)return reply(409,{error:'busy',reason})
-    if(!queued&&!wait&&!supports(mode,scope))return reply(409)
+    if(!refusal&&!queued&&!wait&&!supports(mode,scope))return reply(409)
     for(const key of ['tokens','usd']){
       const limit=current().policy?.[key]
       if(limit)job[key]=Math.min(limit,job[key]||limit)
@@ -2205,6 +2321,14 @@ function handler(external){
       if(remote&&!access.direct)return reply(403)
       job.hasAttachment=true
       try{job.attachments=resolveAttachments(base,viewId(),body.attachments)}catch{return reply(400)}
+    }
+    if(refusal){
+      if(!queue.reserve(job,awaited,when))return reply(400)
+      job.waitingText=waitText(job.limitWait)
+      recordLimit(job,'reserved',job.waitingText)
+      save()
+      if(device)center.log(job.projectId,device.name,'request',job.id)
+      return reply(202,{id:job.id,status:job.status,reserved:{agent:job.limitWait.agent,reason:job.limitWait.reason,windows:job.limitWait.windows,resetAt:job.limitWait.resetAt,nextCheckAt:job.limitWait.nextCheckAt,message:job.waitingText}})
     }
     if(queued){
       if(!queue.enqueue(job,when))return reply(400)

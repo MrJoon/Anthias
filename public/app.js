@@ -8,7 +8,7 @@ import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} fr
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch,renderFirstRunGuide} from './conversation.js'
 import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction} from './detail.js'
-import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart} from './conductor.js'
+import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart,waitReasonText,exhaustedAgents,limitRefusal,limitReservation,limitRetryBody} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
 import {mountDevUI} from './devui.js'
@@ -412,7 +412,8 @@ function providerPanel(data){
     '연결된 도구 '+countReady+'개 · '+(countReady<1?'도구 하나를 설치하고 로그인하세요.':countReady===1?'작업 실행 가능 · 협업하려면 도구 하나를 더 연결하세요.':'여러 AI가 함께 작업할 수 있습니다.')
   const rules=data.routingPolicy||{auto:true,fallback:true,excluded:[]}
   const currentEffort=normalizeEffort(data.effort)
-  const stamp=JSON.stringify([rules,currentEffort,data.providers.map(p=>[p.name,p.installed,p.enabled])])
+  const limitAction=data.limitAction??rules.limitAction??'ask'
+  const stamp=JSON.stringify([rules,currentEffort,limitAction,data.providers.map(p=>[p.name,p.installed,p.enabled])])
   const choices=$('#routeCandidates')
   const tr=(ko,en)=>document.documentElement.lang==='en'?en:ko
   if(choices.dataset.stamp!==stamp){
@@ -420,6 +421,7 @@ function providerPanel(data){
     const auto=$('#autoRoute'),fallback=$('#autoFallback')
     auto.checked=rules.auto
     fallback.checked=rules.fallback
+    $('#limitAction').value=['auto','off'].includes(limitAction)?limitAction:'ask'
     const strategyBox=$('#routeStrategy'),effortBox=$('#routeEffort'),reviewBox=$('#reviewOptions')
     strategyBox.replaceChildren()
     effortBox?.replaceChildren()
@@ -551,7 +553,7 @@ function providerPanel(data){
       notice.textContent=tr('자동 배정할 AI를 선택하세요.','Choose an available AI for automatic routing.')
       return
     }
-    if(await post('/routing',{auto,fallback,excluded,remoteExcluded,queueExcluded,strategy,crossReview,weights,effort})){
+    if(await post('/routing',{auto,fallback,excluded,remoteExcluded,queueExcluded,strategy,crossReview,weights,effort,limitAction:$('#limitAction').value})){
       notice.textContent=tr('배정 설정 저장 완료','Routing preferences saved')
       if($('#workDepthStatus'))$('#workDepthStatus').textContent=''
       last=''
@@ -916,8 +918,56 @@ function syncSubmit(){
   const reason=slotBlockReason(context,{session:sessionName,chat:false})
   const queued=!context.remote && (Boolean(context.restart) || !!$('#queue')?.checked || Boolean(reason))
   const button=$('#startWork')
-  button.disabled=!context.available.length||(context.remote&&!pending&&Boolean(reason))
+  button.disabled=!context.available.length&&!exhaustedAgents(context).length||(context.remote&&!pending&&Boolean(reason))
   button.textContent=pending?'승인 요청 ↗':queued?'대기열에 추가 ↗':context.remote&&reason?'실행 중':'작업 시작 ↗'
+}
+
+// A request refused for quota, with what is needed to send it again, or one that was scheduled.
+let limitNotice=null,limitShown=null,limitSending=false
+function setLimitNotice(notice){
+  limitNotice=notice
+  renderLimitNotice()
+}
+function renderLimitNotice(){
+  const box=$('#limitNotice')
+  if(!box)return
+  const notice=context&&limitNotice?.projectId===context.projectId?limitNotice:null
+  box.hidden=!notice
+  if(!notice)return
+  const {alternatives=[],reservable=false}=notice
+  const pick=$('#limitAlternative'),change=$('#limitSwitch'),reserve=$('#limitReserve')
+  if(limitShown!==notice){
+    limitShown=notice
+    box.dataset.kind=notice.body?'refused':'reserved'
+    $('#limitTitle').textContent=notice.title
+    const prompt=(notice.prompt||'').replace(/\s+/g,' ').trim(),letters=Array.from(prompt)
+    $('#limitPrompt').textContent=letters.length>60?letters.slice(0,59).join('')+'…':prompt
+    $('#limitPrompt').hidden=!prompt
+    $('#limitLines').replaceChildren()
+    for(const line of notice.lines)element($('#limitLines'),'li',line)
+    pick.replaceChildren(...alternatives.map(name=>new Option(name,name)))
+    pick.hidden=change.hidden=!alternatives.length
+    reserve.hidden=!reservable
+  }
+  pick.disabled=change.disabled=reserve.disabled=limitSending||!canSubmitJobs(context)
+  $('#limitClose').disabled=limitSending
+  if(limitSending)box.setAttribute('aria-busy','true')
+  else box.removeAttribute('aria-busy')
+}
+async function sendLimitChoice(choice){
+  const notice=limitNotice
+  if(!notice?.body||limitSending||sending||context?.projectId!==notice.projectId||!canSubmitJobs(context))return false
+  limitSending=true
+  renderLimitNotice()
+  try{
+    // Without an answer the request may have arrived, so another choice could run it twice.
+    // The text stays in the message box and the request list shows whether it was received.
+    return await post('/jobs',limitRetryBody(notice.body,choice),undefined,false,{accepted:notice.accepted,
+      lost:()=>{if(limitNotice===notice)limitNotice=null}})
+  }finally{
+    limitSending=false
+    renderLimitNotice()
+  }
 }
 
 let cancellingRestart=false
@@ -1114,11 +1164,11 @@ async function resendRequest(id){
     await checkRequestsAgain()
     const row=projectRequests().find(row=>row.id===id)
     if(!row||requestState(row)!=='missing'||!sentRequests.restorable(row)||!canSubmitJobs(context))return
-    if(await post('/jobs',row.body,undefined,true)){
-      // The unsent text is still in the message box after a lost connection.
+    // The unsent text is still in the message box after a lost connection.
+    await post('/jobs',row.body,undefined,true,{accepted(){
       const box=$('#compose textarea')
       if(row.body.prompt&&box?.value.trim()===row.body.prompt){box.value='';preview()}
-    }
+    }})
     await checkRequestsAgain()
   }finally{
     resendingRequest=''
@@ -1184,19 +1234,24 @@ function draw(data){
   }
   const select=$('#mode')
   const previous=select.value
-  if(Array.from(select.options).slice(4).map(o=>o.value).join()!==data.available.join()){
+  // An AI without quota can still be chosen: the request may wait for its reset.
+  const spent=exhaustedAgents(data).filter(name=>!data.available.includes(name)&&(!data.remote||name===previous))
+  const choices=[...data.available,...spent]
+  const choiceText=name=>spent.includes(name)?uiLabel(name+' · 한도 소진'):name
+  if(Array.from(select.options).slice(4).map(o=>o.text).join()!==choices.map(choiceText).join()){
     while(select.options.length>4)select.remove(4)
-    for(const name of data.available)select.add(new Option(name,name))
-    select.value=data.available.includes(previous)||['Auto','Review','Parallel','Discuss'].includes(previous)?previous:'Auto'
+    for(const name of choices)select.add(new Option(choiceText(name),name))
+    select.value=choices.includes(previous)||['Auto','Review','Parallel','Discuss'].includes(previous)?previous:'Auto'
   }
   const off=data.routingPolicy?.auto===false
   for(const option of Array.from(select.options).slice(0,4))option.disabled=off
   select.options[1].disabled=off||data.order.length<2
   if(select.value==='Review'&&select.options[1].disabled)select.value='Auto'
-  if(off&&!data.available.includes(select.value)){
-    select.value=data.available.includes(data.mainChat?.name)?data.mainChat.name:data.available[0]||''
+  if(off&&!choices.includes(select.value)){
+    select.value=data.available.includes(data.mainChat?.name)?data.mainChat.name:choices[0]||''
   }
   context=data
+  renderLimitNotice()
   if(select.value!==previous)chooseMode()
   preview()
   $('#aggregate').replaceChildren()
@@ -1258,9 +1313,11 @@ function draw(data){
         reason.className='detail-note detail-reason'
       }
     }
+    const limited=j.status==='대기열'&&j.waiting==='limit'
+    if(limited)element(card,'p',waitReasonText(j.waiting,data.limits,j)).className='detail-note'
     if(j.status==='대기열'&&!data.remote){
       if(isQueuedForRestart(j,data.restart))element(card,'p',uiLabel('재시작 후 시작됩니다.')).className='detail-note'
-      if(j.when)element(card,'p','예약 시각 · '+new Date(j.when).toLocaleString('ko'))
+      if(j.when&&!limited)element(card,'p','예약 시각 · '+new Date(j.when).toLocaleString('ko'))
       const actions=element(card,'section','')
       actions.className='actions'
       const cancel=element(actions,'button',uiLabel('대기 취소'))
@@ -1529,6 +1586,7 @@ function requireKey(){
   lastProject=undefined
   seenJobs.clear()
   context=undefined
+  setLimitNotice(null)
   $('#menuToggle').hidden=true
   $('#newThread').hidden=true
   $('#pageName').textContent=''
@@ -1677,12 +1735,15 @@ function showErrorToast(msg){
     errorTimer=setTimeout(()=>{if(el.textContent===msg)el.textContent='';errorTimer=null},6000)
   }
 }
-async function post(path,body,onError,resend=false){
+// `accepted` runs once the server takes the request, also when a refused one is sent again later.
+// `lost` runs when it is unknown whether the request arrived.
+async function post(path,body,onError,resend=false,{accepted,lost}={}){
   if(sending)return
   sending=true
   let ok=false
   showErrorToast('')
   let tracked=''
+  const original=body
   const untrack=()=>{
     if(!tracked)return
     // Whether it arrived is unknown until the server is asked.
@@ -1709,20 +1770,34 @@ async function post(path,body,onError,resend=false){
       ...headers()},body:JSON.stringify(body)})
     if(r.status===401){untrack();requireKey();return false}
     if(!r.ok){
+      if(r.status>=500||r.status===408)lost?.()
       // A refusal already has an answer on screen. Only a resend keeps its copy.
       if(tracked&&!resend&&r.status<500&&r.status!==408){
         requestsInFlight.delete(tracked)
         closeRequests([tracked])
         tracked=''
       }else untrack()
-      if(onError){onError(await r.json().catch(()=>({})));return false}
+      let read
+      const failure=()=>read??=r.json().catch(()=>({}))
+      if(path==='/jobs'&&r.status===409){
+        const answer=await failure()
+        if(answer.error==='exhausted'){
+          const refusal=limitRefusal(answer)
+          setLimitNotice({...refusal,projectId:original.projectId||context?.projectId,prompt:original.prompt,body:original,
+            // The copy kept for sending again would otherwise start the same request twice.
+            accepted:resend?()=>{closeRequests([original.requestId]);accepted?.()}:accepted})
+          onError?.({...answer,reason:[refusal.title,...refusal.lines].join(' ')})
+          return false
+        }
+      }
+      if(onError){onError(await failure());return false}
       if(r.status===503){
         const error=await r.json().catch(()=>({}))
         showErrorToast(uiLabel(error.reason||'서버 재시작이 예정되어 있습니다. 재시작 후 다시 요청해 주세요.'))
         return false
       }
       if(path==='/jobs'&&(body.continueFrom||body.ignoreReserve||resend)){
-        const error=await r.json().catch(()=>({}))
+        const error=await failure()
         if(error.reason){showErrorToast(uiLabel(error.reason));return false}
       }
       if(path==='/reaction'){
@@ -1734,12 +1809,19 @@ async function post(path,body,onError,resend=false){
     }
     if(path==='/jobs')pendingSubmission.reset()
     ok=true
-    if(tracked){
-      const id=tracked
-      let jobId
+    const id=tracked
+    if(id){
       sentRequests.confirm(id)
       sentRequests.replaceCopies(body)
-      try{jobId=(await r.json())?.id}catch{}
+    }
+    let answer
+    if(path==='/jobs'){
+      try{answer=await r.json()}catch{}
+      setLimitNotice(answer?.reserved?{...limitReservation(answer.reserved),
+        projectId:original.projectId||context?.projectId,prompt:original.prompt}:null)
+    }
+    if(id){
+      const jobId=answer?.id
       if(jobId)sentRequests.confirm(id,jobId)
       requestsInFlight.delete(id)
       requestStates.set(id,'accepted')
@@ -1749,10 +1831,15 @@ async function post(path,body,onError,resend=false){
     }
     return true
   }catch{
+    if(!ok)lost?.()
     untrack()
     if(onError){onError({reason:'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.'});return false}
     showErrorToast(uiLabel(path==='/jobs'&&body.requestId?'응답을 받지 못했습니다. 최근 작업을 확인하세요. 같은 탭에서 동일한 요청을 다시 보내면 중복 접수를 방지합니다.':'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.'))}
-  finally{sending=false;refresh(ok)}
+  finally{
+    sending=false
+    refresh(ok)
+    if(ok)accepted?.()
+  }
 }
 async function rerunWithoutReserve(job){
   if(!context||!canSubmitJobs(context)||isRerunBlocked(context,job))return false
@@ -1894,19 +1981,22 @@ function init(){
       when:queue?when:undefined,
       defaultLlm:defaultLlm||undefined
     }).expected:null
-    if(await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...(defaultLlm?{defaultLlm}:{}),...(expected?{expected}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair})){
+    await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...(defaultLlm?{defaultLlm}:{}),...(expected?{expected}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair},undefined,false,{accepted(){
       const currentSession=$('#session').value.trim()||'기본'
       if(currentSession===targetSession&&context?.projectId===targetProject){
         // Keep anything typed while the server was answering.
         if($('#compose textarea').value.trim()===prompt)$('#compose textarea').value=''
         if($('#when'))$('#when').value=''
       }
-      if(designId)detach()
+      if(designId&&attached(targetProject)===designId)detach()
       const EventCtor=window.CustomEvent||window.Event
       $('#compose').dispatchEvent(new EventCtor('anthias:submitted',{detail:{session:targetSession,projectId:targetProject,prompt,attachments}}))
       preview()
-    }
+    }})
   }
+  $('#limitSwitch').onclick=()=>sendLimitChoice({agent:$('#limitAlternative').value})
+  $('#limitReserve').onclick=()=>sendLimitChoice({reserve:true})
+  $('#limitClose').onclick=()=>setLimitNotice(null)
   for(const button of document.querySelectorAll('[data-grant]')){
     button.onclick=()=>{
       const action=button.dataset.grant

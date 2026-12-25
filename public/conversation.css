@@ -814,6 +814,21 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
   #restartBanner:not([hidden]){padding:10px 14px;font-size:13px}
   #cancelRestart{min-height:44px}
 }
+#limitNotice:not([hidden]){display:grid;gap:10px;flex:none;max-height:min(320px,46dvh);overflow:auto;overscroll-behavior:contain;padding:12px 20px;background:var(--warn-bg);border-bottom:1px solid color-mix(in srgb,var(--warn-text) 24%,transparent);color:var(--ink);font-size:14px;line-height:1.5;min-width:0}
+#limitNotice[data-kind=reserved]{background:var(--mist);border-bottom-color:var(--line)}
+#limitText{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;word-break:keep-all}
+#limitTitle{margin:0;font-size:14px;font-weight:650;color:var(--warn-text)}
+#limitNotice[data-kind=reserved] #limitTitle{color:var(--ink)}
+#limitPrompt{font-size:13px;color:var(--quiet)}
+#limitLines{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+#limitNotice .actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+#limitNotice button,#limitAlternative{flex:0 1 auto;max-width:100%;min-width:44px;min-height:36px;padding:6px 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--brand);background:var(--paper);border:1px solid var(--line);white-space:normal}
+#limitNotice button:focus-visible,#limitAlternative:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#limitNotice button:disabled,#limitAlternative:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:760px){
+  #limitNotice:not([hidden]){padding:10px 14px}
+  #limitNotice button,#limitAlternative{min-height:44px}
+}
 #jobs .detail-dirty-start{margin:10px 0 0;padding:8px 12px;border-radius:10px;background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn-text) 24%,transparent);color:var(--warn-text);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
 #jobs .detail-assignment-diff{margin:10px 0 0;padding:8px 12px;border-radius:10px;background:var(--mist);border:1px solid var(--line);color:var(--ink);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
 #jobs .detail-reactions{display:grid;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);min-width:0}

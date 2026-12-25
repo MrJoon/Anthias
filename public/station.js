@@ -1,6 +1,7 @@
 import {label as tr} from './language.js'
 import {statusLabel} from './allocation.js'
 import {authorized} from './auth.js'
+import {limitRefusal} from './conductor.js'
 export const approvalImpact=({compact=false}={})=>tr(compact
   ?'승인하면 별도 작업 복사본에서 실행합니다. 원본은 반영할 때 바뀝니다.'
   :'승인하면 별도 작업 복사본에서 AI가 실행합니다. 원본 코드는 변경 비교 후 직접 반영할 때만 바뀝니다.')
@@ -47,6 +48,10 @@ async function api(path,body){
     if(r.status===503){
       const error=await r.json().catch(()=>({}))
       throw Error(error.reason||'서버 재시작이 예정되어 있습니다. 재시작 후 다시 요청해 주세요.')
+    }
+    if(r.status===409&&path==='/jobs'){
+      const answer=await r.json().catch(()=>({}))
+      if(answer.error==='exhausted'){const {title,lines}=limitRefusal(answer);throw Error([title,...lines].join(' '))}
     }
     throw Error(({403:'권한이나 확인 암호를 확인하세요.',409:'작업 상태와 프로젝트의 최신 변경을 확인하세요.',422:path==='/capture'?'Chrome과 미리보기 서버 실행 여부를 확인하세요.':'입력값, 선행 작업, 필요한 도구 설치와 연결 상태를 확인하세요.',428:'확인 취소'})[r.status]||'입력값과 연결 상태를 확인하세요.')
   }

@@ -5,7 +5,8 @@ export function createRestart({pending,shutdown,clock=Date.now,setTimer=setTimeo
   let held,scheduledAt,deadline,timer
 
   // A queued job reserved for after the deadline cannot start in time. It stays queued for the new process.
-  const due=job=>!(job.status==='대기열'&&job.when>deadline)
+  // Neither does one waiting for quota: each check only moves it five minutes on, until the deadline is spent.
+  const due=job=>!(job.status==='대기열'&&(job.when>deadline||job.waiting==='limit'))
   const waiting=()=>[...held].filter(due).length
 
   function state(){

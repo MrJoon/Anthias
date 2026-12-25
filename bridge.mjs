@@ -11,6 +11,7 @@ import {heldLine} from './public/detail.js'
 import {evaluateQuality} from './verify.js'
 import {agents} from './providers/index.js'
 import {failureGuidance} from './failure-guidance.js'
+import {limitLabel,waitText} from './exhaustion.js'
 
 const AI_NAMES=Object.keys(agents)
 const MODES=['Discuss','Auto','Review','Parallel','Chat']
@@ -20,7 +21,7 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
          [--work <유형> --result pass|fail [--model <모델>]] (직접 한 작업의 결과를 배정 학습에 기록)
          [--decision <텍스트>]... [--issue <텍스트>]... [--resolve <#ID|텍스트>]... [--no-timeline] [--json]
   ask    [--url <주소>] [--session <이름>] [--mode ${MODES.join('|')}] [--timeout <초>] [--continue [ID]]
-         [--repair] [--recover] [--quiet-dirty] [--ignore-reserve [이름,...]] [--json] <요청...>
+         [--repair] [--recover] [--quiet-dirty] [--ignore-reserve [이름,...]] [--reserve-on-limit] [--json] <요청...>
          --repair: 신뢰하는 프로젝트에서 npm test를 실행하고 실패 시 한 번 수정 후 재검사합니다(꼼꼼은 최대 두 번).
          --recover: 서버 재시작 시 복구 가능한 작업을 복구 대기 상태로 두고 한 번 자동 재개합니다.
          두 옵션은 기본 꺼짐이며 --continue에도 적용됩니다. 새 개발 작업은 --mode Auto, Review 또는 Parallel을 지정하세요.
@@ -29,11 +30,13 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
          --ignore-reserve: 이 작업에서만 해당 AI의 보존 한도를 무시합니다. 이름이 없으면 사용 가능한 모든 AI에 적용합니다.
          바로 뒤 인수가 AI 이름(${AI_NAMES.join(', ')})만 쉼표로 이은 목록일 때만 이름으로 읽고, 아니면 요청 내용으로 봅니다.
          --ignore-reserve=이름,... 형식은 항상 이름으로 읽습니다. 요청이 AI 이름으로 시작하면 이 형식이나 -- 로 구분하세요.
+         --reserve-on-limit: AI 사용량이 소진되었을 때 거절 대신 리셋 시각에 자동 실행되도록 예약합니다.
   sessions           대화의 상태와 최근 작업 ID 보기
   status <작업 ID>   담당 AI, 단계, 대기 이유, 빠진 AI와 해결 방법, 미충족 수, 중단 원인과 다음 행동 보기
   wait   <작업 ID> [--timeout <초>] [--json]   작업이 끝날 때까지 기다리기
          ask와 wait의 종료 코드 3: 브리지 대기 시간(--timeout)만 초과했습니다. 서버 작업은 중단되지 않습니다.
          작업 실패, 서버의 시간 종료, 연결 오류는 종료 코드 1입니다.
+  cancel <작업 ID> [--json]   대기열·한도 리셋 예약 작업 취소하기
   diff   <작업 ID> [--lane <번호>]   작업이 만든 변경과 검증 결과 보기 (--lane은 나눠 진행한 레인 하나의 패치)
   apply  <작업 ID> [--accept-unmet]   확인한 변경을 원본에 반영 (커밋하지 않음)
          --accept-unmet: 미충족 검토 항목을 직접 확인했으면 그대로 반영합니다(웹의 '그래도 반영'과 같음).
@@ -51,7 +54,7 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
 const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project','lane','note','wait'])
 const MULTI_FLAGS=new Set(['decision','issue','resolve'])
 const LOCAL_ASK_FLAGS=['repair','recover']
-const ASK_FLAGS=[...LOCAL_ASK_FLAGS,'quiet-dirty']
+const ASK_FLAGS=[...LOCAL_ASK_FLAGS,'quiet-dirty','reserve-on-limit']
 const RESTART_FLAGS=['now','cancel']
 const BOOL_FLAGS=new Set(['json','no-timeline','clear','help','accept-unmet',...ASK_FLAGS,...RESTART_FLAGS])
 // While shutting down, the old server still answers for up to 6.5 seconds and no longer reports the reservation.
@@ -141,13 +144,75 @@ function projectAt(projects,path,parents=false){
   }
 }
 const lastJob=jobs=>jobs.reduce((recent,job)=>!recent||job.date>recent.date?job:recent,null)
-const waitingReason=job=>job.status==='승인 대기'?'approval':job.status==='복구 대기'?'recovery':
-  job.status==='대기열'?(job.when>Date.now()?'scheduled':job.waiting||'queue'):null
+const waitingReason=(job,now=Date.now())=>job.status==='승인 대기'?'approval':job.status==='복구 대기'?'recovery':
+  job.status==='대기열'?(job.waiting==='limit'||(!job.waiting&&job.limitWait)?'limit':job.when>now?'scheduled':job.waiting||'queue'):null
 const waitingLabel={approval:'승인 필요',recovery:'재시작 후 복구',scheduled:'예약 시간 대기',
-  session:'같은 대화의 작업',project:'프로젝트 실행 한도',server:'서버 실행 한도',queue:'순서 대기'}
+  limit:'사용량 리셋 대기',session:'같은 대화의 작업',project:'프로젝트 실행 한도',server:'서버 실행 한도',queue:'순서 대기'}
 const unmetCount=job=>(job.quality?.evidence?.verdicts??evaluateQuality(job).evidence.verdicts).filter(v=>v.status==='미충족').length
 
 const waitCommand=id=>'node bridge.mjs wait '+id
+const cancelCommand=id=>'node bridge.mjs cancel '+id
+const knownTime=at=>Number.isFinite(at)&&at>0?at:null
+
+function limitWaitText(info,now){
+  if(!info||typeof info!=='object')return ''
+  const resetAt=knownTime(info.resetAt)
+  const nextCheckAt=knownTime(info.nextCheckAt)??resetAt
+  return waitText({agent:info.agent||'',reason:info.reason,windows:Array.isArray(info.windows)?info.windows:[],resetAt,nextCheckAt},now)
+}
+
+function waitingTextOf(job,reason,now){
+  if(reason==='limit'){
+    if(typeof job.waitingText==='string'&&job.waitingText.trim())return job.waitingText.trim()
+    if(job.limitWait)return limitWaitText(job.limitWait,now)
+    return waitingLabel.limit
+  }
+  return waitingLabel[reason]||reason||''
+}
+
+function exhaustedText(data,now){
+  const list=Array.isArray(data?.exhausted)?data.exhausted.filter(e=>e&&typeof e==='object'):[]
+  const lines=[]
+  if(list.length){
+    lines.push(list.every(e=>e.reason==='reserved')?'보존 한도 때문에 요청을 시작할 수 없습니다.':'사용량이 소진되어 요청을 시작할 수 없습니다.')
+    for(const item of list){
+      const label=limitLabel({agent:item.agent||'',reason:item.reason,windows:Array.isArray(item.windows)?item.windows:[]})
+      const resetAt=knownTime(item.resetAt)
+      const when=resetAt?clockTime(resetAt,now)+' 이후 다시 사용 가능':'리셋 시각 미확인'
+      lines.push(`- ${label} · ${when}`)
+    }
+  }else{
+    const message=typeof data?.message==='string'&&data.message.trim()?data.message.trim():''
+    lines.push(message||'사용량이 소진되어 요청을 시작할 수 없습니다.')
+    const resetAt=knownTime(data?.resetAt)
+    if(resetAt)lines.push('- 다시 쓸 수 있는 시각: '+clockTime(resetAt,now))
+    else if(!message)lines.push('- 리셋 시각 미확인')
+  }
+  const alternatives=Array.isArray(data?.alternatives)?data.alternatives.filter(a=>typeof a==='string'&&a.trim()):[]
+  lines.push(alternatives.length?'지금 쓸 수 있는 다른 AI: '+alternatives.join(', '):'지금 쓸 수 있는 다른 AI가 없습니다.')
+  if(data?.reservable)lines.push('리셋 후 실행을 예약하려면 --reserve-on-limit 옵션으로 다시 요청하세요.')
+  return lines.join('\n')
+}
+
+function reservedScheduleText(reserved,now){
+  const resetAt=knownTime(reserved?.resetAt)
+  const nextCheckAt=knownTime(reserved?.nextCheckAt)
+  if(resetAt&&nextCheckAt&&nextCheckAt!==resetAt)return `${clockTime(resetAt,now)} 리셋 예정 (다음 확인 ${clockTime(nextCheckAt,now)})`
+  if(resetAt)return clockTime(resetAt,now)
+  if(nextCheckAt)return `리셋 시각 미확인 (첫 확인 ${clockTime(nextCheckAt,now)})`
+  return '리셋 시각 미확인'
+}
+
+function reservedText(id,reserved,now){
+  const detail=typeof reserved?.message==='string'&&reserved.message.trim()?reserved.message.trim():limitWaitText(reserved,now)
+  const lines=[`[예약됨] 사용량 리셋 후 실행되도록 예약했습니다 · ${id}`]
+  if(detail)lines.push('대기 이유 · '+detail)
+  lines.push(`예약 시각 · ${reservedScheduleText(reserved,now)} · 쓸 수 있을 때까지 5분마다 다시 확인합니다.`)
+  lines.push('상태 확인: node bridge.mjs status '+id)
+  lines.push('완료 기다리기: '+waitCommand(id))
+  lines.push('예약 취소: '+cancelCommand(id))
+  return lines.join('\n')
+}
 const actionLabels=new Map([
   ['retry','다시 실행'],['continue','이어하기'],['raise-budget','예산 늘려 계속'],
   ['switch-agent','다른 AI로 실행'],['check-connection','연결 검사']
@@ -170,11 +235,15 @@ function retryCommand(job){
   return [...args,'-- "<기존 요청 내용>"'].join(' ')
 }
 
-function jobStatus(job,worker){
+function jobStatus(job,worker,now=Date.now()){
   const steps=(job.steps||[]).filter(s=>s.status==='실행 중')
   if(!steps.length&&job.steps?.length)steps.push(job.steps.at(-1))
+  const waiting=waitingReason(job,now)
+  const waitingText=waiting==='limit'?waitingTextOf(job,waiting,now):undefined
   const status={id:job.id,projectId:job.projectId,session:job.session||'기본',status:job.status,label:statusLabel(job),mode:job.mode,
-    steps:steps.map(({name,role,status})=>({name,role,status})),waiting:waitingReason(job),unmet:unmetCount(job)}
+    steps:steps.map(({name,role,status})=>({name,role,status})),waiting,
+    ...(waitingText?{waitingText}:{}),...(job.limitWait?{limitWait:job.limitWait}:{}),
+    unmet:unmetCount(job)}
   for(const key of ['excluded','held'])if(listed(job[key]).length)status[key]=job[key]
   if(job.note)status.note=job.note
   if(RUNNING.has(job.status))return {...status,command:waitCommand(job.id)}
@@ -230,7 +299,7 @@ function holdText(job,hold){
   return [...lines,'레인별 패치 보기: node bridge.mjs diff '+job.id+' --lane <번호>'].join('\n')
 }
 
-function sessionList(state){
+function sessionList(state,now=Date.now()){
   const groups=new Map()
   for(const job of state.jobs||[]){
     const name=job.session||'기본'
@@ -247,7 +316,8 @@ function sessionList(state){
     if(jobs.some(job=>job.status==='승인 대기')||result&&['보완 필요','검토 필요'].includes(statusLabel(result))||
        ['실패','검증 실패'].includes(lastJob(jobs)?.status))states.push('확인 필요')
     if(result)states.push('반영 대기')
-    return {session,status:states[0]||lastJob(jobs)?.status||'기록 없음',states,recentId:lastJob(jobs)?.id??null}
+    const limitWaits=[...new Set(jobs.filter(job=>waitingReason(job,now)==='limit').map(job=>waitingTextOf(job,'limit',now)).filter(Boolean))]
+    return {session,status:states[0]||lastJob(jobs)?.status||'기록 없음',states,...(limitWaits.length?{waitingText:limitWaits.join('; ')}:{}),recentId:lastJob(jobs)?.id??null}
   })
 }
 const restartText=({deadline,running})=>running
@@ -268,6 +338,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   if(worker&&['ask','apply','open'].includes(command))return fail('Anthias가 실행한 작업 안에서는 새 작업을 맡기거나 반영할 수 없습니다. 직접 처리하세요.',2)
   if(worker&&command==='restart')return fail('Anthias가 실행한 작업 안에서는 서버를 재시작할 수 없습니다. 작업이 끝난 뒤 직접 실행하세요.',2)
   if(worker&&command==='grade')return fail('Anthias가 실행한 작업은 결과를 직접 채점할 수 없습니다.',2)
+  if(worker&&command==='cancel')return fail('Anthias가 실행한 작업 안에서는 대기 작업을 취소할 수 없습니다. 직접 처리하세요.',2)
 
   const targetUrl=args.url||baseUrl
   let origin,isLoopback=false
@@ -297,7 +368,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     let data={}
     try{data=await res.json()}catch{}
     if(res.status===401&&data.local)throw Object.assign(Error('로컬 인증 키가 맞지 않습니다. 서버를 실행한 사용자 계정에서 다시 실행하세요.'),{status:401})
-    if(!res.ok)throw Object.assign(Error(typeof data?.reason==='string'&&data.reason?data.reason:'요청 실패 '+path+' ('+res.status+')'),{status:res.status,code:data?.error})
+    if(!res.ok)throw Object.assign(Error(typeof data?.reason==='string'&&data.reason?data.reason:'요청 실패 '+path+' ('+res.status+')'),{status:res.status,code:data?.error,data})
     return data
   }
 
@@ -345,11 +416,23 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
 
   async function waitForJob(id,timeout,job){
     const deadline=now()+timeout*1000
+    let shownWait
     for(;;){
       job??=(await request('/state')).jobs?.find(j=>j.id===id)
       if(!job)throw Error('작업을 찾을 수 없습니다. ('+id+')')
       if(!RUNNING.has(job.status))break
-      if(now()>=deadline)return fail('브리지 대기 시간 초과 · 작업은 서버에서 계속 실행 중입니다. 이어서 기다리기: '+waitCommand(id),3)
+      const reason=waitingReason(job,now())
+      const waitLine=reason==='limit'?waitingTextOf(job,reason,now()):''
+      if(waitLine&&waitLine!==shownWait){
+        shownWait=waitLine
+        stderr.write('대기 이유 · '+waitLine+'\n')
+      }
+      if(now()>=deadline){
+        const message=waitLine
+          ?`브리지 대기 시간 초과 · ${waitLine}. 작업은 서버에서 대기 중입니다. 이어서 기다리기: ${waitCommand(id)} · 취소: ${cancelCommand(id)}`
+          :'브리지 대기 시간 초과 · 작업은 서버에서 계속 실행 중입니다. 이어서 기다리기: '+waitCommand(id)
+        return fail(message,3)
+      }
       job=undefined
       await sleep(Math.min(pollMs,Math.max(0,deadline-now())))
     }
@@ -416,7 +499,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   if(!session||session.length>60)return fail('세션 이름은 1~60자여야 합니다.',2)
   const memoryPath='/sessions/memory?session='+encodeURIComponent(session)
 
-  const idCommand=['diff','apply','status','wait','grade'].includes(command)
+  const idCommand=['diff','apply','status','wait','cancel','grade'].includes(command)
   const timeout=args.timeout===undefined?180:Number(args.timeout)
   if(idCommand&&!JOB_ID.test(rest[0]||''))return fail('작업 ID가 필요합니다.\n'+USAGE,2)
   if(args.lane!==undefined&&(command!=='diff'||!/^[1-9]\d{0,2}$/.test(args.lane)))return fail('--lane은 diff에서 1 이상의 레인 번호와 함께 사용하세요.',2)
@@ -435,7 +518,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     if(!isLoopback)return fail('grade는 이 PC의 로컬 주소에서만 사용할 수 있습니다.',2)
     if(!['pass','fail'].includes(args.result))return fail('--result는 pass 또는 fail이어야 합니다.',2)
   }
-  if(!['pull','sync','diff','apply','status','wait','grade','sessions','ask','memory','open','restart'].includes(command))return fail('알 수 없는 명령: '+command+'\n'+USAGE,2)
+  if(!['pull','sync','diff','apply','status','wait','cancel','grade','sessions','ask','memory','open','restart'].includes(command))return fail('알 수 없는 명령: '+command+'\n'+USAGE,2)
   const prompt=rest.join(' ').trim()
   const mode=args.mode||(args.continue?'Auto':'Discuss')
   if(command==='ask'){
@@ -459,10 +542,10 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     const state=selected===initial.projectId?initial:await request('/state')
 
     if(command==='sessions'){
-      const sessions=sessionList(state)
+      const sessions=sessionList(state,now())
       if(args.json)print(JSON.stringify(sessions,null,2))
       else if(!sessions.length)print('저장된 대화가 없습니다.')
-      else for(const item of sessions)print(`${item.session} · ${item.states.join(' / ')||item.status} · ${item.recentId||'-'}`)
+      else for(const item of sessions)print([item.session,item.states.join(' / ')||item.status,item.waitingText,item.recentId||'-'].filter(Boolean).join(' · '))
       return 0
     }
     if(command==='pull'){
@@ -510,21 +593,40 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
         else print(`채점을 기록했습니다 · ${args.result==='pass'?'통과':'실패'} · ${id}`)
         return 0
       }
+      if(command==='cancel'){
+        if(args.project!==undefined)await findJob(id,state)
+        else if(!state.jobs?.some(j=>j.id===id)&&!state.remote){
+          let location
+          try{location=await request('/jobs/project/'+id)}catch(error){if(error.status!==404)throw error}
+          if(location)selected=location.projectId
+        }
+        try{await request('/queue/cancel',{id})}
+        catch(error){
+          if(error.status===404)return fail('취소할 수 있는 대기 작업이 아닙니다. ('+id+')')
+          if(error.status===403)return fail('대기 작업은 이 PC나 소유자 기기에서만 취소할 수 있습니다.')
+          throw error
+        }
+        if(args.json)print(JSON.stringify({id,status:'취소됨'},null,2))
+        else print('대기 작업을 취소했습니다 · '+id)
+        return 0
+      }
       const job=await findJob(id,state)
       if(command==='wait')return await waitForJob(id,timeout,job)
       if(command==='status'){
-        const status=jobStatus(job,worker)
+        const at=now()
+        const status=jobStatus(job,worker,at)
         const hold=isHeld(job)?job.hold??(await heldChange(job)).hold:undefined
         if(args.json)print(JSON.stringify(isHeld(job)?{...status,note:job.note||'',hold}:status,null,2))
         else{
           print(`[${status.label}] ${status.session} · ${status.mode||'-'} · ${id} · 미충족 ${status.unmet}건`)
           for(const step of status.steps)print(`- ${step.name||'-'} · ${step.role||'-'} · ${step.status}`)
-          if(status.waiting)print('대기 이유 · '+(waitingLabel[status.waiting]||status.waiting))
-          for(const line of excludedLines(job,now()))print(line)
+          if(status.waiting)print('대기 이유 · '+waitingTextOf(job,status.waiting,at))
+          for(const line of excludedLines(job,at))print(line)
           // Guidance and held tasks already explain themselves below.
           if(status.note&&!status.guidance&&!isHeld(job))print('참고: '+status.note)
           if(status.guidance?.reason)print('원인 · '+status.guidance.reason)
           if(status.command)print((status.guidance?'다시 실행 예시':'이어서 기다리기')+': '+status.command)
+          if(job.status==='대기열'&&status.waiting==='limit')print('예약 취소: '+cancelCommand(id))
           if(status.webActions?.length)print('웹 화면에서 할 수 있는 일 · '+status.webActions.map(id=>actionLabels.get(id)).join(', '))
           if(isHeld(job))print(holdText(job,hold))
         }
@@ -590,18 +692,26 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
         if(!ignored.length)return fail('보존 한도를 무시할 수 있는 AI가 없습니다. 사용 가능한 AI가 있는지 확인하세요.')
         body.ignoreReserve=ignored
       }
+      if(args['reserve-on-limit'])body.reserveOnLimit=true
       const warning=dirtyWarning(body,state.sourceDirty,args['quiet-dirty'])
       if(warning)stderr.write(warning+'\n')
-      let id
-      try{({id}=await request('/jobs',body))}
+      let created
+      try{created=await request('/jobs',body)}
       catch(error){
+        if(error.code==='exhausted')return fail(exhaustedText(error.data,now()))
         const unknown=error.code==='invalid_ignore_reserve'?ignored?.filter(name=>!state.available?.includes(name)):[]
         if(!unknown?.length)throw error
         return fail('--ignore-reserve에 사용할 수 없는 AI 이름이 있습니다: '+unknown.join(', ')+'\n사용 가능한 AI: '+(state.available?.join(', ')||'없음'))
       }
+      const {id,reserved}=created
       if(!id)return fail('작업 ID를 받지 못했습니다.')
       stderr.write('작업 ID: '+id+'\n')
       if(ignored)stderr.write('이 작업에서만 보존 한도 무시: '+ignored.join(', ')+'\n')
+      if(reserved&&typeof reserved==='object'){
+        if(args.json)print(JSON.stringify({id,status:created.status||'대기열',reserved},null,2))
+        else print(reservedText(id,reserved,now()))
+        return 0
+      }
       return await waitForJob(id,timeout)
     }
 

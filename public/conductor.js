@@ -1,6 +1,7 @@
 import {authorized} from './auth.js'
 import {models, efforts} from './planner.js'
 import {forecast} from './routing.js'
+import {label as tr} from './language.js'
 
 const REMOTE_DEFAULT_KEY = 'anthias:default-llm:v1'
 let memoryRemoteDefault = null
@@ -114,8 +115,117 @@ export function restartBannerText(restart) {
     : `재시작 예약됨 · 작업 ${running}개 끝나면 재시작`
 }
 
+const LIMIT_WINDOWS = {five: '5시간', week: '주간', plan: '요금제'}
+const windowNames = limit => (Array.isArray(limit?.windows) ? limit.windows : [])
+  .map(w => LIMIT_WINDOWS[w?.window]).filter(Boolean).join('·')
+const agentOf = limit => typeof limit?.agent === 'string' ? limit.agent.trim() : ''
+
+// A weekly reset can be days away, so any day but today is shown with its date.
+export function resetTime(ms, now = Date.now()) {
+  const clock = formatLocalTime(ms)
+  if (!clock) return ''
+  const date = new Date(ms)
+  return date.toDateString() === new Date(now).toDateString()
+    ? clock
+    : `${date.getMonth() + 1}월 ${date.getDate()}일 ${clock}`
+}
+
+function limitName(limit) {
+  const windows = windowNames(limit)
+  const kind = limit.reason === 'reserved' ? '보존 한도' : windows ? '한도' : '사용 한도'
+  return [agentOf(limit), windows, kind].filter(Boolean).join(' ')
+}
+
+// Why a queued task is still waiting for quota, built from the values the server sends.
+export function limitWaitText(wait, now = Date.now()) {
+  if (!wait || typeof wait !== 'object') return tr('사용량 리셋 대기')
+  // The first check can be later than the reset, when the user chose the start time.
+  const late = wait.attempts === 0 && wait.nextCheckAt > wait.resetAt && Number.isFinite(wait.resetAt)
+  const reset = resetTime(late ? wait.nextCheckAt : wait.resetAt, now)
+  const when = !reset ? '리셋 시각 미확인 · 5분마다 확인'
+    // A later reading can move the reset past the next check.
+    : wait.nextCheckAt < wait.resetAt ? `${reset} 리셋 예정 · 5분마다 확인`
+      : `${reset} 이후 5분마다 확인`
+  return ['사용량 리셋 대기', limitName(wait), ...when.split(' · ')].map(tr).join(' · ')
+}
+
+function limitSentence(limit) {
+  const agent = agentOf(limit), windows = windowNames(limit)
+  if (!agent) return ''
+  return tr(limit.reason === 'reserved'
+    ? `${agent}의 ${windows ? windows + ' ' : ''}잔여량이 보존 한도에 도달했습니다.`
+    : `${agent}의 ${windows || '사용'} 한도가 소진되었습니다.`)
+}
+
+const futureTime = (ms, now) => ms > now ? resetTime(ms, now) : ''
+const agentNames = list => [...new Set((Array.isArray(list) ? list : []).filter(n => typeof n === 'string' && n.trim()))]
+
+// What to show for a request the server refused because of quota.
+export function limitRefusal(answer, now = Date.now()) {
+  const limits = (Array.isArray(answer?.exhausted) ? answer.exhausted : []).filter(agentOf)
+  const reservable = answer?.reservable === true
+  const alternatives = agentNames(answer?.alternatives)
+  const lines = limits.map(limit => {
+    const reset = futureTime(limit.resetAt, now)
+    return [
+      limitSentence(limit),
+      tr(reset ? `${reset} 이후 다시 쓸 수 있습니다.` : '리셋 시각을 알 수 없습니다.'),
+      !reset && reservable ? tr('예약하면 5분마다 확인합니다.') : '',
+    ].filter(Boolean).join(' ')
+  })
+  lines.push(tr(alternatives.length
+    ? '지금 쓸 수 있는 다른 AI: ' + alternatives.join(', ')
+    : '지금 쓸 수 있는 다른 AI가 없습니다.'))
+  return {
+    title: tr(limits.length && limits.every(l => l.reason === 'reserved')
+      ? '보존 한도 때문에 요청을 시작하지 못했습니다.'
+      : '사용량이 소진되어 요청을 시작하지 못했습니다.'),
+    lines,
+    alternatives,
+    reservable,
+  }
+}
+
+// What to show for a request that was accepted but waits for quota.
+export function limitReservation(reserved, now = Date.now()) {
+  const first = futureTime(reserved?.nextCheckAt, now)
+  // The first check can be later than the reset, when the user chose the start time.
+  const reset = futureTime(reserved?.resetAt, now) && (reserved.nextCheckAt > reserved.resetAt ? first : resetTime(reserved.resetAt, now))
+  return {
+    title: tr('사용량이 리셋되면 시작하도록 예약했습니다.'),
+    lines: [
+      limitSentence(reserved),
+      reset ? tr(`${reset} 이후 5분마다 확인합니다.`)
+        : [tr('리셋 시각을 알 수 없어 5분마다 확인합니다.'), first && tr(`첫 확인은 ${first}입니다.`)].filter(Boolean).join(' '),
+    ].filter(Boolean),
+  }
+}
+
+// The refused request again, for another AI or to wait for the reset. The model and the expected
+// assignee belonged to the first choice, and a new request needs its own ID.
+export function limitRetryBody(body, {agent = '', reserve = false} = {}) {
+  const {requestId, reserveOnLimit, expected, ...rest} = body
+  return {
+    ...rest,
+    ...(agent ? {mode: agent, model: ''} : {}),
+    ...(reserve ? {reserveOnLimit: true} : {}),
+  }
+}
+
+// AIs that could work again after a reset. Remote sessions see quota readings but not the provider list.
+export function exhaustedAgents(state) {
+  if (Array.isArray(state?.providers)) {
+    return state.providers.filter(p => p?.installed !== false && p?.enabled !== false && p?.status === '한도 소진').map(p => p.name)
+  }
+  const available = Array.isArray(state?.available) ? state.available : []
+  return Object.entries(state?.quota || {})
+    .filter(([name, q]) => !available.includes(name) &&
+      [q?.five, q?.week, q?.planRemaining].some(v => Number.isFinite(v) && v <= 0))
+    .map(([name]) => name)
+}
+
 export function isQueuedForRestart(job, restart) {
-  if (!restart || job?.status !== '대기열') return false
+  if (!restart || job?.status !== '대기열' || job.waiting === 'limit') return false
   if (Number.isFinite(job.date) && Number.isFinite(restart.scheduledAt) && job.date >= restart.scheduledAt) return true
   return !job.waiting && !(job.when > Date.now())
 }
@@ -123,6 +233,7 @@ export function isQueuedForRestart(job, restart) {
 export function waitReasonText(reason, limits, job, restart) {
   const lim = {session: 1, project: 2, server: 3, ...(limits || {})}
   const en = globalThis.document?.documentElement?.lang === 'en'
+  if (reason === 'limit') return job?.limitWait ? limitWaitText(job.limitWait) : tr(job?.waitingText || '사용량 리셋 대기')
   if (isQueuedForRestart(job, restart)) return en ? 'Starts after restart' : '재시작 후 시작'
   if (reason === 'session') return en ? 'Earlier task in this chat' : '이 대화의 앞 작업'
   if (reason === 'project') return en ? `${lim.project} running in project` : `프로젝트 ${lim.project}개 실행 중`
@@ -538,8 +649,8 @@ function updateChatButton(state) {
   const sessionName = document.getElementById('session')?.value?.trim() || '기본'
   const reason = slotBlockReason(state, {session: sessionName, chat: true})
   const available = Array.isArray(state.available) ? state.available : []
-  const mainExhausted = Array.isArray(state.providers) && state.providers.some(p => p?.name === mainChat?.name && p.status === '한도 소진')
-  const hasAnyProvider = Boolean(mainChat?.name && (available.includes(mainChat.name) || (mainExhausted && state.routingPolicy?.auto!==false && state.routingPolicy?.fallback!==false && (state.order||available).length>0)))
+  // With its quota used up the server answers with the reason and the choices, so sending stays possible.
+  const hasAnyProvider = Boolean(mainChat?.name && (available.includes(mainChat.name) || exhaustedAgents(state).includes(mainChat.name)))
   ui.chatBtn.disabled = !hasAnyProvider
   if (reason || state.restart) {
     ui.chatBtn.textContent = mainChat ? `대기열에 추가 · ${mainChat.name}` : '대기열에 추가'

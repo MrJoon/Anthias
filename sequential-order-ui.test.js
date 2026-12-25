@@ -96,7 +96,7 @@ test('프리셋을 누르면 custom과 고른 순서의 5·4·3·2가 화면에 
   const body=await app.save()
   assert.equal(body.strategy,'custom')
   assert.deepEqual(body.weights,weights)
-  assert.deepEqual(Object.keys(body).sort(),['auto','crossReview','effort','excluded','fallback','queueExcluded','remoteExcluded','strategy','weights'])
+  assert.deepEqual(Object.keys(body).sort(),['auto','crossReview','effort','excluded','fallback','limitAction','queueExcluded','remoteExcluded','strategy','weights'])
   assert.deepEqual(app.order(),['Claude','Codex','Gemini','Grok'])
   assert.equal(app.el('#routeStrategySelect').value,'custom')
 })
