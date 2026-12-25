@@ -28,12 +28,15 @@
 - When a quota reserve keeps an AI out of automatic routing, Discuss or a fallback, the answer and task details now say so, with your setting, the reserve in effect and the quota left: **Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).** The new-task form also notes that choosing a specific AI ignores its reserve.
 - **Rerun ignoring reserve**, next to that notice, starts the same request as a new task that ignores the reserves of the skipped AIs. Your settings stay as they are, and used-up quota, pauses and permission checks still apply. Remote devices that can request tasks can use it too.
 - `node bridge.mjs ask --ignore-reserve [name,...]` does the same from a terminal. Without names it covers every available AI.
+- `node bridge.mjs ask --repair` runs `npm test` on the result, fixes a failure automatically and checks again, like the **Run npm test in trusted repo** option on the web. `--recover` lets the task resume once after a server restart, like **Resume once after restart**. Both are off by default, work with `--continue`, and are left out with a warning on a remote connection. Until now, tasks sent from a terminal never ran project tests or resumed after a restart.
 - One automatic fix and a second review when a reviewer reports an unmet requirement.
 - Separate design defaults, Google Stitch Canvas requests, and Claude HTML designs rendered locally without publishing.
 - Mobile project creation and uploads, device access, approval and recovery, and private webhook destinations.
 - English interface labels, setup diagnostics, contributor guide, CI checks and tagged release drafts.
 
 ### Changed
+
+- The `npm test` limit for automatic checks rises from 20 seconds to three minutes (at most ten), since real suites, this repository's included, take longer than 20 seconds.
 
 - A dissatisfied reaction counts as rework with a signal of -0.5, and a satisfied one adds at most +0.5. Each task gets one reaction at most. Rating buttons, `bridge.mjs grade`, undo, apply, commit and test results take priority, so a complaint no longer counts against a result that was applied, committed or passed its project tests. The **Helpful** and **Needs work** buttons are optional and override the reaction when pressed.
 - Multi-LLM Discuss now lets all four supported AIs take part in Standard and Thorough (it was three). Lean stays at two.

@@ -14,9 +14,11 @@ const MAX_SUMMARY_CHARS = 2000;
 const MAX_ISSUES = 20;
 const CMD_TIMEOUT_MS = 5000;
 const TOTAL_TIMEOUT_MS = 30000;
-const DEFAULT_TEST_TIMEOUT_MS = 20000;
+// Real suites, including this repository's own (about 30 s), take well over 20 s; a test run cut short
+// fails the task for reasons that have nothing to do with the change.
+const DEFAULT_TEST_TIMEOUT_MS = 180000;
 const MIN_TEST_TIMEOUT_MS = 1000;
-const MAX_TEST_TIMEOUT_MS = 60000;
+const MAX_TEST_TIMEOUT_MS = 600000;
 const MAX_TEST_LOG_CHARS = 1200;
 const NO_TEST_SPECIFIED_PATTERN = /no test specified/i;
 

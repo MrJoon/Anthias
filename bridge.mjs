@@ -17,7 +17,11 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
          [--work <유형> --result pass|fail [--model <모델>]] (직접 한 작업의 결과를 배정 학습에 기록)
          [--decision <텍스트>]... [--issue <텍스트>]... [--resolve <#ID|텍스트>]... [--no-timeline] [--json]
   ask    [--url <주소>] [--session <이름>] [--mode Discuss|Auto|Review|Chat] [--timeout <초>] [--continue [ID]]
-         [--ignore-reserve [이름,...]] [--json] <요청...>
+         [--repair] [--recover] [--ignore-reserve [이름,...]] [--json] <요청...>
+         --repair: 신뢰하는 프로젝트에서 npm test를 실행하고 실패 시 한 번 수정 후 재검사합니다(꼼꼼은 최대 두 번).
+         --recover: 서버 재시작 시 복구 가능한 작업을 복구 대기 상태로 두고 한 번 자동 재개합니다.
+         두 옵션은 기본 꺼짐이며 --continue에도 적용됩니다. 새 개발 작업은 --mode Auto 또는 --mode Review를 지정하세요.
+         원격 연결에서는 서버가 두 옵션을 모두 무시합니다.
          --ignore-reserve: 이 작업에서만 해당 AI의 보존 한도를 무시합니다. 이름이 없으면 사용 가능한 모든 AI에 적용합니다.
          바로 뒤 인수가 AI 이름(${AI_NAMES.join(', ')})만 쉼표로 이은 목록일 때만 이름으로 읽고, 아니면 요청 내용으로 봅니다.
          --ignore-reserve=이름,... 형식은 항상 이름으로 읽습니다. 요청이 AI 이름으로 시작하면 이 형식이나 -- 로 구분하세요.
@@ -34,7 +38,8 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
 
 const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project','lane','note'])
 const MULTI_FLAGS=new Set(['decision','issue','resolve'])
-const BOOL_FLAGS=new Set(['json','no-timeline','clear','help'])
+const LOCAL_ASK_FLAGS=['repair','recover']
+const BOOL_FLAGS=new Set(['json','no-timeline','clear','help',...LOCAL_ASK_FLAGS])
 const MODES=['Discuss','Auto','Review','Chat']
 const RUNNING=new Set(['실행 중','대기열','승인 대기','복구 대기'])
 const JOB_ID=/^[a-f0-9-]{36}$/i
@@ -69,6 +74,7 @@ export function parseArgs(argv){
       out['ignore-reserve']=names===true||before===true?true:[...new Set([...(before||[]),...names])]
       continue
     }
+    if(value!==undefined&&LOCAL_ASK_FLAGS.includes(name))throw Error('--'+name+'는 값 없이 사용하세요.')
     if(BOOL_FLAGS.has(name)){out[name]=true;continue}
     if(!VALUE_FLAGS.has(name))throw Error('알 수 없는 옵션: --'+name)
     if(value===undefined){
@@ -279,6 +285,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   if(['ask','wait'].includes(command)&&(!Number.isFinite(timeout)||timeout<=0))return fail('--timeout은 양수(초)여야 합니다.',2)
   if(args.continue!==undefined&&(command!=='ask'||args.continue!==true&&!JOB_ID.test(args.continue)))return fail('--continue는 ask에서 작업 ID와 함께 또는 단독으로 사용하세요.',2)
   if(args['ignore-reserve']!==undefined&&command!=='ask')return fail('--ignore-reserve는 ask에서만 사용할 수 있습니다.',2)
+  for(const name of LOCAL_ASK_FLAGS)if(args[name]&&command!=='ask')return fail('--'+name+'는 ask에서만 사용할 수 있습니다.',2)
   if(command==='grade'){
     if(!isLoopback)return fail('grade는 이 PC의 로컬 주소에서만 사용할 수 있습니다.',2)
     if(!['pass','fail'].includes(args.result))return fail('--result는 pass 또는 fail이어야 합니다.',2)
@@ -419,6 +426,11 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
         }else parent=candidates.find(job=>job.id===args.continue)
         if(!parent)return fail('이 대화에서 이어갈 수 있는 완료된 작업이 없습니다.')
         body.continueFrom=parent.id
+      }
+      for(const name of LOCAL_ASK_FLAGS){
+        if(!args[name])continue
+        if(state.remote)stderr.write('경고: 원격 연결에서는 서버가 --'+name+' 옵션을 무시합니다. 이 옵션 없이 요청합니다.\n')
+        else body[name]=true
       }
       const ignored=args['ignore-reserve']===true?state.available||[]:args['ignore-reserve']
       if(ignored){

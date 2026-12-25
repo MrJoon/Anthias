@@ -8,13 +8,13 @@ const done={projectId:'p',session:'기본',status:'완료',mode:'Auto',steps:[{n
 const parent={...done,id:parentId,date:1,changed:true,baseCommit:'b',dir:'/work/a'}
 
 // A fake server that checks ignoreReserve the way POST /jobs does.
-async function bridge(args,{available=['Codex','Grok'],job=done}={}){
+async function bridge(args,{available=['Codex','Grok'],job=done,remote=false}={}){
   let out='',err='',body
   const code=await runBridge(args,{baseUrl:'http://127.0.0.1:4317',apiKey:'',localKey:'',worker:false,sleep:async()=>{},
     stdout:{write:text=>{out+=text}},stderr:{write:text=>{err+=text}},
     fetchImpl:async(url,init)=>{
       const path=new URL(url).pathname
-      if(path==='/state')return Response.json({projectId:'p',project:'test',available,jobs:[{...job,id},parent]})
+      if(path==='/state')return Response.json({projectId:'p',project:'test',available,remote,jobs:[{...job,id},{...parent,remote}]})
       if(path==='/diff/'+parentId)return Response.json({diff:'diff --git a/x b/x\n'})
       assert.equal(path,'/jobs')
       body=JSON.parse(init.body)
@@ -24,6 +24,61 @@ async function bridge(args,{available=['Codex','Grok'],job=done}={}){
     }})
   return {code,out,err,body}
 }
+
+test('ask는 요청 앞뒤의 --repair와 --recover를 값 없이 읽고 지정한 필드만 보낸다',async()=>{
+  for(const [args,expected] of [
+    [['고쳐','줘'],{}],
+    [['--repair','고쳐','줘'],{repair:true}],
+    [['고쳐','줘','--recover'],{recover:true}],
+    [['--recover','고쳐','줘','--repair'],{repair:true,recover:true}],
+  ]){
+    const {code,err,body}=await bridge(['ask','--mode','Auto',...args])
+    assert.equal(code,0,err)
+    assert.equal(body.prompt,'고쳐 줘')
+    for(const key of ['repair','recover']){
+      assert.equal(key in body,key in expected)
+      assert.equal(body[key],expected[key])
+    }
+    assert.doesNotMatch(err,/경고/)
+  }
+})
+
+test('ask --continue는 자동 선택과 ID 지정 모두 이번 요청의 검증·복구 옵션을 보낸다',async()=>{
+  for(const args of [['--continue'],['--continue',parentId]]){
+    const {code,err,body}=await bridge(['ask',...args,'--repair','--recover','더 고쳐 줘'])
+    assert.equal(code,0,err)
+    assert.equal(body.continueFrom,parentId)
+    assert.equal(body.prompt,'더 고쳐 줘')
+    assert.equal(body.repair,true)
+    assert.equal(body.recover,true)
+  }
+})
+
+test('원격 ask는 지정한 옵션만 stderr에 경고하고 두 필드 없이 요청을 완료한다',async()=>{
+  for(const args of [['--repair'],['--recover'],['--continue','--repair','--recover']]){
+    const {code,out,err,body}=await bridge(['ask','--json','--mode','Auto',...args,'고쳐 줘'],{remote:true})
+    assert.equal(code,0,err)
+    assert.equal(JSON.parse(out).id,id)
+    assert.equal(body.prompt,'고쳐 줘')
+    if(args.includes('--continue'))assert.equal(body.continueFrom,parentId)
+    for(const key of ['repair','recover']){
+      assert.equal(key in body,false)
+      assert.equal(err.includes('경고: 원격 연결에서는 서버가 --'+key+' 옵션을 무시합니다.'),args.includes('--'+key))
+    }
+  }
+})
+
+test('검증·복구 옵션은 ask에서만 값 없이 사용한다',async()=>{
+  for(const flag of ['--repair','--recover']){
+    assert.throws(()=>parseArgs(['ask',flag+'=false','요청']),/값 없이/)
+    assert.equal((await bridge(['sessions',flag])).code,2)
+  }
+  const {out}=await bridge(['ask','--help'])
+  assert.match(out,/--repair: .*npm test.*재검사/)
+  assert.match(out,/--recover: .*재시작.*복구 대기/)
+  assert.match(out,/기본 꺼짐.*--continue/)
+  assert.match(out,/원격.*두 옵션.*무시/)
+})
 
 for(const [label,args,ignoreReserve,prompt] of [
   ['이름 하나',['--ignore-reserve','Codex','고쳐 줘'],['Codex'],'고쳐 줘'],

@@ -184,6 +184,7 @@ printf '{"type":"result","subtype":"success","is_error":false,"result":"%s","usa
     let out = '', err = ''
     const code = await runBridge(argv, {
       baseUrl,
+      worker: false, // this suite may itself run inside an Anthias job (ANTHIAS_WORKER)
       pollMs: 80,
       stdout: {write: s => { out += s }},
       stderr: {write: s => { err += s }}

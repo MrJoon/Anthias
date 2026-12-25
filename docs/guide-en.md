@@ -196,6 +196,8 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 | `node bridge.mjs ask --mode Auto "request"` | Run a task in the current folder's project and wait for the result. Also accepts `Review`, `Discuss` and `Chat`. Add `--timeout 1800` for long tasks. |
 | `node bridge.mjs ask --continue "request"` | Continue from the last result in the same conversation. |
 | `node bridge.mjs ask --ignore-reserve [name,...] "request"` | Ignore the [quota reserves](#quota-reserves) of the named AIs for this task only. Without names, it covers every available AI. |
+| `node bridge.mjs ask --mode Auto --repair "request"` | Run `npm test` when the task finishes. If it fails, fix it automatically and check again. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
+| `node bridge.mjs ask --mode Auto --recover "request"` | Resume the interrupted task once if the server restarts. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
 | `node bridge.mjs sessions` | List conversations with their state and latest task ID. |
 | `node bridge.mjs status <task ID>` · `wait <task ID>` | Check progress or wait for the end, also after a disconnect. |
 | `node bridge.mjs diff <task ID>` | Show the change and its checks. For a task with its merge on hold, show the reason and each lane's changed files and folder. |
@@ -209,6 +211,23 @@ Separate AI names with commas, as in `--ignore-reserve Codex,Grok "request"`. Up
 `grade` finds a task in any project by its ID and works only on the host computer. The task must be finished and have a completed development step. Grading again replaces the earlier grade, and continuing the same task with new work clears it. AI tools started by Anthias cannot grade tasks through the bridge.
 
 `apply` needs a clean working tree at the commit where the task started and no unmet items. It tells you why when it refuses. AI tools started by Anthias cannot use the bridge to start more tasks. Synced notes are not counted as AI usage.
+
+### Automatic checks and restart recovery from a terminal
+
+These two options do the same as the task options on the web and are off by default. Automatic fixes and resumed work can use more tokens, so add them only to requests that need them.
+
+| Option | Same option on the web | What it does |
+|---|---|---|
+| `--repair` | **Run npm test in trusted repo · auto-fix once on failure** | Runs `npm test` on top of the default checks. If the checks fail, it fixes the result once and checks again, or up to twice when Work depth is Thorough. |
+| `--recover` | **Resume once after restart** | If the server restarts while the task is running, the task is marked **Waiting to recover** and then resumes once in the same folder. |
+
+- **Use `--repair` only in projects you trust.** Test scripts run with your account's permissions, and Anthias does not judge whether a project is safe.
+- **Without `--repair`, project tests do not run.** Only syntax and patch format are checked. If `package.json` has no `test` script, tests are skipped even with the option on.
+- **`npm test` has a three-minute limit.** Going over it counts as a failed check and triggers an automatic fix, even if the code is fine. If a project's full suite takes longer, leave out `--repair` and run the tests yourself.
+- **They apply to development tasks only.** `ask` starts a discussion by default, so add `--mode Auto` or `--mode Review` to a new task. `Discuss` does not run tests, and `Chat` ignores both options.
+- **They also work with `--continue`.** Settings from the earlier task are not carried over, so add the options each time, as in `node bridge.mjs ask --continue --repair "request"`.
+- **`--recover` has exclusions.** Tasks you stopped yourself and split parallel work, among others, do not resume, and only one task resumes per conversation. When the server goes down, a waiting `ask` ends with a connection error. Once the server is back, keep waiting with `wait <task ID>`.
+- **Neither option applies on a remote connection.** The terminal shows a warning, and the request goes ahead without the option.
 
 ## Work from your own phone
 
@@ -379,6 +398,10 @@ Webhook notifications are sent in Korean or English. The language is chosen in t
 **Low quota (10% or less) and limit reached** sends separate alerts for low quota and for a zero balance or a limit hit during a task. Claude checks follow the schedule above. Other providers’ balances are checked during scans and around tasks. Each alert goes out once per AI until all measured balances exceed 10% or the reset time passes. Known reset times use the server’s local time.
 
 After a network interruption, check recent jobs first. If a submission did not receive a response, resubmit it unchanged within ten minutes in the same tab and session. The browser uses a one-time request ID to avoid duplicates. It keeps only a digest, timestamp and ID for that retry. Reload recovery requires browser session storage and Web Crypto.
+
+### Send tasks remotely from a terminal
+
+When `node bridge.mjs ask` connects to a remote address, `--repair` (run npm test and fix failures) and `--recover` (resume after a server restart) do not apply. It shows a warning for each option and sends the request without it. If you need project tests, send the task from the host computer or test the result yourself. [About these options](#automatic-checks-and-restart-recovery-from-a-terminal)
 
 ### Rerun without the reserve remotely
 
