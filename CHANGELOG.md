@@ -61,6 +61,8 @@
 
 ### Changed
 
+- In Multi-LLM Discuss, when only one AI returns an opinion while other invited AIs are missing (due to a quota reserve, reached usage limit, expired sign-in, permission denial, timeout or failure), the task now ends as **Needs review** instead of **Done** and records a single-opinion notice with the missing AIs and their reasons in the task note. When only one AI was eligible with none missing, it still ends as **Done** with the single-opinion notice; discussions with two or more opinions keep the existing rebuttal and consensus flow, and zero opinions still end as **Stopped**.
+
 - The guides gain an **Easy-to-miss features** section: rerunning without the reserve, matching the latest source, other projects' status, optional rating buttons and the terminal commands.
 
 - When `npm test` runs out of time, Anthias no longer starts an automatic fix, since the code may be fine. Task details say that the tests timed out. This also covers a recheck after another fix and a review item that only points out the timeout; other findings in the same review are still fixed.

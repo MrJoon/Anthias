@@ -104,7 +104,7 @@ test('반응을 물은 AI 호출이 실패하면 키워드로도 불만을 기�
     // Others still answer the discussion, but only the first AI was asked about the reaction.
     const talk={id:'disc-1',mode:'Discuss',prompt:'아까 거 안 되네',steps:[]}
     const status=await runDiscussion(talk,()=>{},['Codex','Grok'],async name=>name==='Codex'?failed:{ok:true,text:'의견'},new AgentHealth(),{reactionTarget:prev})
-    assert.equal(status,'완료')
+    assert.equal(status,'검토 필요')
     assert.equal(talk.reaction,undefined,label)
   }
 })

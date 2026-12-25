@@ -460,7 +460,7 @@ function timeline(rows){
         else body.hidden=true
       }else renderReply(body,j.note||tr(j.status))
     }
-    if(j.status==='검토 필요'&&j.note&&last?.text)add(reply,'p','footnote',j.note)
+    if(j.status==='검토 필요'&&j.note&&last?.text)add(reply,'p','footnote',tr(j.note))
     const transfer=j.steps.findLast(s=>s.handoff)
     if(transfer)add(reply,'p','footnote',transfer.handoff.from+' · '+tr(transfer.handoff.reason)+' → '+transfer.name)
     renderHeld(reply,j,{canRerun,disabled:isRerunBlocked(data,j),onRerun:onRerunHeld})

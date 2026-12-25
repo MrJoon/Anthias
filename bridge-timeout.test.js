@@ -110,3 +110,37 @@ test('도움말은 ask와 wait의 종료 코드 3을 설명한다',async()=>{
   const {out}=await bridge(['--help'])
   assert.match(out,/ask와 wait.*종료 코드 3.*--timeout.*중단되지 않습니다/)
 })
+
+const soloNote='의견이 Claude 1개만 모여 단독 의견입니다. 빠진 AI: Codex(보존 한도), Grok(한도 도달)'
+const solo={status:'검토 필요',mode:'Discuss',note:soloNote,steps:[
+  {name:'Claude',role:'의견',status:'완료',text:'단독 분석'},{name:'Grok',role:'의견',status:'한도 도달'}]}
+
+test('status는 끝난 작업의 상태와 note를 보여 주고 원인·보류 안내와 겹쳐 쓰지 않는다',async()=>{
+  const {code,out,err}=await bridge(['status',id],[solo])
+  assert.equal(code,0,err)
+  assert.ok(out.startsWith('[검토 필요] '),out)
+  assert.equal(out.split('\n').filter(line=>line==='참고: '+soloNote).length,1,out)
+  assert.doesNotMatch(out,/원인|bridge\.mjs wait/)
+  const json=JSON.parse((await bridge(['status',id,'--json'],[solo])).out)
+  assert.deepEqual([json.status,json.note],['검토 필요',soloNote])
+
+  assert.doesNotMatch((await bridge(['status',id],[{status:'완료'}])).out,/참고/)
+  assert.equal('note' in JSON.parse((await bridge(['status',id,'--json'],[{status:'완료'}])).out),false)
+  for(const job of [{status:'중단',note:'이전 서버에서 중단됨'},{status:'통합 보류',note:'통합 충돌',hold:{lanes:[]}}]){
+    const {out}=await bridge(['status',id],[job])
+    assert.equal(out.split(job.note).length,2,out)
+  }
+})
+
+test('ask와 wait는 검토 필요로 끝난 논의를 더 기다리지 않고 note와 의견을 보여 준다',async()=>{
+  for(const [args,jobs] of [[['ask','--mode','Discuss','요청'],[null,running,solo]],[['wait',id],[running,solo]]]){
+    const {code,out,err,requests}=await bridge(args,jobs)
+    // Only a completed task exits with 0. Code 3 would mean the bridge gave up waiting.
+    assert.equal(code,1,err)
+    assert.ok(out.includes('[검토 필요] Discuss'),out)
+    assert.ok(out.includes('참고: '+soloNote),out)
+    assert.ok(out.includes('단독 분석'),out)
+    assert.doesNotMatch(err,/대기 시간 초과/)
+    assert.equal(requests.filter(r=>r==='GET /state').length,jobs.length)
+  }
+})

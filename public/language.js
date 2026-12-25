@@ -423,12 +423,27 @@ const stepReasonEn={
   '반박·보완 시작':'started critique',
   '합의 시작':'started consensus'
 }
+// Reasons shown in parentheses after each AI missing from a discussion.
+const missingReasonEn={
+  '보존 한도':'quota reserve',
+  '한도 도달':'limit reached',
+  '인증 필요':'sign-in required',
+  '권한 거부':'permission denied',
+  '시간 초과':'timed out',
+  '실패':'failed'
+}
 export function translate(value){
   if(typeof value!=='string')return value
   if(Object.hasOwn(en,value))return en[value]
   let m
   // File names and lane titles are user content, so only the words around them change.
   if((m=/^통합 충돌로 작업 폴더를 보존했습니다: ([\s\S]+?)(?: 외 (\d+)개)?$/.exec(value)))return 'Merge conflict. The task folders were kept: '+m[1].replace(/([(,] ?)레인 (\d+)(?= ‘|, 레인|\))/g,'$1lane $2')+(m[2]?' and '+m[2]+' more':'')
+  // An earlier note may come first, so this runs before patterns that would swallow the whole line.
+  if((m=/^(?:([\s\S]+) · )?의견이 (\S+) 1개만 모여 단독 의견입니다\.(?: 빠진 AI: ([^(),]+\([^()]*\)(?:, [^(),]+\([^()]*\))*))?$/.exec(value))){
+    const missing=m[3]?.replace(/\(([^()]*)\)/g,(_,r)=>' ('+(Object.hasOwn(missingReasonEn,r)?missingReasonEn[r]:translate(r))+')')
+    return (m[1]?translate(m[1])+' · ':'')+`Only ${m[2]} gave an opinion, so this is a single opinion.`+
+      (missing?` Missing ${missing.includes('), ')?'AIs':'AI'}: ${missing}`:'')
+  }
   if((m=/^레인 (\d+)$/.exec(value)))return 'Lane '+m[1]
   if((m=/^변경 파일 (\d+)개$/.exec(value)))return m[1]==='1'?'1 changed file':m[1]+' changed files'
   if((m=/^웹훅 등록됨 · 웹훅 인증 연결 (\d+)개$/.exec(value)))return 'Webhook configured · '+m[1]+' authenticated sessions'

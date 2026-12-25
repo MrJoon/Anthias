@@ -21,6 +21,24 @@ const excerpt=(text,n)=>{
   return s.slice(0,head)+`\n[중간 ${s.length-head-tail}자 생략]\n`+s.slice(-tail)
 }
 
+// Short fixed labels only: raw CLI output and saved setting values never reach the note.
+const EXCLUDED_LABEL={auth:'인증 필요',exhausted:'한도 도달',paused:'한도 도달',reserve:'보존 한도',denied:'권한 거부'}
+const FAILED='실패'
+const failedLabel=step=>['한도 도달','인증 필요'].includes(step.status)?step.status:step.reason==='응답 시간 초과'?'시간 초과':FAILED
+// AIs that were meant to take part but gave no opinion -> Map of name to a short reason.
+// One the user switched off or kept out of assignment was never asked, so it is not missing.
+function missingOpinions(job,paused,failedSteps,answered){
+  const excluded=(Array.isArray(job.excluded)?job.excluded:[]).filter(e=>e?.name&&!['disabled','policy'].includes(e.reason))
+  const missing=new Map()
+  for(const {name,reason} of excluded)missing.set(name,Object.hasOwn(EXCLUDED_LABEL,reason)?EXCLUDED_LABEL[reason]:FAILED)
+  for(const [name,reason] of paused)if(!missing.has(name))missing.set(name,reason==='인증 필요'?reason:'한도 도달')
+  // The failed call is the latest news, but a call refused by the reserve only reports a reached limit.
+  for(const step of failedSteps)
+    if(missing.get(step.name)!==EXCLUDED_LABEL.reserve)missing.set(step.name,failedLabel(step))
+  missing.delete(answered)
+  return missing
+}
+
 export async function runDiscussion(job,save,pool,call,health,options={}){
   const paused=health?.snapshot?.()||{}
   const limit=Number.isInteger(options.maxParticipants)&&options.maxParticipants>0?Math.min(MAX_PARTICIPANTS,options.maxParticipants):MAX_PARTICIPANTS
@@ -31,6 +49,7 @@ export async function runDiscussion(job,save,pool,call,health,options={}){
     return '중단'
   }
   const context=options.context||''
+  const firstStep=job.steps.length
   const reactTarget=job.reaction?null:options.reactionTarget||null
   const reactNote=reactTarget?reactionInstruction(reactTarget):''
   const halted=()=>options.signal?.aborted?'중단':options.over?.()?'예산 도달':null
@@ -87,9 +106,15 @@ export async function runDiscussion(job,save,pool,call,health,options={}){
   const r1Ok=round1.filter(r=>r.ok&&r.text.trim())
   if(!r1Ok.length)return halted()||'중단'
   if(r1Ok.length===1){
-    job.note='가용 CLI가 1개여서 단독 의견으로 정리했습니다.'
+    const [{name}]=r1Ok
+    const pausedOut=[...new Set(pool)].filter(n=>paused[n]).map(n=>[n,paused[n].reason])
+    const missing=missingOpinions(job,pausedOut,job.steps.slice(firstStep),name)
+    const note=`의견이 ${name} 1개만 모여 단독 의견입니다.`+
+      (missing.size?' 빠진 AI: '+[...missing].map(([n,reason])=>`${n}(${reason})`).join(', '):'')
+    job.note=[job.note,note].filter(Boolean).join(' · ')
     save()
-    return '완료'
+    // With nobody missing, a single opinion is all that was asked for.
+    return missing.size?'검토 필요':'완료'
   }
 
   let round2=[]

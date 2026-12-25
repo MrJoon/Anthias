@@ -137,3 +137,22 @@ test('Accept-Language 기반 data-auto-lang="en"은 저장 설정이 없을 때 
   assert.equal(manualKo.lang,'ko')
   assert.equal(manualKo.btn,'EN')
 })
+
+test('단독 의견 안내는 빠진 AI 수와 사유에 맞춰 영어로 바뀐다',()=>{
+  const note='의견이 Claude 1개만 모여 단독 의견입니다.'
+  const only='Only Claude gave an opinion, so this is a single opinion.'
+  assert.equal(translate(note),only)
+  assert.equal(translate(note+' 빠진 AI: Grok(실패)'),only+' Missing AI: Grok (failed)')
+  assert.equal(translate(note+' 빠진 AI: Codex(보존 한도), Grok(한도 도달)'),only+' Missing AIs: Codex (quota reserve), Grok (limit reached)')
+  assert.equal(translate(note+' 빠진 AI: Codex(인증 필요), Grok(시간 초과), Gemini(권한 거부)'),
+    only+' Missing AIs: Codex (sign-in required), Grok (timed out), Gemini (permission denied)')
+  // An earlier note stays in front, even one that also ends with parentheses.
+  assert.equal(translate('자동 전환 불가 · 보존 한도 적용 중 (Codex 30%(지금 기준 26%)) · '+note+' 빠진 AI: Codex(보존 한도)'),
+    'Auto failover unavailable · Quota reserve active (Codex 30%(now 26%)) · '+only+' Missing AI: Codex (quota reserve)')
+  assert.equal(translate('사용자 메모 · '+note),'사용자 메모 · '+only)
+  // Every reason label the discussion can write has a translation.
+  const source=fs.readFileSync(new URL('./discuss.js',import.meta.url),'utf8')
+  const labels=[...source.match(/EXCLUDED_LABEL=\{([^}]*)\}/)[1].matchAll(/:'([^']+)'/g)].map(m=>m[1])
+  assert.ok(labels.length>=5)
+  for(const label of labels)assert.doesNotMatch(translate(`${note} 빠진 AI: Grok(${label})`),/[가-힣]/,label)
+})

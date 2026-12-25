@@ -176,6 +176,7 @@ function jobStatus(job,worker){
   const status={id:job.id,projectId:job.projectId,session:job.session||'기본',status:job.status,label:statusLabel(job),mode:job.mode,
     steps:steps.map(({name,role,status})=>({name,role,status})),waiting:waitingReason(job),unmet:unmetCount(job)}
   for(const key of ['excluded','held'])if(listed(job[key]).length)status[key]=job[key]
+  if(job.note)status.note=job.note
   if(RUNNING.has(job.status))return {...status,command:waitCommand(job.id)}
   // Older servers have no guidance. Use the shared reason fallback without granting any actions.
   const guidance=job.guidance??failureGuidance(job)
@@ -520,6 +521,8 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
           for(const step of status.steps)print(`- ${step.name||'-'} · ${step.role||'-'} · ${step.status}`)
           if(status.waiting)print('대기 이유 · '+(waitingLabel[status.waiting]||status.waiting))
           for(const line of excludedLines(job,now()))print(line)
+          // Guidance and held tasks already explain themselves below.
+          if(status.note&&!status.guidance&&!isHeld(job))print('참고: '+status.note)
           if(status.guidance?.reason)print('원인 · '+status.guidance.reason)
           if(status.command)print((status.guidance?'다시 실행 예시':'이어서 기다리기')+': '+status.command)
           if(status.webActions?.length)print('웹 화면에서 할 수 있는 일 · '+status.webActions.map(id=>actionLabels.get(id)).join(', '))

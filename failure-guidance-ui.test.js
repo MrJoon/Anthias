@@ -470,3 +470,31 @@ test('새 UI 문구와 서버가 만드는 모든 고정 원인 문구에 영어
     ['Retry','Continue with new budget']
   )
 })
+
+test('단독 의견으로 끝난 논의의 note를 채팅과 작업 상세에 글자 그대로 보여 주고 영어 화면에서는 번역한다',async t=>{
+  const note='의견이 Claude 1개만 모여 단독 의견입니다. 빠진 AI: Codex(보존 한도), Grok(한도 도달)'
+  const text={
+    ko:['검토 필요',note],
+    en:['Needs review','Only Claude gave an opinion, so this is a single opinion. Missing AIs: Codex (quota reserve), Grok (limit reached)']
+  }
+  const discussion=(id,note)=>({id,prompt:'구조 논의',mode:'Discuss',session:'기본',status:'검토 필요',date:500,note,
+    steps:[{name:'Claude',role:'의견',status:'완료',text:'단독 분석'}]})
+  for(const [lang,[status,message]] of Object.entries(text))await t.test(lang,async t=>{
+    const {window,el,all}=await bootApp(t,{lang,state:baseState([discussion('d-solo',note),discussion('d-html','<img src=x> 안내')])})
+    await delay(10)
+    const replies=all('#messages .reply')
+    const reply=replies.find(r=>r.textContent.includes(message))
+    assert(reply,el('#messages').textContent)
+    assert.equal(reply.querySelector('.phase').textContent,status)
+    assert.equal(all('#messages .reply > p.footnote').filter(p=>p.textContent===message).length,1)
+    assert(replies.some(r=>r.textContent.includes('<img src=x>')))
+    assert.equal(el('#messages img'),null)
+
+    const card=window.document.createElement('div')
+    renderSummary(card,discussion('d-solo',note))
+    assert.equal(card.querySelector('.detail-status').textContent,status)
+    assert.equal(card.querySelector('.detail-alert p').textContent,message)
+    renderSummary(card,discussion('d-html','<img src=x> 안내'))
+    assert.equal(card.querySelector('img'),null)
+  })
+})

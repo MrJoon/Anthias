@@ -134,6 +134,11 @@ test('자동 배정·논의·실패 전환에서 빠진 AI를 한 번만 기록�
   const discuss=await s.work({mode:'Discuss'})
   assert.deepEqual([...new Set(names(discuss))],['Grok'])
   assert.deepEqual(discuss.held,codexHeld)
+  // The server keeps the status and note of a discussion that ended with one opinion.
+  for(const job of [discuss,s.saved(discuss.id)]){
+    assert.equal(job.status,'검토 필요')
+    assert.equal(job.note,'의견이 Grok 1개만 모여 단독 의견입니다. 빠진 AI: Codex(보존 한도)')
+  }
   // Naming an AI leaves nobody out, and already ignores the reserve.
   for(const mode of ['Codex','Grok'])assert.equal('held' in await s.work({mode}),false)
 

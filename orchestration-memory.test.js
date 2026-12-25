@@ -104,7 +104,65 @@ test('discuss: 2라운드 토론·합의, 태그 이스케이프, 단독 폴백 
   const soloJob = {id: 'd2', prompt: '단독 논의', dir: process.cwd(), steps: []}
   const soloStatus = await runDiscussion(soloJob, () => {}, ['Claude'], async () => ({ok: true, text: '단독 분석'}), new AgentHealth())
   assert.equal(soloStatus, '완료')
-  assert.match(soloJob.note, /단독 의견/)
+  assert.equal(soloJob.note, '의견이 Claude 1개만 모여 단독 의견입니다.')
+})
+
+const opinions = answers => async (name, prompt) =>
+  prompt.includes('토론의 1라운드') ? answers[name] : {ok: true, text: '## 합의된 결론\n[결정] 진행'}
+const discuss = async (pool, answers, job = {}, health = new AgentHealth()) => {
+  const full = {id: 'd', prompt: '구조 논의', mode: 'Discuss', dir: process.cwd(), steps: [], ...job}
+  return {job: full, status: await runDiscussion(full, () => {}, pool, opinions(answers), health)}
+}
+const good = {ok: true, text: '의견'}
+
+test('discuss: 의견이 1개만 모이면 검토 필요로 끝나고 사전 제외와 실행 실패 사유를 한 번씩 적는다', async () => {
+  const {job, status} = await discuss(['Claude', 'Grok', 'Gemini'], {
+    Claude: good, Grok: {ok: false, limited: true, text: 'usage limit sk-secret-token'}, Gemini: {ok: false, text: 'crash at /Users/someone/key'}
+  }, {excluded: [{name: 'Codex', reason: 'reserve', detail: '보존 한도 적용 중'}]})
+  assert.equal(status, '검토 필요')
+  assert.equal(job.note, '의견이 Claude 1개만 모여 단독 의견입니다. 빠진 AI: Codex(보존 한도), Grok(한도 도달), Gemini(실패)')
+  assert.deepEqual(job.steps.map(s => s.role), ['의견', '의견', '의견'])
+
+  // Left out before the start: no failed step exists, and every reason has its own label.
+  const early = await discuss(['Claude'], {Claude: good}, {excluded: [
+    {name: 'Codex', reason: 'auth'}, {name: 'Grok', reason: 'exhausted'}, {name: 'Gemini', reason: 'new-reason', detail: '원문 노출 금지'}
+  ]})
+  assert.equal(early.status, '검토 필요')
+  assert.equal(early.job.note, '의견이 Claude 1개만 모여 단독 의견입니다. 빠진 AI: Codex(인증 필요), Grok(한도 도달), Gemini(실패)')
+
+  // The reserve can also refuse a call that already has a step; it is named once, by the real cause.
+  const refused = await discuss(['Claude', 'Codex', 'Grok', 'Gemini'], {
+    Claude: good, Codex: {ok: false, policy: true, limited: true, text: '보존 한도 도달 또는 잔여량 미확인'},
+    Grok: {ok: false, text: '시간 초과'}, Gemini: {ok: false, auth: true, text: 'not logged in'}
+  }, {excluded: [{name: 'Codex', reason: 'reserve'}]})
+  assert.equal(refused.job.note, '의견이 Claude 1개만 모여 단독 의견입니다. 빠진 AI: Codex(보존 한도), Grok(시간 초과), Gemini(인증 필요)')
+})
+
+test('discuss: 단독 의견 안내는 기존 note를 지우지 않고 일시정지된 AI도 적으며 빈 응답은 실패로 센다', async () => {
+  const health = new AgentHealth()
+  health.record('Codex', {ok: false, auth: true})
+  const {job, status} = await discuss(['Codex', 'Claude', 'Grok'], {Claude: good, Grok: {ok: true, text: ' '}}, {note: '기존 안내'}, health)
+  assert.equal(status, '검토 필요')
+  assert.equal(job.note, '기존 안내 · 의견이 Claude 1개만 모여 단독 의견입니다. 빠진 AI: Codex(인증 필요), Grok(실패)')
+})
+
+test('discuss: 사용자가 끈 AI는 참여를 요청한 것이 아니므로 단독 의견도 완료다', async () => {
+  const {job, status} = await discuss(['Claude'], {Claude: good}, {excluded: [{name: 'Codex', reason: 'disabled'}, {name: 'Grok', reason: 'policy'}]})
+  assert.equal(status, '완료')
+  assert.equal(job.note, '의견이 Claude 1개만 모여 단독 의견입니다.')
+})
+
+test('discuss: 의견이 2개 이상이면 일부가 빠져도 완료, 하나도 없으면 중단이며 note를 남기지 않는다', async () => {
+  const excluded = [{name: 'Gemini', reason: 'reserve'}]
+  const two = await discuss(['Claude', 'Codex', 'Grok'], {Claude: good, Codex: good, Grok: {ok: false, text: '오류'}}, {excluded})
+  assert.equal(two.status, '완료')
+  assert.equal('note' in two.job, false)
+  assert.equal(two.job.steps.filter(s => s.role === '반박·보완').length, 2)
+  assert.equal(two.job.steps.at(-1).role, '합의')
+
+  const none = await discuss(['Claude', 'Codex'], {Claude: {ok: false, text: '오류'}, Codex: {ok: false, limited: true, text: '한도'}}, {excluded})
+  assert.equal(none.status, '중단')
+  assert.equal('note' in none.job, false)
 })
 
 test('bridge + server 통합: Orca sync/pull/Discuss/memory와 검토 지적 자동 재수정 루프가 동작한다', async t => {
