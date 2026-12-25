@@ -23,6 +23,9 @@
 - Session memory that carries goals, decisions and open issues between tasks and tools.
 - `bridge.mjs` commands to open a signed-in browser, hand over tasks, inspect and apply changes, and record work from other terminals.
 - `node bridge.mjs grade <task ID> --result pass|fail [--note text]` records a result you checked outside Anthias, for a task in any project. Automatic routing counts a fail against the AI and model that finished the work, and a pass as a strong success. Only the host computer can record grades. Continuing the task with new work clears its grade.
+- When a quota reserve keeps an AI out of automatic routing, Discuss or a fallback, the answer and task details now say so, with your setting, the reserve in effect and the quota left: **Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).** The new-task form also notes that choosing a specific AI ignores its reserve.
+- **Rerun ignoring reserve**, next to that notice, starts the same request as a new task that ignores the reserves of the skipped AIs. Your settings stay as they are, and used-up quota, pauses and permission checks still apply. Remote devices that can request tasks can use it too.
+- `node bridge.mjs ask --ignore-reserve [name,...]` does the same from a terminal. Without names it covers every available AI.
 - One automatic fix and a second review when a reviewer reports an unmet requirement.
 - Separate design defaults, Google Stitch Canvas requests, and Claude HTML designs rendered locally without publishing.
 - Mobile project creation and uploads, device access, approval and recovery, and private webhook destinations.

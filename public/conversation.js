@@ -4,7 +4,7 @@ import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
 import {english,label as tr} from './language.js'
 import {renderReply} from './prose.js'
-import {finalStep} from './detail.js'
+import {canSubmitJobs,finalStep,isRerunBlocked,renderHeld} from './detail.js'
 import {mountGraph} from './studio.js'
 import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText} from './conductor.js'
 const $=q=>document.querySelector(q)
@@ -36,7 +36,7 @@ export function usageLine(job){
   }).join('  /  ')
 }
 const labels={chat:'대화',dash:'대시보드',tools:'프로젝트',prefs:'설정',detail:'실행 상세'}
-let selectView
+let selectView,onRerunHeld
 let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false
 const session=j=>j.session||'기본'
 export function threadState(threadJobs,limits){
@@ -369,7 +369,9 @@ function when(time){
 }
 function timeline(rows){
   const target=$('#messages')
-  const key=JSON.stringify([thread,rows])
+  const canRerun=canSubmitJobs(data)
+  const blocked=rows.map(j=>j.held?.length?isRerunBlocked(data,j):false)
+  const key=JSON.stringify([thread,rows,canRerun,blocked,english()])
   if(renderKey===key)return
   const pin=!renderKey||target.scrollHeight-target.scrollTop-target.clientHeight<100
   const pos=target.scrollTop
@@ -447,6 +449,7 @@ function timeline(rows){
     if(j.status==='검토 필요'&&j.note&&last?.text)add(reply,'p','footnote',j.note)
     const transfer=j.steps.findLast(s=>s.handoff)
     if(transfer)add(reply,'p','footnote',transfer.handoff.from+' · '+tr(transfer.handoff.reason)+' → '+transfer.name)
+    renderHeld(reply,j,{canRerun,disabled:isRerunBlocked(data,j),onRerun:onRerunHeld})
     const meta=add(reply,'div','footnote')
     if(j.source==='orca')add(meta,'span','sourceBadge',tr('Orca 동기화'))
     if(j.mode==='Discuss')add(meta,'span','sourceBadge',tr('다중 논의'))
@@ -1169,8 +1172,9 @@ function setup(){
   $('#newThread').onclick=()=>$('#fresh').click()
   mountGraph(data)
 }
-export function mountConversation(state,changeView){
+export function mountConversation(state,changeView,rerun){
   selectView=changeView??selectView
+  onRerunHeld=rerun??onRerunHeld
   const switched=data?.projectId!==state.projectId||!$('#messages').children.length
   data=state
   $("#dock").classList.toggle("remote",state.remote)

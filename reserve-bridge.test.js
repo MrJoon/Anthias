@@ -1,0 +1,109 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {parseArgs,runBridge} from './bridge.mjs'
+
+const id='11111111-2222-4333-8444-555555555555'
+const parentId='66666666-7777-4888-8999-000000000000'
+const done={projectId:'p',session:'기본',status:'완료',mode:'Auto',steps:[{name:'Codex',role:'개발',status:'완료',text:'끝'}]}
+const parent={...done,id:parentId,date:1,changed:true,baseCommit:'b',dir:'/work/a'}
+
+// A fake server that checks ignoreReserve the way POST /jobs does.
+async function bridge(args,{available=['Codex','Grok'],job=done}={}){
+  let out='',err='',body
+  const code=await runBridge(args,{baseUrl:'http://127.0.0.1:4317',apiKey:'',localKey:'',worker:false,sleep:async()=>{},
+    stdout:{write:text=>{out+=text}},stderr:{write:text=>{err+=text}},
+    fetchImpl:async(url,init)=>{
+      const path=new URL(url).pathname
+      if(path==='/state')return Response.json({projectId:'p',project:'test',available,jobs:[{...job,id},parent]})
+      if(path==='/diff/'+parentId)return Response.json({diff:'diff --git a/x b/x\n'})
+      assert.equal(path,'/jobs')
+      body=JSON.parse(init.body)
+      if(body.ignoreReserve?.some(name=>!available.includes(name)))
+        return Response.json({error:'invalid_ignore_reserve',reason:'서버 거부 이유'},{status:400})
+      return Response.json({id},{status:202})
+    }})
+  return {code,out,err,body}
+}
+
+for(const [label,args,ignoreReserve,prompt] of [
+  ['이름 하나',['--ignore-reserve','Codex','고쳐 줘'],['Codex'],'고쳐 줘'],
+  ['여러 이름의 공백·중복·대소문자 정리',['--ignore-reserve',' Codex, grok,,Codex ','고쳐 줘'],['Codex','Grok'],'고쳐 줘'],
+  ['따옴표 없이 쉼표 뒤를 띄운 목록',['--ignore-reserve','Codex,','Grok','고쳐 줘'],['Codex','Grok'],'고쳐 줘'],
+  ['반복한 옵션은 합친다',['--ignore-reserve=Codex','--ignore-reserve','Grok','고쳐 줘'],['Codex','Grok'],'고쳐 줘'],
+  ['이름 없이 본문',['--ignore-reserve','고쳐 줘'],['Codex','Grok'],'고쳐 줘'],
+  ['AI 이름으로 시작하는 한 덩어리 본문',['--ignore-reserve','Codex, Grok 결과를 비교해 줘'],['Codex','Grok'],'Codex, Grok 결과를 비교해 줘'],
+  ['이름 없이 다른 옵션',['--ignore-reserve','--mode','Review','고쳐 줘'],['Codex','Grok'],'고쳐 줘'],
+  ['이름 없이 -- 구분',['--ignore-reserve','--','Codex','설명'],['Codex','Grok'],'Codex 설명'],
+  ['이름 없이 맨 끝',['고쳐 줘','--ignore-reserve'],['Codex','Grok'],'고쳐 줘'],
+  ['= 형식',['--ignore-reserve=Codex, Grok','고쳐 줘'],['Codex','Grok'],'고쳐 줘'],
+  ['= 형식 뒤의 AI 이름은 본문',['--ignore-reserve=Grok','Codex','설명'],['Grok'],'Codex 설명'],
+])test('ask --ignore-reserve · '+label,async()=>{
+  const {code,err,body}=await bridge(['ask',...args])
+  assert.equal(code,0,err)
+  assert.deepEqual(body.ignoreReserve,ignoreReserve)
+  assert.equal(body.prompt,prompt)
+  assert.match(err,new RegExp('보존 한도 무시: '+ignoreReserve.join(', ')))
+})
+
+test('옵션이 없으면 ignoreReserve를 보내지 않는다',async()=>{
+  const {code,err,body}=await bridge(['ask','Codex','고쳐 줘'])
+  assert.equal(code,0,err)
+  assert.equal('ignoreReserve' in body,false)
+  assert.equal(body.prompt,'Codex 고쳐 줘')
+  assert.doesNotMatch(err,/보존 한도/)
+})
+
+test('--continue, --mode, --timeout, --session, --json과 함께 동작한다',async()=>{
+  for(const args of [
+    ['--continue','--ignore-reserve','--mode','Review','--timeout','5','--session','기본','--json','더 고쳐 줘'],
+    ['--mode=Review','--timeout=5','--json','--ignore-reserve','--continue',parentId,'더 고쳐 줘'],
+  ]){
+    const {code,out,err,body}=await bridge(['ask',...args])
+    assert.equal(code,0,err)
+    assert.equal(body.continueFrom,parentId)
+    assert.equal(body.mode,'Review')
+    assert.equal(body.session,'기본')
+    assert.equal(body.prompt,'더 고쳐 줘')
+    assert.deepEqual(body.ignoreReserve,['Codex','Grok'])
+    assert.equal(JSON.parse(out).id,id)
+  }
+  const chat=await bridge(['ask','--mode','Chat','--ignore-reserve','Grok','안녕'])
+  assert.equal(chat.body.chat,true)
+  assert.deepEqual(chat.body.ignoreReserve,['Grok'])
+  // The timeout still applies.
+  const slow=await bridge(['ask','--ignore-reserve','--timeout','0.01','고쳐 줘'],{job:{...done,status:'실행 중'}})
+  assert.equal(slow.code,3)
+  assert.equal(parseArgs(['ask','--ignore-reserve','--timeout','5','x']).timeout,'5')
+})
+
+test('사용할 수 없는 이름은 서버의 400을 어떤 이름이 문제인지와 함께 보여 준다',async()=>{
+  for(const [args,name] of [[['--ignore-reserve=Codex,Codx'],'Codx'],[['--ignore-reserve','Claude'],'Claude']]){
+    const {code,err,body}=await bridge(['ask',...args,'고쳐 줘'])
+    assert.equal(code,1)
+    assert.ok(body.ignoreReserve.includes(name))
+    assert.match(err,new RegExp('사용할 수 없는 AI 이름이 있습니다: '+name+'\\n사용 가능한 AI: Codex, Grok'))
+    assert.doesNotMatch(err,/작업 ID/)
+  }
+})
+
+test('빈 이름, 다른 명령, 사용 가능한 AI가 없는 경우는 요청을 보내지 않는다',async()=>{
+  for(const [args,options,code,message] of [
+    [['ask','--ignore-reserve=','고쳐 줘'],{},2,/AI 이름을 적으세요/],
+    [['ask','--ignore-reserve','Codex'],{},2,/요청 내용이 필요합니다/],
+    [['status',id,'--ignore-reserve'],{},2,/ask에서만/],
+    [['ask','--ignore-reserve','고쳐 줘'],{available:[]},1,/무시할 수 있는 AI가 없습니다/],
+  ]){
+    const result=await bridge(args,options)
+    assert.equal(result.code,code)
+    assert.match(result.err,message)
+    assert.equal(result.body,undefined)
+  }
+})
+
+test('도움말에 이름 구분 규칙이 있다',async()=>{
+  const {code,out}=await bridge(['--help'])
+  assert.equal(code,0)
+  assert.match(out,/--ignore-reserve \[이름,\.\.\.\]/)
+  assert.match(out,/AI 이름\(Codex, Claude, Grok, Gemini\)/)
+  assert.match(out,/--ignore-reserve=이름,\.\.\. 형식은 항상 이름으로/)
+})

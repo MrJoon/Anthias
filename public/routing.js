@@ -348,30 +348,30 @@ export function windowEffectiveReserve(resetMs,windowMs,reserve){
 
 function reserveWindows(q,reserve,now=Date.now()){
   const windows=[
-    [readWindow(q,'five','primary',FIVE_MS,now),FIVE_MS],
-    [weeklyWindow(q,now),WEEK_MS]
+    ['five',readWindow(q,'five','primary',FIVE_MS,now),FIVE_MS],
+    [Number.isFinite(q?.week)||!Number.isFinite(q?.planRemaining)?'week':'plan',weeklyWindow(q,now),WEEK_MS]
   ]
   const known=[]
-  for(const [win,windowMs] of windows){
+  for(const [key,win,windowMs] of windows){
     if(win.pct==null)continue
     const effective=windowEffectiveReserve(win.resetMs,windowMs,reserve)
-    known.push({pct:win.pct,resetMs:win.resetMs,effective,margin:win.pct-effective})
+    known.push({key,pct:win.pct,resetMs:win.resetMs,effective,margin:win.pct-effective})
   }
   return known
 }
 
 // Representative effective reserve (%) for UI and hold notices: the effective reserve of
 // the known window with the smallest margin (remaining % - effective reserve), or R if none.
+// The window that binds: least room above its own floor. Its floor and what is left belong together.
+export function tightestWindow(q,reserve,now=Date.now()){
+  const windows=reserveWindows(q,reserve,now)
+  let tightest=windows[0]
+  for(const w of windows.slice(1))if(w.margin<tightest.margin||(w.margin===tightest.margin&&w.effective>tightest.effective))tightest=w
+  return tightest||null
+}
 export function effectiveReserve(q,reserve,now=Date.now()){
   if(!Number.isFinite(reserve)||reserve<=0)return 0
-  const windows=reserveWindows(q,reserve,now)
-  if(!windows.length)return reserve
-  let tightest=windows[0]
-  for(let i=1;i<windows.length;i++){
-    const w=windows[i]
-    if(w.margin<tightest.margin||(w.margin===tightest.margin&&w.effective>tightest.effective))tightest=w
-  }
-  return tightest.effective
+  return tightestWindow(q,reserve,now)?.effective??reserve
 }
 
 export function reserveAllows(q,reserve,now=Date.now()){

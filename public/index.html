@@ -42,6 +42,7 @@
 <div class="choices"><label>실행 방식<select id="mode"><option value="Auto">자동 선택</option><option value="Review">개발 + 검토</option><option value="Parallel">병렬 개발</option><option value="Discuss">다중 논의</option></select></label>
 <label>추론 강도<select id="effort"><option value="auto">자동 선택</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option></select></label>
 <label id="modelLabel" hidden>모델<select id="model"><option value="">자동 선택</option></select></label></div>
+<p id="manualReserveHint" class="mode-hint">AI를 직접 지정하면 보존 한도를 무시합니다.</p>
 <details class="budget"><summary>작업 예산 설정</summary>
 <div class="choices"><label>토큰<input id="tokens" type="number" min="1" step="1" placeholder="제한 없음"></label><label>USD 환산액<input id="usd" type="number" min="0.0001" step="any" placeholder="제한 없음"></label></div>
 <p>호출 사이에 확인합니다. 진행 중인 호출이나 동시 작업은 한도를 넘길 수 있습니다.</p></details>

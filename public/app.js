@@ -7,7 +7,7 @@ import {statusLabel,priority,deferDenied,SPARE_REASON} from './allocation.js'
 import {connectSession,authorized,pendingRequest} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId} from './conversation.js'
-import {elapsed,rememberOpen,renderAnswer,renderHold,renderStageText,renderSummary,renderVerdicts} from './detail.js'
+import {canSubmitJobs,elapsed,isRerunBlocked,rememberOpen,renderAnswer,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
@@ -794,7 +794,7 @@ function draw(data){
   $('#project').textContent=data.project
   monitor(data)
   const grant=data.grant
-  const canSubmit=!data.remote||!!grant&&!data.requestsBlocked
+  const canSubmit=canSubmitJobs(data)
   const pending=data.remote && grant && !grant.direct && !grant.remaining
   const running=data.jobs.some(j=>j.status==='실행 중')
   $('#newTitle').textContent=canSubmit?'새 작업':'외부 접속'
@@ -892,6 +892,7 @@ function draw(data){
       cancel.onclick=()=>post('/queue/cancel',{id:j.id})
     }
     const final=renderAnswer(card,j)
+    renderHeld(card,j,{canRerun:canSubmit,disabled:isRerunBlocked(data,j),onRerun:rerunWithoutReserve})
     const verdicts=renderVerdicts(card,j)
     if(verdicts)keep(verdicts)
     const tools=element(card,'section','')
@@ -1244,7 +1245,7 @@ async function refreshState(){
       for(const mount of [mountConductor,mountAttachments,mountNotifications,mountDevUI]){
         try{mount(data)}catch(error){console.error(error)}
       }
-      try{mountConversation(data,selectView)}catch(error){console.error(error)}
+      try{mountConversation(data,selectView,rerunWithoutReserve)}catch(error){console.error(error)}
       mountManagement(data,headers,refresh,post,selectView)
       mountStation(data,post,refresh)
       mountHub(data,refresh)
@@ -1293,7 +1294,7 @@ async function post(path,body,onError){
     if(r.status===401){requireKey();return false}
     if(!r.ok){
       if(onError){onError(await r.json().catch(()=>({})));return false}
-      if(path==='/jobs'&&body.continueFrom){
+      if(path==='/jobs'&&(body.continueFrom||body.ignoreReserve)){
         const error=await r.json().catch(()=>({}))
         if(error.reason){showErrorToast(uiLabel(error.reason));return false}
       }
@@ -1306,6 +1307,12 @@ async function post(path,body,onError){
     if(onError){onError({reason:'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.'});return false}
     showErrorToast(path==='/jobs'&&body.requestId?'응답을 받지 못했습니다. 최근 작업을 확인하세요. 같은 탭에서 동일한 요청을 다시 보내면 중복 접수를 방지합니다.':'연결이 끊어졌습니다. 최근 작업을 확인해 주세요.')}
   finally{sending=false;refresh()}
+}
+async function rerunWithoutReserve(job){
+  if(!context||!canSubmitJobs(context)||isRerunBlocked(context,job))return false
+  const payload=rerunWithoutReservePayload(context,job)
+  if(!payload.prompt||!payload.ignoreReserve.length)return false
+  return post('/jobs',payload)
 }
 
 function init(){

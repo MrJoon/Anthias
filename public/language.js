@@ -236,7 +236,11 @@ Object.assign(en,{
   '검토 역할로 활용':'Used for review',
   '테스트 실패':'Tests failed',
   '자동 검증 실패':'Automatic validation failed',
-  '재검토 후 미충족':'Requirements still unmet after re-review'
+  '재검토 후 미충족':'Requirements still unmet after re-review',
+  '보존 무시하고 다시 실행':'Rerun ignoring reserve',
+  '보존 한도 안내':'Quota reserve notice',
+  'AI를 직접 지정하면 보존 한도를 무시합니다.':'Choosing a specific AI ignores its quota reserve.',
+  '보존 한도를 무시할 AI는 사용 가능한 AI 이름의 배열이어야 합니다.':'AIs to ignore reserve for must be an array of available AI names.'
 })
 export function translate(value){
   if(typeof value!=='string')return value
@@ -252,6 +256,8 @@ export function translate(value){
   if((m=/^(\d+)건$/.exec(value)))return m[1]+' runs'
   if((m=/^(\d+)개$/.exec(value)))return m[1]
   if((m=/^보존 (\d+)%$/.exec(value)))return 'Reserve '+m[1]+'%'
+  if((m=/^(.+)[은는] 보존 한도\((\d+(?:\.\d+)?)%, 지금 기준 (\d+(?:\.\d+)?)%, 남은 (\d+(?:\.\d+)?)%\)로 이번 작업에서 빠졌습니다\.$/.exec(value)))return `${m[1]} was skipped for this task due to its quota reserve (${m[2]}%, now ${m[3]}%, ${m[4]}% left).`
+  if((m=/^자동 전환 불가 · 보존 한도 적용 중 \((.+)\)$/.exec(value)))return 'Auto failover unavailable · Quota reserve active ('+m[1].replaceAll('지금 기준 ','now ')+')'
   if((m=/^승인 대기 (\d+)건$/.exec(value)))return m[1]+' awaiting approval'
   if((m=/^(\d+)분 (\d+)초 경과$/.exec(value)))return m[1]+'m '+m[2]+'s elapsed'
   if((m=/^최근 작업 · (\d+)분 (\d+)초$/.exec(value)))return 'Last run · '+m[1]+'m '+m[2]+'s'

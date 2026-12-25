@@ -1,8 +1,9 @@
 import {renderReply} from './prose.js'
 import {statusLabel,SPARE_REASON} from './allocation.js'
 import {english,label as tr} from './language.js'
-import {publishBlock} from './planner.js'
+import {efforts,models,publishBlock} from './planner.js'
 import {depthLabel,difficultyLabel} from './depth.js'
+import {slotBlockReason} from './conductor.js'
 
 // The task detail page reads conclusion first, then evidence, then technical data.
 const EVIDENCE=['계획','검토','재검토']
@@ -188,6 +189,102 @@ export function renderStageText(row,step,isFinal){
   const raw=add(row,'details','detail-raw')
   add(raw,'summary','',tr('원문 보기'))
   add(raw,'pre','',step.text)
+}
+
+export function topicParticle(name){
+  const text=String(name||'').trim()
+  if(!text)return '는'
+  const last=text[text.length-1]
+  const code=last.charCodeAt(0)
+  if(code>=0xAC00&&code<=0xD7A3)return (code-0xAC00)%28?'은':'는'
+  if(/[013678]/.test(last))return '은'
+  if(/[2459]/.test(last))return '는'
+  return /(?:[lmn]|ng|ck|(?<![aeiou])[aeiou][kptb])$/i.test(text)?'은':'는'
+}
+
+export function heldLine(entry){
+  if(!entry||!entry.name)return ''
+  const name=String(entry.name).trim()
+  if(!name)return ''
+  const reserve=Math.round(Number(entry.reserve))
+  const floor=Math.round(Number(entry.floor))
+  const remaining=Math.round(Number(entry.remaining))
+  if(![reserve,floor,remaining].every(Number.isFinite))return ''
+  return `${name}${topicParticle(name)} 보존 한도(${reserve}%, 지금 기준 ${floor}%, 남은 ${remaining}%)로 이번 작업에서 빠졌습니다.`
+}
+
+export const canSubmitJobs=state=>Boolean(state&&(!state.remote||(state.grant&&!state.requestsBlocked)))
+
+export function isRerunBlocked(state,job){
+  if(!state||!job)return true
+  if(Array.isArray(state.available)&&!state.available.length)return true
+  if(['실행 중','대기열','승인 대기','복구 대기'].includes(job.status))return true
+  return Boolean(slotBlockReason(state,{session:job.session||'기본',chat:Boolean(job.chat)}))
+}
+
+export function mergedIgnoreReserve(job){
+  const existing=Array.isArray(job?.ignoreReserve)?job.ignoreReserve:[]
+  const held=Array.isArray(job?.held)?job.held.map(h=>h?.name):[]
+  return [...new Set([...existing,...held].filter(n=>typeof n==='string'&&n.trim()))]
+}
+
+const VALID_STRATEGIES=new Set(['balanced','quality','economy','quota','custom'])
+export function rerunWithoutReservePayload(state,job){
+  const remote=Boolean(state?.remote)
+  const chat=!remote&&job?.chat===true
+  const mode=job?.mode||'Auto'
+  const effort=efforts.includes(job?.effort)?job.effort:'auto'
+  const model=typeof job?.model==='string'&&job.model&&models[mode]?.includes?.(job.model)?job.model:''
+  const payload={
+    ...(state?.projectId!==undefined?{projectId:state.projectId}:{}),
+    prompt:job?.prompt||'',
+    mode,
+    session:job?.session||'기본',
+    effort,
+    model,
+    ignoreReserve:mergedIgnoreReserve(job)
+  }
+  if(job?.depth)payload.depth=job.depth
+  if(chat)payload.chat=true
+  if(job?.defaultLlm&&state?.available?.includes(job.defaultLlm))payload.defaultLlm=job.defaultLlm
+  if(Number.isSafeInteger(job?.tokens)&&job.tokens>0)payload.tokens=job.tokens
+  if(Number.isFinite(job?.usd)&&job.usd>0)payload.usd=job.usd
+  if(!remote&&!chat){
+    if(job?.recover)payload.recover=true
+    if(job?.repair)payload.repair=true
+    if(VALID_STRATEGIES.has(job?.strategy))payload.strategy=job.strategy
+    if(Number.isInteger(job?.floor)&&job.floor>0&&job.floor<=95)payload.floor=job.floor
+  }
+  if(job?.designId&&(!remote||state?.design))payload.designId=job.designId
+  return payload
+}
+
+export function renderHeld(parent,job,{canRerun=false,disabled=false,onRerun}={}){
+  const lines=Array.isArray(job?.held)?job.held.map(heldLine).filter(Boolean):[]
+  if(!lines.length)return null
+  const box=add(parent,'section','held-notice')
+  box.setAttribute('aria-label',tr('보존 한도 안내'))
+  const list=add(box,'div','held-lines')
+  for(const text of lines)add(list,'p','held-line',tr(text))
+  if(canRerun){
+    const btn=add(box,'button','light held-rerun',tr('보존 무시하고 다시 실행'))
+    btn.type='button'
+    btn.disabled=Boolean(disabled)
+    if(onRerun){
+      let pending=false
+      btn.onclick=async()=>{
+        if(pending||btn.disabled)return
+        pending=true
+        btn.disabled=true
+        try{await onRerun(job)}
+        finally{
+          pending=false
+          if(btn.isConnected)btn.disabled=Boolean(disabled)
+        }
+      }
+    }
+  }
+  return box
 }
 
 // Remember what the user opened or closed across refreshes; a stage that starts running opens once.

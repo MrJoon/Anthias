@@ -177,6 +177,7 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 | `node bridge.mjs open` | Open this computer's browser already signed in. |
 | `node bridge.mjs ask --mode Auto "request"` | Run a task in the current folder's project and wait for the result. Also accepts `Review`, `Discuss` and `Chat`. Add `--timeout 1800` for long tasks. |
 | `node bridge.mjs ask --continue "request"` | Continue from the last result in the same conversation. |
+| `node bridge.mjs ask --ignore-reserve [name,...] "request"` | Ignore the [quota reserves](#quota-reserves) of the named AIs for this task only. Without names, it covers every available AI. |
 | `node bridge.mjs sessions` | List conversations with their state and latest task ID. |
 | `node bridge.mjs status <task ID>` · `wait <task ID>` | Check progress or wait for the end, also after a disconnect. |
 | `node bridge.mjs diff <task ID>` | Show the change and its checks. For a task with its merge on hold, show the reason and each lane's changed files and folder. |
@@ -184,6 +185,8 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 | `node bridge.mjs apply <task ID>` | Apply a change you have read. It does not commit. |
 | `node bridge.mjs grade <task ID> --result pass\|fail` | Record a result you checked outside Anthias, so routing learns from it. Add `--note "text"` for a reason. |
 | `node bridge.mjs pull` · `sync` | Read session memory, or record work done in another tool. |
+
+Separate AI names with commas, as in `--ignore-reserve Codex,Grok "request"`. Upper and lower case are treated the same. The next argument is read as names only if it is a list made up entirely of AI names; otherwise it is taken as the request. If the request itself is just an AI name, attach the names with `=`, as in `--ignore-reserve=Codex "request"`, or put `--` before the request. If a name is not available, no task is created and the available names are listed.
 
 `grade` finds a task in any project by its ID and works only on the host computer. The task must be finished and have a completed development step. Grading again replaces the earlier grade, and continuing the same task with new work clears it. AI tools started by Anthias cannot grade tasks through the bridge.
 
@@ -236,9 +239,32 @@ For example, an AI with 24% of its weekly limit left can be used 12 hours before
 - **Unknown reset time** — If the reset time is missing or already past, the full setting applies.
 - **Fallback** — **Fallback reserve on failure** is calculated the same way.
 - **Per-task minimum** — The **Minimum quota (%)** you set for an autonomous task applies exactly as entered, whatever time is left. If the AI also has a reserve, both conditions must be met.
-- **Display** — `Reserve 30% · now 2%` on the dashboard and `Codex 30%(지금 기준 2%)` (now 2%) in the hold notice, which is shown in Korean, give the reserve for the limit with the smallest margin, rounded to a whole number.
+- **Display** — `Reserve 30% · now 2%` on the dashboard and `Codex 30%(now 2%)` in the task details notice for a task that could not switch AIs give the reserve for the limit with the smallest margin, rounded to a whole number.
 
-Reserves do not apply when you choose an AI yourself.
+Choosing an AI yourself ignores its reserve. The new-task form says so below the mode options.
+
+#### Skipped AIs and rerunning without the reserve
+
+When a reserve keeps an AI out of automatic routing, Discuss or a fallback after a failure, a line for each AI appears below the answer and in task details.
+
+> Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).
+
+| Shown | Meaning |
+|---|---|
+| Quota reserve 30% | The value in your settings |
+| Now 26% | The reserve actually applied, reduced for the time left until the reset. It belongs to the limit with the smallest margin. |
+| 24% left | The lowest balance among the known limits, after subtracting the estimated use of other running and queued jobs |
+
+These are the values when the AI was skipped, rounded to whole numbers. Each limit has its own current reserve, so the last two numbers can come from different limits. AIs that are out of quota, paused, or excluded by permissions or routing settings do not appear in this notice. Neither do AIs whose balance is unknown.
+
+**Rerun ignoring reserve** sends the same request as a new task, in the same conversation and mode, and makes the listed AIs candidates again.
+
+- **This task only** — Your reserve settings do not change, and reserves apply again from the next task. **Fallback reserve on failure** is ignored for this task too.
+- **Other checks still apply** — Used-up quota, pauses, permissions, routing exclusions and any minimum quota set on the new task all stay in force. The AI only becomes a candidate again, so automatic routing may still pick another one.
+- **Starts from the beginning** — Attachments, an earlier result the task was continuing from, and the deadline and round limit of an autonomous task are not carried over. Send a new request if you need them. Work depth follows your settings at the time of the rerun. A rerun from a remote device also drops the minimum quota.
+- **When the button is disabled** — The task is still running or waiting, or a new task cannot start right now.
+
+The notice appears only with task results, never in Slack or other webhook messages or in phone push notifications. See [Mobile access](#mobile-access-and-notifications) for who can use the button remotely, and [Use it from a terminal](#use-it-from-a-terminal) for the command.
 
 ### Development history and review roles
 
@@ -335,6 +361,15 @@ Webhook notifications are sent in Korean or English. The language is chosen in t
 **Low quota (10% or less) and limit reached** sends separate alerts for low quota and for a zero balance or a limit hit during a task. Claude checks follow the schedule above. Other providers’ balances are checked during scans and around tasks. Each alert goes out once per AI until all measured balances exceed 10% or the reset time passes. Known reset times use the server’s local time.
 
 After a network interruption, check recent jobs first. If a submission did not receive a response, resubmit it unchanged within ten minutes in the same tab and session. The browser uses a one-time request ID to avoid duplicates. It keeps only a digest, timestamp and ID for that retry. Reload recovery requires browser session storage and Web Crypto.
+
+### Rerun without the reserve remotely
+
+The [notice about AIs skipped because of a reserve](#quota-reserves) also appears on remote screens. **Rerun ignoring reserve** is shown only on devices that can request tasks, and the server applies the same permission check as for any new task.
+
+- **Can use it** — Owners, collaborators, request and pre-approved keys, and webhook sessions allowed to request tasks. Requests that normally need approval still wait for it, and pre-approved runs still count toward the limit.
+- **Notice only** — View-only keys, guests, view-only webhook sessions, and every device except an owner's while remote requests are turned off for the project. The server also refuses requests sent directly.
+
+It applies to that one task and changes no settings, so permission to change settings is not needed. AIs excluded from remote work stay excluded.
 
 ### Webhook addresses
 

@@ -1,6 +1,6 @@
 import {priority} from './public/allocation.js'
 import {expectsPatch} from './public/planner.js'
-import {effectiveReserve,reserveAllows} from './public/routing.js'
+import {effectiveReserve,reserveAllows,tightestWindow} from './public/routing.js'
 import {over} from './workflow.js'
 
 export {effectiveReserve,reserveAllows}
@@ -18,6 +18,15 @@ export function canSpend(q,floor){
   if(!floor)return true
   const limits=[q?.five,q?.week,q?.planRemaining].filter(Number.isFinite)
   return limits.length>0&&Math.min(...limits)>floor
+}
+// Describes an AI that only the saved reserve keeps out. Used-up or unmeasured quota is not a hold:
+// ignoring the reserve would not help the first, and the second has no number to show.
+export function heldEntry(name,q,reserve,now=Date.now()){
+  if(!(reserve>0)||[q?.five,q?.week,q?.planRemaining].includes(0)||reserveAllows(q,reserve,now))return
+  // Report the window that holds it back, so its floor and what is left belong together.
+  const tight=tightestWindow(q,reserve,now)
+  if(!tight)return
+  return {name,reserve,floor:Math.round(tight.effective),remaining:Math.round(tight.pct),window:tight.key}
 }
 export function prioritize(rows,job,quota,reserve={}){
   const list=rows.filter(r=>canSpend(quota[r.name],job.floor))

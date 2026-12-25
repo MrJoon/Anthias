@@ -8,7 +8,7 @@ import {phone} from './phone.js'
 import {capture,closeScreens,undo,deployments,deploy} from './delivery.js'
 import {git} from './workspace.js'
 import {allowance,decision,deniedRecently,deferDenied,statusLabel} from './public/allocation.js'
-import {conclude,options as autonomyOptions,prioritize,canSpend,continuation,recordQuota,projection} from './autonomy.js'
+import {conclude,options as autonomyOptions,prioritize,canSpend,heldEntry,continuation,recordQuota,projection} from './autonomy.js'
 import {devices,ownerAction,needsPin} from './devices.js'
 import {basename,dirname} from 'node:path'
 import * as manage from './management.js'
@@ -230,9 +230,27 @@ function sameSecret(a,b){
 }
 
 // The reserve shrinks as each window nears its reset, because quota left at the reset is lost.
-function reserved(name,source=quota,now=Date.now()){
-  return !reserveAllows(source[name],settings.reserve?.[name],now)
+// A task can ignore the saved reserve of named AIs. Everything else still applies to them.
+const reservesFor=job=>Object.fromEntries(Object.entries(settings.reserve).filter(([name])=>!job?.ignoreReserve?.includes(name)))
+function reserved(name,source=quota,now=Date.now(),job){
+  return !reserveAllows(source[name],reservesFor(job)[name],now)
 }
+// AIs this task could use right now if their saved reserve did not hold them back.
+function heldFor(job){
+  const paused=health.snapshot(),effective=allowance(quota,jobs,job.id),reserves=reservesFor(job)
+  return permitted(job).filter(n=>!paused[n]&&canSpend(effective[n],job.floor)).map(n=>heldEntry(n,effective[n],reserves[n])).filter(Boolean)
+}
+function addHeld(job,entries){
+  const fresh=entries.filter(e=>!job.held?.some(h=>h.name===e.name))
+  if(fresh.length)job.held=[...(job.held||[]),...fresh]
+}
+function dropHeld(job,name){
+  const rest=job.held?.filter(h=>h.name!==name)
+  if(rest?.length)job.held=rest
+  else delete job.held
+}
+const validIgnoreReserve=names=>names===undefined||Array.isArray(names)&&names.every(n=>available.includes(n))
+const invalidIgnoreReserve={error:'invalid_ignore_reserve',reason:'보존 한도를 무시할 AI는 사용 가능한 AI 이름의 배열이어야 합니다.'}
 const permitted=(job,auto=true)=>candidates(available.filter(n=>settings.enabled[n]!==false),settings.routing,job,auto)
 const permittedFor=(job,name)=>permitted(job,!Object.hasOwn(agents,job.mode)||job.mode!==name).includes(name)
 function route(job,project=current()){
@@ -241,11 +259,11 @@ function route(job,project=current()){
   const effective=allowance(quota,jobs,job.id)
   const prefs=center.get(project.id)
   const capped=prefs.unknownLimit&&prefs.usageDay===new Date().toDateString()&&prefs.unknownCalls>=prefs.unknownLimit
-  const pool=permitted(job).filter(n=>!paused[n]&&!reserved(n,effective)&&(!capped||Number.isFinite(effective[n]?.five)||Number.isFinite(effective[n]?.week)||Number.isFinite(effective[n]?.planRemaining)))
+  const pool=permitted(job).filter(n=>!paused[n]&&!reserved(n,effective,Date.now(),job)&&(!capped||Number.isFinite(effective[n]?.five)||Number.isFinite(effective[n]?.week)||Number.isFinite(effective[n]?.planRemaining)))
   const stats=learn(jobs)
   const rows=recommend(pool,stats,effective,job,{...settings.preferred,...center.get(project.id).roles})
   const request={...job,strategy:job.strategy||settings.routing.strategy,weights:settings.routing.weights}
-  const ranked=prioritize(balance(rows,request,effective,preferredDefault,jobs,devTiers(stats)),request,effective,settings.reserve)
+  const ranked=prioritize(balance(rows,request,effective,preferredDefault,jobs,devTiers(stats)),request,effective,reservesFor(job))
   if(!job.prompt||job.chat||smallTalk(job.prompt)||explainOnly(job.prompt)||job.category==='architecture')return ranked
   const role=job.category==='review'?'검토':'개발'
   return deferDenied(ranked,deniedRecently(jobs.filter(j=>j.projectId===project.id),role))
@@ -255,7 +273,7 @@ function supports(mode,job={}){
   if(!['Auto','Review','Parallel','Discuss'].includes(mode))return false
   const project=job.projectId===undefined?current():config.items.find(p=>p.id===job.projectId)
   if(!project)return false
-  return route({prompt:'',remote:job.remote,when:job.when,id:job.id},project).length>=(mode==='Review'?2:1)
+  return route({prompt:'',remote:job.remote,when:job.when,id:job.id,ignoreReserve:job.ignoreReserve},project).length>=(mode==='Review'?2:1)
 }
 
 let measurement=0
@@ -471,13 +489,24 @@ async function start(job,controller,ticket){
     }
     return result
   }
-  const rank=request=>route({...request,remote:job.remote,when:job.when,id:job.id,floor:job.floor,strategy:job.strategy},project)
+  const firstStep=job.steps.length
+  // Later rankings (split tasks, reviews, repairs) can also lose an AI. One that already did part of
+  // this run was not left out.
+  const hold=()=>{
+    // Work given to one AI by name has nobody left out.
+    if(available.includes(job.mode))return
+    addHeld(job,heldFor(job).filter(({name})=>!job.steps.slice(firstStep).some(s=>s.name===name&&['완료','실행 중'].includes(s.status))))
+  }
+  const rank=request=>{
+    hold()
+    return route({...request,remote:job.remote,when:job.when,id:job.id,floor:job.floor,strategy:job.strategy,ignoreReserve:job.ignoreReserve},project)
+  }
   const timer=job.deadline?setTimeout(()=>controller.abort(),Math.max(0,job.deadline-Date.now())):null
   let before
   try{
     await ready
     if(job.deadline&&Date.now()>=job.deadline){job.status='시간 종료';return}
-    if(!supports(job.mode,job)){job.status='중단';job.note='사용 가능한 CLI를 확인하세요.';return}
+    if(!supports(job.mode,job)){hold();job.status='중단';job.note='사용 가능한 CLI를 확인하세요.';return}
     if(!job.baseCommit){
       if(job.continueFrom){
         try{continueJob(job,project.root)}
@@ -557,6 +586,8 @@ async function start(job,controller,ticket){
       const files=job.attachments
       const talk=files?(name,prompt,dir,selection,options)=>invoke(name,prompt+attachmentPrompt(files,dir),dir,selection,{...options,images:imagePaths(files,dir)}):invoke
       job.status=await run(job,save,fallbackPool,talk,health,{signal:controller.signal,context,fallbackOnLimit:job.fallback,fallback:job.fallback})
+      // The chat AI is chosen by name, so others are only left out once a replacement was needed.
+      if(job.fallback&&job.steps.slice(firstStep).some(s=>s.status==='한도 도달'))addHeld(job,heldFor(job).filter(({name})=>name!==job.mode))
       return
     }
     job.round=job.recovered&&job.resuming?job.round||1:1
@@ -568,16 +599,23 @@ async function start(job,controller,ticket){
       if(controller.signal.aborted||over(job))return {ok:false,policy:true,text:"작업 중단 또는 예산 도달"}
       const selectedManually=manual&&name===job.mode
       // The task's own floor stays absolute; only the saved reserves scale with the time left.
-      const reserve=selectedManually?0:(name===reserveFallback?settings.recoveryFloor?.[name]:settings.reserve[name])||0
+      const reserve=selectedManually||job.ignoreReserve?.includes(name)?0:(name===reserveFallback?settings.recoveryFloor?.[name]:settings.reserve[name])||0
       if(job.floor||reserve){
         const measured=await measure([name])
         const effective=allowance(measured,jobs,job.id)
-        if(!canSpend(effective[name],job.floor)||!reserveAllows(effective[name],reserve))return {ok:false,policy:true,limited:true,text:'보존 한도 도달 또는 잔여량 미확인'}
+        const spendable=canSpend(effective[name],job.floor)
+        if(!spendable||!reserveAllows(effective[name],reserve)){
+          const entry=spendable&&heldEntry(name,effective[name],reserve)
+          if(entry)addHeld(job,[entry])
+          return {ok:false,policy:true,limited:true,text:'보존 한도 도달 또는 잔여량 미확인'}
+        }
         if(controller.signal.aborted||over(job))return {ok:false,policy:true,text:'작업 중단 또는 예산 도달'}
       }
       if(!selectedManually&&center.get(project.id).unknownLimit&&!Number.isFinite(quota[name]?.five)&&!Number.isFinite(quota[name]?.week)&&!Number.isFinite(quota[name]?.planRemaining)){
         if(!center.charge(project.id))return {ok:false,policy:true,limited:true,text:'오늘 미측정 AI 호출 상한 도달'}
       }
+      // Recovery and repairs can still call an AI that was held back earlier.
+      dropHeld(job,name)
     }
     const call=async(name,prompt,dir,selection,options)=>{
       // One lane of a split task cannot tell whether the whole goal is met.
@@ -603,11 +641,11 @@ async function start(job,controller,ticket){
       return
     }
     const recover=async()=>{
-      const eligible=()=>recoveryCandidates(permitted(job),quota,settings.reserve,settings.recoveryFloor,health.snapshot()).filter(n=>n!==previousEditor&&!pool.includes(n))
+      const eligible=()=>recoveryCandidates(permitted(job),quota,reservesFor(job),settings.recoveryFloor,health.snapshot()).filter(n=>n!==previousEditor&&!pool.includes(n))
       const names=eligible()
       if(!names.length)return
       const fresh=await measure(names)
-      const [name]=recoveryCandidates(names,fresh,settings.reserve,settings.recoveryFloor,health.snapshot())
+      const [name]=recoveryCandidates(names,fresh,reservesFor(job),settings.recoveryFloor,health.snapshot())
       if(name&&eligible().includes(name)){
         reserveFallback=name
         if(before)before[name]=fresh[name]
@@ -617,8 +655,9 @@ async function start(job,controller,ticket){
     const runStart=job.steps.length
     let status=await workflow(job,save,pool,health,controller.signal,context,call,rank,manual?undefined:learn(jobs),manual?undefined:recover,reviewOnly)
     if(status==='중단'&&!manual&&job.steps.at(-1)?.status==='실패'){
+      hold()
       const now=Date.now()
-      const held=available.filter(n=>reserved(n,quota,now)).map(n=>n+' '+settings.reserve[n]+'%(지금 기준 '+Math.round(effectiveReserve(quota[n],settings.reserve[n],now))+'%)')
+      const held=available.filter(n=>reserved(n,quota,now,job)).map(n=>n+' '+settings.reserve[n]+'%(지금 기준 '+Math.round(effectiveReserve(quota[n],settings.reserve[n],now))+'%)')
       if(held.length)job.note='자동 전환 불가 · 보존 한도 적용 중 ('+held.join(', ')+')'
     }
     // Bounded fix passes for [미충족] review findings, each followed by a read-only re-review.
@@ -1592,7 +1631,14 @@ function handler(external){
       }
       if(job.applied)return reply(409,integrationUnavailable)
       if(body.action==='resume' && (!job.parts||job.merged)){
-        if(typeof body.prompt!=='string'||body.prompt.length>4000||!supports(job.mode,job))return reply(400)
+        if(typeof body.prompt!=='string'||body.prompt.length>4000)return reply(400)
+        if(!validIgnoreReserve(body.ignoreReserve))return reply(400,invalidIgnoreReserve)
+        const ignoreReserve=body.ignoreReserve?[...new Set(body.ignoreReserve)]:job.ignoreReserve
+        if(!supports(job.mode,{...job,ignoreReserve}))return reply(400)
+        // Without the field, a resumed task keeps the choice made for it. An empty list clears it.
+        if(ignoreReserve?.length)job.ignoreReserve=ignoreReserve
+        else delete job.ignoreReserve
+        delete job.held
         if(job.status==='예산 도달'||job.status==='중단'||over(job))job.budgetStart=job.steps.length
         // A later review of the new request must not silently erase earlier open findings.
         // A crash leaves no quality record, so read the verdicts from the steps when needed.
@@ -1666,13 +1712,15 @@ function handler(external){
       if(body.resolve&&(body.prompt==null||typeof body.prompt==='string'&&!body.prompt.trim()))
         body.prompt=RESOLVE_PROMPT
     }
+    if(!validIgnoreReserve(body.ignoreReserve))return reply(400,invalidIgnoreReserve)
+    const ignoreReserve=[...new Set(body.ignoreReserve)]
     const chat=!remote&&body.chat===true
     let chatFallbackFrom=''
     if(chat){
       if(!settings.mainChat)return reply(409)
       const primaryAvailable=available.includes(settings.mainChat.name)
       const primaryExhausted=providers.find(p=>p.name===settings.mainChat.name)?.status==='한도 소진'
-      const fallbackName=settings.routing.fallback&&!primaryAvailable&&primaryExhausted?route({prompt:typeof body.prompt==='string'?body.prompt:''})[0]?.name:null
+      const fallbackName=settings.routing.fallback&&!primaryAvailable&&primaryExhausted?route({prompt:typeof body.prompt==='string'?body.prompt:'',ignoreReserve})[0]?.name:null
       if(!primaryAvailable&&!fallbackName)return reply(409)
       if(primaryAvailable){
         Object.assign(body,settings.mainChat,{mode:settings.mainChat.name,repair:false,recover:false,queue:false})
@@ -1689,7 +1737,7 @@ function handler(external){
     if(typeof prompt!=='string'|| !prompt.trim()||prompt.length>4000||!available.length||
        !['Auto','Review','Parallel','Discuss',...available].includes(mode)) return reply(400)
     if(!available.includes(mode)&&!settings.routing.auto)return reply(409)
-    const job={chat,recover:!remote&&body.recover===true,repair:!remote&&body.repair===true,id:randomUUID(),projectId:viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),remote,date:Date.now(),steps:[],status:pending}
+    const job={chat,recover:!remote&&body.recover===true,repair:!remote&&body.repair===true,id:randomUUID(),projectId:viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...(ignoreReserve.length?{ignoreReserve}:{}),remote,date:Date.now(),steps:[],status:pending}
     if(body.continueFrom){
       job.continueFrom=body.continueFrom
       if(body.resolve)job.resolve=true
@@ -1701,7 +1749,7 @@ function handler(external){
     const reason=waiting(jobs,job)
     const queued=localOrOwner&&(body.queue===true||!!reason)
     const when=body.queue===true?body.when||0:0
-    const scope=queued?{when,projectId:job.projectId}:{remote,projectId:job.projectId}
+    const scope={...(queued?{when}:{remote}),projectId:job.projectId,ignoreReserve}
     if(available.includes(mode)?!permitted(scope,false).includes(mode):permitted(scope).length<(mode==='Review'?2:1))return reply(409)
     const wait=remote&&!access.direct&&access.remaining===0
     if(wait&&scoped().filter(j=>j.status===pending).length>=5)return reply(429)
@@ -1733,6 +1781,7 @@ function handler(external){
     if(device)job.requestedBy=device.name
     if(!remote&&!device&&body.source==='orca')job.source='orca'
     if(chatFallbackFrom)job.note=chatFallbackFrom+' 한도 소진으로 '+mode+'로 대체 대화했습니다.'
+    if(chatFallbackFrom)addHeld(job,heldFor(job).filter(({name})=>name!==mode))
     if(body.attachments?.length){
       if(remote&&!access.direct)return reply(403)
       job.hasAttachment=true

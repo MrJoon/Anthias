@@ -8,13 +8,19 @@ import {localLink,openBrowser,readLocalKey} from './local-auth.js'
 import {canContinue} from './public/planner.js'
 import {statusLabel} from './public/allocation.js'
 import {evaluateQuality} from './verify.js'
+import {agents} from './providers/index.js'
 
+const AI_NAMES=Object.keys(agents)
 const USAGE=`사용법: node bridge.mjs <명령> [옵션]
   pull   [--url <주소>] [--session <이름>] [--json]
   sync   [--url <주소>] [--session <이름>] [--agent <이름>] [--prompt <텍스트>] [--reply <텍스트|->] [--goal <텍스트>]
          [--work <유형> --result pass|fail [--model <모델>]] (직접 한 작업의 결과를 배정 학습에 기록)
          [--decision <텍스트>]... [--issue <텍스트>]... [--resolve <#ID|텍스트>]... [--no-timeline] [--json]
-  ask    [--url <주소>] [--session <이름>] [--mode Discuss|Auto|Review|Chat] [--timeout <초>] [--continue [ID]] [--json] <요청...>
+  ask    [--url <주소>] [--session <이름>] [--mode Discuss|Auto|Review|Chat] [--timeout <초>] [--continue [ID]]
+         [--ignore-reserve [이름,...]] [--json] <요청...>
+         --ignore-reserve: 이 작업에서만 해당 AI의 보존 한도를 무시합니다. 이름이 없으면 사용 가능한 모든 AI에 적용합니다.
+         바로 뒤 인수가 AI 이름(${AI_NAMES.join(', ')})만 쉼표로 이은 목록일 때만 이름으로 읽고, 아니면 요청 내용으로 봅니다.
+         --ignore-reserve=이름,... 형식은 항상 이름으로 읽습니다. 요청이 AI 이름으로 시작하면 이 형식이나 -- 로 구분하세요.
   sessions           대화의 상태와 최근 작업 ID 보기
   status <작업 ID>   담당 AI, 단계, 대기 이유 및 미충족 수 보기
   wait   <작업 ID> [--timeout <초>] [--json]   작업이 끝날 때까지 기다리기
@@ -34,6 +40,13 @@ const RUNNING=new Set(['실행 중','대기열','승인 대기','복구 대기']
 const JOB_ID=/^[a-f0-9-]{36}$/i
 const LOOPBACK=new Set(['127.0.0.1','localhost','[::1]'])
 
+const splitNames=text=>text.split(',').map(s=>s.trim()).filter(Boolean)
+  .map(name=>AI_NAMES.find(known=>known.toLowerCase()===name.toLowerCase())??name)
+const isNameList=text=>{
+  const names=splitNames(text||'')
+  return names.length>0&&names.every(name=>AI_NAMES.includes(name))
+}
+
 export function parseArgs(argv){
   const out={_:[],decision:[],issue:[],resolve:[]}
   for(let i=0;i<argv.length;i++){
@@ -43,6 +56,17 @@ export function parseArgs(argv){
     let [name,value]=arg.slice(2).split(/=(.*)/s,2)
     if(name==='continue'){
       out.continue=value??(JOB_ID.test(argv[i+1]||'')?argv[++i]:true)
+      continue
+    }
+    if(name==='ignore-reserve'){
+      // Without "=", only a list made up of known AI names is taken, so the request is never swallowed.
+      if(value===undefined&&isNameList(argv[i+1]))value=argv[++i]
+      // An unquoted "Codex, Grok" arrives as two arguments.
+      while(value?.trim().endsWith(',')&&isNameList(argv[i+1]))value+=argv[++i]
+      const names=value===undefined?true:splitNames(value)
+      if(names!==true&&!names.length)throw Error('--ignore-reserve= 뒤에 AI 이름을 적으세요.')
+      const before=out['ignore-reserve']
+      out['ignore-reserve']=names===true||before===true?true:[...new Set([...(before||[]),...names])]
       continue
     }
     if(BOOL_FLAGS.has(name)){out[name]=true;continue}
@@ -176,7 +200,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     let data={}
     try{data=await res.json()}catch{}
     if(res.status===401&&data.local)throw Error('로컬 인증 키가 맞지 않습니다. 서버를 실행한 사용자 계정에서 다시 실행하세요.')
-    if(!res.ok)throw Object.assign(Error(typeof data?.reason==='string'&&data.reason?data.reason:'요청 실패 '+path+' ('+res.status+')'),{status:res.status})
+    if(!res.ok)throw Object.assign(Error(typeof data?.reason==='string'&&data.reason?data.reason:'요청 실패 '+path+' ('+res.status+')'),{status:res.status,code:data?.error})
     return data
   }
 
@@ -254,6 +278,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   if(args.lane!==undefined&&(command!=='diff'||!/^[1-9]\d{0,2}$/.test(args.lane)))return fail('--lane은 diff에서 1 이상의 레인 번호와 함께 사용하세요.',2)
   if(['ask','wait'].includes(command)&&(!Number.isFinite(timeout)||timeout<=0))return fail('--timeout은 양수(초)여야 합니다.',2)
   if(args.continue!==undefined&&(command!=='ask'||args.continue!==true&&!JOB_ID.test(args.continue)))return fail('--continue는 ask에서 작업 ID와 함께 또는 단독으로 사용하세요.',2)
+  if(args['ignore-reserve']!==undefined&&command!=='ask')return fail('--ignore-reserve는 ask에서만 사용할 수 있습니다.',2)
   if(command==='grade'){
     if(!isLoopback)return fail('grade는 이 PC의 로컬 주소에서만 사용할 수 있습니다.',2)
     if(!['pass','fail'].includes(args.result))return fail('--result는 pass 또는 fail이어야 합니다.',2)
@@ -395,9 +420,21 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
         if(!parent)return fail('이 대화에서 이어갈 수 있는 완료된 작업이 없습니다.')
         body.continueFrom=parent.id
       }
-      const {id}=await request('/jobs',body)
+      const ignored=args['ignore-reserve']===true?state.available||[]:args['ignore-reserve']
+      if(ignored){
+        if(!ignored.length)return fail('보존 한도를 무시할 수 있는 AI가 없습니다. 사용 가능한 AI가 있는지 확인하세요.')
+        body.ignoreReserve=ignored
+      }
+      let id
+      try{({id}=await request('/jobs',body))}
+      catch(error){
+        const unknown=error.code==='invalid_ignore_reserve'?ignored?.filter(name=>!state.available?.includes(name)):[]
+        if(!unknown?.length)throw error
+        return fail('--ignore-reserve에 사용할 수 없는 AI 이름이 있습니다: '+unknown.join(', ')+'\n사용 가능한 AI: '+(state.available?.join(', ')||'없음'))
+      }
       if(!id)return fail('작업 ID를 받지 못했습니다.')
       stderr.write('작업 ID: '+id+'\n')
+      if(ignored)stderr.write('이 작업에서만 보존 한도 무시: '+ignored.join(', ')+'\n')
       return await waitForJob(id,timeout)
     }
 
