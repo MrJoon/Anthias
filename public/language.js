@@ -248,7 +248,11 @@ Object.assign(en,{
   '재시작이 예약되어 있어 새 작업은 대기열에 들어가며 재시작 후 시작됩니다.':'A restart is scheduled. New tasks will be queued and start after the restart.',
   '재시작 후 시작':'Starts after restart',
   '재시작 후 시작됩니다.':'Starts after restart.',
-  '대기열에 등록됨 · 재시작 후 시작됩니다':'Queued · Starts after restart'
+  '대기열에 등록됨 · 재시작 후 시작됩니다':'Queued · Starts after restart',
+  '미커밋 변경 확인':'Uncommitted changes',
+  '변경된 파일':'Modified files',
+  '이 세션에서 다시 묻지 않기':"Don't ask again in this session",
+  '계속':'Continue'
 })
 export function translate(value){
   if(typeof value!=='string')return value
@@ -311,6 +315,9 @@ export function translate(value){
   if((m=/^(\d+)턴 · 결정 (\d+)$/.exec(value)))return m[1]+' turns · '+m[2]+' decisions'
   if((m=/^미확인 항목 (\d+)건$/.exec(value)))return m[1]==='1'?'1 unconfirmed item':m[1]+' unconfirmed items'
   if((m=/^외 (\d+)건$/.exec(value)))return 'and '+m[1]+' more'
+  if((m=/^외 (\d+)개$/.exec(value)))return 'and '+m[1]+' more'
+  if((m=/^원본에 커밋하지 않은 변경 (\d+)개가 있습니다\. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다\.$/.exec(value)))return `The original repository has ${m[1]} uncommitted ${m[1]==='1'?'change':'changes'}. AI works from the last commit, and you will need to clean up before applying.`
+  if((m=/^원본에 커밋하지 않은 변경 (\d+)개가 있는 상태로 시작했습니다\.$/.exec(value)))return `Started with ${m[1]} uncommitted ${m[1]==='1'?'change':'changes'} in the original repository.`
   if((m=/^(\d+)분 전 측정$/.exec(value)))return 'Checked '+m[1]+'m ago'
   if((m=/^(\d+)시간 전 측정$/.exec(value)))return 'Checked '+m[1]+'h ago'
   if((m=/^(\d+)일 전 측정$/.exec(value)))return 'Checked '+m[1]+'d ago'
@@ -363,7 +370,7 @@ export function mountLanguage(){
   }
   document.documentElement.lang='en'
   document.title='Anthias · Workspace'
-  const controls='#fresh>span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b,#review p,#review label span,#composeQueueHint,#restartMessage'
+  const controls='#fresh>span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage'
   const skip='[translate=no],[data-language],.quota-tasks,#messages .question,#messages .prose,#messages .usageItem,#threads,#threadList,#jobs,#timeline,#intro,pre,code,textarea,.prose,#repo,#quickRepo'
   function convert(node){
     if(node.nodeType===3){

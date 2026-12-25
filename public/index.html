@@ -223,4 +223,18 @@
   </div>
   <p id="publishReason" class="detail-note" hidden></p>
 </dialog>
+<dialog id="dirtyConfirm" aria-labelledby="dirtyConfirmTitle">
+  <div class="strip"><b id="dirtyConfirmTitle">미커밋 변경 확인</b></div>
+  <p id="dirtyConfirmMessage"></p>
+  <div id="dirtyConfirmFileBox" hidden>
+    <b id="dirtyConfirmFilesLabel">변경된 파일</b>
+    <ul id="dirtyConfirmFiles" aria-labelledby="dirtyConfirmFilesLabel" translate="no"></ul>
+    <p id="dirtyConfirmMore" class="detail-note" hidden></p>
+  </div>
+  <label class="dirty-skip"><input id="dirtyConfirmSkip" type="checkbox"> <span>이 세션에서 다시 묻지 않기</span></label>
+  <div class="actions">
+    <button id="dirtyConfirmCancel" type="button" class="light">취소</button>
+    <button id="dirtyConfirmContinue" type="button">계속</button>
+  </div>
+</dialog>
 </body></html>

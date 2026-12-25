@@ -175,6 +175,8 @@ A follow-up development request in the same conversation starts from the earlier
 
 ## Apply a result
 
+Each copy starts from the last commit. Uncommitted edits in the original repository are not included, and nothing is applied while they remain. See [Uncommitted changes in the original repository](#uncommitted-changes-in-the-original-repository) for the confirmation shown before an editable task is sent.
+
 Open **Details → Compare changes** to see each file’s added and deleted lines above the diff. Above **Apply**, review the original branch, file count and whether applying creates a commit.
 
 | Button | Result |
@@ -198,11 +200,12 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 | `node bridge.mjs ask --ignore-reserve [name,...] "request"` | Ignore the [quota reserves](#quota-reserves) of the named AIs for this task only. Without names, it covers every available AI. |
 | `node bridge.mjs ask --mode Auto --repair "request"` | Run `npm test` when the task finishes. If it fails, fix it automatically and check again. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
 | `node bridge.mjs ask --mode Auto --recover "request"` | Resume the interrupted task once if the server restarts. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
+| `node bridge.mjs ask --mode Auto --quiet-dirty "request"` | Send the request without the uncommitted-change warning. [Details](#uncommitted-changes-in-the-original-repository) |
 | `node bridge.mjs sessions` | List conversations with their state and latest task ID. |
 | `node bridge.mjs status <task ID>` · `wait <task ID>` | Check progress or wait for the end, also after a disconnect. |
 | `node bridge.mjs diff <task ID>` | Show the change and its checks. For a task with its merge on hold, show the reason and each lane's changed files and folder. |
 | `node bridge.mjs diff <task ID> --lane <number>` | Print the patch of one lane of a split task. |
-| `node bridge.mjs apply <task ID>` | Apply a change you have read. It does not commit. |
+| `node bridge.mjs apply <task ID> [--accept-unmet]` | Apply a change you have read. It does not commit. Add `--accept-unmet` when you have checked the open review items yourself. |
 | `node bridge.mjs grade <task ID> --result pass\|fail` | Record a result you checked outside Anthias, so routing learns from it. Add `--note "text"` for a reason. |
 | `node bridge.mjs pull` · `sync` | Read session memory, or record work done in another tool. |
 | `node bridge.mjs restart [--wait minutes] [--now] [--cancel]` | Restart the server once the tasks in progress finish, and wait until it is back. [Details](#restart-the-server-safely) |
@@ -229,6 +232,17 @@ These two options do the same as the task options on the web and are off by defa
 - **They also work with `--continue`.** Settings from the earlier task are not carried over, so add the options each time, as in `node bridge.mjs ask --continue --repair "request"`.
 - **`--recover` has exclusions.** Tasks you stopped yourself and split parallel work, among others, do not resume, and only one task resumes per conversation. When the server goes down, a waiting `ask` ends with a connection error. Once the server is back, keep waiting with `wait <task ID>`.
 - **Neither option applies on a remote connection.** The terminal shows a warning, and the request goes ahead without the option.
+
+### Uncommitted changes in the original repository
+
+Each work copy starts from the last commit, so uncommitted edits in the original repository are not passed to the AI. You also cannot apply a result while those edits remain. Anthias tells you before an editable task is sent, so you do not find out only after the work has run.
+
+- **Web** — When you send a request that can edit files, such as **Auto**, **Develop + review** or **Parallel**, and the original repository has uncommitted changes, a confirmation dialog opens. The message is **The original repository has N uncommitted changes. AI works from the last commit, and you will need to clean up before applying.** **Continue** sends the request; **Cancel** does not. On the host computer the dialog lists up to five changed paths and how many more there are. If you turn on **Don't ask again in this session** and continue, that browser tab session does not ask again. **Chat**, **Multi-LLM Discuss** and read-only requests do not ask.
+- **Task details** — If the original repository had uncommitted changes when the task started, one line appears: **Started with N uncommitted changes in the original repository.** File paths are not included.
+- **Terminal** — Under the same conditions, `ask` writes **경고: 원본에 커밋하지 않은 변경 N개가 있습니다. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다.** to stderr and still sends the request. `--quiet-dirty` turns only that warning off. Chat, Discuss and read-only requests do not warn.
+- **Remote** — Remote screens and remote connections receive the change count only, without file paths. The confirmation and the warning use that count. [What remote devices see](#uncommitted-changes-on-remote-devices)
+
+The uncommitted-change summary is cached for five seconds. Right after you commit or discard edits, the confirmation may still show the earlier count for a short time.
 
 ### Restart the server safely
 
@@ -423,9 +437,15 @@ Webhook notifications are sent in Korean or English. The language is chosen in t
 
 After a network interruption, check recent jobs first. If a submission did not receive a response, resubmit it unchanged within ten minutes in the same tab and session. The browser uses a one-time request ID to avoid duplicates. It keeps only a digest, timestamp and ID for that retry. Reload recovery requires browser session storage and Web Crypto.
 
+### Uncommitted changes on remote devices
+
+Remote screens can send the same editable tasks as the host computer. When the original repository has uncommitted changes, the confirmation still appears, but it shows only the count. File paths from the host computer are not sent to remote devices. Task details still show **Started with N uncommitted changes in the original repository.**
+
 ### Send tasks remotely from a terminal
 
 When `node bridge.mjs ask` connects to a remote address, `--repair` (run npm test and fix failures) and `--recover` (resume after a server restart) do not apply. It shows a warning for each option and sends the request without it. If you need project tests, send the task from the host computer or test the result yourself. [About these options](#automatic-checks-and-restart-recovery-from-a-terminal)
+
+If the original repository has uncommitted changes, `ask` still warns on stderr with the count only and sends the request. `--quiet-dirty` turns that warning off. Remote `/state` does not include file paths. [Uncommitted-change warning](#uncommitted-changes-in-the-original-repository)
 
 ### Server restarts and remote devices
 

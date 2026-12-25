@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
 import {readFileSync} from 'node:fs'
 import {threadState} from './public/conversation.js'
+import {DIRTY_SKIP_KEY} from './public/detail.js'
 
 function bootDom(t, state, fetchImpl, url = 'http://localhost:4317') {
   const {window} = new JSDOM(readFileSync('public/index.html', 'utf8'), {url})
@@ -317,6 +318,95 @@ test('대시보드 실험 배지 표시 및 설정 고급 접기 배치', async 
   assert(!adv.contains(el('#providers')))
   assert(!adv.contains(el('#appearance')))
   assert(!adv.contains(el('#tunnelPanel')))
+})
+
+test('미커밋 확인 창은 편집 전 전송을 보류하고 계속할 때만 세션 생략을 저장한다',async t=>{
+  const files=['a.js','b.js','c.js','d.js','e.js']
+  const state={jobs:[{id:'old',session:'기본',mode:'Auto',status:'완료',date:100,prompt:'이전 작업',
+    steps:[],dirtyAtStart:{count:2}}],remote:false,available:['Codex','Gemini'],order:['Codex','Gemini'],
+    quota:{},projectId:'p',project:'demo',projects:[],providers:[],preferred:{},stats:{},slack:{},
+    mainChat:{name:'Codex'},sourceDirty:{count:7,files}}
+  const sent=[]
+  const {window,el}=bootDom(t,state,async(url,init)=>{
+    if(url==='/jobs'){
+      sent.push(JSON.parse(init.body))
+      return Response.json({id:'new'},{status:202})
+    }
+    return Response.json(state)
+  })
+  await import('./public/app.js?dirty-confirm')
+  const tick=()=>new Promise(resolve=>setImmediate(resolve))
+  await tick()
+  assert.match(el('#jobs .detail-dirty-start').textContent,/변경 2개가 있는 상태로 시작/)
+  const dialog=el('#dirtyConfirm'),skip=el('#dirtyConfirmSkip')
+  const edit='코드를 고쳐 줘'
+  const submit=(mode,prompt=edit,chat=false)=>{
+    el('#mode').value=mode
+    el('#chatIntent').value=chat?'yes':''
+    el('#compose textarea').value=prompt
+    return el('#compose').onsubmit({preventDefault(){}})
+  }
+  for(const mode of ['Auto','Review','Parallel','Codex']){
+    const pending=submit(mode)
+    await tick()
+    assert.equal(dialog.open,true,mode)
+    assert.equal(sent.length,0)
+    assert.equal(el('#dirtyConfirmMessage').textContent,
+      '원본에 커밋하지 않은 변경 7개가 있습니다. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다.')
+    assert.deepEqual([...dialog.querySelectorAll('li')].map(li=>li.textContent),files)
+    assert.equal(el('#dirtyConfirmMore').textContent,'외 2개')
+    assert.equal(skip.checked,false)
+    skip.checked=true
+    el('#dirtyConfirmCancel').click()
+    await pending
+    assert.equal(dialog.open,false)
+    assert.equal(sent.length,0)
+    assert.equal(window.sessionStorage.getItem(DIRTY_SKIP_KEY),null)
+  }
+  const withoutDialog=async(mode,prompt=edit,chat=false)=>{
+    const before=sent.length
+    const pending=submit(mode,prompt,chat)
+    await tick()
+    assert.equal(dialog.open,false,mode+' '+prompt)
+    await pending
+    assert.equal(sent.length,before+1)
+    assert.equal(sent.at(-1).chat,chat)
+    assert.equal(sent.at(-1).prompt,prompt)
+  }
+  await withoutDialog('Auto',edit,true)
+  await withoutDialog('Discuss')
+  await withoutDialog('Review','Do not modify any files. Audit server.js.')
+  const pending=submit('Auto')
+  await tick()
+  assert.equal(dialog.open,true)
+  skip.checked=true
+  el('#dirtyConfirmContinue').click()
+  await pending
+  assert.equal(sent.length,4)
+  assert.equal(window.sessionStorage.getItem(DIRTY_SKIP_KEY),'yes')
+  assert.equal(window.localStorage.getItem(DIRTY_SKIP_KEY),null)
+  await withoutDialog('Parallel')
+})
+
+test('미커밋 변경이 0건이면 편집 요청에도 확인 창을 열지 않는다',async t=>{
+  const state={jobs:[],remote:false,available:['Codex'],order:['Codex'],mainChat:{name:'Codex'},
+    quota:{},projectId:'p',project:'demo',projects:[],providers:[],preferred:{},stats:{},slack:{},
+    sourceDirty:{count:0,files:[]}}
+  const sent=[]
+  const {el}=bootDom(t,state,async(url,init)=>{
+    if(url==='/jobs')sent.push(JSON.parse(init.body))
+    return Response.json(state)
+  })
+  await import('./public/app.js?dirty-clean')
+  await new Promise(r=>setImmediate(r))
+  el('#mode').value='Auto'
+  el('#compose textarea').value='코드를 고쳐 줘'
+  const pending=el('#compose').onsubmit({preventDefault(){}})
+  await new Promise(r=>setImmediate(r))
+  assert.equal(el('#dirtyConfirm').open,false)
+  await pending
+  assert.equal(sent.length,1)
+  assert.equal(sent[0].mode,'Auto')
 })
 
 test('앞 결과 선택은 대화마다 유지되고 새로 시작하면 continueFrom을 보내지 않는다',async t=>{

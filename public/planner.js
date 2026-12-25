@@ -211,6 +211,11 @@ export function readOnlyRequest(prompt){
   const stripped=text.replace(PROHIBITED_EDIT,' ')
   return (stripped!==text||SOFT_READ_ONLY.test(text))&&!POSITIVE_EDIT.test(stripped.replace(CHANGE_NOUN,' '))
 }
+export function isEditableRequest(job){
+  if(!job||job.chat||job.mode==='Discuss'||job.mode==='Chat')return false
+  if(job.resolve||job.boardTasks?.length)return true
+  return Boolean(String(job.prompt||'').trim())&&!readOnlyRequest(job.prompt)
+}
 export function expectsPatch(prompt){
   const text=String(prompt||'').trim()
   if(!text||readOnlyRequest(text))return false

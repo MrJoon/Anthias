@@ -33,12 +33,18 @@
 - While a restart is scheduled, new tasks from the host computer and owner devices are queued and start after it. Other remote sessions are told to try again after the restart.
 - A banner on the web and remote screens shows the scheduled restart, how many tasks it is waiting for and the latest time it will happen. **Cancel restart** appears on the host computer and owner devices.
 - The webhook alert for a server stop now says when it is a scheduled restart. The server also waits a few seconds for task alerts still being sent, so the last task's completion alert is not lost.
+- Before an editable request (Auto, Review, Parallel and similar development work) is sent, the web screen asks for confirmation when the original repository has uncommitted changes: **The original repository has N uncommitted changes. AI works from the last commit, and you will need to clean up before applying.** Choose **Continue** or **Cancel**. Chat, Discuss and read-only requests do not ask. **Don't ask again in this session** skips the prompt for the rest of that browser tab session. On the host computer the dialog lists up to five changed paths and how many more there are.
+- Task details show one line when a task started while the original repository had uncommitted changes, with the count only: **Started with N uncommitted changes in the original repository.**
+- `node bridge.mjs ask` prints the same warning on stderr for those editable requests and still sends the task. `--quiet-dirty` turns only that warning off.
+- Local `/state` reports a summary of uncommitted changes in the current project's original repository: the file count and up to five paths. The summary is cached for five seconds so Git is not queried on every refresh. Remote `/state` includes the count only, without file paths.
 - One automatic fix and a second review when a reviewer reports an unmet requirement.
 - Separate design defaults, Google Stitch Canvas requests, and Claude HTML designs rendered locally without publishing.
 - Mobile project creation and uploads, device access, approval and recovery, and private webhook destinations.
 - English interface labels, setup diagnostics, contributor guide, CI checks and tagged release drafts.
 
 ### Changed
+
+- `bridge apply --accept-unmet` applies a result whose open review items you have checked yourself, like **Apply anyway** on the web.
 
 - The `npm test` limit for automatic checks rises from 20 seconds to three minutes (at most ten), since real suites, this repository's included, take longer than 20 seconds.
 

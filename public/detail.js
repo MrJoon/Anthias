@@ -1,7 +1,8 @@
 import {renderReply} from './prose.js'
 import {statusLabel,SPARE_REASON} from './allocation.js'
 import {english,label as tr} from './language.js'
-import {efforts,models,publishBlock} from './planner.js'
+import {efforts,isEditableRequest,models,publishBlock} from './planner.js'
+export {isEditableRequest}
 import {depthLabel,difficultyLabel} from './depth.js'
 import {slotBlockReason} from './conductor.js'
 
@@ -60,6 +61,53 @@ const tone=job=>{
 // Verdicts come only from the server's own evaluation; an unparsed review is never shown as met.
 export const verdictsOf=job=>Array.isArray(job.quality?.evidence?.verdicts)?job.quality.evidence.verdicts:[]
 
+export const DIRTY_SKIP_KEY='anthias.dirty.skip'
+
+export function normalizeSourceDirty(sourceDirty){
+  const count=Number(sourceDirty?.count)
+  if(!Number.isFinite(count)||count<=0)return {count:0,files:[]}
+  const files=Array.isArray(sourceDirty.files)
+    ?sourceDirty.files.filter(f=>typeof f==='string'&&f.trim()).slice(0,5)
+    :[]
+  return {count:Math.round(count),files}
+}
+
+export function shouldWarnDirtySource({state,sourceDirty,prompt,mode='Auto',chat=false,resolve=false,boardTasks,suppressed=false}={}){
+  if(suppressed)return false
+  const dirty=normalizeSourceDirty(sourceDirty??state?.sourceDirty)
+  if(dirty.count<=0)return false
+  return isEditableRequest({prompt,mode,chat,resolve,boardTasks})
+}
+
+export function dirtyConfirmMessage(count){
+  const n=Number(count)
+  if(!Number.isFinite(n)||n<=0)return ''
+  return `원본에 커밋하지 않은 변경 ${Math.round(n)}개가 있습니다. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다.`
+}
+
+export function dirtyConfirmSummary(sourceDirty){
+  const {count,files}=normalizeSourceDirty(sourceDirty)
+  if(count<=0)return null
+  return {
+    count,
+    message:dirtyConfirmMessage(count),
+    files,
+    more:files.length?Math.max(0,count-files.length):0
+  }
+}
+
+export function dirtyAtStartLine(job){
+  const count=Number(job?.dirtyAtStart?.count)
+  if(!Number.isFinite(count)||count<=0)return ''
+  return `원본에 커밋하지 않은 변경 ${Math.round(count)}개가 있는 상태로 시작했습니다.`
+}
+
+export function renderDirtyAtStart(parent,job){
+  const text=dirtyAtStartLine(job)
+  if(!text)return null
+  return add(parent,'p','detail-dirty-start',tr(text))
+}
+
 export function renderSummary(card,job,{tokens}={}){
   const head=add(card,'div','detail-head')
   add(head,'em','detail-status '+tone(job),tr(statusLabel(job)))
@@ -73,6 +121,7 @@ export function renderSummary(card,job,{tokens}={}){
   if(job.risky)facts.push(tr('위험 작업'))
   if(job.routing?.resetsSoon)facts.push(job.routing.name+' · '+tr(SPARE_REASON))
   for(const f of facts)add(head,'span','',f)
+  renderDirtyAtStart(card,job)
 
   const verdicts=verdictsOf(job),open=verdicts.filter(v=>v.status==='미충족')
   const failed=job.validation&&!job.validation.ok

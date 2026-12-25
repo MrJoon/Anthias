@@ -25,12 +25,12 @@ import fs from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import {workflow,over} from './workflow.js'
-import {prepare,prepareContinuation,readPatch,lanePatch,holdReport,stamp,settle,unresolved,changes,comparison,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,WorkspaceError,project as register} from './workspace.js'
+import {prepare,prepareContinuation,readPatch,lanePatch,holdReport,stamp,settle,unresolved,changes,comparison,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,dirtySummary,clearDirtyCache,WorkspaceError,project as register} from './workspace.js'
 import {metrics,isSynced} from './metrics.js'
 import {discover,providerStatus,verify} from './providers.js'
 import {categories,learn,recommend,classify,reactionTarget} from './public/routing.js'
 import {AgentHealth,agents,run,recentDialogue,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
-import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock,autoReview,nonEditJob,workLevel} from './public/planner.js'
+import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock,autoReview,nonEditJob,readOnlyRequest,workLevel} from './public/planner.js'
 import {applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from './public/depth.js'
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
@@ -446,6 +446,17 @@ function continueJob(job,root){
 }
 const conflictFailure={ok:false,summary:'충돌 표시 또는 병합되지 않은 파일이 남아 있습니다.',checked:0,syntaxOk:false}
 
+function readSourceDirty(root,options){
+  try{return dirtySummary(root,options)}
+  catch{return {count:0,files:[]}}
+}
+
+function isEditableJob(job){
+  if(!job||job.chat||job.mode==='Discuss'||job.mode==='Chat')return false
+  if(job.resolve||job.boardTasks?.length)return true
+  return Boolean(String(job.prompt||'').trim())&&!readOnlyRequest(job.prompt)
+}
+
 async function runVerify(job,signal=controllers.get(job.id)?.signal){
   const runTests=!job.remote&&job.repair===true
   try{
@@ -520,6 +531,7 @@ async function start(job,controller,ticket){
     if(job.deadline&&Date.now()>=job.deadline){job.status='시간 종료';return}
     if(!supports(job.mode,job)){hold();job.status='중단';job.note='사용 가능한 CLI를 확인하세요.';return}
     if(!job.baseCommit){
+      const sourceDirtyAtStart=isEditableJob(job)?readSourceDirty(project.root,{force:true}):null
       if(job.continueFrom){
         try{continueJob(job,project.root)}
         catch(error){
@@ -527,8 +539,13 @@ async function start(job,controller,ticket){
           job.note=integrationError(error,'앞 작업의 변경을 가져오지 못했습니다.').reason
           return
         }
+        if(sourceDirtyAtStart?.count>0)job.dirtyAtStart={count:sourceDirtyAtStart.count}
         save()
-      }else prepare(job,project.root)
+      }else{
+        prepare(job,project.root)
+        if(sourceDirtyAtStart?.count>0)job.dirtyAtStart={count:sourceDirtyAtStart.count}
+        save()
+      }
       if(job.useUploads){
         try{includeUploads(project.root,job.dir)}
         catch{job.status='중단';job.note='업로드 폴더가 비어 있거나 안전하게 복사할 수 없습니다.';return}
@@ -1029,7 +1046,9 @@ function handler(external){
     if(remote&&!device&&(slackSession?slack.session(secret)!==slackSession:!sameSecret(secret,key)&&!sameSecret(secret,currentGrant()?.secret)))return reply(401,{slack:slack.mode!=='off'})
     if(req.method==='GET' && req.url==='/state'){
       const directShared=Boolean(shareDirectChat&&slackSession?.direct)
+      const sourceDirty=readSourceDirty(current().root)
       const data={bootId,canRestart:localOrOwner,restart:restart.state(),
+        sourceDirty:remote?{count:sourceDirty.count}:{count:sourceDirty.count,files:sourceDirty.files},
         routingPolicy:settings.routing,depth:resolveDepth(settings),effort:normalizeEffort(settings.effort),project:current().name,projectId:viewId(),remote,available:permitted({remote},false),quota,checkedAt,
         quotaReasons:{...quotaReasons,Claude:providers.some(p=>p.name==='Claude'&&p.installed&&p.enabled)?claudeQuota.reason():undefined},
         order:route({prompt:'',remote}).map(r=>r.name),metrics:metrics(scoped()),paused:health.snapshot(),jobs:history(remote,directShared)}
@@ -1213,7 +1232,11 @@ function handler(external){
           return reply(201,stage(base,viewId(),body,jobs.flatMap(j=>(j.attachments||[]).map(a=>a.id))))
         }catch{return reply(400)}
       }
-      try{return reply(upload(target.root,body))}catch{return reply(400)}
+      try{
+        const code=upload(target.root,body)
+        clearDirtyCache(target.root)
+        return reply(code)
+      }catch{return reply(400)}
     }
     if(remote&&req.url==='/project-create'){
       if(body.projectId!==viewId()||creationMode()==='off'||Object.keys(body).some(k=>!['projectId','name'].includes(k)))return reply(403)
@@ -1289,7 +1312,10 @@ function handler(external){
         }else if(action==='install'||action==='create'||action==='clone'){
           managing=true
           try{
-            if(action==='install')await manage.install(current().root)
+            if(action==='install'){
+              await manage.install(current().root)
+              clearDirtyCache(current().root)
+            }
             else{
               if(action==='clone'&&!body.slug)return reply(400)
               const target=action==='create'&&body.name!==undefined
@@ -1462,8 +1488,11 @@ function handler(external){
     }
     if(!remote&&req.url==='/dev'){
       if(body.projectId!==viewId()||active())return reply(409)
-      try{return reply(200,await devAction(current().root,(( {projectId,...args} )=>args)(body)))}
-      catch(e){return reply(400,{error:e.message})}
+      try{
+        const result=await devAction(current().root,(( {projectId,...args} )=>args)(body))
+        clearDirtyCache(current().root)
+        return reply(200,result)
+      }catch(e){return reply(400,{error:e.message})}
     }
     if(!remote&&req.url==='/slack'){
       if(body.projectId!==undefined&&body.projectId!==config.selected)return reply(409)
@@ -1616,7 +1645,7 @@ function handler(external){
       if(job.status==='실행 중')return reply(409,integrationBusy)
       const root=current().root
       if(body.action==='undo'){
-        try{undo(job,root);save();return reply(200)}
+        try{undo(job,root);clearDirtyCache(root);save();return reply(200)}
         catch{return reply(409,{error:'undo',reason:'반영한 뒤 원본이 바뀌었거나 커밋되어 되돌릴 수 없습니다.'})}
       }
       if(!job.baseCommit||job.chat)return reply(409,integrationUnavailable)

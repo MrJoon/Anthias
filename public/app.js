@@ -7,7 +7,7 @@ import {statusLabel,priority,deferDenied,SPARE_REASON} from './allocation.js'
 import {connectSession,authorized,pendingRequest} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId} from './conversation.js'
-import {canSubmitJobs,elapsed,isRerunBlocked,rememberOpen,renderAnswer,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload} from './detail.js'
+import {DIRTY_SKIP_KEY,canSubmitJobs,dirtyConfirmSummary,elapsed,isRerunBlocked,rememberOpen,renderAnswer,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,shouldWarnDirtySource} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
@@ -45,6 +45,79 @@ if(tabView.get())tabView.set(tabView.get())
 let localMode=false
 const pendingSubmission=pendingRequest(setting('sessionStorage','anthias.pending'),window.crypto)
 const alerts=setting('localStorage','alerts')
+function sessionFlag(name){
+  let fallback=''
+  let storageOk=true
+  return {
+    get(){
+      if(!storageOk)return fallback
+      try{return window.sessionStorage.getItem(name)||''}
+      catch{storageOk=false;return fallback}
+    },
+    set(next){
+      fallback=next||''
+      try{
+        if(next)window.sessionStorage.setItem(name,next)
+        else window.sessionStorage.removeItem(name)
+      }catch{storageOk=false}
+    }
+  }
+}
+const dirtySkip=sessionFlag(DIRTY_SKIP_KEY)
+let closeDirtyConfirm=null
+function confirmDirtySource(sourceDirty){
+  const dialog=$('#dirtyConfirm')
+  const info=dirtyConfirmSummary(sourceDirty)
+  if(!dialog||!info)return Promise.resolve(true)
+  const message=$('#dirtyConfirmMessage')
+  const fileBox=$('#dirtyConfirmFileBox')
+  const fileList=$('#dirtyConfirmFiles')
+  const more=$('#dirtyConfirmMore')
+  const skip=$('#dirtyConfirmSkip')
+  const cancel=$('#dirtyConfirmCancel')
+  const cont=$('#dirtyConfirmContinue')
+  message.textContent=uiLabel(info.message)
+  fileList.replaceChildren()
+  for(const file of info.files){
+    const li=element(fileList,'li',file)
+    li.translate=false
+  }
+  fileBox.hidden=!info.files.length
+  more.textContent=info.more?uiLabel('외 '+info.more+'개'):''
+  more.hidden=!info.more
+  skip.checked=false
+  return new Promise(resolve=>{
+    let settled=false
+    const finish=proceed=>{
+      if(settled)return
+      settled=true
+      if(closeDirtyConfirm===abortConfirm)closeDirtyConfirm=null
+      if(proceed&&skip.checked)dirtySkip.set('yes')
+      cancel.onclick=null
+      cont.onclick=null
+      dialog.removeEventListener('cancel',onCancel)
+      dialog.removeEventListener('close',onClose)
+      if(dialog.open){
+        if(typeof dialog.close==='function')dialog.close()
+        else dialog.open=false
+      }
+      resolve(proceed)
+    }
+    const abortConfirm=()=>finish(false)
+    const onCancel=e=>{e.preventDefault();finish(false)}
+    const onClose=()=>finish(false)
+    closeDirtyConfirm=abortConfirm
+    cancel.onclick=()=>finish(false)
+    cont.onclick=()=>finish(true)
+    dialog.addEventListener('cancel',onCancel)
+    dialog.addEventListener('close',onClose)
+    if(!dialog.open){
+      if(typeof dialog.showModal==='function')dialog.showModal()
+      else dialog.open=true
+    }
+    cancel.focus?.()
+  })
+}
 const validKey=value=>/^[A-Za-z0-9_-]{32}$/.test(value)
 function headers(){
   const value=accessKey.get()||localAccess.get()
@@ -1190,6 +1263,7 @@ async function redeemLocal(){
   }catch{}
 }
 function requireKey(){
+  closeDirtyConfirm?.()
   pendingSubmission.reset()
   detach()
   $('#slackLogin').hidden=!slackEnabled
@@ -1484,10 +1558,18 @@ function init(){
     const usd=chat?0:Number($('#usd').value)
     preparing=true
     let attachments
-    try{attachments=await attachmentIds(targetSession)}finally{preparing=false}
-    if(!attachments||context?.projectId!==targetProject)return
-    if(!chat&&!attachments.length&&intercept(targetContext,prompt))return
-    if(prompt && await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...(defaultLlm?{defaultLlm}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair})){
+    try{
+      attachments=await attachmentIds(targetSession)
+      if(!attachments||context?.projectId!==targetProject)return
+      if(!chat&&!attachments.length&&intercept(targetContext,prompt))return
+      if(!prompt)return
+      const latestContext=context?.projectId===targetProject?context:targetContext
+      if(shouldWarnDirtySource({state:latestContext,prompt,mode:picked.mode,chat,suppressed:dirtySkip.get()==='yes'})){
+        const proceed=await confirmDirtySource(latestContext.sourceDirty)
+        if(!proceed||context?.projectId!==targetProject)return
+      }
+    }finally{preparing=false}
+    if(await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...(defaultLlm?{defaultLlm}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair})){
       const currentSession=$('#session').value.trim()||'기본'
       if(currentSession===targetSession&&context?.projectId===targetProject){
         // Keep anything typed while the server was answering.

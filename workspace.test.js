@@ -2,7 +2,42 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,writeFileSync,readFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {git,prepare,branch,combine,holdReport,lanePatch,changes,comparison,apply,project} from './workspace.js'
+import {git,prepare,branch,combine,holdReport,lanePatch,changes,comparison,apply,project,parseDirtyStatus,dirtySummary,clearDirtyCache} from './workspace.js'
+
+test('미커밋 요약은 이름 변경·복사마다 한 건을 세고 앞의 다섯 경로만 보존한다',()=>{
+  assert.deepEqual(parseDirtyStatus(''),{count:0,files:[]})
+  // -z의 원래 경로가 상태 코드처럼 보여도 별도 변경으로 세지 않는다.
+  const raw=[' M a b.js','R  renamed.js',' M original.js','C  copy.js','?? source.js',
+    ' D old.txt','?? 폴더/줄\n바꿈.txt','MM sixth.js','?? seventh.js',''].join('\0')
+  assert.deepEqual(parseDirtyStatus(raw),{
+    count:7,files:['a b.js','renamed.js','copy.js','old.txt','폴더/줄\n바꿈.txt']
+  })
+})
+
+test('미커밋 요약은 5초 동안 git status를 한 번만 읽고 만료 시 다시 읽는다',t=>{
+  const root=mkdtempSync(tmpdir()+'/anthias-dirty-')
+  const ttl=process.env.ANTHIAS_DIRTY_CACHE_TTL_MS
+  delete process.env.ANTHIAS_DIRTY_CACHE_TTL_MS
+  t.after(()=>{
+    if(ttl!==undefined)process.env.ANTHIAS_DIRTY_CACHE_TTL_MS=ttl
+    clearDirtyCache(root)
+    rmSync(root,{recursive:true,force:true})
+  })
+  let time=0,reads=0
+  const summary=()=>dirtySummary(root,{now:()=>time,readStatus:()=>++reads===1?'?? new.txt\0':''})
+  const first=summary()
+  assert.deepEqual(first,{count:1,files:['new.txt']})
+  first.files.length=0
+  time=4999
+  assert.deepEqual(summary(),{count:1,files:['new.txt']})
+  assert.equal(reads,1)
+  time=5000
+  assert.deepEqual(summary(),{count:0,files:[]})
+  assert.equal(reads,2)
+  time=9999
+  assert.deepEqual(summary(),{count:0,files:[]})
+  assert.equal(reads,2)
+})
 
 for(const overlap of [true,false])test('병렬 워크트리 통합 및 원본 보호 '+overlap,t=>{
   const dir=mkdtempSync(tmpdir()+'/anthias-git-')

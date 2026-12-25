@@ -8,22 +8,55 @@ const done={projectId:'p',session:'기본',status:'완료',mode:'Auto',steps:[{n
 const parent={...done,id:parentId,date:1,changed:true,baseCommit:'b',dir:'/work/a'}
 
 // A fake server that checks ignoreReserve the way POST /jobs does.
-async function bridge(args,{available=['Codex','Grok'],job=done,remote=false}={}){
-  let out='',err='',body
+async function bridge(args,{available=['Codex','Grok'],job=done,remote=false,sourceDirty}={}){
+  let out='',err='',body,errAtSubmit
   const code=await runBridge(args,{baseUrl:'http://127.0.0.1:4317',apiKey:'',localKey:'',worker:false,sleep:async()=>{},
     stdout:{write:text=>{out+=text}},stderr:{write:text=>{err+=text}},
     fetchImpl:async(url,init)=>{
       const path=new URL(url).pathname
-      if(path==='/state')return Response.json({projectId:'p',project:'test',available,remote,jobs:[{...job,id},{...parent,remote}]})
+      if(path==='/state')return Response.json({projectId:'p',project:'test',available,remote,sourceDirty,jobs:[{...job,id},{...parent,remote}]})
       if(path==='/diff/'+parentId)return Response.json({diff:'diff --git a/x b/x\n'})
       assert.equal(path,'/jobs')
+      errAtSubmit=err
       body=JSON.parse(init.body)
       if(body.ignoreReserve?.some(name=>!available.includes(name)))
         return Response.json({error:'invalid_ignore_reserve',reason:'서버 거부 이유'},{status:400})
       return Response.json({id},{status:202})
     }})
-  return {code,out,err,body}
+  return {code,out,err,body,errAtSubmit}
 }
+
+test('미커밋 변경이 있으면 ask가 전송 전 stderr로 한 번 경고하고 결과까지 받는다',async()=>{
+  const prompt='코드를 고쳐 줘'
+  const warning='경고: 원본에 커밋하지 않은 변경 7개가 있습니다. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다.'
+  for(const mode of ['Auto','Review','Parallel']){
+    const remote=mode==='Parallel'
+    const sourceDirty=remote?{count:7}:{count:7,files:['private.txt']}
+    const {code,out,err,body,errAtSubmit}=await bridge(['ask','--json','--mode',mode,prompt],{remote,sourceDirty})
+    assert.equal(code,0,err)
+    assert.equal(errAtSubmit.trim(),warning)
+    assert.equal(err.match(/경고:/g).length,1)
+    assert.equal(body.prompt,prompt)
+    assert.equal(body.mode,mode)
+    assert.equal(JSON.parse(out).id,id)
+    assert.doesNotMatch(out,/경고/)
+  }
+})
+
+test('미커밋 경고는 --quiet-dirty, 대화·논의·읽기 전용, 변경 0건에서 생략한다',async()=>{
+  const edit='코드를 고쳐 줘'
+  for(const [mode,prompt,count,options=[]] of [
+    ['Auto',edit,3,['--quiet-dirty']],['Chat',edit,3],['Discuss',edit,3],
+    ['Review','Do not modify any files. Audit server.js.',3],['Parallel',edit,0]
+  ]){
+    const {code,out,err,body}=await bridge(['ask','--json','--mode',mode,...options,prompt],{sourceDirty:{count}})
+    assert.equal(code,0,err)
+    assert.doesNotMatch(err,/경고/)
+    assert.equal(body.prompt,prompt)
+    assert.equal('quiet-dirty' in body,false)
+    assert.equal(JSON.parse(out).id,id)
+  }
+})
 
 test('ask는 요청 앞뒤의 --repair와 --recover를 값 없이 읽고 지정한 필드만 보낸다',async()=>{
   for(const [args,expected] of [
@@ -161,4 +194,9 @@ test('도움말에 이름 구분 규칙이 있다',async()=>{
   assert.match(out,/--ignore-reserve \[이름,\.\.\.\]/)
   assert.match(out,/AI 이름\(Codex, Claude, Grok, Gemini\)/)
   assert.match(out,/--ignore-reserve=이름,\.\.\. 형식은 항상 이름으로/)
+})
+
+test('apply --accept-unmet는 미충족 수락을 서버에 보낸다',async()=>{
+  const {parseArgs}=await import('./bridge.mjs')
+  assert.equal(parseArgs(['apply','x','--accept-unmet'])['accept-unmet'],true)
 })

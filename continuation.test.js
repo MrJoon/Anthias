@@ -235,6 +235,33 @@ fi
 }
 const unix={skip:process.platform==='win32',timeout:30000}
 
+test('미커밋 변경은 작업 시작 시 다시 세고 원격 /state에는 개수만 보낸다',unix,async t=>{
+  const {root,request,submit,wait,find}=await server(t)
+  assert.deepEqual((await request('/state')).sourceDirty,{count:0,files:[]})
+  const files=Array.from({length:7},(_,i)=>'private/file '+i+'.txt')
+  fs.mkdirSync(join(root,'private'))
+  for(const path of files)write(root,path,'local')
+
+  // 직전 /state의 clean 캐시가 남아 있어도 시작 시점의 변경을 기록한다.
+  const first=await wait(await submit('first'))
+  assert.deepEqual(first.dirtyAtStart,{count:7})
+  await request('/grant',{action:'request'})
+  const local=await request('/state')
+  assert.deepEqual(local.sourceDirty,{count:7,files:files.slice(0,5)})
+  const remote=await request('/state',undefined,200,local.grant.secret)
+  assert.equal(remote.remote,true)
+  assert.deepEqual(remote.sourceDirty,{count:7})
+  assert.ok(!JSON.stringify(remote).includes('private/file'))
+
+  fs.unlinkSync(join(root,files[0]))
+  const next=await wait(await submit('next',{continueFrom:first.id}))
+  assert.deepEqual(next.dirtyAtStart,{count:6})
+  fs.rmSync(join(root,'private'),{recursive:true})
+  const clean=await wait(await submit('fresh'))
+  assert.equal('dirtyAtStart' in clean,false)
+  assert.deepEqual((await find(first)).dirtyAtStart,{count:7})
+})
+
 test('구문 오류만 있는 검증 수리는 원래 작성자가 먼저 고치고 다시 실패하면 다른 AI로 넘긴다',unix,async t=>{
   const {request,submit,wait}=await server(t)
   await request('/routing',{depth:'thorough'})

@@ -5,23 +5,25 @@ import {dirname,resolve} from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
 import {localLink,openBrowser,readLocalKey} from './local-auth.js'
-import {canContinue} from './public/planner.js'
+import {canContinue,readOnlyRequest} from './public/planner.js'
 import {statusLabel} from './public/allocation.js'
 import {evaluateQuality} from './verify.js'
 import {agents} from './providers/index.js'
 
 const AI_NAMES=Object.keys(agents)
+const MODES=['Discuss','Auto','Review','Parallel','Chat']
 const USAGE=`사용법: node bridge.mjs <명령> [옵션]
   pull   [--url <주소>] [--session <이름>] [--json]
   sync   [--url <주소>] [--session <이름>] [--agent <이름>] [--prompt <텍스트>] [--reply <텍스트|->] [--goal <텍스트>]
          [--work <유형> --result pass|fail [--model <모델>]] (직접 한 작업의 결과를 배정 학습에 기록)
          [--decision <텍스트>]... [--issue <텍스트>]... [--resolve <#ID|텍스트>]... [--no-timeline] [--json]
-  ask    [--url <주소>] [--session <이름>] [--mode Discuss|Auto|Review|Chat] [--timeout <초>] [--continue [ID]]
-         [--repair] [--recover] [--ignore-reserve [이름,...]] [--json] <요청...>
+  ask    [--url <주소>] [--session <이름>] [--mode ${MODES.join('|')}] [--timeout <초>] [--continue [ID]]
+         [--repair] [--recover] [--quiet-dirty] [--ignore-reserve [이름,...]] [--json] <요청...>
          --repair: 신뢰하는 프로젝트에서 npm test를 실행하고 실패 시 한 번 수정 후 재검사합니다(꼼꼼은 최대 두 번).
          --recover: 서버 재시작 시 복구 가능한 작업을 복구 대기 상태로 두고 한 번 자동 재개합니다.
-         두 옵션은 기본 꺼짐이며 --continue에도 적용됩니다. 새 개발 작업은 --mode Auto 또는 --mode Review를 지정하세요.
+         두 옵션은 기본 꺼짐이며 --continue에도 적용됩니다. 새 개발 작업은 --mode Auto, Review 또는 Parallel을 지정하세요.
          원격 연결에서는 서버가 두 옵션을 모두 무시합니다.
+         --quiet-dirty: 편집 가능한 요청을 보내기 전에 원본의 미커밋 변경을 알리는 경고만 끕니다.
          --ignore-reserve: 이 작업에서만 해당 AI의 보존 한도를 무시합니다. 이름이 없으면 사용 가능한 모든 AI에 적용합니다.
          바로 뒤 인수가 AI 이름(${AI_NAMES.join(', ')})만 쉼표로 이은 목록일 때만 이름으로 읽고, 아니면 요청 내용으로 봅니다.
          --ignore-reserve=이름,... 형식은 항상 이름으로 읽습니다. 요청이 AI 이름으로 시작하면 이 형식이나 -- 로 구분하세요.
@@ -29,7 +31,8 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
   status <작업 ID>   담당 AI, 단계, 대기 이유 및 미충족 수 보기
   wait   <작업 ID> [--timeout <초>] [--json]   작업이 끝날 때까지 기다리기
   diff   <작업 ID> [--lane <번호>]   작업이 만든 변경과 검증 결과 보기 (--lane은 나눠 진행한 레인 하나의 패치)
-  apply  <작업 ID>   확인한 변경을 원본에 반영 (커밋하지 않음)
+  apply  <작업 ID> [--accept-unmet]   확인한 변경을 원본에 반영 (커밋하지 않음)
+         --accept-unmet: 미충족 검토 항목을 직접 확인했으면 그대로 반영합니다(웹의 '그래도 반영'과 같음).
   grade  <작업 ID> --result pass|fail [--note <텍스트>] [--json]   외부에서 확인한 결과를 배정 학습에 기록 (이 PC에서만)
   open   이 PC의 브라우저를 로그인된 상태로 열기
   restart [--url <주소>] [--wait <분>] [--now] [--cancel]   진행 중인 작업이 끝나면 서버를 재시작하고, 다시 켜질 때까지 기다리기
@@ -44,12 +47,12 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
 const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project','lane','note','wait'])
 const MULTI_FLAGS=new Set(['decision','issue','resolve'])
 const LOCAL_ASK_FLAGS=['repair','recover']
+const ASK_FLAGS=[...LOCAL_ASK_FLAGS,'quiet-dirty']
 const RESTART_FLAGS=['now','cancel']
-const BOOL_FLAGS=new Set(['json','no-timeline','clear','help',...LOCAL_ASK_FLAGS,...RESTART_FLAGS])
+const BOOL_FLAGS=new Set(['json','no-timeline','clear','help','accept-unmet',...ASK_FLAGS,...RESTART_FLAGS])
 // While shutting down, the old server still answers for up to 6.5 seconds and no longer reports the reservation.
 const STOPPING_MS=10000
 const RETURN_MS=120000
-const MODES=['Discuss','Auto','Review','Chat']
 const RUNNING=new Set(['실행 중','대기열','승인 대기','복구 대기'])
 const JOB_ID=/^[a-f0-9-]{36}$/i
 const LOOPBACK=new Set(['127.0.0.1','localhost','[::1]'])
@@ -83,7 +86,7 @@ export function parseArgs(argv){
       out['ignore-reserve']=names===true||before===true?true:[...new Set([...(before||[]),...names])]
       continue
     }
-    if(value!==undefined&&[...LOCAL_ASK_FLAGS,...RESTART_FLAGS].includes(name))throw Error('--'+name+'는 값 없이 사용하세요.')
+    if(value!==undefined&&[...ASK_FLAGS,...RESTART_FLAGS].includes(name))throw Error('--'+name+'는 값 없이 사용하세요.')
     if(BOOL_FLAGS.has(name)){out[name]=true;continue}
     if(!VALUE_FLAGS.has(name))throw Error('알 수 없는 옵션: --'+name)
     if(value===undefined){
@@ -94,6 +97,13 @@ export function parseArgs(argv){
     else out[name]=value
   }
   return out
+}
+
+export function dirtyWarning({mode,chat,prompt},sourceDirty,quiet=false){
+  const count=sourceDirty?.count
+  if(quiet||!Number.isSafeInteger(count)||count<=0)return ''
+  if(chat||mode==='Chat'||mode==='Discuss'||!prompt?.trim()||readOnlyRequest(prompt))return ''
+  return `경고: 원본에 커밋하지 않은 변경 ${count}개가 있습니다. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다.`
 }
 
 function defaultBase(){
@@ -346,7 +356,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   if(['ask','wait'].includes(command)&&(!Number.isFinite(timeout)||timeout<=0))return fail('--timeout은 양수(초)여야 합니다.',2)
   if(args.continue!==undefined&&(command!=='ask'||args.continue!==true&&!JOB_ID.test(args.continue)))return fail('--continue는 ask에서 작업 ID와 함께 또는 단독으로 사용하세요.',2)
   if(args['ignore-reserve']!==undefined&&command!=='ask')return fail('--ignore-reserve는 ask에서만 사용할 수 있습니다.',2)
-  for(const name of LOCAL_ASK_FLAGS)if(args[name]&&command!=='ask')return fail('--'+name+'는 ask에서만 사용할 수 있습니다.',2)
+  for(const name of ASK_FLAGS)if(args[name]&&command!=='ask')return fail('--'+name+'는 ask에서만 사용할 수 있습니다.',2)
   for(const name of ['wait',...RESTART_FLAGS])if(args[name]!==undefined&&command!=='restart')return fail('--'+name+'는 restart에서만 사용할 수 있습니다.',2)
   const waitMinutes=args.wait===undefined?30:/^\d+(\.\d+)?$/.test(args.wait)?Number(args.wait):NaN
   if(command==='restart'){
@@ -471,7 +481,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
         print(change.diff||'변경된 파일이 없습니다.')
         return 0
       }
-      await request('/control',{action:'apply',id,hash:change.hash})
+      await request('/control',{action:'apply',id,hash:change.hash,...(args['accept-unmet']?{acceptUnmet:true}:{})})
       print('원본에 반영했습니다(커밋 안 함) · '+id)
       return 0
     }
@@ -507,6 +517,8 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
         if(!ignored.length)return fail('보존 한도를 무시할 수 있는 AI가 없습니다. 사용 가능한 AI가 있는지 확인하세요.')
         body.ignoreReserve=ignored
       }
+      const warning=dirtyWarning(body,state.sourceDirty,args['quiet-dirty'])
+      if(warning)stderr.write(warning+'\n')
       let id
       try{({id}=await request('/jobs',body))}
       catch(error){

@@ -251,6 +251,73 @@ const head=root=>userGit(root,['rev-parse','HEAD']).trim()
 const clean=root=>!userGit(root,['status','--porcelain','--untracked-files=all'])
 export const sourceState=(job,root)=>({clean:clean(root),moved:head(root)!==job.baseCommit})
 
+export const DIRTY_CACHE_TTL_MS=5000
+export const DIRTY_FILE_LIMIT=5
+const dirtyCache=new Map()
+
+function defaultDirtyTtlMs(){
+  const raw=process.env.ANTHIAS_DIRTY_CACHE_TTL_MS
+  if(raw===undefined||raw==='')return DIRTY_CACHE_TTL_MS
+  const value=Number(raw)
+  return Number.isFinite(value)&&value>=0?value:DIRTY_CACHE_TTL_MS
+}
+
+function dirtyCacheKey(root){
+  if(typeof root!=='string'||!root)return ''
+  try{return realpathSync(root)}catch{return resolve(root)}
+}
+
+export function clearDirtyCache(root){
+  if(root===undefined){
+    dirtyCache.clear()
+    return
+  }
+  const key=dirtyCacheKey(root)
+  if(key)dirtyCache.delete(key)
+  if(typeof root==='string')dirtyCache.delete(root)
+}
+
+export function parseDirtyStatus(raw,limit=DIRTY_FILE_LIMIT){
+  const cap=Number.isInteger(limit)&&limit>=0?limit:DIRTY_FILE_LIMIT
+  const files=[]
+  let count=0
+  if(!raw)return {count,files}
+  const tokens=String(raw).split('\0')
+  for(let i=0;i<tokens.length;i++){
+    const entry=tokens[i]
+    if(!entry||entry.length<4||entry[2]!==' ')continue
+    const xy=entry.slice(0,2)
+    const filePath=entry.slice(3)
+    // Porcelain v1 with -z emits the original path as the next NUL-delimited token for renames/copies.
+    if(xy[0]==='R'||xy[0]==='C'||xy[1]==='R'||xy[1]==='C')i++
+    if(!filePath)continue
+    count++
+    if(files.length<cap)files.push(filePath)
+  }
+  return {count,files}
+}
+
+export function dirtySummary(root,{ttlMs,limit=DIRTY_FILE_LIMIT,now=Date.now,force=false,readStatus}={}){
+  if(typeof root!=='string'||!root)throw Error('유효한 저장소 경로가 필요합니다.')
+  const ttl=ttlMs===undefined?defaultDirtyTtlMs():(Number.isFinite(ttlMs)&&ttlMs>=0?ttlMs:DIRTY_CACHE_TTL_MS)
+  const cap=Number.isInteger(limit)&&limit>=0?limit:DIRTY_FILE_LIMIT
+  const key=dirtyCacheKey(root)
+  const at=now()
+  if(!force&&ttl>0){
+    const cached=dirtyCache.get(key)
+    if(cached&&at-cached.at>=0&&at-cached.at<ttl&&cached.limit>=cap){
+      return {count:cached.count,files:cached.files.slice(0,cap)}
+    }
+  }
+  const reader=typeof readStatus==='function'
+    ?readStatus
+    :dir=>userGit(dir,['status','--porcelain=v1','-z','--untracked-files=all'])
+  const summary=parseDirtyStatus(reader(root),cap)
+  if(ttl>0)dirtyCache.set(key,{at,count:summary.count,files:summary.files.slice(),limit:cap})
+  else dirtyCache.delete(key)
+  return {count:summary.count,files:summary.files.slice()}
+}
+
 function checkedPatch(job,root,hash,{allowApplied=false}={}){
   if(job.status!=='완료'||job.commit||job.applied&&!allowApplied)throw new WorkspaceError('unavailable')
   const current=currentPatch(job)
@@ -266,6 +333,7 @@ export function apply(job,root,hash){
   if(head(root)!==job.baseCommit)throw new WorkspaceError('moved')
   if(!clean(root))throw new WorkspaceError('dirty')
   userGit(root,['apply','-'],diff)
+  clearDirtyCache(root)
   job.applied=Date.now()
 }
 
@@ -433,6 +501,8 @@ export function commit(job,root,{hash,message},allowApplied=true){
   }catch(error){
     userGit(root,['apply','--reverse',alreadyApplied?'--cached':'--index','-'],diff)
     throw error
+  }finally{
+    clearDirtyCache(root)
   }
   job.applied??=Date.now()
   job.commit=head(root)
