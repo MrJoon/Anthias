@@ -31,6 +31,16 @@ export const SPARE_REASON='곧 초기화 · 한도 여유'
 export const SHARE_REASON='최근 많이 맡음 · 분산'
 export const TIER_REASON='개발 기록 약함 · 쉬운 작업·검토 위주'
 export const REVIEW_ROLE_REASON='검토 역할로 활용'
+// With fewer records than this in the task's category, the pick rests mostly on the built-in assumption
+// in summarizeBucket, not on results. n counts real records only, so the assumption never adds to it.
+const LEARNED_RECORDS=5
+const untrainedNote=r=>Number.isFinite(r.n)&&r.n<LEARNED_RECORDS?` · 학습 전(기록 ${r.n}건)`:''
+// The note always closes the reason, so anything added later goes in front of it.
+function addReason(r,text){
+  const note=untrainedNote(r)
+  const body=note&&r.reason?.endsWith(note)?r.reason.slice(0,-note.length):r.reason
+  return body+text+note
+}
 // Undo one adjustment at a time, keeping strategy priority and the other adjustment intact.
 function explainOrder(sorted){
   const rerank=score=>[...sorted].sort((a,b)=>b.priority-a.priority||score(b)-score(a))
@@ -47,7 +57,7 @@ function explainOrder(sorted){
     const demoted=(r.tierPenalty||0)>0&&withoutTier&&withoutTier.indexOf(r)<i
     const reviewRole=(r.tierBonus||0)>0&&withoutReview&&withoutReview.indexOf(r)>i
     if(!resetsSoon&&!promoted&&!demoted&&!reviewRole)return r
-    const reason=r.reason+(resetsSoon?' · '+SPARE_REASON:'')+(promoted?' · '+SHARE_REASON:'')+(demoted?' · '+TIER_REASON:'')+(reviewRole?' · '+REVIEW_ROLE_REASON:'')
+    const reason=addReason(r,(resetsSoon?' · '+SPARE_REASON:'')+(promoted?' · '+SHARE_REASON:'')+(demoted?' · '+TIER_REASON:'')+(reviewRole?' · '+REVIEW_ROLE_REASON:''))
     return {...r,reason,...(resetsSoon?{resetsSoon}:{})}
   })
 }
@@ -78,7 +88,8 @@ export function priority(rows,strategy,quota,reserve={},weights={},now=Date.now(
       reason='보존분 제외 잔여량 우선'
     }else if(mode==='economy')reason='비교 자료 부족 · 균형 배정'
     else if(r.n>=5&&best-(r.quality??0)>.15)priority=-1
-    return {...r,priority,unit:mode==='economy'?unit:null,score:base,reason,headroom,held:q.held||0}
+    // Every row carries its own note, because the server may still drop or defer the first one.
+    return {...r,priority,unit:mode==='economy'?unit:null,score:base,reason:reason+untrainedNote(r),headroom,held:q.held||0}
   })
   return explainOrder(list.sort((a,b)=>b.priority-a.priority||b.score-a.score))
 }
@@ -119,6 +130,6 @@ export function deniedRecently(jobs,role,now=Date.now()){
 export function deferDenied(rows,blocked){
   const allowed=rows.filter(r=>!blocked.includes(r.name))
   if(!allowed.length||allowed.length===rows.length)return rows
-  return [...allowed.map(r=>({...r,reason:r.reason+' · 최근 권한 거부 도구 후순위'})),
+  return [...allowed.map(r=>({...r,reason:addReason(r,' · 최근 권한 거부 도구 후순위')})),
     ...rows.filter(r=>blocked.includes(r.name)).map(r=>({...r,deferred:true}))]
 }

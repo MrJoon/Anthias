@@ -53,6 +53,9 @@
 - Mobile project creation and uploads, device access, approval and recovery, and private webhook destinations.
 - English interface labels, setup diagnostics, contributor guide, CI checks and tagged release drafts.
 - When the AI or model that did the work differs from the request preview, task details show one line with the reason, such as **Expected Codex (gpt-6.2-sol) → Actual Gemini (gemini-4-neon) · Switched after usage limit**. The reason comes only from the task record; without evidence it says **Reason not confirmed**. It is left out when they match, and for chat, Discuss and tasks sent from a terminal.
+- When the AI picked by automatic routing has fewer than five records in the task's category, the assignment reason now ends with **Not yet trained (N records)**. Until records build up, the pick rests mostly on a built-in default fit, not on measured skill. The note does not change rankings or scores, and there is no assignment reason when you choose an AI yourself.
+- Each AI's quota card on the dashboard shows its total learning records across categories and its development tier in small print, such as **Learning: 12 records · Dev tier: Lead**. An AI with fewer than eight development records is always shown as **Lead**. Remote devices other than owner devices do not show this line.
+- When there is no task history yet, the web screen shows a short **Getting started** guide: test a connection, send a first request, then apply or undo the result, which routing learns from. Closing it is remembered in that browser, so it does not come back. It appears on the host computer and owner devices; on an owner device, the first step points to the host computer, where connection tests run.
 
 ### Changed
 

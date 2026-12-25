@@ -843,3 +843,20 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
   #requestBanner:not([hidden]){padding:8px 14px}
   #requestBanner button{min-width:44px;min-height:44px}
 }
+#meters .quota-learning{margin-top:2px;font-size:12px;line-height:1.45;color:var(--st-sub,var(--quiet));letter-spacing:0;text-transform:none;overflow-wrap:anywhere;word-break:keep-all}
+#firstRunGuide:not([hidden]){display:grid;gap:10px;flex:none;padding:14px 20px;background:var(--mist);border-bottom:1px solid var(--line);color:var(--ink);min-width:0;overflow-wrap:anywhere}
+#firstRunGuide .first-run-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+#firstRunGuide h2{margin:0;font-size:15px;font-weight:650;letter-spacing:-.2px;color:var(--ink)}
+#firstRunGuide .first-run-close{flex:none;min-width:44px;min-height:36px;padding:6px 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--brand);background:var(--paper);border:1px solid var(--line)}
+#firstRunGuide .first-run-close:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#firstRunGuide .first-run-note{margin:0;font-size:13px;line-height:1.5;color:var(--quiet);word-break:keep-all}
+#firstRunGuide .first-run-steps{margin:0;padding:0;list-style:none;counter-reset:first-run-step;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#firstRunGuide .first-run-steps li{counter-increment:first-run-step;display:grid;gap:3px;align-content:start;padding:10px 12px;border-radius:12px;background:var(--paper);border:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+#firstRunGuide .first-run-steps strong{display:flex;align-items:baseline;gap:6px;margin:0;font-size:13px;font-weight:650;color:var(--ink)}
+#firstRunGuide .first-run-steps strong::before{content:counter(first-run-step) ".";color:var(--brand);font-variant-numeric:tabular-nums;flex:none}
+#firstRunGuide .first-run-steps span{font-size:12px;line-height:1.45;color:var(--quiet);word-break:keep-all}
+@media(max-width:760px){
+  #firstRunGuide:not([hidden]){padding:12px 14px;max-height:42dvh;overflow:auto;overscroll-behavior:contain}
+  #firstRunGuide .first-run-close{min-height:44px;min-width:44px}
+  #firstRunGuide .first-run-steps{grid-template-columns:1fr}
+}

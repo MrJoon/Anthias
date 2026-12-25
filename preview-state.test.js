@@ -10,6 +10,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {devices} from './devices.js'
 import {readLocalKey} from './local-auth.js'
 import {devTiers,learn,reserveAllows} from './public/routing.js'
+import {shouldShowFirstRunGuide} from './public/conversation.js'
 
 const HOUR=3600000,DAY=24*HOUR
 const unix={skip:process.platform==='win32',timeout:30000}
@@ -199,6 +200,23 @@ test('/state의 tiers는 devTiers(learn(jobs))와 같고 보존 시간 비례 �
   assert.equal(remoteState.key,undefined)
   assert.equal(remoteState.routingPolicy.weights,undefined)
   assert.equal(remoteState.routingPolicy.excluded,undefined)
+})
+
+test('첫 실행 안내는 실제 /state 응답 기준으로 서버 PC와 소유자 기기에만 표시된다',unix,async t=>{
+  const s=await fixture(t)
+  const host=await s.state(),owner=await s.state(s.owner.secret),member=await s.state(s.member.secret)
+  for(const state of [host,owner,member])assert.deepEqual(state.jobs,[])
+
+  assert.equal(host.remote,false)
+  assert.equal(shouldShowFirstRunGuide(host,null),true)
+  assert.equal(owner.remote,false)
+  assert.equal(owner.device.role,'owner')
+  assert.equal(shouldShowFirstRunGuide(owner,null),true)
+  assert.equal(member.remote,true)
+  assert.equal(shouldShowFirstRunGuide(member,null),false)
+
+  // Connection tests stay on the host, which is why the owner guide points there.
+  await s.request('/providers',{action:'test',name:'Codex'},s.owner.secret,403)
 })
 
 test('expected는 알려진 AI와 모델 길이를 검증해 저장하고 잘못된 값은 무시하며 배정에 영향을 주지 않는다',unix,async t=>{

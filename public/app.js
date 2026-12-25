@@ -6,7 +6,7 @@ import {statusLabel,SPARE_REASON} from './allocation.js'
 import {previewAssignment,renderAssignmentMismatch} from './assignment.js'
 import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
-import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch} from './conversation.js'
+import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch,renderFirstRunGuide} from './conversation.js'
 import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
@@ -1471,6 +1471,7 @@ function requireKey(){
   $('#pageName').textContent=''
   $('#project').textContent=''
   renderRestartBanner(null)
+  renderFirstRunGuide($('#firstRunGuide'),null)
   requestEpoch++
   requestCheck=null
   recheckRequests=true

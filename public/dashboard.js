@@ -1,6 +1,6 @@
 import {english,label as tr,translate} from './language.js'
 import {statusLabel} from './allocation.js'
-import {effectiveReserve} from './routing.js'
+import {devTiers,effectiveReserve,learn} from './routing.js'
 const local=(ko,en)=>english()?en:ko
 const intFmt = new Intl.NumberFormat('ko-KR');
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -155,6 +155,36 @@ export const pauseNote = (state, name) => {
   return pauseMessage(pause, readings.length > 0 && readings.every((v) => v > 0));
 };
 
+const TIER_LABELS = { lead: '주력', light: '경량', support: '보조' };
+
+export function learningRecordCount(stats, name) {
+  if (!stats || typeof stats !== 'object' || !name) return 0;
+  let total = 0;
+  for (const group of Object.values(stats)) {
+    if (!group || typeof group !== 'object') continue;
+    const n = Number(group[name]?.n);
+    if (Number.isFinite(n) && n > 0) total += Math.round(n);
+  }
+  return total;
+}
+
+export function learningSummary(state, name, resolvedStats, resolvedTiers) {
+  const stats = resolvedStats !== undefined
+    ? resolvedStats
+    : state?.stats && typeof state.stats === 'object'
+      ? state.stats
+      : (!state?.remote && Array.isArray(state?.jobs) ? learn(state.jobs) : {});
+  const tiers = resolvedTiers !== undefined
+    ? resolvedTiers
+    : state?.tiers && typeof state.tiers === 'object'
+      ? state.tiers
+      : devTiers(stats);
+  const count = learningRecordCount(stats, name);
+  const rawTier = tiers?.[name];
+  const tier = Object.hasOwn(TIER_LABELS, rawTier) ? rawTier : 'lead';
+  return { count, tier, tierLabel: TIER_LABELS[tier] };
+}
+
 export function renderMeters(parent, state, now = Date.now()) {
   if (!parent) return;
   const doc = parent.ownerDocument || document;
@@ -177,6 +207,13 @@ export function renderMeters(parent, state, now = Date.now()) {
     return;
   }
   const grid = meterElement(doc, 'div', 'tide-grid');
+  const showLearning = !state?.remote || state?.stats != null || state?.tiers != null;
+  const resolvedStats = showLearning
+    ? (state?.stats && typeof state.stats === 'object' ? state.stats : (Array.isArray(state?.jobs) ? learn(state.jobs) : {}))
+    : null;
+  const resolvedTiers = showLearning
+    ? (state?.tiers && typeof state.tiers === 'object' ? state.tiers : devTiers(resolvedStats))
+    : null;
   for (const name of names) {
     const q = state?.quota?.[name];
     const reason=state?.quotaReasons?.[name];
@@ -249,6 +286,13 @@ export function renderMeters(parent, state, now = Date.now()) {
     if(reserve>0){
       const current=Math.round(effectiveReserve(q,reserve,now))
       info.append(meterElement(doc,'small','quota-reserve',en?`Reserve ${reserve}% · now ${current}%`:`보존 ${reserve}% · 지금 ${current}%`))
+    }
+    if(showLearning){
+      const {count,tier,tierLabel}=learningSummary(state,name,resolvedStats,resolvedTiers)
+      const learning=meterElement(doc,'small','quota-learning',t(`학습 기록 ${count}건 · 개발 등급 ${tierLabel}`))
+      learning.dataset.records=String(count)
+      learning.dataset.tier=tier
+      info.append(learning)
     }
     meter.append(makeRing(doc, name, five), info);
     grid.append(meter);

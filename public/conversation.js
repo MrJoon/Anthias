@@ -2,7 +2,7 @@ import {canContinue} from './planner.js'
 import {statusLabel} from './allocation.js'
 import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
-import {english,label as tr} from './language.js'
+import {english,label as tr,translate} from './language.js'
 import {renderReply} from './prose.js'
 import {canSubmitJobs,finalStep,hasReserveExclusion,isRerunBlocked,normalizeGuidance,renderFailureGuidance,renderHeld} from './detail.js'
 import {mountGraph} from './studio.js'
@@ -1220,6 +1220,114 @@ export function openProvidersPanel(){
   }
   return true
 }
+export const FIRST_RUN_GUIDE_KEY='anthias.firstRunGuide.v1'
+const dismissedFirstRunDocs=new WeakSet()
+
+function readFirstRunDismissed(doc){
+  if(doc&&dismissedFirstRunDocs.has(doc))return true
+  try{
+    const storage=doc?.defaultView?.localStorage??globalThis.localStorage
+    return storage?.getItem(FIRST_RUN_GUIDE_KEY)==='done'
+  }catch{
+    return false
+  }
+}
+
+function writeFirstRunDismissed(doc){
+  if(doc)dismissedFirstRunDocs.add(doc)
+  try{
+    const storage=doc?.defaultView?.localStorage??globalThis.localStorage
+    storage?.setItem(FIRST_RUN_GUIDE_KEY,'done')
+  }catch{}
+}
+
+// Returns null when job history has not loaded yet so unloaded state is never mistaken for zero.
+export function hasRecordedJobs(state){
+  if(!state||!Array.isArray(state.jobs))return null
+  if(state.jobs.length>0)return true
+  if(state.allMetrics?.models?.some(m=>Number(m?.attempts)>0))return true
+  if(state.allMetrics?.periods?.some(p=>Number(p?.count)>0))return true
+  if(state.stats&&typeof state.stats==='object'){
+    for(const group of Object.values(state.stats)){
+      if(!group||typeof group!=='object')continue
+      if(Object.values(group).some(b=>Number(b?.n)>0))return true
+    }
+  }
+  return false
+}
+
+// The server sends remote:false to the host and to owner devices, so both see the guide.
+// Every other remote device gets only part of the history and never sees it.
+export function shouldShowFirstRunGuide(state,doc=globalThis.document){
+  return !state?.remote&&hasRecordedJobs(state)===false&&!readFirstRunDismissed(doc)
+}
+
+// /providers is refused on owner devices, so their first step points to the host.
+const DEVICE_CONNECTION_STEP='서버 PC의 설정에서 AI 도구의 연결을 확인하세요. 소유자 기기는 확인 암호를 넣고 직접 검사할 수 있습니다.'
+const FIRST_RUN_STEPS=[
+  ['연결 검사','설정에서 사용할 AI 도구의 연결을 확인하세요.'],
+  ['첫 요청','대화창에 작업을 적어 첫 요청을 보내세요.'],
+  ['결과 반영/되돌리기','변경을 확인해 반영하거나 되돌리면 그 결과가 배정 학습에 반영됩니다.']
+]
+
+export function renderFirstRunGuide(root,state){
+  if(!root)return false
+  const doc=root.ownerDocument||globalThis.document
+  if(!shouldShowFirstRunGuide(state,doc)){
+    root.hidden=true
+    return false
+  }
+  const en=doc?.documentElement?.lang==='en'
+  const lang=en?'en':'ko'
+  const text=value=>en?translate(value):value
+  const steps=state.device?[[FIRST_RUN_STEPS[0][0],DEVICE_CONNECTION_STEP],...FIRST_RUN_STEPS.slice(1)]:FIRST_RUN_STEPS
+  if(root.dataset.renderedLang!==lang||!root.querySelector('#dismissFirstRun')){
+    root.replaceChildren()
+    const head=doc.createElement('div')
+    head.className='first-run-head'
+    const title=doc.createElement('h2')
+    title.id='firstRunTitle'
+    title.textContent=text('처음 시작하는 순서')
+    const close=doc.createElement('button')
+    close.type='button'
+    close.id='dismissFirstRun'
+    close.className='light first-run-close'
+    close.textContent=text('닫기')
+    close.setAttribute('aria-label',text('첫 실행 안내 닫기'))
+    close.onclick=()=>{
+      const hadFocus=doc.activeElement===close
+      writeFirstRunDismissed(doc)
+      root.hidden=true
+      if(hadFocus){
+        const fallback=doc.querySelector('#compose:not([hidden]) textarea')||doc.querySelector('#chatPage button:not([hidden])')
+        fallback?.focus?.()
+      }
+    }
+    head.append(title,close)
+
+    const note=doc.createElement('p')
+    note.className='first-run-note'
+    note.textContent=text('작업 기록이 쌓이기 전에는 기본 적합도로 AI를 고릅니다. 결과를 반영하거나 되돌리면 그 기록이 다음 배정 학습에 쓰입니다.')
+
+    const list=doc.createElement('ol')
+    list.className='first-run-steps'
+    for(const [stepTitle,stepDesc] of steps){
+      const item=doc.createElement('li')
+      const strong=doc.createElement('strong')
+      strong.textContent=text(stepTitle)
+      const desc=doc.createElement('span')
+      desc.textContent=text(stepDesc)
+      item.append(strong,desc)
+      list.append(item)
+    }
+
+    root.append(head,note,list)
+    root.dataset.renderedLang=lang
+  }
+  root.hidden=false
+  return true
+}
+
 export function mountConversation(state,changeView,rerun,guidanceAction){
   selectView=changeView??selectView
   onRerunHeld=rerun??onRerunHeld
@@ -1246,6 +1354,7 @@ export function mountConversation(state,changeView,rerun,guidanceAction){
   if($('#devTools'))chooseTool($('#devTools'))
   if($('#devTools')&&$('#devTools').parentNode!==$('#toolsPage'))$('#toolsPage').append($('#devTools'))
   paint()
+  renderFirstRunGuide($('#firstRunGuide'),state)
   syncSessionMemory()
   if(!$('#intro'))setupIntro()
   else if($('#intro').open)$('#intro').refreshGuide?.()

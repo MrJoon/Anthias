@@ -364,7 +364,28 @@ Object.assign(en,{
   '비워 두면 폴더명 사용':'Uses folder name if blank',
   '별칭 저장':'Save alias',
   '비워 두면 폴더명을 표시합니다. 최대 60자 · URL 제외':'Uses the folder name when blank. Up to 60 chars · No URLs',
-  '별칭은 60자 이하로 입력하고 URL(http://, https://)이나 제어 문자는 제외해 주세요.':'Keep the alias within 60 characters without URLs (http://, https://) or control characters.'
+  '별칭은 60자 이하로 입력하고 URL(http://, https://)이나 제어 문자는 제외해 주세요.':'Keep the alias within 60 characters without URLs (http://, https://) or control characters.',
+  '개발 등급 주력':'Dev tier: Lead',
+  '개발 등급 경량':'Dev tier: Light',
+  '개발 등급 보조':'Dev tier: Support',
+  '첫 실행 안내':'First-run guide',
+  '처음 시작하는 순서':'Getting started',
+  '작업 기록이 쌓이기 전에는 기본 적합도로 AI를 고릅니다. 결과를 반영하거나 되돌리면 그 기록이 다음 배정 학습에 쓰입니다.':'Before you have task history, Anthias picks AIs using default fit. Applying or undoing results feeds into routing learning.',
+  '설정에서 사용할 AI 도구의 연결을 확인하세요.':'Check your AI tools in Settings.',
+  '서버 PC의 설정에서 AI 도구의 연결을 확인하세요. 소유자 기기는 확인 암호를 넣고 직접 검사할 수 있습니다.':'Check your AI tools in Settings on the host computer. Owner devices can run the test themselves with the confirmation password.',
+  '첫 요청':'First request',
+  '대화창에 작업을 적어 첫 요청을 보내세요.':'Enter a task in the chat box to send your first request.',
+  '결과 반영/되돌리기':'Apply or undo results',
+  '변경을 확인해 반영하거나 되돌리면 그 결과가 배정 학습에 반영됩니다.':'Review and apply or undo changes; both outcomes train future routing.',
+  '첫 실행 안내 닫기':'Dismiss first-run guide',
+  '유형별 평균 토큰 절약':'Lower average tokens by task type',
+  'API 환산액 기준 절약':'Lower API-equivalent cost',
+  '작업 적합도·평가·재작업 이력':'Task fit, ratings and rework history',
+  '보존분 제외 잔여량 우선':'Most quota above reserve',
+  '사용자 우선순위':'User priority',
+  '비교 자료 부족':'Insufficient comparison data',
+  '균형 배정':'Balanced routing',
+  '최근 권한 거부 도구 후순위':'Deprioritized recently denied tool'
 })
 const stepReasonEn={
   '사용 한도 도달':'usage limit reached',
@@ -492,6 +513,9 @@ export function translate(value){
   if((m=/^실패 시 보존 한도 적용 · (\S+)로 전환$/.exec(value)))return `Applied fallback reserve · switched to ${m[1]}`
   if((m=/^(Claude|Codex|Gemini|Grok) 한도 도달 · (\S+)로 대체 대화$/.exec(value)))return `${m[1]} limit reached · switched chat to ${m[2]}`
   if((m=/^예상 담당 (.+?) → 실제 담당 (.+?) · (.+)$/.exec(value)))return `Expected ${m[1]} → Actual ${m[2]} · ${translate(m[3])}`
+  if((m=/^학습 전\(기록 (\d+)건\)$/.exec(value)))return m[1]==='1'?'Not yet trained (1 record)':'Not yet trained ('+m[1]+' records)'
+  if((m=/^학습 기록 (\d+)건$/.exec(value)))return m[1]==='1'?'Learning: 1 record':'Learning: '+m[1]+' records'
+  if((m=/^사용자 우선순위 (\d+) \/ 5$/.exec(value)))return 'User priority '+m[1]+' / 5'
   if((m=/^테스트 미실행·미확인만 지적한 미충족 (\d+)건을 미확인으로 변경 · 근거: 서버 npm test 통과$/.exec(value)))return `Changed ${m[1]} unmet ${m[1]==='1'?'item':'items'} citing untested checks to unverified · Basis: server npm test passed`
   if((m=/^(Claude|Codex|Gemini|Grok) (.+)$/.exec(value))){
     if(Object.hasOwn(stepReasonEn,m[2]))return `${m[1]} ${stepReasonEn[m[2]]}`
@@ -526,7 +550,7 @@ export function mountLanguage(){
   }
   document.documentElement.lang='en'
   document.title='Anthias · Workspace'
-  const controls='#fresh>span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage'
+  const controls='#fresh>span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage,#firstRunGuide p,#firstRunGuide span,#firstRunGuide strong'
   const skip='[translate=no],[data-language],.quota-tasks,#messages .question,#messages .prose,#messages .usageItem,#threads,#threadList,#jobs,#timeline,#intro,pre,code,textarea,.prose,#repo,#quickRepo'
   function convert(node){
     if(node.nodeType===3){

@@ -61,12 +61,22 @@ Select **EN** at the top of the screen to use English. Some messages from checks
 | Recent chats | Select a conversation. Use Ctrl+K or Command+K to search. |
 | Projects → Create project | Create a project by name. On remote devices, the host controls whether creation is blocked, requires approval or runs immediately. Temporary request keys require host approval to switch. Owner keys can switch directly. |
 | Projects → Add existing folder | Open an existing Git project with at least one commit. Each tab and owner phone can view a different project. Temporary keys and webhooks follow the project marked **Use for remote access**; changing that one expires current keys. |
-| Dashboard | See recorded tokens, estimated API costs, last quota check time and pause reasons with retry times. Account quota can include other apps. AIs with a reserve show your setting and the [reserve in effect now](#quota-reserves), such as `Reserve 30% · now 2%`. |
+| Dashboard | See recorded tokens, estimated API costs, last quota check time and pause reasons with retry times. Account quota can include other apps. AIs with a reserve show your setting and the [reserve in effect now](#quota-reserves), such as `Reserve 30% · now 2%`. Small print on each AI's card shows its [learning records and development tier](#routing-with-few-records). |
 | Settings → Quick start | Reopen the welcome guide. |
 
 The dashboard and automatic routing use Claude’s five-hour and weekly balances and reset times. Anthias reads Claude Code’s valid sign-in token without storing or refreshing it. Anthias checks at server startup, when a chat, development or review task that used Claude finishes, when a Claude stage hits a limit, and after a known five-hour or weekly reset. Otherwise it checks every 30 minutes. During a task, it checks once when reported input, output and cache-write tokens (cache reads excluded) since the last check reaches 200,000 tokens. Set the server environment variable `ANTHIAS_CLAUDE_QUOTA_TOKENS` to change that threshold.
 
 Checks are at least two minutes apart, including after a CLI limit error. Triggers within that interval share the next check. After authentication, rate limit or other request failures, retries wait 5, 10 and then 30 minutes. Quota cards distinguish **Quota check unsupported** from **Quota check failed**. For Claude, the dashboard keeps the last successful reading and its measurement time when a check fails. Quota bars use each AI's color (Codex blue, Claude orange, Gemini purple, Grok charcoal) and turn red at 20% or less for any AI. Dark mode uses lighter tones of the same colors. Claude’s estimated quota use (≈) appears only when a fresh reading succeeds immediately after the task finishes.
+
+### First-run guide
+
+When there is no task or chat history at all, **Getting started** appears near the top of the screen.
+
+1. **Test connection** — Check the AI tools you want to use in Settings. On remote devices the guide points you to Settings on the host computer and notes that owner devices can run the test themselves with the confirmation password.
+2. **First request** — Type a task in the chat box and send it.
+3. **Apply or undo results** — Review the change, then apply or undo it. Routing learns from either outcome.
+
+**Close** is remembered in that browser, so the guide does not come back. Other browsers and devices remember it separately, and clearing the browser's site data can bring it back. It also goes away once there is any history, even if you do not close it. It appears only on the host computer and owner devices. The step-by-step welcome window that takes you from setup to a first task is separate; open it from **Settings → Quick start**.
 
 ## Troubleshooting
 
@@ -490,6 +500,14 @@ Outside Balanced, score adjustments change the order only when the strategy's pr
 | **Weak development record · simple work and reviews** | Moved down because of the development tier penalty |
 | **Used for review** | Moved up because of the review bonus |
 
+### Routing with few records
+
+On a new install, or when a category has few records, automatic routing picks an AI mostly by a default fit. The default fit is the same starting value for every AI without a record. It is not a measurement of skill. Remaining quota, load and the preferences you set still count.
+
+- **Not yet trained (N records)** — Added to the end of the assignment reason when the picked AI has fewer than five records in the task's category, for example `Task fit, remaining quota and load · Not yet trained (2 records)`. It appears with every routing strategy and does not change rankings or scores. A task where you chose the AI yourself has no assignment reason, so the note does not appear.
+- **What counts as a record** — Finished steps such as development, fixes and reviews, up to the latest 30 per AI in each category. Failures count, but sign-in, permission and network problems, chat, planning and Discuss opinions do not. Applying or undoing a result does not add a record; it changes how that record is judged.
+- **Dashboard** — Each AI's quota card shows a line in small print, such as `Learning: 12 records · Dev tier: Lead`. The number is the total across all categories, so an AI with more than five in total can still be **Not yet trained** in one category. The tiers **Lead**, **Light** and **Support** are `lead`, `light` and `support` in [Development history and review roles](#development-history-and-review-roles). An AI with fewer than eight development records is always **Lead**, so **Lead** on an AI with few records does not mean its skill has been confirmed.
+
 ### Request preview and the actual AI
 
 The preview in the task options shows which AI, model and effort to expect before you send a request. On the host computer and owner devices, it ranks AIs with the same [development tiers](#development-history-and-review-roles), [reserve in effect now](#quota-reserves) and routing strategy as the server.
@@ -617,6 +635,8 @@ Remote screens can send the same editable tasks as the host computer. When the o
 ### Request preview on remote devices
 
 An owner device shows the same [request preview](#request-preview-and-the-actual-ai) as the host computer. Other remote devices do not receive development tiers, reserve settings or past-result statistics. They show the first AI in the server's current order, which already reflects tiers and reserves but not the type of request, with the note **Estimated · Host policy applies at runtime**. The actual AI differs from the preview more often there.
+
+For the same reason, the dashboard's [learning records and development tier](#routing-with-few-records) and the [first-run guide](#first-run-guide) appear only on the host computer and owner devices. On an owner device, the guide tells you to test connections on the host computer. **Not yet trained (N records)** in a task's assignment reason is visible on other remote devices too.
 
 The **Expected → Actual** line in task details also appears on view-only devices. Except on owner devices, some evidence stays on the host computer, so the reason can read **Reason not confirmed** where the host shows a specific one. For requests that wait for approval, the expectation dates from when you sent the request, not from the approval.
 
