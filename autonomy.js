@@ -1,6 +1,9 @@
 import {priority} from './public/allocation.js'
 import {expectsPatch} from './public/planner.js'
+import {effectiveReserve,reserveAllows} from './public/routing.js'
 import {over} from './workflow.js'
+
+export {effectiveReserve,reserveAllows}
 
 export const policies=['balanced','quality','economy','quota','custom']
 export function options(body,now=Date.now()){
@@ -18,7 +21,8 @@ export function canSpend(q,floor){
 }
 export function prioritize(rows,job,quota,reserve={}){
   const list=rows.filter(r=>canSpend(quota[r.name],job.floor))
-  return list.some(r=>Number.isFinite(r.score))?priority(list,job.strategy,quota,reserve,job.weights):list
+  const now=Number.isFinite(job?.now)?job.now:Date.now()
+  return list.some(r=>Number.isFinite(r.score))?priority(list,job.strategy,quota,reserve,job.weights,now):list
 }
 export function continuation(job){
   if(job.deadline&&Date.now()>=job.deadline||over(job))return

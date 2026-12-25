@@ -61,7 +61,7 @@ Select **EN** at the top of the screen to use English. Some messages from checks
 | Recent chats | Select a conversation. Use Ctrl+K or Command+K to search. |
 | Projects → Create project | Create a project by name. On remote devices, the host controls whether creation is blocked, requires approval or runs immediately. Temporary request keys require host approval to switch. Owner keys can switch directly. |
 | Projects → Add existing folder | Open an existing Git project with at least one commit. Each tab and owner phone can view a different project. Temporary keys and webhooks follow the project marked **Use for remote access**; changing that one expires current keys. |
-| Dashboard | See recorded tokens, estimated API costs, last quota check time and pause reasons with retry times. Account quota can include other apps. |
+| Dashboard | See recorded tokens, estimated API costs, last quota check time and pause reasons with retry times. Account quota can include other apps. AIs with a reserve show your setting and the [reserve in effect now](#quota-reserves), such as `Reserve 30% · now 2%`. |
 | Settings → Quick start | Reopen the welcome guide. |
 
 The dashboard and automatic routing use Claude’s five-hour and weekly balances and reset times. Anthias reads Claude Code’s valid sign-in token without storing or refreshing it. Anthias checks at server startup, when a chat, development or review task that used Claude finishes, when a Claude stage hits a limit, and after a known five-hour or weekly reset. Otherwise it checks every 30 minutes. During a task, it checks once when reported input, output and cache-write tokens (cache reads excluded) since the last check reaches 200,000 tokens. Set the server environment variable `ANTHIAS_CLAUDE_QUOTA_TOKENS` to change that threshold.
@@ -204,7 +204,7 @@ In development mode open the model label **→ Autonomy, overnight work and rout
 | Balanced | Weighs past results, rework, load, remaining quota and recent assignments. Among similarly skilled AIs, it favors those with ample five-hour or weekly quota about to reset and penalizes those above their target share. Grok’s plan limit counts as weekly quota. |
 | Quality | Prioritizes task fit and ratings. |
 | Economy | Compares average tokens when every candidate has enough measurements, then API-equivalent cost when comparable, otherwise balanced ranking. Estimates are not subscription charges. |
-| Remaining quota | Compares the lower of the known five-hour and weekly balances after reserves. |
+| Remaining quota | Subtracts the [reserve in effect now](#quota-reserves) from each known five-hour and weekly balance, then compares the smaller margin. |
 
 Routing counts tokens as `max(0, input - cached) + max(0, output)`. Input already includes cache reads, so Anthias subtracts them once. Missing or invalid cache counts default to zero. Even if cache reads exceed the input count, all output tokens still count.
 
@@ -217,6 +217,28 @@ The range of similar skill is wider for simple tasks and Economy, and narrower f
 - The penalty is `clamp((share - target) / (1 - target), 0, 1) × 0.15`. AIs outside the group or alone in it pay no penalty. The 0.15 cap lets the penalty outweigh the default AI bonus (0.09) while keeping it below the user's category preference bonus (0.19).
 
 With 60% and 20% quota left, two AIs have targets of 75% and 25%. If the first AI handled 18 of the last 20 steps (90%), it loses 0.09 points. Targets affect rank. Actual assignments can differ.
+
+### Quota reserves
+
+**Quota reserve** is the percentage automatic routing keeps back for an AI. Quota left at a reset is lost, so the reserve actually applied shrinks as the reset approaches.
+
+`reserve now = quota reserve × clamp(time until reset / window length, 0, 1)`
+
+| Limit | Window length | With a 30% reserve |
+|---|---|---|
+| Five-hour | 5 hours | 6% with 1 hour left |
+| Weekly | 7 days | About 2% with 12 hours left, about 26% with 6 days left |
+| Grok plan | 7 days (treated as weekly) | Same as weekly |
+
+For example, an AI with 24% of its weekly limit left can be used 12 hours before the reset but not 6 days before it.
+
+- **Each limit separately** — Every known limit must have more left than its own current reserve. An AI with plenty of five-hour quota is still skipped if its weekly limit is at or below the reserve, and so is an AI with no known limits. The comparison uses the balance after subtracting the [estimated use](#running-several-conversations-at-once) of running and queued jobs.
+- **Unknown reset time** — If the reset time is missing or already past, the full setting applies.
+- **Fallback** — **Fallback reserve on failure** is calculated the same way.
+- **Per-task minimum** — The **Minimum quota (%)** you set for an autonomous task applies exactly as entered, whatever time is left. If the AI also has a reserve, both conditions must be met.
+- **Display** — `Reserve 30% · now 2%` on the dashboard and `Codex 30%(지금 기준 2%)` (now 2%) in the hold notice, which is shown in Korean, give the reserve for the limit with the smallest margin, rounded to a whole number.
+
+Reserves do not apply when you choose an AI yourself.
 
 ### Development history and review roles
 

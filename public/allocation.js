@@ -1,4 +1,5 @@
 import {publishBlock} from './planner.js'
+import {reserveHeadroom} from './routing.js'
 // Quota deltas are observations, not provider billing data. Hold one
 // estimate per other running job and half per queued job, and never infer
 // weekly or plan use from a 5h delta.
@@ -51,7 +52,7 @@ function explainOrder(sorted){
   })
 }
 
-export function priority(rows,strategy,quota,reserve={},weights={}){
+export function priority(rows,strategy,quota,reserve={},weights={},now=Date.now()){
   if(!rows.length)return []
   const comparable=k=>rows.every(r=>Number.isFinite(r[k])&&r[k]>=0)
   // Use one unit for every candidate. Favor measured tokens for subscriptions.
@@ -59,9 +60,8 @@ export function priority(rows,strategy,quota,reserve={},weights={}){
   const best=Math.max(...rows.filter(r=>r.n>=5).map(r=>r.quality??0))
   const mode=strategy||'balanced'
   const list=rows.map(r=>{
-    const q=quota[r.name]||{}
-    const limits=[q.five,q.week,q.planRemaining].filter(Number.isFinite)
-    const headroom=limits.length?Math.max(0,Math.min(...limits)-(reserve[r.name]||0)):null
+    const q=quota?.[r.name]||{}
+    const headroom=reserveHeadroom(q,reserve[r.name]||0,now)
     const base=r.score??0
     let priority=0,reason='작업 적합도·잔여 한도·실행 부하'
     if(mode==='custom'){

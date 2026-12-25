@@ -1,5 +1,6 @@
 import {english,label as tr,translate} from './language.js'
 import {statusLabel} from './allocation.js'
+import {effectiveReserve} from './routing.js'
 const local=(ko,en)=>english()?en:ko
 const intFmt = new Intl.NumberFormat('ko-KR');
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -145,7 +146,7 @@ const pauseMessage = (pause, hasRemaining) => {
   return until ? `${until}까지 배정하지 않습니다.` : '일시적으로 배정하지 않습니다.';
 };
 
-export function renderMeters(parent, state) {
+export function renderMeters(parent, state, now = Date.now()) {
   if (!parent) return;
   const doc = parent.ownerDocument || document;
   const available=state?.available||[]
@@ -156,7 +157,7 @@ export function renderMeters(parent, state) {
   const title = meterElement(doc, 'h2', 'tide-title', parent.id==='meters'?(en?'Quota remaining':'구독 잔여 한도'):t('5시간 잔여 한도'));
   const head = meterElement(doc, 'div', 'tide-head');
   head.append(title);
-  const measured = measuredLabel(state?.checkedAt);
+  const measured = measuredLabel(state?.checkedAt, now);
   if (measured) {
     const stamp = meterElement(doc, 'small', 'tide-checked', t(measured));
     stamp.title = new Date(state.checkedAt).toLocaleString(en ? 'en' : 'ko');
@@ -199,7 +200,7 @@ export function renderMeters(parent, state) {
       const title=en?(key==='plan'?'Plan left':key==='five'?'5h left':'Week left'):label+' 남음'
       caption.append(meterElement(doc,'small',null,title))
       if(Number.isFinite(at)){
-        const minutes=Math.ceil((at-Date.now())/60000)
+        const minutes=Math.ceil((at-now)/60000)
         const hours=Math.floor(minutes/60),days=Math.floor(hours/24)
         const remaining=days?days+(en?'d ':'일 ')+hours%24+(en?'h':'시간'):hours+':'+String(minutes%60).padStart(2,'0')
         const reset=minutes<=0?(en?'Refreshing':'갱신 대기'):(en?'Reset in '+remaining:remaining+' 후 초기화')
@@ -217,7 +218,7 @@ export function renderMeters(parent, state) {
       bar.setAttribute('aria-label',name+' '+title+' '+value+'%')
       info.append(bar)
     }
-    const checked=measuredLabel(q?.checkedAt);
+    const checked=measuredLabel(q?.checkedAt, now);
     if(checked){
       const stamp=meterElement(doc,'time','tide-checked',t(checked));
       const date=new Date(q.checkedAt);
@@ -237,7 +238,11 @@ export function renderMeters(parent, state) {
       if(Number.isFinite(pause.until))note.title=new Date(pause.until).toLocaleString(en?'en':'ko')
       info.append(note)
     }
-    if(state.reserve?.[name])info.append(meterElement(doc,'small',null,(en?'Reserve ':'보존 ')+state.reserve[name]+'%'))
+    const reserve=Number(state?.reserve?.[name])
+    if(reserve>0){
+      const current=Math.round(effectiveReserve(q,reserve,now))
+      info.append(meterElement(doc,'small','quota-reserve',en?`Reserve ${reserve}% · now ${current}%`:`보존 ${reserve}% · 지금 ${current}%`))
+    }
     meter.append(makeRing(doc, name, five), info);
     grid.append(meter);
   }

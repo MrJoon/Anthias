@@ -13,7 +13,7 @@ import {devices,ownerAction,needsPin} from './devices.js'
 import {basename,dirname} from 'node:path'
 import * as manage from './management.js'
 import {createClaudeReader,readQuota,quotaChange} from './quota.js'
-import {balance,devTiers,recoveryCandidates} from './public/routing.js'
+import {balance,devTiers,recoveryCandidates,reserveAllows,effectiveReserve} from './public/routing.js'
 import {devAction,stopAllPreviews} from './devtools.js'
 import {discoverCatalog,adapt} from './catalog.js'
 import {stage,discard,resolveAttachments,deliver,share,attachmentPrompt,imagePaths} from './attachments.js'
@@ -229,10 +229,9 @@ function sameSecret(a,b){
   return x.length===y.length&&timingSafeEqual(x,y)
 }
 
-function reserved(name,source=quota){
-  const limit=settings.reserve?.[name]
-  if(!limit)return false
-  return !canSpend(source[name],limit)
+// The reserve shrinks as each window nears its reset, because quota left at the reset is lost.
+function reserved(name,source=quota,now=Date.now()){
+  return !reserveAllows(source[name],settings.reserve?.[name],now)
 }
 const permitted=(job,auto=true)=>candidates(available.filter(n=>settings.enabled[n]!==false),settings.routing,job,auto)
 const permittedFor=(job,name)=>permitted(job,!Object.hasOwn(agents,job.mode)||job.mode!==name).includes(name)
@@ -568,11 +567,12 @@ async function start(job,controller,ticket){
       if(!permittedFor(job,name))return {ok:false,policy:true,text:'배정 권한이 없습니다.'}
       if(controller.signal.aborted||over(job))return {ok:false,policy:true,text:"작업 중단 또는 예산 도달"}
       const selectedManually=manual&&name===job.mode
-      const floor=Math.max(job.floor||0,selectedManually?0:name===reserveFallback?settings.recoveryFloor?.[name]||0:settings.reserve[name]||0)
-      if(floor){
+      // The task's own floor stays absolute; only the saved reserves scale with the time left.
+      const reserve=selectedManually?0:(name===reserveFallback?settings.recoveryFloor?.[name]:settings.reserve[name])||0
+      if(job.floor||reserve){
         const measured=await measure([name])
         const effective=allowance(measured,jobs,job.id)
-        if(!canSpend(effective[name],floor))return {ok:false,policy:true,limited:true,text:'보존 한도 도달 또는 잔여량 미확인'}
+        if(!canSpend(effective[name],job.floor)||!reserveAllows(effective[name],reserve))return {ok:false,policy:true,limited:true,text:'보존 한도 도달 또는 잔여량 미확인'}
         if(controller.signal.aborted||over(job))return {ok:false,policy:true,text:'작업 중단 또는 예산 도달'}
       }
       if(!selectedManually&&center.get(project.id).unknownLimit&&!Number.isFinite(quota[name]?.five)&&!Number.isFinite(quota[name]?.week)&&!Number.isFinite(quota[name]?.planRemaining)){
@@ -617,7 +617,8 @@ async function start(job,controller,ticket){
     const runStart=job.steps.length
     let status=await workflow(job,save,pool,health,controller.signal,context,call,rank,manual?undefined:learn(jobs),manual?undefined:recover,reviewOnly)
     if(status==='중단'&&!manual&&job.steps.at(-1)?.status==='실패'){
-      const held=available.filter(n=>reserved(n)).map(n=>n+' '+settings.reserve[n]+'%')
+      const now=Date.now()
+      const held=available.filter(n=>reserved(n,quota,now)).map(n=>n+' '+settings.reserve[n]+'%(지금 기준 '+Math.round(effectiveReserve(quota[n],settings.reserve[n],now))+'%)')
       if(held.length)job.note='자동 전환 불가 · 보존 한도 적용 중 ('+held.join(', ')+')'
     }
     // Bounded fix passes for [미충족] review findings, each followed by a read-only re-review.

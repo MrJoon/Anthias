@@ -189,3 +189,41 @@ test('planRemaining은 weekUsed 표본으로 예약하고 대기열은 0.5건으
   assert.equal(fiveWeek.Codex.week,8.5)
   assert.equal(fiveWeek.Codex.weekHeld,1.5)
 })
+
+test('priority의 headroom은 창별 실효 보존 기준을 차감하고 고정 시각(now)으로 계산한다',()=>{
+  const now=Date.UTC(2026,11,13,12,0,0),hour=3600*1000,day=24*hour
+  const q={
+    Codex:{week:24,weekResetAt:now+12*hour},
+    Gemini:{week:24,weekResetAt:now+6*day}
+  }
+  const ranked=priority([a,b],'quota',q,{Codex:30,Gemini:30},{},now)
+  assert.equal(ranked[0].name,'Codex')
+  assert(Math.abs(ranked[0].headroom-(24-30*12/168))<1e-9)
+  assert.equal(ranked[1].name,'Gemini')
+  assert.equal(ranked[1].headroom,0)
+
+  // Multi-window: headroom uses each window's own effective reserve margin.
+  const multi={
+    Codex:{five:40,fiveResetAt:now+5*hour,week:25,weekResetAt:now+12*hour},
+    Gemini:{five:80,fiveResetAt:now+1*hour,week:24,weekResetAt:now+6*day}
+  }
+  const multiRanked=priority([a,b],'quota',multi,{Codex:30,Gemini:30},{},now)
+  assert.equal(multiRanked[0].name,'Codex')
+  assert.equal(multiRanked[0].headroom,10)
+  assert.equal(multiRanked[1].headroom,0)
+
+  // Missing/past reset times use full R; unknown quota has null headroom; Grok planRemaining uses 7d window.
+  assert.equal(priority([a],'quota',{Codex:{week:24}},{Codex:30},{},now)[0].headroom,0)
+  assert.equal(priority([a],'quota',{Codex:{week:24,weekResetAt:now-hour}},{Codex:30},{},now)[0].headroom,0)
+  assert.equal(priority([a],'quota',{Codex:{week:50}},{Codex:30},{},now)[0].headroom,20)
+  assert.equal(priority([a],'quota',{Codex:{}},{Codex:30},{},now)[0].headroom,null)
+  const grokRow={name:'Grok',score:.5,quality:.5}
+  const grokRanked=priority([grokRow],'quota',{Grok:{planRemaining:24,planResetAt:now+12*hour}},{Grok:30},{},now)
+  assert(Math.abs(grokRanked[0].headroom-(24-30*12/168))<1e-9)
+
+  // prioritize passes job.now to priority while keeping job.floor absolute.
+  const withFloor=prioritize([a,b],{strategy:'quota',floor:20,now},q,{Codex:30,Gemini:30})
+  assert.deepEqual(withFloor.map(r=>r.name),['Codex','Gemini'])
+  assert(Math.abs(withFloor[0].headroom-(24-30*12/168))<1e-9)
+  assert.deepEqual(prioritize([a],{strategy:'quota',floor:24,now},q,{Codex:30}),[])
+})

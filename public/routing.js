@@ -338,6 +338,53 @@ function weeklyWindow(q,now){
   return {pct:clamp(q.planRemaining,0,100),resetMs:parseResetMs(q.planResetAt,now,WEEK_MS)}
 }
 
+// Effective reserve for one window: R scaled by the remaining share of the window.
+// Unknown or past (stale) reset times keep the full reserve R as the safe fallback.
+export function windowEffectiveReserve(resetMs,windowMs,reserve){
+  if(!Number.isFinite(reserve)||reserve<=0)return 0
+  if(!(resetMs>0)||!(windowMs>0))return reserve
+  return reserve*clamp(resetMs/windowMs,0,1)
+}
+
+function reserveWindows(q,reserve,now=Date.now()){
+  const windows=[
+    [readWindow(q,'five','primary',FIVE_MS,now),FIVE_MS],
+    [weeklyWindow(q,now),WEEK_MS]
+  ]
+  const known=[]
+  for(const [win,windowMs] of windows){
+    if(win.pct==null)continue
+    const effective=windowEffectiveReserve(win.resetMs,windowMs,reserve)
+    known.push({pct:win.pct,resetMs:win.resetMs,effective,margin:win.pct-effective})
+  }
+  return known
+}
+
+// Representative effective reserve (%) for UI and hold notices: the effective reserve of
+// the known window with the smallest margin (remaining % - effective reserve), or R if none.
+export function effectiveReserve(q,reserve,now=Date.now()){
+  if(!Number.isFinite(reserve)||reserve<=0)return 0
+  const windows=reserveWindows(q,reserve,now)
+  if(!windows.length)return reserve
+  let tightest=windows[0]
+  for(let i=1;i<windows.length;i++){
+    const w=windows[i]
+    if(w.margin<tightest.margin||(w.margin===tightest.margin&&w.effective>tightest.effective))tightest=w
+  }
+  return tightest.effective
+}
+
+export function reserveAllows(q,reserve,now=Date.now()){
+  if(!Number.isFinite(reserve)||reserve<=0)return true
+  const windows=reserveWindows(q,reserve,now)
+  return windows.length>0&&windows.every(w=>w.pct>w.effective)
+}
+
+export function reserveHeadroom(q,reserve,now=Date.now()){
+  const windows=reserveWindows(q,reserve,now)
+  return windows.length?Math.max(0,Math.min(...windows.map(w=>w.margin))):null
+}
+
 // How far below the best quality an AI may be and still count as similar.
 // On the quality scale one plain success is worth about .03, and an untested AI trails a long
 // flawless record by about .10. So hard work tolerates about one success of difference, normal work
@@ -540,13 +587,14 @@ export function assignPair(left,right){
 }
 
 // An optional, lower reserve applies to recovery only. Missing quota never unlocks it.
-export function recoveryCandidates(names,quota,reserve={},fallback={},paused={}){
+export function recoveryCandidates(names,quota,reserve={},fallback={},paused={},now=Date.now()){
   return names.filter(name=>{
-    const normal=reserve[name],floor=fallback[name],q=quota[name]
+    const normal=reserve[name],floor=fallback[name],q=quota?.[name]
     if(paused[name]||!Number.isInteger(floor)||floor<0||!(normal>floor))return false
-    if(Number.isFinite(q?.planRemaining))return q.planRemaining>floor&&q.planRemaining<=normal
-    if(!Number.isFinite(q?.five)||!Number.isFinite(q?.week))return false
-    const remaining=Math.min(q.five,q.week)
-    return remaining>floor&&remaining<=normal
+    const windows=reserveWindows(q,normal,now)
+    const hasPlan=Number.isFinite(q?.planRemaining)
+    if(!windows.length||(!hasPlan&&windows.length<2))return false
+    if(windows.every(w=>w.pct>w.effective))return false
+    return reserveWindows(q,floor,now).every(w=>w.pct>w.effective)
   })
 }

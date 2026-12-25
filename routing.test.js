@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {classify,learn,devTiers,recommend,balance,skillMargin,peerScores,forecast as routingForecast,weeklyRoom} from './public/routing.js'
+import {classify,learn,devTiers,recommend,balance,skillMargin,peerScores,forecast as routingForecast,weeklyRoom,windowEffectiveReserve,effectiveReserve,reserveAllows,recoveryCandidates} from './public/routing.js'
 import {priority,decision,SHARE_REASON,TIER_REASON,REVIEW_ROLE_REASON} from './public/allocation.js'
 import {translate} from './public/language.js'
-import {canSpend,prioritize} from './autonomy.js'
+import {canSpend,prioritize,effectiveReserve as autonomyEffectiveReserve,reserveAllows as autonomyReserveAllows} from './autonomy.js'
 import {plan,forecast,fixRequest,followUpKind} from './public/planner.js'
 
 test('모델별 재작업률과 실패 이력을 학습해 품질 점수에 반영',()=>{
@@ -315,26 +315,116 @@ test('AI별 보존 한도(reserve)는 곧 초기화될 한도보다 우선한다
   // Same order as route() in server.js: reserved AIs leave the pool before balance runs.
   const assign=(names,quota,reserve,strategy='balanced')=>{
     const job={...plain,strategy}
-    const pool=names.filter(n=>!reserve[n]||canSpend(quota[n],reserve[n]))
+    const pool=names.filter(n=>!reserve[n]||reserveAllows(quota[n],reserve[n],job.now))
     return prioritize(balance(recommend(pool,{},quota,job),job,quota),job,quota,reserve)
   }
   const order=rows=>rows.map(r=>r.name)
   const quota={Codex:five(90,4.5),Gemini:five(60,1)}
   assert.equal(assign(['Codex','Gemini'],quota,{})[0].name,'Gemini')
-  assert.equal(assign(['Codex','Gemini'],quota,{Gemini:59})[0].name,'Gemini')
-  assert.deepEqual(order(assign(['Codex','Gemini'],quota,{Gemini:60})),['Codex'])
+  // With 1h left in the 5h window, effective reserve is 60 * 1/5 = 12 < 60, so Gemini stays usable.
+  assert.equal(assign(['Codex','Gemini'],quota,{Gemini:60})[0].name,'Gemini')
 
+  // With 2.5h left in the 5h window, effective reserve is R * 0.5: R=79 (39.5) allows 40%, R=80 (40) blocks it.
+  const mid={Codex:five(45,4.5),Gemini:five(40,2.5)}
+  assert.equal(assign(['Codex','Gemini'],mid,{Gemini:79})[0].name,'Gemini')
+  assert.deepEqual(order(assign(['Codex','Gemini'],mid,{Gemini:80})),['Codex'])
+
+  // Grok planRemaining scales over the 7-day window: 6h left relaxes R=50 (~1.8%), 6d left blocks 24% at R=30 (~25.7%).
   const grok={Codex:week(90,120),Grok:{planRemaining:50,planResetAt:NOW+6*HOUR}}
-  assert.equal(assign(['Codex','Grok'],grok,{Grok:49})[0].name,'Grok')
-  assert.deepEqual(order(assign(['Codex','Grok'],grok,{Grok:50})),['Codex'])
+  assert.equal(assign(['Codex','Grok'],grok,{Grok:50})[0].name,'Grok')
+  const grokEarly={Codex:week(90,120),Grok:{planRemaining:24,planResetAt:NOW+6*24*HOUR}}
+  assert.deepEqual(order(assign(['Codex','Grok'],grokEarly,{Grok:30})),['Codex'])
 
-  // The quota strategy compares what is left above the reserve, whatever is about to reset.
+  // The quota strategy compares what is left above the effective reserve, whatever is about to reset.
   const close={Codex:five(50,4.5),Gemini:five(60,1)}
   assert.equal(assign(['Codex','Gemini'],close,{},'quota')[0].name,'Gemini')
-  const kept=assign(['Codex','Gemini'],close,{Gemini:30},'quota')
+  // R=30 with 1h left gives effective reserve 6 -> Gemini headroom 54 > Codex 50.
+  assert.equal(assign(['Codex','Gemini'],close,{Gemini:30},'quota')[0].name,'Gemini')
+  // R=60 with 1h left gives effective reserve 12 -> Gemini headroom 48 < Codex 50.
+  const kept=assign(['Codex','Gemini'],close,{Gemini:60},'quota')
   assert.deepEqual(order(kept),['Codex','Gemini'])
   assert(rowOf(kept,'Gemini').spare>0)
   assert(kept.every(r=>!r.resetsSoon))
+})
+
+test('시간 비례 보존 한도(reserveAllows/effectiveReserve)는 창별 남은 시간으로 계산하고 canSpend는 절대값을 유지한다',()=>{
+  const DAY=24*HOUR
+  assert.equal(autonomyReserveAllows,reserveAllows)
+  assert.equal(autonomyEffectiveReserve,effectiveReserve)
+
+  // R=30, weekly 24%: 12h left -> ~2.14 (allowed), 6d left -> ~25.71 (blocked).
+  const twelveH=week(24,12)
+  const sixDays=week(24,6*24)
+  assert.equal(reserveAllows(twelveH,30,NOW),true)
+  assert(Math.abs(effectiveReserve(twelveH,30,NOW)-30*12/168)<1e-9)
+  assert.equal(reserveAllows(sixDays,30,NOW),false)
+  assert(Math.abs(effectiveReserve(sixDays,30,NOW)-30*6/7)<1e-9)
+
+  // Five-hour window has plenty of room, but weekly window falls short of its effective reserve.
+  const fiveOkWeekLow={...five(80,1),...sixDays}
+  assert.equal(reserveAllows(fiveOkWeekLow,30,NOW),false)
+  assert(Math.abs(effectiveReserve(fiveOkWeekLow,30,NOW)-30*6/7)<1e-9)
+
+  // When both windows pass, effectiveReserve reports the window with the smallest margin (pct - effective).
+  const bothOk={...five(15,2),...week(80,6*24)}
+  assert.equal(reserveAllows(bothOk,30,NOW),true)
+  assert.equal(effectiveReserve(bothOk,30,NOW),12)
+
+  // Strictly greater than effective reserve is required (exact match is blocked).
+  assert.equal(reserveAllows(five(6,1),30,NOW),false)
+  assert.equal(reserveAllows(five(6.1,1),30,NOW),true)
+
+  // Missing, past, or over-window reset times fall back to full R.
+  for(const q of [
+    {week:24},
+    {week:24,weekResetAt:NOW-HOUR},
+    {week:24,weekResetAt:NOW},
+    {five:24,fiveResetAt:new Date(NOW-60000).toISOString()},
+    week(24,10*24)
+  ]){
+    assert.equal(reserveAllows(q,30,NOW),false,JSON.stringify(q))
+    assert.equal(effectiveReserve(q,30,NOW),30,JSON.stringify(q))
+  }
+  assert.equal(reserveAllows({week:31},30,NOW),true)
+
+  // windowEffectiveReserve and readWindow alternate fields.
+  assert.equal(windowEffectiveReserve(12*HOUR,7*DAY,30),30*12/168)
+  assert.equal(windowEffectiveReserve(null,7*DAY,30),30)
+  assert.equal(windowEffectiveReserve(0,7*DAY,30),30)
+  assert.equal(windowEffectiveReserve(10*DAY,7*DAY,30),30)
+  assert.equal(windowEffectiveReserve(12*HOUR,7*DAY,0),0)
+  assert.equal(effectiveReserve({primary:{remaining:20,resetAt:NOW+HOUR}},30,NOW),6)
+  assert.equal(reserveAllows({primary:{remaining:20,resetAt:NOW+HOUR}},30,NOW),true)
+
+  // Unknown windows: blocked when reserve > 0, representative effectiveReserve is R.
+  for(const unknown of [{},null,undefined,{five:NaN,week:null}]){
+    assert.equal(reserveAllows(unknown,30,NOW),false)
+    assert.equal(effectiveReserve(unknown,30,NOW),30)
+  }
+  assert.equal(reserveAllows({},0,NOW),true)
+  assert.equal(effectiveReserve({},0,NOW),0)
+
+  // Grok planRemaining is treated as a weekly window using planResetAt.
+  const grok12h={planRemaining:24,planResetAt:NOW+12*HOUR}
+  const grok6d={planRemaining:24,planResetAt:NOW+6*DAY}
+  const grokNoReset={planRemaining:24}
+  const grokPast={planRemaining:24,planResetAt:NOW-HOUR}
+  assert.equal(reserveAllows(grok12h,30,NOW),true)
+  assert(Math.abs(effectiveReserve(grok12h,30,NOW)-30*12/168)<1e-9)
+  assert.equal(reserveAllows(grok6d,30,NOW),false)
+  assert(Math.abs(effectiveReserve(grok6d,30,NOW)-30*6/7)<1e-9)
+  assert.equal(reserveAllows(grokNoReset,30,NOW),false)
+  assert.equal(effectiveReserve(grokNoReset,30,NOW),30)
+  assert.equal(reserveAllows(grokPast,30,NOW),false)
+  assert.equal(effectiveReserve(grokPast,30,NOW),30)
+
+  // canSpend keeps absolute threshold behavior for job.floor regardless of reset time.
+  assert.equal(canSpend(twelveH,30),false)
+  assert.equal(canSpend(twelveH,23),true)
+  assert.equal(canSpend(grok12h,30),false)
+  assert.equal(canSpend(grok12h,23),true)
+  assert.equal(canSpend({},30),false)
+  assert.equal(canSpend({},0),true)
 })
 
 test('초기화 여유로 순위가 바뀐 때만 배정 이유에 남기고 영어로도 표시한다',()=>{
@@ -616,6 +706,33 @@ test('보존선 아래의 예비 도구는 명시한 하한을 초과하고 일�
     assert.equal(calls,expected-1)
     assert.equal(job.steps.length,expected)
   }
+})
+
+test('recoveryCandidates는 정상 보존 기준과 복구 기준 모두에 창별 시간 비례 규칙을 적용한다',()=>{
+  const DAY=24*HOUR
+  const pick=(q,floor=10,normal=30)=>recoveryCandidates(['Codex'],{Codex:q},{Codex:normal},{Codex:floor},{},NOW)
+  // 12h left: week 24% already passes normal effective reserve (~2.14%), so not a recovery candidate.
+  assert.deepEqual(pick({...five(80,4),...week(24,12)}),[])
+  // 6d left: week 24% fails normal (~25.71%) but exceeds recovery floor (~8.57%).
+  assert.deepEqual(pick({...five(80,4),...week(24,6*24)}),['Codex'])
+  // 6d left: week 8% falls below recovery floor (~8.57%).
+  assert.deepEqual(pick({...five(80,4),...week(8,6*24)}),[])
+  // 3d left: week 8% fails normal (~12.86%) and exceeds recovery floor (~4.29%).
+  assert.deepEqual(pick({...five(80,4),...week(8,3*24)}),['Codex'])
+  // Past reset time falls back to full normal (30) and full floor (10).
+  assert.deepEqual(pick({five:80,week:24,weekResetAt:NOW-HOUR}),['Codex'])
+  assert.deepEqual(pick({five:80,week:10,weekResetAt:NOW-HOUR}),[])
+  // Zero recovery floor still rejects exhausted or missing windows.
+  assert.deepEqual(pick({...five(80,4),...week(24,6*24)},0),['Codex'])
+  assert.deepEqual(pick({...five(80,4),...week(0,6*24)},0),[])
+  assert.deepEqual(pick(five(80,4),10),[])
+
+  // Grok planRemaining uses the same weekly time-proportional rule.
+  const pickGrok=(q,floor=10)=>recoveryCandidates(['Grok'],{Grok:q},{Grok:30},{Grok:floor},{},NOW)
+  assert.deepEqual(pickGrok({planRemaining:24,planResetAt:NOW+12*HOUR}),[])
+  assert.deepEqual(pickGrok({planRemaining:24,planResetAt:NOW+6*DAY}),['Grok'])
+  assert.deepEqual(pickGrok({planRemaining:8,planResetAt:NOW+6*DAY}),[])
+  assert.deepEqual(pickGrok({planRemaining:8,planResetAt:NOW+3*DAY}),['Grok'])
 })
 
 test('대화 모드에서 기본 LLM이 한도 도달일 때만 사용 가능한 다른 CLI로 대체한다',async()=>{

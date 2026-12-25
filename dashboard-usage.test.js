@@ -110,3 +110,56 @@ test('한도 카드는 측정 시점과 잔량 유무별 일시중지 문구를 
   assert.equal(root.querySelector('[data-provider=Grok] .quota-pause').textContent,`Paused after a rate-limit response until ${hhmm}.`)
   assert.equal(root.querySelector('[data-provider=Claude] .quota-pause').textContent,`Sign-in required; assignment paused until ${hhmm}.`)
 })
+
+test('한도 카드는 시간 비례 실효 보존 기준을 한·영으로 표시하고 보존 0·미설정은 기존처럼 생략한다',t=>{
+  setup(t)
+  const root=document.getElementById('meters')
+  const now=Date.UTC(2026,11,13,12,0,0)
+  const hour=3600*1000, day=24*hour
+  const state={
+    available:['Codex','Gemini','Claude','Grok'],
+    quota:{
+      Codex:{week:24,weekResetAt:now+12*hour},
+      Gemini:{week:24,weekResetAt:now+6*day},
+      Claude:{week:24},
+      Grok:{planRemaining:24,planResetAt:now+12*hour}
+    },
+    reserve:{Codex:30,Gemini:30,Claude:30,Grok:0},
+    jobs:[]
+  }
+
+  document.documentElement.lang='ko'
+  renderMeters(root,state,now)
+  assert.equal(root.querySelector('[data-provider=Codex] .quota-reserve').textContent,'보존 30% · 지금 2%')
+  assert.equal(root.querySelector('[data-provider=Gemini] .quota-reserve').textContent,'보존 30% · 지금 26%')
+  assert.equal(root.querySelector('[data-provider=Claude] .quota-reserve').textContent,'보존 30% · 지금 30%')
+  assert.equal(root.querySelector('[data-provider=Grok] .quota-reserve'),null)
+  assert.doesNotMatch(root.querySelector('[data-provider=Grok]').textContent,/보존/)
+
+  document.documentElement.lang='en'
+  renderMeters(root,state,now)
+  assert.equal(root.querySelector('[data-provider=Codex] .quota-reserve').textContent,'Reserve 30% · now 2%')
+  assert.equal(root.querySelector('[data-provider=Gemini] .quota-reserve').textContent,'Reserve 30% · now 26%')
+  assert.equal(root.querySelector('[data-provider=Claude] .quota-reserve').textContent,'Reserve 30% · now 30%')
+  assert.equal(root.querySelector('[data-provider=Grok] .quota-reserve'),null)
+  assert.doesNotMatch(root.querySelector('[data-provider=Grok]').textContent,/Reserve/)
+
+  const missingQuotaState={
+    available:['Codex','Grok','Claude'],
+    quota:{Grok:{planRemaining:24,planResetAt:now+12*hour}},
+    reserve:{Codex:30,Grok:30},
+    jobs:[]
+  }
+
+  document.documentElement.lang='ko'
+  renderMeters(root,missingQuotaState,now)
+  assert.equal(root.querySelector('[data-provider=Codex] .quota-reserve').textContent,'보존 30% · 지금 30%')
+  assert.equal(root.querySelector('[data-provider=Grok] .quota-reserve').textContent,'보존 30% · 지금 2%')
+  assert.equal(root.querySelector('[data-provider=Claude] .quota-reserve'),null)
+
+  document.documentElement.lang='en'
+  renderMeters(root,missingQuotaState,now)
+  assert.equal(root.querySelector('[data-provider=Codex] .quota-reserve').textContent,'Reserve 30% · now 30%')
+  assert.equal(root.querySelector('[data-provider=Grok] .quota-reserve').textContent,'Reserve 30% · now 2%')
+  assert.equal(root.querySelector('[data-provider=Claude] .quota-reserve'),null)
+})

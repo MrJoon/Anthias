@@ -56,7 +56,7 @@ There is no Anthias account or hosted service. It uses each tool's own sign-in a
 ![Task details showing the request, Gemini's answer, Claude's review verdicts and check results](docs/detail-en.png)
 
 **Keep going**
-- **Quota and usage** — See remaining quota, reset times, tokens and estimated costs. Automatic routing also uses Claude’s five-hour and weekly balances.
+- **Quota and usage** — See remaining quota, reset times, tokens and estimated costs. Automatic routing also uses Claude’s five-hour and weekly balances. Quota reserves shrink as a reset approaches, so quota about to expire still gets used, and the dashboard shows the reserve in effect now. [How reserves work](docs/guide-en.md#quota-reserves)
 - **Quota alerts** — Opt in to separate webhook alerts for each AI when 10% or less remains and when it reaches a limit.
 - **Session memory** — Passes a short summary of goals and decisions to the next task and the next AI.
 - **Phone access** — Send tasks, approve them and get notified without installing an app. Your phone and computer can view different projects.
@@ -120,6 +120,7 @@ Open **Details** under the answer to see the steps and checks. Read the change u
 - Merging overlapping lane edits was checked with tests and with the lane folders of a task that had really stopped: edits to different parts of one file merge, and only edits to the same lines are reported as conflicts. A merge during a live AI task and the on-hold view in the browser remain unconfirmed.
 - The rules that recognize a follow-up as a correction request are covered by example phrases only. How accurate they are on real task history, and whether routing gives better results with correction requests and outside grades, remain unconfirmed.
 - Claude's sandboxed commands were checked on this Mac: writes inside the work copy and local ports are allowed; writes to the home folder and network access are blocked. Work copies on macOS get a copy-on-write clone of the installed packages, and this repository's tests all pass inside the sandbox (2026-12-23: 506 passed, 1 skipped). Linux reflink copies and Windows are unverified.
+- Quota reserves that shrink as a reset approaches, and the current values shown on the dashboard and in hold notices, were verified only by mock tests with made-up balances and reset times. They have not been confirmed against a real account's limits and reset times, nor has any reduction in expired quota.
 - Routing that uses soon-to-reset quota first passes tests with synthetic data. Whether it reduces expired quota in practice, and whether the similar-skill range is right, remain unconfirmed. Replaying 123 real requests against the quota on 2026-12-23 and assumed situations: with current quota the bonus changed no first pick. Assuming one AI resets in 30 minutes with 80% left changed the first pick in 59 requests for Codex, 17 for Gemini and 5 to 6 for Claude and Grok; for Codex, 29 of them went to an AI with a 0.08 lower skill score (Claude 0.55 → Codex 0.47). This is within the designed range, but whether that gap affects results is unconfirmed.
 - Some messages in the English interface are still in Korean.
 
