@@ -5,6 +5,7 @@ import {efforts,isEditableRequest,models,publishBlock} from './planner.js'
 export {isEditableRequest}
 import {depthLabel,difficultyLabel} from './depth.js'
 import {formatLocalTime,slotBlockReason} from './conductor.js'
+import {reactionView} from './routing.js'
 
 // The task detail page reads conclusion first, then evidence, then technical data.
 const EVIDENCE=['계획','검토','재검토']
@@ -621,6 +622,97 @@ export function renderHeld(parent,job,{canRerun=false,disabled=false,onRerun}={}
   return box
 }
 export const renderExcluded=renderHeld
+
+export const REACTION_ORDER=Object.freeze(['positive','negative','none'])
+export const REACTION_KIND_LABELS=Object.freeze({
+  positive:'만족',
+  negative:'불만',
+  none:'무관'
+})
+export const REACTION_SOURCE_LABELS=Object.freeze({
+  ai:'AI 판정',
+  user:'사용자 정정'
+})
+const REACTION_SUMMARY_MAX=60
+
+export function reactionSummaryText(summary){
+  const chars=[...String(summary||'').replace(/\s+/g,' ').trim()]
+  return chars.length>REACTION_SUMMARY_MAX?chars.slice(0,REACTION_SUMMARY_MAX).join('').replace(/…+$/,'')+'…':chars.join('')
+}
+
+export function reactionSourceLabel(source){
+  return source==='user'?REACTION_SOURCE_LABELS.user:REACTION_SOURCE_LABELS.ai
+}
+
+export function reactionGivenLine(given){
+  if(!given||!Object.hasOwn(REACTION_KIND_LABELS,given.kind))return ''
+  const kind=REACTION_KIND_LABELS[given.kind]
+  const source=reactionSourceLabel(given.source)
+  const summary=reactionSummaryText(given.summary)
+  return summary
+    ?`직전 작업(${summary})에 대한 반응: ${kind} · ${source}`
+    :`직전 작업에 대한 반응: ${kind} · ${source}`
+}
+
+export function reactionReceivedLine(received){
+  if(!received||!Object.hasOwn(REACTION_KIND_LABELS,received.kind))return ''
+  const kind=REACTION_KIND_LABELS[received.kind]
+  const source=reactionSourceLabel(received.source)
+  return `이 결과에 대한 이후 반응: ${kind}(${source})`
+}
+
+export function canCorrectReaction(state,job){
+  if(!canSubmitJobs(state))return false
+  if(state.remote&&(job?.remote===false||state.device?.role==='guest'))return false
+  return true
+}
+
+export function renderReaction(parent,job,jobs,{canCorrect=false,onCorrect}={}){
+  const {given,received}=reactionView(job,jobs)
+  if(!given&&!received)return null
+  const box=add(parent,'section','detail-reactions')
+  if(given){
+    const row=add(box,'div','detail-reaction is-given')
+    row.dataset.kind=given.kind
+    row.dataset.source=given.source==='user'?'user':'ai'
+    add(row,'p','detail-reaction-text',tr(reactionGivenLine(given)))
+    if(canCorrect){
+      const actions=add(row,'div','detail-reaction-actions')
+      actions.setAttribute('role','group')
+      actions.setAttribute('aria-label',tr('반응 정정'))
+      let pending=false
+      const buttons=[]
+      for(const kind of REACTION_ORDER){
+        const word=REACTION_KIND_LABELS[kind]
+        const btn=add(actions,'button','light detail-reaction-btn',tr(word))
+        btn.type='button'
+        btn.dataset.kind=kind
+        btn.setAttribute('aria-pressed',String(given.kind===kind))
+        btn.setAttribute('aria-label',tr(`반응을 ${word}으로 정정`))
+        buttons.push(btn)
+        if(onCorrect){
+          btn.onclick=async()=>{
+            if(pending||btn.disabled)return
+            pending=true
+            for(const b of buttons)b.disabled=true
+            try{await onCorrect(job,kind)}
+            finally{
+              pending=false
+              for(const b of buttons)if(b.isConnected)b.disabled=false
+            }
+          }
+        }
+      }
+    }
+  }
+  if(received){
+    const row=add(box,'div','detail-reaction is-received')
+    row.dataset.kind=received.kind
+    row.dataset.source=received.source==='user'?'user':'ai'
+    add(row,'p','detail-reaction-text',tr(reactionReceivedLine(received)))
+  }
+  return box
+}
 
 // Remember what the user opened or closed across refreshes; a stage that starts running opens once.
 export function rememberOpen(list){

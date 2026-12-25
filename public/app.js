@@ -7,7 +7,7 @@ import {previewAssignment,renderAssignmentMismatch} from './assignment.js'
 import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch,renderFirstRunGuide} from './conversation.js'
-import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine} from './detail.js'
+import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
@@ -1207,6 +1207,7 @@ function draw(data){
     }
     const final=renderAnswer(card,j)
     renderHeld(card,j,{canRerun:canSubmit,disabled:isRerunBlocked(data,j),onRerun:rerunWithoutReserve})
+    renderReaction(card,j,data.jobs,{canCorrect:canCorrectReaction(data,j),onCorrect:correctReaction})
     const verdicts=renderVerdicts(card,j)
     if(verdicts)keep(verdicts)
     const tools=element(card,'section','')
@@ -1662,6 +1663,10 @@ async function post(path,body,onError,resend=false){
         const error=await r.json().catch(()=>({}))
         if(error.reason){showErrorToast(uiLabel(error.reason));return false}
       }
+      if(path==='/reaction'){
+        const error=await r.json().catch(()=>({}))
+        if(error.reason){showErrorToast(uiLabel(error.reason));return false}
+      }
       showErrorToast(uiLabel(path==='/slack'?'웹훅 종류와 주소, 선택한 프로젝트를 확인하세요.':({428:'소유자 확인을 취소했습니다.',403:'권한 또는 확인 암호를 확인하세요.',422:'연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.',409:'작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.',429:'승인 대기 요청은 최대 5건입니다.',401:'키가 만료되었습니다.'})[r.status]||'요청을 처리하지 못했습니다.'))
       return false
     }
@@ -1695,6 +1700,10 @@ async function rerunWithoutReserve(job){
   if(!await confirmDirtyBeforeSubmit({state:context,targetProject,prompt:payload.prompt,mode:payload.mode,chat:payload.chat,resolve:payload.resolve}))return false
   if(!context||context.projectId!==targetProject||!canSubmitJobs(context)||isRerunBlocked(context,job))return false
   return post('/jobs',rerunWithoutReservePayload(context,job))
+}
+function correctReaction(job,kind){
+  if(!context||!job?.id||!canCorrectReaction(context,job))return false
+  return post('/reaction',{id:job.id,kind})
 }
 
 function init(){

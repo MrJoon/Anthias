@@ -385,7 +385,17 @@ Object.assign(en,{
   '사용자 우선순위':'User priority',
   '비교 자료 부족':'Insufficient comparison data',
   '균형 배정':'Balanced routing',
-  '최근 권한 거부 도구 후순위':'Deprioritized recently denied tool'
+  '최근 권한 거부 도구 후순위':'Deprioritized recently denied tool',
+  '만족':'Satisfied',
+  '불만':'Dissatisfied',
+  '무관':'Unrelated',
+  'AI 판정':'AI verdict',
+  '사용자 정정':'User corrected',
+  '반응 정정':'Correct reaction',
+  '반응을 만족으로 정정':'Set reaction to Satisfied',
+  '반응을 불만으로 정정':'Set reaction to Dissatisfied',
+  '반응을 무관으로 정정':'Set reaction to Unrelated',
+  '연결이 끊어졌습니다. 최근 작업을 확인해 주세요.':'Connection lost. Check recent tasks.'
 })
 const stepReasonEn={
   '사용 한도 도달':'usage limit reached',
@@ -516,6 +526,9 @@ export function translate(value){
   if((m=/^학습 전\(기록 (\d+)건\)$/.exec(value)))return m[1]==='1'?'Not yet trained (1 record)':'Not yet trained ('+m[1]+' records)'
   if((m=/^학습 기록 (\d+)건$/.exec(value)))return m[1]==='1'?'Learning: 1 record':'Learning: '+m[1]+' records'
   if((m=/^사용자 우선순위 (\d+) \/ 5$/.exec(value)))return 'User priority '+m[1]+' / 5'
+  if((m=/^직전 작업\(([\s\S]+)\)에 대한 반응: (만족|불만|무관) · (AI 판정|사용자 정정)$/.exec(value)))return `Reaction to previous task (${m[1]}): ${translate(m[2])} · ${translate(m[3])}`
+  if((m=/^직전 작업에 대한 반응: (만족|불만|무관) · (AI 판정|사용자 정정)$/.exec(value)))return `Reaction to previous task: ${translate(m[1])} · ${translate(m[2])}`
+  if((m=/^이 결과에 대한 이후 반응: (만족|불만|무관)\((AI 판정|사용자 정정)\)$/.exec(value)))return `Later reaction to this result: ${translate(m[1])} (${translate(m[2])})`
   if((m=/^테스트 미실행·미확인만 지적한 미충족 (\d+)건을 미확인으로 변경 · 근거: 서버 npm test 통과$/.exec(value)))return `Changed ${m[1]} unmet ${m[1]==='1'?'item':'items'} citing untested checks to unverified · Basis: server npm test passed`
   if((m=/^(Claude|Codex|Gemini|Grok) (.+)$/.exec(value))){
     if(Object.hasOwn(stepReasonEn,m[2]))return `${m[1]} ${stepReasonEn[m[2]]}`

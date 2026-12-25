@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn,execFileSync} from 'node:child_process'
-import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
+import {randomUUID} from 'node:crypto'
+import {existsSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
@@ -108,14 +109,30 @@ test('반응을 물은 AI 호출이 실패하면 키워드로도 불만을 기�
   }
 })
 
+test('이미 정정한 작업을 다시 실행하면 반응을 묻지 않고 늦은 AI 판정으로 덮어쓰지도 않는다',async()=>{
+  const prev={id:'prev-1',prompt:'캐시 로직 수정',status:'완료',steps:[{name:'Codex',role:'개발',status:'완료'}]}
+  const user={target:'prev-1',kind:'negative',source:'user'}
+  for(const [start,mode,pool] of [[run,'Codex',['Codex']],[runDiscussion,'Discuss',['Codex','Grok']]]){
+    const job={id:'job-1',mode,prompt:'구조 개선 논의',steps:[],reaction:{...user}},prompts=[]
+    await start(job,()=>{},pool,async(name,prompt)=>{
+      prompts.push(prompt)
+      return {ok:true,text:'처리했습니다.\n[반응:만족]'}
+    },new AgentHealth(),{reactionTarget:prev})
+    assert(prompts.length,mode)
+    assert(!prompts[0].includes(reactionInstruction(prev)),mode)
+    assert.deepEqual(job.reaction,user,mode)
+  }
+})
+
 // Real server harness with mock CLIs that log every prompt and return controlled replies.
-async function startServer(t,existingDir){
+async function startServer(t,existingDir,files={},preload){
   const cwd=existingDir||mkdtempSync(tmpdir()+'/anthias-reaction-server-')
   if(!existingDir){
     writeFileSync(cwd+'/app.js','export const value=1\n')
     const git=(...args)=>execFileSync('git',args,{cwd})
     git('init','-q')
-    git('add','app.js')
+    for(const [name,text] of Object.entries(files))writeFileSync(cwd+'/'+name,text)
+    git('add','app.js',...Object.keys(files))
     git('-c','user.name=Test','-c','user.email=test@localhost','-c','commit.gpgsign=false','commit','-qm','init')
     writeFileSync(cwd+'/codex',`#!/bin/sh
 case "$1" in
@@ -126,7 +143,8 @@ exec)
   printf '===CALL:Codex===\\n%s\\n===END===\\n' "$last" >> "${cwd}/prompts.log"
   case "$*" in *workspace-write*) echo "// edit" >> app.js;; esac
   case "$last" in
-    *"도구나 명령을 실행하지 마세요."*) echo '{"type":"item.completed","item":{"type":"agent_message","text":"[충족] 검토 완료"}}';;
+    *"도구나 명령을 실행하지 마세요."*) while [ -e "${cwd}/hold" ]; do sleep 0.05; done
+      echo '{"type":"item.completed","item":{"type":"agent_message","text":"[충족] 검토 완료"}}';;
     *) if [ -f "${cwd}/codex.reply" ]; then cat "${cwd}/codex.reply"; else echo '{"type":"item.completed","item":{"type":"agent_message","text":"codex done"}}'; fi;;
   esac;;
 *) exit 1;;
@@ -140,7 +158,8 @@ case "$*" in
   printf '===CALL:Grok===\\n%s\\n===END===\\n' "$last" >> "${cwd}/prompts.log"
   case "$*" in *--allow*) echo "// edit" >> app.js;; esac
   case "$last" in
-    *"도구나 명령을 실행하지 마세요."*) echo '{"type":"result","subtype":"success","is_error":false,"result":"[충족] 검토 완료"}';;
+    *"도구나 명령을 실행하지 마세요."*) while [ -e "${cwd}/hold" ]; do sleep 0.05; done
+      echo '{"type":"result","subtype":"success","is_error":false,"result":"[충족] 검토 완료"}';;
     *) if [ -f "${cwd}/grok.reply" ]; then cat "${cwd}/grok.reply"; else echo '{"type":"result","subtype":"success","is_error":false,"result":"grok done"}'; fi;;
   esac;;
 *) echo OK;;
@@ -154,7 +173,7 @@ esac
     t.after(()=>rmSync(cwd,{recursive:true,force:true,maxRetries:5,retryDelay:50}))
   }
   const port=await freePort(),base='http://127.0.0.1:'+port
-  const proc=spawn(process.execPath,[fileURLToPath(new URL('./server.js',import.meta.url))],{
+  const proc=spawn(process.execPath,[...(preload?['--import',cwd+'/'+preload]:[]),fileURLToPath(new URL('./server.js',import.meta.url))],{
     cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)},stdio:'ignore'
   })
   const stop=()=>new Promise(resolve=>{
@@ -163,14 +182,18 @@ esac
     proc.kill()
   })
   t.after(stop)
-  const request=async(path,{body,status=200}={})=>{
-    const res=await fetch(base+path,{method:body?'POST':'GET',body:body&&JSON.stringify(body),
-      headers:{origin:base,'content-type':'application/json'}})
+  // `as` is a remote visitor: a key, and the cookie that tells browsers with the same key apart.
+  const request=async(path,{body,status=200,as}={})=>{
+    const res=await fetch((as?'http://127.0.0.1:'+(port+1):base)+path,{method:body?'POST':'GET',body:body&&JSON.stringify(body),
+      headers:{origin:base,'content-type':'application/json',...(as?{authorization:'Bearer '+as.secret,...(as.cookie?{cookie:as.cookie}:{}),
+        ...(as.owner?{'x-anthias-project':'default'}:{})}:{})}})
+    const cookie=as&&res.headers.get('set-cookie')
+    if(cookie)as.cookie=cookie.split(';')[0]
     const data=await res.json()
     assert.equal(res.status,status,path+' '+JSON.stringify(body)+' '+JSON.stringify(data))
     return data
   }
-  const post=(path,body,status=200)=>request(path,{body,status})
+  const post=(path,body,status=200,as)=>request(path,{body,status,as})
   const state=()=>request('/state')
   const until=async(check,label)=>{
     for(let i=0;i<250;i++){
@@ -202,7 +225,7 @@ esac
   const jobsPath=()=>cwd+'/.anthias/'+Buffer.from(cwdReal(cwd)).toString('base64url')+'/jobs.json'
   const savedJobs=()=>JSON.parse(readFileSync(jobsPath(),'utf8'))
 
-  return {cwd,stop,request,post,state,settled,readPrompts,clearPrompts,setReplies,savedJobs}
+  return {cwd,stop,request,post,state,until,settled,readPrompts,clearPrompts,setReplies,savedJobs}
 }
 
 test('서버: 세션 후속·대화 반응 저장, 답변·기억에서 태그 제거, 키워드 대체, 재시작 유지 및 학습 반영',unix,async t=>{
@@ -313,4 +336,204 @@ test('서버: 세션 후속·대화 반응 저장, 답변·기억에서 태그 �
   assert.deepEqual(restarted.jobs.find(j=>j.id===id4).reaction,{target:id2,kind:'negative',source:'keyword'})
   assert.deepEqual(restarted.jobs.find(j=>j.id===id5).reaction,{target:id2,kind:'none',source:'keyword'})
   assert.deepEqual(restarted.stats,state4.stats)
+})
+
+test('서버: 반응 정정은 저장·학습·재시작에 남고 잘못된 입력과 늦은 AI 판정이 덮어쓰지 못한다',unix,async t=>{
+  const s=await startServer(t)
+  s.setReplies('고쳤습니다.')
+  const {id:first}=await s.post('/jobs',{prompt:'app.js 버그를 수정해 줘',mode:'Codex',session:'s1'},202)
+  assert.equal((await s.settled(first)).status,'완료')
+  const reactionOf=id=>s.savedJobs().find(j=>j.id===id).reaction
+  const signal=async()=>(await s.state()).stats.debug.Codex.signal
+
+  // The verdict arrives with the first step. The review is still running when the user corrects it.
+  writeFileSync(s.cwd+'/hold','')
+  s.setReplies('추가했습니다.\n[반응:만족]')
+  const {id:second}=await s.post('/jobs',{prompt:'app.js에 로깅 기능을 추가해 줘',mode:'Review',session:'s1'},202)
+  await s.until(async()=>(await s.state()).jobs.find(j=>j.id===second)?.reaction,'판정 없음')
+  assert.equal(await signal(),.25)
+  assert.deepEqual(await s.post('/reaction',{id:second,kind:'negative'}),{})
+  assert.equal((await s.state()).jobs.find(j=>j.id===second).status,'실행 중')
+  const user={target:first,kind:'negative',source:'user'}
+  assert.deepEqual(reactionOf(second),user)
+  rmSync(s.cwd+'/hold')
+  assert.equal((await s.settled(second)).status,'완료')
+  assert.deepEqual(reactionOf(second),user)
+  assert.equal(await signal(),-1)
+
+  // Continuing the same task asks no AI for a new verdict.
+  await s.post('/control',{id:second,action:'resume',prompt:'로그 형식도 맞춰 줘'},202)
+  assert.equal((await s.settled(second)).status,'완료')
+  assert.deepEqual(reactionOf(second),user)
+
+  // Invalid values, a task without a reaction and an unknown task change nothing.
+  for(const body of [{id:second},{id:second,kind:null},{id:second,kind:'만족'},{id:second,kind:'bad'},{id:second,kind:['positive']},
+    {id:first,kind:'positive'},{id:'gone',kind:'positive'},{kind:'positive'}])await s.post('/reaction',body,400)
+  assert.deepEqual(reactionOf(second),user)
+  assert.equal(reactionOf(first),undefined)
+
+  // "none" also removes what the AI's verdict had taught.
+  await s.post('/reaction',{id:second,kind:'none'})
+  assert.equal(await signal(),0)
+  await s.post('/reaction',{id:second,kind:'positive'})
+  assert.equal(await signal(),1)
+
+  const {stats}=await s.state()
+  await s.stop()
+  // Fields added to a reaction later survive a correction, and so does a reaction whose target was deleted.
+  const rows=s.savedJobs()
+  Object.assign(rows.find(j=>j.id===second).reaction,{note:'kept'})
+  rows.push({...rows.find(j=>j.id===second),id:'orphan',session:'s2',reaction:{target:'gone',kind:'negative',source:'ai'}})
+  writeFileSync(s.cwd+'/.anthias/'+Buffer.from(cwdReal(s.cwd)).toString('base64url')+'/jobs.json',JSON.stringify(rows))
+  const again=await startServer(t,s.cwd)
+  assert.deepEqual((await again.state()).jobs.find(j=>j.id===second).reaction,{...user,kind:'positive',note:'kept'})
+  assert.equal((await again.state()).stats.debug.Codex.signal,stats.debug.Codex.signal)
+  await again.post('/reaction',{id:second,kind:'negative'})
+  assert.deepEqual(reactionOf(second),{...user,note:'kept'})
+  await again.post('/reaction',{id:'orphan',kind:'positive'},400)
+  assert.deepEqual(reactionOf('orphan'),{target:'gone',kind:'negative',source:'ai'})
+})
+
+test('서버: 최신 원본에 맞추는 동안에는 정정을 받지 않아 이전 판정으로 되돌아가지 않는다',unix,async t=>{
+  const s=await startServer(t,undefined,{'package.json':JSON.stringify({scripts:{test:'while [ -e "$HOME/hold" ]; do : > "$HOME/testing"; sleep 0.05; done'}}),'other.js':'export const other=1\n'})
+  s.setReplies('고쳤습니다.')
+  const {id:first}=await s.post('/jobs',{prompt:'app.js 버그를 수정해 줘',mode:'Codex',session:'s1'},202)
+  await s.settled(first)
+  s.setReplies('추가했습니다.\n[반응:만족]')
+  const {id}=await s.post('/jobs',{prompt:'app.js에 로깅 기능을 추가해 줘',mode:'Codex',session:'s1',repair:true},202)
+  assert.equal((await s.settled(id)).status,'완료')
+  writeFileSync(s.cwd+'/other.js','export const other=2\n')
+  execFileSync('git',['-c','user.name=Test','-c','user.email=test@localhost','-c','commit.gpgsign=false','commit','-qam','next'],{cwd:s.cwd})
+
+  writeFileSync(s.cwd+'/hold','')
+  const moving=s.post('/control',{id,action:'port'})
+  await s.until(async()=>existsSync(s.cwd+'/testing'),'맞추기 검증이 시작되지 않음')
+  assert.equal((await s.post('/reaction',{id,kind:'negative'},409)).error,'busy')
+  rmSync(s.cwd+'/hold')
+  await moving
+  await s.post('/reaction',{id,kind:'negative'})
+  assert.deepEqual(s.savedJobs().find(j=>j.id===id).reaction,{target:first,kind:'negative',source:'user'})
+})
+
+test('서버: 원격 기기는 자기 작업의 반응만 보고 정정한다',unix,async t=>{
+  const s=await startServer(t)
+  const issue=async(name,role,extra)=>({secret:(await s.post('/devices',{action:'issue',projectId:'default',name,role,days:1,...extra},201)).secret})
+  // Same name on purpose: only the device id tells the two phones apart.
+  const [mine,other]=[await issue('Phone','member'),await issue('Phone','member')]
+  const guest=await issue('Guest','guest'),owner={...await issue('Owner','owner',{pin:'demo-test-only'}),owner:true}
+  await s.post('/grant',{action:'request'})
+  const {key,grant}=await s.state()
+  const ask=async(as,prompt,tag,extra)=>{
+    s.setReplies('처리했습니다.'+(tag?'\n[반응:'+tag+']':''))
+    const {id,status}=await s.post('/jobs',{prompt,mode:'Codex',session:'s1',...extra},202,as)
+    if(status==='승인 대기')await s.post('/decision',{id,action:'approve'})
+    assert.equal((await s.settled(id)).status,'완료')
+    return id
+  }
+  const saved=id=>s.savedJobs().find(j=>j.id===id).reaction
+  const seen=async(as,id)=>(await s.request('/state',{as})).jobs.find(j=>j.id===id)
+
+  const first=await ask(mine,'app.js 버그를 수정해 줘')
+  const second=await ask(mine,'app.js에 로깅 기능을 추가해 줘','만족')
+  const foreign=await ask(other,'app.js에 검색 기능을 추가해 줘')
+  const local=await ask(undefined,'app.js에 정렬 기능을 추가해 줘','불만')
+  assert.deepEqual(saved(second),{target:first,kind:'positive',source:'ai'})
+  assert.equal(saved(foreign),undefined)
+  assert.deepEqual(saved(local),{target:foreign,kind:'negative',source:'ai'})
+
+  // Only the requester sees a reaction. The task itself was already visible to everyone.
+  assert.deepEqual((await seen(mine,second)).reaction,saved(second))
+  for(const [as,id] of [[other,second],[guest,second],[{secret:key},second],[{secret:grant.secret},second],[mine,local],[other,local]]){
+    const row=await seen(as,id)
+    assert(row&&!('reaction' in row))
+  }
+  assert.deepEqual((await seen(owner,local)).reaction,saved(local))
+
+  // A foreign, local or missing task gets the same refusal, whatever the value.
+  const before=[saved(second),saved(local)]
+  for(const [as,id] of [[other,second],[guest,second],[{secret:key},second],[{secret:grant.secret},second],[mine,local],[other,local],[mine,foreign],[mine,'gone']])
+    for(const kind of ['none','bad'])assert.deepEqual(await s.post('/reaction',{id,kind},403,as),{})
+  await s.post('/reaction',{id:second,kind:'none'},401,{secret:'wrong'})
+  assert.deepEqual([saved(second),saved(local)],before)
+  // The other rating controls stay closed to remote requesters.
+  await s.post('/rating',{id:second,index:0,rating:1},403,mine)
+
+  assert.deepEqual(await s.post('/reaction',{id:second,kind:'negative'},200,mine),{})
+  assert.deepEqual(saved(second),{target:first,kind:'negative',source:'user'})
+  assert.deepEqual((await seen(mine,second)).reaction,saved(second))
+  await s.post('/reaction',{id:second,kind:'bad'},400,mine)
+  await s.post('/reaction',{id:first,kind:'positive'},400,mine)
+
+  // People can share a temporary key, so the browser has to match as well.
+  const [a,b]=[{secret:grant.secret},{secret:grant.secret}]
+  for(const as of [a,b])await s.request('/state',{as})
+  assert(a.cookie&&b.cookie&&a.cookie!==b.cookie)
+  const shared=await ask(a,'app.js 오류를 수정해 줘','',{session:'s2',requestId:randomUUID()})
+  const mineShared=await ask(a,'app.js에 필터 기능을 추가해 줘','만족',{session:'s2',requestId:randomUUID()})
+  const theirs=await ask(b,'app.js에 통계 기능을 추가해 줘','만족',{session:'s2',requestId:randomUUID()})
+  assert.equal(saved(mineShared).target,shared)
+  await s.post('/reaction',{id:mineShared,kind:'none'},403,b)
+  assert(!('reaction' in await seen(b,mineShared)))
+  await s.post('/reaction',{id:mineShared,kind:'none'},200,a)
+  // The other browser's request was linked to this one's task, which it may not see as its own.
+  assert.equal(saved(theirs).target,mineShared)
+  assert(!('reaction' in await seen(b,theirs)))
+  await s.post('/reaction',{id:theirs,kind:'none'},403,b)
+
+  // This computer and the owner's phone may correct any of them, like the rating buttons.
+  await s.post('/reaction',{id:local,kind:'positive'},200,owner)
+  assert.deepEqual(saved(local),{target:foreign,kind:'positive',source:'user'})
+  await s.post('/reaction',{id:second,kind:'none'})
+  assert.deepEqual(saved(second),{target:first,kind:'none',source:'user'})
+
+  await s.post('/manage',{projectId:'default',action:'policy',id:'default',policy:{listed:true,allowRemote:false}})
+  await s.post('/reaction',{id:second,kind:'positive'},403,mine)
+  assert.equal(saved(second).kind,'none')
+})
+
+test('서버: 웹훅 로그인은 직접 맡긴 작업의 반응만 정정하고 조회 전용 로그인은 정정하지 못한다',unix,async t=>{
+  // The sign-in code is written to a file instead of being sent to a webhook. Only one code is sent per
+  // minute, so the clock of this server moves on after each one.
+  const s=await startServer(t,undefined,{'webhook.mjs':`import fs from 'node:fs'
+const now=Date.now
+let ahead=0
+Date.now=()=>now()+ahead
+globalThis.fetch=async(url,opts)=>{fs.appendFileSync('webhook.log',(opts?.body||'')+'\\n');ahead+=61000;return new Response('ok')}
+`},'webhook.mjs')
+  const url=['https:','','hooks.slack.com','services','TEST','CHANNEL','FAKE'].join('/')
+  const configure=mode=>s.post('/slack',{action:'save',url,alerts:false,mode,language:'ko'})
+  const login=async()=>{
+    const {id}=await s.post('/auth/code',{},200,{})
+    const code=[...readFileSync(s.cwd+'/webhook.log','utf8').matchAll(/코드 (\d{8})/g)].at(-1)[1]
+    const as={secret:(await s.post('/auth/verify',{id,code},200,{})).secret}
+    await s.request('/state',{as})
+    return as
+  }
+  const ask=async(as,prompt,tag)=>{
+    s.setReplies('처리했습니다.'+(tag?'\n[반응:'+tag+']':''))
+    const {id}=await s.post('/jobs',{prompt,mode:'Codex',session:'s1'},202,as)
+    assert.equal((await s.settled(id)).status,'완료')
+    return id
+  }
+  const saved=id=>s.savedJobs().find(j=>j.id===id).reaction
+  const seen=async(as,id)=>(await s.request('/state',{as})).jobs.find(j=>j.id===id)
+
+  await configure('direct')
+  const [mine,other]=[await login(),await login()]
+  const first=await ask(mine,'app.js 버그를 수정해 줘')
+  const second=await ask(mine,'app.js에 로깅 기능을 추가해 줘','만족')
+  assert.deepEqual((await seen(mine,second)).reaction,{target:first,kind:'positive',source:'ai'})
+  assert(!('reaction' in await seen(other,second)))
+  await s.post('/reaction',{id:second,kind:'none'},403,other)
+  assert.equal(saved(second).source,'ai')
+  await s.post('/reaction',{id:second,kind:'negative'},200,mine)
+  const user={target:first,kind:'negative',source:'user'}
+  assert.deepEqual(saved(second),user)
+
+  // Even the browser that requested the task cannot correct it with a view-only sign-in.
+  await configure('view')
+  const viewer={...await login(),cookie:mine.cookie}
+  assert.equal((await s.request('/state',{as:viewer})).grant??null,null)
+  await s.post('/reaction',{id:second,kind:'positive'},403,viewer)
+  assert.deepEqual(saved(second),user)
 })

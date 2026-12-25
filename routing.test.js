@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {reactionTarget,reactionInstruction,parseReaction,resolveReaction,classify,learn,devTiers,recommend,balance,skillMargin,peerScores,forecast as routingForecast,weeklyRoom,windowEffectiveReserve,effectiveReserve,reserveAllows,recoveryCandidates} from './public/routing.js'
+import {reactionView,reactionTarget,reactionInstruction,parseReaction,resolveReaction,classify,learn,devTiers,recommend,balance,skillMargin,peerScores,forecast as routingForecast,weeklyRoom,windowEffectiveReserve,effectiveReserve,reserveAllows,recoveryCandidates} from './public/routing.js'
 import {priority,decision,SHARE_REASON,TIER_REASON,REVIEW_ROLE_REASON} from './public/allocation.js'
 import {translate} from './public/language.js'
 import {canSpend,prioritize,effectiveReserve as autonomyEffectiveReserve,reserveAllows as autonomyReserveAllows} from './autonomy.js'
@@ -1056,4 +1056,90 @@ test('반응이 저장된 이어하기는 키워드로 다시 판정하지 않�
   // Only linked follow-ups were ever judged by keyword.
   assert.deepEqual(learned([child({parentId:undefined})]),[0,0])
   assert.deepEqual(learned([child({chat:true})]),[0,0])
+})
+
+const corrected=(kind,extra)=>reacted(kind,{reaction:{target:'a',kind,source:'user'},...extra})
+const rated=(rating,extra)=>({steps:[{name:'Codex',role:'개발',model:'gpt-6.2-sol',status:'완료',rating}],...extra})
+
+test('사용자가 정정한 반응은 버튼 평가와 똑같이 학습한다',()=>{
+  // Everything that ranks below a rating button also ranks below a correction.
+  for(const extra of [{},{validation:tested},{validation:{ok:false}},{quality:{evidence:{verdicts:[{status:'미충족'}]}}}])
+    for(const [kind,rating] of [['positive',1],['negative',-1]]){
+      const button=learn([done('a',rated(rating,extra))]),label=kind+' '+JSON.stringify(extra)
+      assert.deepEqual(learn([corrected(kind),done('a',extra)]),button,label)
+      assert.equal(button.debug.Codex.signal,rating,label)
+    }
+  // Only the last development step is judged, as with every other reaction.
+  const steps=[{name:'Grok',role:'개발',status:'완료'},{name:'Codex',role:'수정',model:'gpt-6.2-sol',status:'완료'}]
+  const {Grok,Codex}=learn([corrected('negative'),done('a',{steps})]).debug
+  assert.deepEqual([Grok.signal,Codex.signal],[0,-1])
+})
+
+test('채점·되돌림·반영·버튼 평가는 사용자가 정정한 반응보다 우선한다',()=>{
+  for(const extra of [{grade:{result:'pass'}},{grade:{result:'fail'}},{undone:1},{applied:1},{commit:'abc'},{applied:1,validation:tested},rated(1),rated(-1)])
+    for(const kind of ['positive','negative'])
+      assert.deepEqual(learned([corrected(kind)],extra),learned([],extra),kind+' '+JSON.stringify(extra))
+})
+
+test('사용자 정정은 순서와 관계없이 AI 판정을 이기고 무관은 그 판정만 없앤다',()=>{
+  const ai=kind=>reacted(kind,{id:'ai'}),old={id:'old',parentId:'a',prompt:'여전히 오류가 나',steps:[]}
+  const both=(...list)=>{
+    const result=learned(list)
+    assert.deepEqual(learned(list.toReversed()),result)
+    return result
+  }
+  assert.deepEqual(both(corrected('positive'),ai('negative')),[0,1])
+  assert.deepEqual(both(corrected('negative'),ai('positive')),[0,-1])
+  assert.deepEqual(both(corrected('positive'),old),[0,1])
+  // Between two corrections a reported defect still outweighs praise.
+  assert.deepEqual(both(corrected('positive'),corrected('negative')),[0,-1])
+  assert.deepEqual(learned([corrected('none')]),learned([]))
+  // The follow-up's own wording is not read again once the user said it was no reaction.
+  assert.deepEqual(learned([corrected('none',{chat:false,parentId:'a',prompt:'여전히 오류가 나',steps:undefined})]),learned([]))
+  // It says nothing about the verdict of another request.
+  assert.deepEqual(both(corrected('none'),ai('negative')),learned([ai('negative')]))
+})
+
+test('반응 표시 함수는 낸 반응과 받은 반응을 돌려준다',()=>{
+  const nothing={given:null,received:null}
+  const target=done('a',{prompt:'로그인\n  버튼 '+'가'.repeat(200)}),job=reacted('negative')
+  const {given,received}=reactionView(job,[job,target])
+  assert.equal(received,null)
+  assert.match(given.summary,/^로그인 버튼 가+…$/)
+  assert.deepEqual({...given,summary:''},{target:'a',summary:'',kind:'negative',source:'ai'})
+  assert.deepEqual(reactionView(target,[job,target]),{given:null,received:{kind:'negative',source:'ai'}})
+  assert.deepEqual(reactionView(target,[corrected('none'),target]).received,{kind:'none',source:'user'})
+  // One task can both give and receive a reaction.
+  const middle=done('a',{reaction:{target:'z',kind:'positive',source:'keyword'}})
+  assert.deepEqual(reactionView(middle,[job,middle,done('z')]),
+    {given:{target:'z',summary:'버그 수정',kind:'positive',source:'keyword'},received:{kind:'negative',source:'ai'}})
+
+  // Nothing is shown without a reaction, before a verdict, without the earlier task or for work that does not count.
+  for(const reaction of [undefined,null,{target:'a'},{target:'a',kind:null},{target:'a',kind:'bad',source:'ai'},{kind:'positive',source:'ai'}]){
+    const row={...job,reaction}
+    assert.deepEqual(reactionView(row,[row,target]),nothing,JSON.stringify(reaction))
+    assert.deepEqual(reactionView(target,[row,target]),nothing,JSON.stringify(reaction))
+  }
+  assert.deepEqual(reactionView(job,[job]),nothing)
+  for(const extra of [{status:'거절'},{status:'취소됨'},{synced:true},{resolve:true}]){
+    const row={...job,...extra}
+    assert.deepEqual(reactionView(row,[row,target]),nothing,JSON.stringify(extra))
+    assert.deepEqual(reactionView(target,[row,target]),nothing,JSON.stringify(extra))
+  }
+  const self={...target,reaction:{target:'a',kind:'positive',source:'ai'}}
+  assert.deepEqual(reactionView(self,[self]),nothing)
+  for(const args of [[undefined,[job]],[null,undefined],[target,undefined],[{},[job]]])assert.deepEqual(reactionView(...args),nothing)
+})
+
+test('받은 반응이 여러 개면 학습에 쓰는 판정을 보여준다',()=>{
+  const target=done('a'),shown=(...list)=>{
+    const views=[list,list.toReversed()].map(rows=>reactionView(target,[...rows,target]).received)
+    assert.deepEqual(views[0],views[1])
+    return views[0]
+  }
+  assert.deepEqual(shown(reacted('positive'),reacted('negative')),{kind:'negative',source:'ai'})
+  assert.deepEqual(shown(corrected('positive'),reacted('negative')),{kind:'positive',source:'user'})
+  assert.deepEqual(shown(corrected('positive'),corrected('negative')),{kind:'negative',source:'user'})
+  assert.deepEqual(shown(corrected('none'),reacted('positive')),{kind:'positive',source:'ai'})
+  assert.deepEqual(shown(corrected('none'),reacted('none')),{kind:'none',source:'user'})
 })

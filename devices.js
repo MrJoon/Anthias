@@ -48,7 +48,7 @@ export function devices(file){
   }
 }
 export function ownerAction(path,action){
-  if(['/routing','/design','/upload','/hub','/enroll','/push','/jobs','/rating','/queue/cancel','/main-chat','/project','/decision','/control','/capture','/deploy','/sessions/memory'].includes(path))return true
+  if(['/routing','/design','/upload','/hub','/enroll','/push','/jobs','/rating','/reaction','/queue/cancel','/main-chat','/project','/decision','/control','/capture','/deploy','/sessions/memory'].includes(path))return true
   if(path==='/dev')return ['read','edit','branch.create','branch.switch','git.commit','git.push','git.check','git.pr','preview.start','preview.stop','preview.status'].includes(action)
   return path==='/manage'&&['thread','create','repos','clone','environment','install','favorite','rename','dismiss','creationDecision','storage','logs','clean','remove'].includes(action)
 }

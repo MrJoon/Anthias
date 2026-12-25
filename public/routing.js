@@ -58,7 +58,10 @@ const gradeOf=job=>['pass','fail'].includes(job?.grade?.result)?job.grade.result
 // How long after a task ends a new request in the same conversation still counts as a reaction to it.
 const REACTION_MS=6*3600*1000
 const REACTIONS={만족:'positive',불만:'negative',무관:'none'}
-const REACTION_KINDS=new Set(Object.values(REACTIONS))
+export const REACTION_KINDS=new Set(Object.values(REACTIONS))
+// When several requests react to one task, a verdict the user corrected outranks every automatic one, and
+// a reported defect outranks praise. "none" says nothing, so it never replaces another verdict.
+const reactionRank=({kind,source})=>kind==='none'?Number(source==='user')/2:(kind==='negative'?2:1)+(source==='user'?2:0)
 // Synced work was reported from a terminal, and declined or cancelled requests never ran.
 const ignored=job=>!job||Boolean(job.synced)||['거절','취소됨'].includes(job.status)
 const timeOf=value=>typeof value==='string'?Date.parse(value):Number.isFinite(value)?value:NaN
@@ -91,11 +94,13 @@ export function reactionTarget(job,jobs){
 }
 
 const SUMMARY_CHARS=80
+function requestSummary(job){
+  const line=[...String(job.prompt||'').replace(/\s+/g,' ').trim()]
+  return line.length>SUMMARY_CHARS?line.slice(0,SUMMARY_CHARS).join('')+'…':line.join('')
+}
 export function reactionInstruction(target){
   if(!target)return ''
-  const line=[...String(target.prompt||'').replace(/\s+/g,' ').trim()]
-  const summary=line.length>SUMMARY_CHARS?line.slice(0,SUMMARY_CHARS).join('')+'…':line.join('')
-  return '답변 맨 끝 줄에 직전 결과에 대한 사용자의 반응을 [반응:만족]/[반응:불만]/[반응:무관] 중 하나로 적으세요. 확실하지 않으면 무관.\n[직전 작업 요청] '+summary
+  return '답변 맨 끝 줄에 직전 결과에 대한 사용자의 반응을 [반응:만족]/[반응:불만]/[반응:무관] 중 하나로 적으세요. 확실하지 않으면 무관.\n[직전 작업 요청] '+requestSummary(target)
 }
 
 const REACTION_TAG=/^\[반응:(만족|불만|무관)\]$/
@@ -122,6 +127,29 @@ export function resolveReaction(target,prompt,parsedKind){
   return {target:target.id,kind:followUpKind(prompt)==='defect'?'negative':'none',source:'keyword'}
 }
 
+// The stored verdict of a request, or null while it has none or when it may not count.
+function verdictOf(job){
+  const {target,kind,source}=job?.reaction||{}
+  return target&&target!==job.id&&REACTION_KINDS.has(kind)&&!ignored(job)&&!job.resolve?{target,kind,source}:null
+}
+
+// What the task details show: the reaction this request gave to an earlier task, and the one this task
+// received from later requests. Each is null when there is nothing to show. If several requests reacted
+// to this task, the one that learning uses is returned.
+export function reactionView(job,jobs){
+  const list=Array.isArray(jobs)?jobs:[],own=verdictOf(job)
+  const target=own&&list.find(j=>j?.id===own.target)
+  let received=null
+  if(job?.id)for(const other of list){
+    const verdict=verdictOf(other)
+    if(verdict?.target===job.id&&(!received||reactionRank(verdict)>reactionRank(received)))received=verdict
+  }
+  return {
+    given:target?{target:target.id,summary:requestSummary(target),kind:own.kind,source:own.source}:null,
+    received:received&&{kind:received.kind,source:received.source}
+  }
+}
+
 // Sign-in, quota and CLI failures leave no answer, and a plan or review says nothing about the earlier result.
 // Older records without steps are judged by their status alone, or trusted when they have none.
 const answered=job=>job.steps?.length
@@ -131,15 +159,15 @@ const answered=job=>job.steps?.length
 // Passing tests do not prove a result right. A follow-up that reports a defect says it was not.
 // Additions and unclear requests ("continue", "do it again") say nothing about the earlier result.
 // Saved tasks list the follow-up first, so the earlier tasks are collected before anything is counted.
-// Each earlier task gets at most one reaction. A reported defect outweighs praise, whichever came first.
+// Each earlier task gets at most one reaction, chosen by reactionRank whichever came first.
 function followUps(jobs){
   const corrected=new Set(),reactions=new Map()
   for(const job of jobs){
     if(ignored(job)||job.resolve)continue
     // A stored verdict, even "none", replaces the keyword check for this follow-up.
-    const {target,kind}=job.reaction||{}
-    if(target&&REACTION_KINDS.has(kind)){
-      if(kind!=='none'&&target!==job.id&&reactions.get(target)!=='negative')reactions.set(target,kind)
+    if(job.reaction?.target&&REACTION_KINDS.has(job.reaction.kind)){
+      const verdict=verdictOf(job),known=verdict&&reactions.get(verdict.target)
+      if(verdict&&verdict.kind!=='none'&&(!known||reactionRank(verdict)>reactionRank(known)))reactions.set(verdict.target,verdict)
       continue
     }
     const parent=job.parentId||job.continueFrom
@@ -202,9 +230,13 @@ export function learn(jobs){
     // What people say is weaker than what they did: a rating, applying the change or passing tests outranks
     // a complaint, and a failed check outranks praise.
     const reaction=grade||last?.rating||job?.synced?null:reactions.get(job?.id)
-    const complained=reaction==='negative'&&!job.applied&&!job.commit&&!testsPassed(job)
-    const corrected=!grade&&(correctedIds.has(job?.id)||complained)
-    const praised=reaction==='positive'&&!failedValidation
+    // A verdict the user corrected counts like a rating button on the last step. Undoing or applying the
+    // change still decides, as it does for every other reaction.
+    const stated=reaction?.source==='user'
+    const rating=stated&&!job.undone&&!job.applied&&!job.commit?(reaction.kind==='positive'?1:-1):0
+    const complained=!stated&&reaction?.kind==='negative'&&!job.applied&&!job.commit&&!testsPassed(job)
+    const corrected=!grade&&!rating&&(correctedIds.has(job?.id)||complained)
+    const praised=!stated&&reaction?.kind==='positive'&&!failedValidation
     let markedValidation=false
     learnOpinions(job||{},stats)
     // Terminal work is reported by the agent that did it, so it counts half.
@@ -229,11 +261,12 @@ export function learn(jobs){
       if(step===last&&grade==='fail')reworked=failed=true
       const group=stats[key]??={}
       const a=group[step.name]??={...blankBucket(),models:{}}
-      recordBucket(a,step,reworked,step===last?signal:0,scale,failed)
+      const scored=step===last&&rating?{...step,rating}:step
+      recordBucket(a,scored,reworked,step===last?signal:0,scale,failed)
       const modelKey=typeof step.model==='string'?step.model.trim():''
       if(modelKey){
         const m=a.models[modelKey]??=blankBucket()
-        recordBucket(m,step,reworked,step===last?signal:0,scale,failed)
+        recordBucket(m,scored,reworked,step===last?signal:0,scale,failed)
       }
       // Work continued on a new request is not a repeat of the earlier attempt.
       if(resumes.has(i))seenSame=new Set()

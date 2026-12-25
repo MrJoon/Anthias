@@ -28,7 +28,7 @@ import {workflow,over} from './workflow.js'
 import {prepare,prepareContinuation,readPatch,lanePatch,holdReport,stamp,settle,unresolved,changes,comparison,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,dirtySummary,clearDirtyCache,WorkspaceError,project as register} from './workspace.js'
 import {metrics,isSynced} from './metrics.js'
 import {discover,providerStatus,verify} from './providers.js'
-import {categories,learn,recommend,classify,reactionTarget} from './public/routing.js'
+import {categories,learn,recommend,classify,reactionTarget,REACTION_KINDS} from './public/routing.js'
 import {AUTH_PAUSED,AgentHealth,agents,run,exclusion,mergeExcluded,recentDialogue,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
 import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock,autoReview,nonEditJob,readOnlyRequest,workLevel} from './public/planner.js'
 import {applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from './public/depth.js'
@@ -269,6 +269,8 @@ const sameOwner=(job,owner)=>Boolean(owner)&&job?.owner===owner
 // People can share a temporary key, so there the browser has to match too.
 const ownsRequest=(job,{owner,browser})=>Boolean(browser)&&job.requestBrowser===browser||
   sameOwner(job,owner)&&(!owner.startsWith('grant:')||job.requestBrowser===browser)
+// Work requested on this computer or an owner's phone never belongs to a remote requester.
+const ownsRemote=(job,viewer)=>Boolean(job?.remote)&&ownsRequest(job,viewer)
 function requestStatuses(requestIds,identity){
   // The host can inspect the whole project. Prefer its own submission if
   // separate devices happened to use the same id.
@@ -590,6 +592,8 @@ function history(remote,includeChat=false,viewer={remote}){
     const {owner:jobOwner,requestBrowser,receipt,...row}=job
     if(viewer.external&&!ownsRequest(job,viewer))delete row.requestId
     if(remote){
+      // A reaction names the earlier task and tells what its requester thought of it.
+      if(row.reaction&&!(ownsRemote(job,viewer)&&ownsRemote(own.find(j=>j.id===job.reaction.target),viewer)))delete row.reaction
       const {dir,steps,parts,hold,ports,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,validation,...j}=row
       const remoteRouting=routing?{name:routing.name,reason:typeof routing.reason==='string'?routing.reason.replace(/^사용자 우선순위 \d+ \/ 5/,'사용자 우선순위'):'',...(routing.resetsSoon?{resetsSoon:true}:{}),...(routing.level?{level:routing.level}:{})}:undefined
       return {...j,guidance:guide(job),...(validation?{validation:remoteValidation(validation)}:{}),...(remoteRouting?{routing:remoteRouting}:{}),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
@@ -1441,7 +1445,7 @@ function handler(external){
     const checkingRequests=req.url==='/request-status'
     if(remote&&!checkingRequests){
       if(req.url==='/jobs'&&(restart.draining||shuttingDown))return reply(503,restarting)
-      if(!requester || !['/jobs','/switch-request','/project-create','/upload','/sessions/memory'].includes(req.url)&&!(req.url==='/design'&&remoteDesign())) return reply(403)
+      if(!requester || !['/jobs','/reaction','/switch-request','/project-create','/upload','/sessions/memory'].includes(req.url)&&!(req.url==='/design'&&remoteDesign())) return reply(403)
     }
 
     let body=''
@@ -1501,7 +1505,7 @@ function handler(external){
         if(refused)return reply(refused)
       }
     }
-    if(device&&!trusted&&req.url!=='/jobs')return reply(403)
+    if(device&&!trusted&&!['/jobs','/reaction'].includes(req.url))return reply(403)
     if(trusted&&(req.url==='/enroll'||req.url==='/push')){
       try{
         if(req.url==='/push')return reply(200,await mobile.push(device.id,body))
@@ -1883,6 +1887,18 @@ function handler(external){
       const step=job?.steps[body.index]
       if(!Number.isInteger(body.index)||!step||job.status==='실행 중'||step.status!=='완료'||step.role==='계획'||![-1,0,1].includes(body.rating))return reply(400)
       step.rating=body.rating
+      save()
+      return reply(200)
+    }
+    if(req.url==='/reaction'){
+      const job=scoped().find(j=>j.id===body.id)
+      const target=job?.reaction&&scoped().find(j=>j.id===job.reaction.target)
+      // Someone else's task and a missing one get the same answer, so ids cannot be probed.
+      if(remote&&(!requester||current().policy?.allowRemote===false||!ownsRemote(job,identity)||target&&!ownsRemote(target,identity)))return reply(403)
+      if(!target||!REACTION_KINDS.has(body.kind))return reply(400)
+      // Moving to newer source works on a copy of the task and would bring the old verdict back.
+      if(porting.has(job.id))return reply(409,integrationBusy)
+      job.reaction={...job.reaction,kind:body.kind,source:'user'}
       save()
       return reply(200)
     }
