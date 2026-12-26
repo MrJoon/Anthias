@@ -375,7 +375,7 @@ test('토의 라운드와 종료는 각각 끌 수 있고 전체 알림 설정�
   assert.equal(await notifyTalkWebhook(job,{...options,events:{...events,'talk-done':false}}),false)
   assert.equal(await notifyTalkWebhook(job,{...options,round:1,events:{...events,'talk-done':false}}),true)
   assert.equal(await notifyTalkWebhook(job,{...options,events:{...events,'talk-round':false}}),true)
-  assert.deepEqual(sent,['1라운드 · 동의 0/이견 0','토의 완료 · 남은 이견 0개\n결정'])
+  assert.deepEqual(sent,['1라운드 · 각자 의견 1개','토의 완료 · 남은 이견 0개\n결정'])
 })
 
 test('프로젝트·세션 표시를 켠 경우에만 기존 경로의 표시 이름을 붙인다',async()=>{
@@ -429,7 +429,7 @@ test('토의 종료는 작업 알림 대신 토의 알림으로 한 번만 가�
     assert.equal(await notifier.notifyTalk(job,2),false)
     assert.equal(await notifier.notify(job),false)
   }
-  assert.deepEqual(sent.map(m=>m.message),['1라운드 · 동의 0/이견 0','2라운드 · 동의 1/이견 0','토의 완료 · 남은 이견 0개\n결정'])
+  assert.deepEqual(sent.map(m=>m.message),['1라운드 · 각자 의견 1개','2라운드 · 동의 1/이견 0','토의 완료 · 남은 이견 0개\n결정'])
   assert.ok(sent.every(m=>m.target===notify))
   assert.equal(await s.notify({id:'done-001',status:'완료',mode:'Codex'}),false)
 })

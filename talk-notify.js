@@ -23,6 +23,11 @@ function choice(text){
   return label&&cleanReason(label)===label?label:''
 }
 
+// A statement that says outright it gives up or changes its earlier view. Most changes read like this,
+// while the first sentences rarely name both options in a comparable form.
+const REVISED=/철회|입장을?\s*(?:바꿉|바꾸|바꿨|수정|고칩|고쳤)|생각을\s*바꿨|의견을\s*(?:바꿉|바꿨|고칩|수정)|기본값(?:으로|에서)\s*거둡|거두겠|\b(?:I\s+(?:now\s+)?(?:change|revise|withdraw)|changing my (?:view|position)|I changed my)\b/i
+const revised=text=>typeof text==='string'&&REVISED.test(text)
+
 function changedPosition(before,after){
   const from=choice(before),to=choice(after)
   if(!from||!to)return ''
@@ -31,7 +36,8 @@ function changedPosition(before,after){
   if(a.includes(b)||b.includes(a))return ''
   const words=s=>s.toLowerCase().split(/[ -]+/)
   if(words(from).some(word=>word.length>1&&words(to).includes(word)))return ''
-  return limit(from,14)+'→'+limit(to,14)
+  // Long phrases are clauses rather than options; the AI still changed, so only its name is shown.
+  return from.length>10||to.length>10?'*':from+'→'+to
 }
 
 export function talkRoundSummary(job,round,language='ko'){
@@ -52,19 +58,27 @@ export function talkRoundSummary(job,round,language='ko'){
     if(step.stance==='agree')agree++
     if(step.stance==='disagree')disagree++
     const change=changedPosition(previous.get(name)?.text,step.text)
-    if(change)changes.push(name+'('+change+')')
+    if(change)changes.push(change==='*'?name:name+'('+change+')')
+    else if(round>1&&revised(step.text))changes.push(name)
   }
-  const result=[copy.round(round,agree,disagree)]
+  const result=[round===1?copy.opening(current.size):copy.round(round,agree,disagree)]
   if(steered)result.push(copy.steered)
   if(changes.length)result.push(copy.changed+changes.join(', '))
   const line=result.join(' · ')
   return line.length<=140?line:result.slice(0,-1).join(' · ')+'\n'+limit(result.at(-1))
 }
 
+// A summary often opens its open-points section by saying the conclusion itself is settled.
+const SETTLED=/(?:결론|핵심|정면|큰\s*방향).{0,20}이견(?:이|은)?\s*(?:없|없음)|이견(?:이|은)?\s*없(?:습니다|음|다)?[.。]?\s*(?:아래|다음|세부)|no (?:real |fundamental )?disagreement (?:on|about) the (?:conclusion|main point)/i
 function disagreements(text){
-  let inside=false,count=0,bullets=0
-  for(let line of text.split(/\r?\n/)){
-    line=line.trim().replace(/\*\*|`/g,'')
+  let inside=false,count=0,bullets=0,settled=false,first=true
+  // Points a summary lists as raised by only some AIs were never contested, so they are not disagreements.
+  const PARTIAL=/일부만\s*(?:언급|말)|전원\s*합의(?:는|로)?\s*(?:아님|확인되지)|mentioned by only some|not confirmed by all/i
+  let partial=false
+  for(let raw of text.split(/\r?\n/)){
+    // Nested items explain or group the point above them.
+    const nested=/^\s{2,}\S/.test(raw)
+    let line=raw.trim().replace(/\*\*|`/g,'')
     if(!inside){
       const head=line.match(/^#{1,6}\s*남은\s*이견(?:\s*[:：]\s*(.*))?$/)
       if(!head)continue
@@ -72,12 +86,19 @@ function disagreements(text){
       line=head[1]||''
     }else if(/^#{1,6}\s/.test(line))break
     const item=line.replace(/^(?:[-*•+]|\d+[.)])\s+/,'').trim()
+    if(first&&item){
+      first=false
+      if(SETTLED.test(item)){settled=true;continue}
+    }
+    if(nested)continue
+    partial=PARTIAL.test(item)
+    if(partial)continue
     if(!item||/^(?:[-–—]+|(?:남은\s*)?(?:이견이?\s*)?(?:없음|없습니다|없다)|해당\s*없음|none|n\/a|no disagreements?)[.。]?$/i.test(item))continue
     if(item!==line)bullets++
     count++
   }
   // Wrapped explanations in a list do not create more points of disagreement.
-  return bullets||count
+  return {count:bullets||count,settled}
 }
 
 function reason(job,language,copy){
@@ -102,6 +123,7 @@ export function talkDoneSummary(job,language='ko'){
   const closing=steps.findLast(s=>s?.role===TALK_ROLE&&s.talkPart===SYNTHESIS&&s.status==='완료'&&typeof s.text==='string'&&s.text.trim())
   const agreed=talkConsensus({...job,steps:closing?[closing]:[]})
     .map(line=>limit(cleanReason(line),100)).filter(line=>line&&!/\[비공개\]|\[제외\]/.test(line))
-  const header=copy.done+' · '+copy.remaining(disagreements(closing?.text||''))
+  const open=disagreements(closing?.text||'')
+  const header=copy.done+' · '+(open.settled?copy.details(open.count):copy.remaining(open.count))
   return [header,...(agreed.length?agreed:[copy.noConsensus])].join('\n')
 }

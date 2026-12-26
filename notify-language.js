@@ -85,6 +85,8 @@ export const notifyMessages={
     pending:'원격 승인 요청',
     talk:{
       round:(n,agree,disagree)=>n+'라운드 · 동의 '+agree+'/이견 '+disagree,
+      opening:n=>'1라운드 · 각자 의견 '+n+'개',
+      details:n=>'결론 이견 없음 · 세부 차이 '+n+'개',
       changed:'입장을 바꾼 AI: ',
       steered:'사용자 의견 반영',
       done:'토의 완료',
@@ -155,6 +157,8 @@ export const notifyMessages={
     pending:'Remote approval requested',
     talk:{
       round:(n,agree,disagree)=>'Round '+n+' · Agree '+agree+'/Disagree '+disagree,
+      opening:n=>'Round 1 · '+n+' independent opinions',
+      details:n=>'No disagreement on the conclusion · '+n+' detail differences',
       changed:'Changed positions: ',
       steered:'User input included',
       done:'Talk completed',

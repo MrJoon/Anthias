@@ -19,7 +19,7 @@ test('실제 토의 모의 호출에서 라운드별 동의·이견과 반영된
     return {ok:true,text}
   },null,{maxRounds:2,takeSteers:()=>steers.splice(0)})
   assert.equal(job.status,'완료')
-  assert.equal(talkRoundSummary(job,1),'1라운드 · 동의 0/이견 0')
+  assert.equal(talkRoundSummary(job,1),'1라운드 · 각자 의견 3개')
   assert.equal(talkRoundSummary(job,2),'2라운드 · 동의 2/이견 1 · 사용자 의견 반영 · 입장을 바꾼 AI: Gemini(등산→독서)')
   assert.equal(talkRoundSummary(job,3),'3라운드 · 동의 3/이견 0')
   assert.equal(talkDoneSummary(job),'토의 완료 · 남은 이견 0개\n독서')
@@ -62,7 +62,7 @@ test('라운드별 요약은 두 줄 이내이며 첫 문장의 짧은 선택만
     turn(name,2,'I choose reading a new novel. PRIVATE_SECOND','agree')
   ])
   const message=talkRoundSummary({steps},2,'en')
-  assert.match(message,/Changed positions: Claude\(mountain clim…→reading a new…\)/)
+  assert.match(message,/Changed positions: Claude, Gemini, Codex, Grok$/)
   assert.ok(message.split('\n').length<=2)
   assert.ok(message.split('\n').every(line=>line.length<=140))
   assert.doesNotMatch(message,/PRIVATE|I prefer|I choose/)
@@ -146,7 +146,7 @@ test('끝난 라운드마다 한 번 알리고 수신자의 예외와 지연은 
     assert.deepEqual(said(other),said(plain))
   }
   // Everyone agrees in round 2.
-  assert.deepEqual((await rounds({answer:()=>'같은 의견입니다.\n[동의]'})).heard,[[1,'1라운드 · 동의 0/이견 0'],[2,'2라운드 · 동의 2/이견 0']])
+  assert.deepEqual((await rounds({answer:()=>'같은 의견입니다.\n[동의]'})).heard,[[1,'1라운드 · 각자 의견 2개'],[2,'2라운드 · 동의 2/이견 0']])
 })
 
 test('추가 라운드 도중 들어온 사용자 의견도 그 라운드의 알림에 표시한다',async()=>{
@@ -155,7 +155,7 @@ test('추가 라운드 도중 들어온 사용자 의견도 그 라운드의 알
     if(name==='Claude'&&(n===2||n===3))waiting.push({id:'s'+n,text:'의견 '+n})
     return '같은 의견입니다.\n[이견]'
   }})
-  assert.deepEqual(heard.map(([,text])=>text),['1라운드 · 동의 0/이견 0','2라운드 · 동의 0/이견 2','3라운드 · 동의 0/이견 2 · 사용자 의견 반영'])
+  assert.deepEqual(heard.map(([,text])=>text),['1라운드 · 각자 의견 2개','2라운드 · 동의 0/이견 2','3라운드 · 동의 0/이견 2 · 사용자 의견 반영'])
 })
 
 test('도중에 끊긴 라운드는 알리지 않고 예산이 끝난 라운드는 알린다',async()=>{
@@ -182,4 +182,20 @@ test('도중에 끊긴 라운드는 알리지 않고 예산이 끝난 라운드�
   const silent=await rounds({answer:()=>null})
   assert.equal(silent.job.status,'중단')
   assert.deepEqual(silent.heard,[])
+})
+
+test('짧은 선택지는 바뀐 방향을 보이고, 명시적으로 철회한 AI도 입장 변화로 센다',()=>{
+  const steps=[
+    turn('Claude',1,'등산을 추천합니다. 이유는 많습니다.'),turn('Claude',2,'독서를 추천합니다. 무릎 때문입니다.','agree'),
+    turn('Gemini',1,'둘 다 좋습니다.'),turn('Gemini',2,'1라운드 입장을 철회하고 동의합니다.','agree')
+  ]
+  assert.equal(talkRoundSummary({steps},2),'2라운드 · 동의 2/이견 0 · 입장을 바꾼 AI: Claude(등산→독서), Gemini')
+})
+
+test('결론에 이견이 없다고 밝힌 정리는 세부 차이로, 일부만 언급한 내용과 하위 항목은 이견으로 세지 않는다',()=>{
+  const closing=text=>({mode:'Talk',status:'완료',steps:[{role:'토의 의견',talkPart:'합의 정리',status:'완료',text}]})
+  const settled=closing('## 합의\n- 독서\n\n## 남은 이견\n- 결론에는 이견이 없습니다. 아래는 세부 차이입니다.\n- 시작 시간\n- 장소\n')
+  assert.match(talkDoneSummary(settled),/^토의 완료 · 결론 이견 없음 · 세부 차이 2개/)
+  const open=closing('## 합의\n- 통일\n\n## 남은 이견\n- 협업 기록 처리\n- 손글씨 이동\n- 일부만 언급한 내용(전원 합의는 아님):\n  - 예외 앱 제한\n  - 회의록 보관\n')
+  assert.match(talkDoneSummary(open),/^토의 완료 · 남은 이견 2개/)
 })

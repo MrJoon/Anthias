@@ -153,7 +153,7 @@ esac
     }
   }
 }
-const ROUNDS=['1라운드 · 동의 0/이견 0','2라운드 · 동의 1/이견 1 · 입장을 바꾼 AI: Grok(등산→독서)','3라운드 · 동의 2/이견 0 · 입장을 바꾼 AI: Codex(등산→독서)']
+const ROUNDS=['1라운드 · 각자 의견 2개','2라운드 · 동의 1/이견 1 · 입장을 바꾼 AI: Grok(등산→독서)','3라운드 · 동의 2/이견 0 · 입장을 바꾼 AI: Codex(등산→독서)']
 const DONE='토의 완료 · 남은 이견 1개\n이번 주말에는 독서를 한다.'
 
 test('라운드마다 요약을, 끝나면 합의를 한 번씩 보내고 일반 작업 알림은 그대로 둔다',unix,async t=>{
@@ -172,7 +172,7 @@ test('라운드마다 요약을, 끝나면 합의를 한 번씩 보내고 일반
   s.clear('codex.r1.hold')
   assert.equal((await s.settle(id)).status,'완료')
   assert.deepEqual(await s.sent(4),[
-    'Round 1 · Agree 0/Disagree 0 · Demo · 주말',
+    'Round 1 · 2 independent opinions · Demo · 주말',
     'Round 2 · Agree 1/Disagree 1 · User input included · Changed positions: Grok(등산→독서) · Demo · 주말',
     'Round 3 · Agree 2/Disagree 0 · Changed positions: Codex(등산→독서) · Demo · 주말',
     'Talk completed · Remaining disagreements: 1 · Demo · 주말\n이번 주말에는 독서를 한다.'
@@ -210,7 +210,7 @@ test('중단·검토 필요·적대적 검토는 상태와 이유만 한 번 보
 
   s.touch('grok.fail')
   assert.equal((await s.work()).status,'검토 필요')
-  assert.deepEqual(await s.sent(2),[ROUNDS[0],'토의 검토 필요 · 토의에 참여할 수 있는 AI가 2개 미만입니다.'])
+  assert.deepEqual(await s.sent(2),['1라운드 · 각자 의견 1개','토의 검토 필요 · 토의에 참여할 수 있는 AI가 2개 미만입니다.'])
   s.clear('grok.fail')
 
   await s.request('/main-chat',{name:'Codex',model:'',effort:'auto'})

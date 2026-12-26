@@ -362,8 +362,12 @@ With [job alerts](#mobile-access-and-notifications) on, Slack and other webhooks
 
 | When | Example |
 |---|---|
-| Each round ends | `Round 2 · Agree 1/Disagree 1 · User input included · Changed positions: Gemini(hiking→reading)` |
+| Round 1 ends | `Round 1 · 4 independent opinions` |
+| Each later round ends | `Round 2 · Agree 1/Disagree 1 · User input included · Changed positions: Gemini(hiking→reading), Grok` |
 | Completed | `Talk completed · Remaining disagreements: 1`<br>`Read a book this weekend.` |
+| Completed, conclusion settled | `Talk completed · No disagreement on the conclusion · 2 detail differences` |
+
+A changed position is either a short first-sentence pick that changed (shown in parentheses) or an AI that says it withdraws or revises its earlier view. Remaining disagreements count only the top-level items under `## 남은 이견` in the summary; points raised by only some AIs and nested items are not counted. When the summary says the conclusion itself is settled, the count is shown as detail differences.
 | Stopped | `Talk stopped · Stopped by the user.` |
 | Needs review | `Talk needs review · Fewer than two AIs could participate.` |
 
