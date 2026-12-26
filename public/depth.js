@@ -9,21 +9,24 @@ export const DEPTH_PRESETS = Object.freeze({
     effort: 'low',
     strategy: 'economy',
     fixPasses: 'risky',
-    discussMax: 2
+    discussMax: 2,
+    talkRounds: 2
   }),
   standard: Object.freeze({
     crossReview: false,
     effort: 'auto',
     strategy: 'balanced',
     fixPasses: 1,
-    discussMax: 4
+    discussMax: 4,
+    talkRounds: 3
   }),
   thorough: Object.freeze({
     crossReview: true,
     effort: 'high',
     strategy: 'quality',
     fixPasses: 2,
-    discussMax: 4
+    discussMax: 4,
+    talkRounds: 4
   })
 })
 
@@ -132,7 +135,8 @@ export function depthBehavior(depth) {
     effort: spec.effort,
     strategy: spec.strategy,
     fixPasses: spec.fixPasses,
-    discussMax: spec.discussMax
+    discussMax: spec.discussMax,
+    talkRounds: spec.talkRounds
   }
 }
 

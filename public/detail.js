@@ -11,7 +11,7 @@ import {reactionView} from './routing.js'
 const EVIDENCE=['계획','검토','재검토']
 const MODES={Review:'개발 + 검토',Parallel:'병렬 개발',Discuss:'다중 논의',Talk:'토의'}
 // Labels the server writes on Talk turns (talk.js).
-const TALK_ROLE='토의 의견',REVISER='수정 답변'
+const TALK_ROLE='토의 의견',REVISER='수정 답변',SYNTHESIS='합의 정리'
 // The reason the server writes for an AI without enough quota for a Talk (talk.js).
 const TALK_QUOTA='talk-quota'
 const expanded=new Set()
@@ -39,9 +39,10 @@ export function specification(step){
   return [step?.model,effort].filter(v=>typeof v==='string'&&v).map(tr).join(' · ')
 }
 // Both turns of a critique share one role, so the part each one played is named instead.
-export const stepTitle=(job,step)=>job.mode==='Discuss'?step.name:tr(step.talkPart||step.role)+' · '+step.name
+export const stepTitle=(job,step)=>job.mode==='Discuss'?step.name:
+  [tr(step.talkPart||step.role),...(Number.isInteger(step.round)?[tr(step.round+'라운드')]:[]),step.name].join(' · ')
 // Opinions and a critique left without a revision are not a final answer.
-export const isFinalAnswer=step=>step?.role!==TALK_ROLE||step.talkPart===REVISER
+export const isFinalAnswer=step=>step?.role!==TALK_ROLE||[REVISER,SYNTHESIS].includes(step.talkPart)
 
 export function elapsed(ms){
   const s=Math.max(0,Math.round(ms/1000)),m=Math.floor(s/60)
@@ -91,7 +92,7 @@ export function normalizeSourceDirty(sourceDirty){
 }
 
 export function shouldWarnDirtySource({state,sourceDirty,prompt,mode='Auto',chat=false,resolve=false,boardTasks,suppressed=false}={}){
-  if(suppressed)return false
+  if(suppressed||mode==='Talk')return false
   const dirty=normalizeSourceDirty(sourceDirty??state?.sourceDirty)
   if(dirty.count<=0)return false
   return isEditableRequest({prompt,mode,chat,resolve,boardTasks})
@@ -473,6 +474,99 @@ function collectExcluded(job){
 
 export function excludedLines(job){
   return collectExcluded(job).map(item=>item.text)
+}
+
+const STANCES={agree:'동의',disagree:'이견'}
+const STANCE_LINE=/^[ \t*_`#-]*\[[ \t]*(?:동의|이견)[ \t]*\][ \t\r*_`.。]*$/gm
+const STANCE_END=/(?:(?<=^|\s)[*_`]+)?\[[ \t]*(?:동의|이견)[ \t]*\][\s*_`.。]*$/
+// The server takes the tag out of a statement and stores it as `stance`. One that is still there is hidden
+// but not counted, as only the server decides what a statement agreed to.
+function statement(value){
+  let text=String(value??'').replace(STANCE_LINE,'').trim()
+  for(let before;before!==text;){
+    before=text
+    text=text.replace(STANCE_END,'').trim()
+  }
+  return text
+}
+const SPOKEN=['완료','실행 중']
+// Shows a Talk as a group chat: one bubble per statement, a line where a round starts, and the closing
+// summary set apart. Returns null for a Talk in which nobody was asked yet and that is not running.
+// Tasks from before the rounds have neither `round` nor `stance`, so they show bubbles only.
+export function renderTalk(parent,job,{remote=false}={}){
+  const turns=(job.steps||[]).filter(s=>s?.role===TALK_ROLE),running=job.status==='실행 중'
+  if(!turns.length&&!running)return null
+  const box=add(parent,'div','talk-log')
+  const event=(name,...rest)=>{
+    const line=add(box,'p','talk-event')
+    add(line,'b','',name)
+    add(line,'span','',' · '+rest.filter(Boolean).map(tr).join(' · '))
+  }
+  const hasStance=step=>Object.hasOwn(STANCES,step.stance??'')
+  const speaker=(row,step)=>{
+    const who=add(row,'p','talk-who')
+    add(who,'b','',step.name)
+    if(step.talkPart&&step.talkPart!==SYNTHESIS)add(who,'span','talk-part',tr(step.talkPart))
+    const spec=specification(step)
+    if(spec)add(who,'small','talk-spec',spec)
+    if(hasStance(step))add(who,'span','talk-stance is-'+step.stance,tr(STANCES[step.stance]))
+  }
+  const say=(row,step,waiting)=>{
+    const body=add(row,'div','talk-text prose')
+    const text=step.status==='완료'?statement(step.text):''
+    if(text)renderReply(body,text)
+    else add(body,'p','talk-empty',tr(step.status==='실행 중'?waiting:
+      remote?'발언 내용은 이 컴퓨터나 소유자 기기에서만 볼 수 있습니다.':'덧붙인 말이 없습니다.'))
+  }
+  const failed=step=>!SPOKEN.includes(step.status)||step.status==='완료'&&!remote&&!hasStance(step)&&!statement(step.text)
+  const left=new Set()
+  // A failed AI is not asked again. A stopped task ends for everyone, so nobody left it.
+  const fail=(step,gone)=>{
+    if(gone)left.add(step.name)
+    const reason=step.status==='완료'?'빈 답변':step.reason
+    event(step.name,step.talkPart,...(step.status==='완료'?[]:[step.status]),...(reason!==step.status?[reason]:[]),gone&&'이후 토의에서 빠졌습니다.')
+  }
+  // An AI can also leave between two turns, when another task runs into its limit. Then it has no failed step.
+  const missed=(before,now)=>{
+    for(const name of new Set(before.map(s=>s.name)))if(!left.has(name)&&!now.some(s=>s.name===name)){
+      left.add(name)
+      const entry=(Array.isArray(job.excluded)?job.excluded:[]).find(e=>e?.name===name)
+      event(name,entry?.detail,'이후 토의에서 빠졌습니다.')
+    }
+  }
+  const rounds=[...new Set(turns.map(s=>s.round).filter(Number.isInteger))]
+  let round
+  for(let i=0;i<turns.length;i++){
+    const step=turns[i]
+    if(Number.isInteger(step.round)&&step.round!==round){
+      round=step.round
+      const line=add(box,'p','talk-round',tr(round+'라운드')+(round===1?' · '+tr('독립 의견'):''))
+      line.dataset.round=round
+    }
+    const closing=step.talkPart===SYNTHESIS
+    if(failed(step))fail(step,!closing&&step.status!=='중단'&&Number.isInteger(step.round))
+    else{
+      const row=add(box,closing?'section':'div',closing?'talk-final':'talk-turn')
+      row.dataset.agent=step.name
+      if(closing)add(row,'h3','',tr(SYNTHESIS))
+      speaker(row,step)
+      say(row,step,closing?'합의를 정리하고 있습니다…':'발언 중…')
+    }
+    // Who is missing from a round is known only once something follows it.
+    const next=turns[i+1],prev=rounds[rounds.indexOf(round)-1]
+    if(round>1&&prev!==undefined&&step.round===round&&next&&next.round!==round)
+      missed(turns.filter(s=>s.round===prev),turns.filter(s=>s.round===round))
+  }
+  if(running&&!turns.some(s=>s.status==='실행 중'))
+    add(box,'p','talk-event is-waiting',tr(turns.length?'다음 발언을 준비하고 있습니다…':'토의를 준비하고 있습니다…'))
+  // The reason shown with the possible actions is not repeated here.
+  if(typeof job.note==='string'&&job.note.trim()&&normalizeGuidance(job)?.reason!==job.note.trim()){
+    const review=job.status==='검토 필요'
+    const note=add(parent,'p','talk-note'+(review?' is-review':''))
+    if(review)add(note,'strong','',tr('검토 필요'))
+    add(note,'span','',tr(job.note.trim()))
+  }
+  return box
 }
 
 export function hasReserveExclusion(job){

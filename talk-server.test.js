@@ -47,12 +47,15 @@ const ROLE='토의 의견'
 const hook=['https:','','hooks.slack.com','services','TEST','CHANNEL','FAKE'].join('/')
 
 // Each call records its folder, the files in it and its prompt. "<name>.fail" makes a CLI fail and
-// "<name>.hold" keeps it running until it is stopped.
+// "<name>.hold" keeps it running until it is stopped. "<name>.agree"
+// ends its answer with the tag, and "<name>.limit" reports a used-up limit from round 2 on.
 const mock=(home,name,answer)=>`
   for last do :; done
   { echo "===${name}"; pwd -P; echo "files:$(ls -A | tr '\\n' ',')"; echo "args:$*"; printf '%s\\n' "$last"; } > "${home}/calls/${name}-$$"
   [ -f "${home}/${name}.fail" ] && exit 1
   while [ -f "${home}/${name}.hold" ]; do sleep 0.05; done
+  tag=''; [ -f "${home}/${name}.agree" ] && tag=' [동의]'
+  if [ -f "${home}/${name}.limit" ]; then case "$last" in *'<discussion>'*) echo 'usage limit reached' >&2; exit 1;; esac; fi
   case "$last" in *"코드나 파일을 읽지 마세요"*) ;; *) echo '// edit' >> app.js;; esac
   ${answer}`
 
@@ -76,14 +79,14 @@ async function server(t,rows=[],clis=['codex','grok']){
   fs.writeFileSync(join(home,'codex'),`#!/bin/sh
 case "$1" in
 login) echo 'Logged in using ChatGPT';;
-exec) ${mock(home,'codex',`echo '{"type":"item.completed","item":{"type":"agent_message","text":"CODEX-SAYS 짧게 쓰자\\\\n[결정] 규칙 확정"}}'`)};;
+exec) ${mock(home,'codex',`echo '{"type":"item.completed","item":{"type":"agent_message","text":"CODEX-SAYS 짧게 쓰자\\\\n[결정] 규칙 확정'"$tag"'"}}'`)};;
 *) exit 1;;
 esac
 `,{mode:0o700})
   if(clis.includes('grok'))fs.writeFileSync(join(home,'grok'),`#!/bin/sh
 case "$*" in
 *"usage --json"*) echo '${quota}';;
-*stream-json*) ${mock(home,'grok',`echo '{"type":"result","subtype":"success","is_error":false,"result":"GROK-SAYS 길게 쓰자"}'`)};;
+*stream-json*) ${mock(home,'grok',`echo '{"type":"result","subtype":"success","is_error":false,"result":"GROK-SAYS 길게 쓰자'"$tag"'"}'`)};;
 *) echo OK;;
 esac
 `,{mode:0o700})
@@ -191,17 +194,23 @@ test('토의는 로컬과 소유자 기기만 시작하고 원격 기기·임시
   await s.request('/jobs/'+owned.id+'/grade',{result:'pass'},409)
 })
 
-test('토의는 빈 폴더에서 세션 기억만 받아 AI마다 한 번 말하고 폴더를 지운다',unix,async t=>{
+test('토의는 빈 폴더에서 세션 기억만 받아 말하고 폴더를 지운다',unix,async t=>{
   const s=await server(t)
   await s.request('/hub',{projectId:'default',action:'settings',memory:'PROJECT-MEMORY',roles:{},unknownLimit:0})
   await s.request('/sessions/memory',{action:'save',session:'기본',goal:'SESSION-GOAL 이름 규칙',decisions:['SESSION-DECISION 영어만 사용']})
   await s.request('/manage',{projectId:'default',id:'default',action:'policy',policy:{rules:'PROJECT-RULES',allowRemote:true}})
   s.calls()
+  for(const name of ['codex','grok'])s.flag(name+'.agree')
   const job=await s.work({repair:true,recover:true})
   assert.equal(job.status,'완료',JSON.stringify(job))
-  assert.deepEqual(job.steps.map(x=>[x.name,x.role,x.status]).sort(),[['Codex',ROLE,'완료'],['Grok',ROLE,'완료']])
+  // Everyone agreed in round 2, so the third round is skipped and one of them sums up.
+  assert.ok(job.steps.every(x=>x.role===ROLE&&x.status==='완료'))
+  assert.deepEqual(job.steps.slice(0,4).map(x=>[x.round,x.name,x.stance]).sort(),[[1,'Codex',null],[1,'Grok',null],[2,'Codex','agree'],[2,'Grok','agree']])
+  assert.deepEqual(job.steps.slice(4).map(x=>[x.talkPart,x.stance]),[['합의 정리',undefined]])
+  assert.doesNotMatch(job.steps.slice(0,4).map(x=>x.text).join(),/\[동의\]/)
   const calls=s.calls()
-  assert.deepEqual(calls.map(c=>c.name),['codex','grok'])
+  assert.equal(calls.length,5)
+  assert.equal(calls.filter(c=>/CODEX-SAYS|GROK-SAYS/.test(c.prompt)).length,3)
   for(const {cwd,files,prompt} of calls){
     assert.match(cwd,/\/anthias-talk-\w+$/)
     assert.equal(files,'')
@@ -315,8 +324,9 @@ test('토의 발언은 원격 기기의 어떤 응답에도 나오지 않고 로
     for(const id of [job.id,running]){
       const row=state.jobs.find(j=>j.id===id)
       assert.equal(row.mode,'Talk')
-      assert.equal(row.steps.length,2)
-      assert.ok(row.steps.every(x=>x.text===''&&x.role===ROLE))
+      assert.ok(row.steps.length>=2)
+      // Whether an AI agreed is part of what it said.
+      assert.ok(row.steps.every(x=>x.text===''&&x.role===ROLE&&!('stance' in x)))
     }
     assert.doesNotMatch(JSON.stringify(state),/SAYS|규칙 확정/)
     const others=[await s.request('/request-status',{requestIds:[requestId]},200,secret),await s.request('/sessions/memory?session='+encodeURIComponent('기본'),undefined,200,secret)]
@@ -449,4 +459,56 @@ test('구독이 둘인데 AI 하나가 한도를 다 썼으면 단일 AI가 아�
   // Switching it off in Settings does leave a single AI.
   await s.request('/providers',{action:'toggle',name:'Grok',enabled:false})
   assert.equal((await s.post({},409)).error,'talk_single_ai')
+})
+
+test('작업 깊이의 최대 라운드까지 토의하고 도중 한도에 도달한 AI는 사유를 남기고 빠진다',unix,async t=>{
+  const s=await server(t)
+  const shape=job=>job.steps.map(x=>x.talkPart||x.round)
+  await s.request('/main-chat',{name:'Grok',model:'',effort:'auto'})
+  for(const [depth,rounds] of [['lean',[1,1,2,2]],['standard',[1,1,2,2,3,3]],['thorough',[1,1,2,2,3,3,4,4]]]){
+    await s.request('/routing',{depth})
+    const job=await s.work({session:depth})
+    assert.equal(job.status,'완료',JSON.stringify(job))
+    assert.equal(job.depth,depth)
+    assert.deepEqual(shape(job),[...rounds,'합의 정리'])
+    // The default chat AI sums up when it took part.
+    assert.equal(job.steps.at(-1).name,'Grok')
+  }
+  s.flag('grok.limit')
+  const job=await s.work({session:'한도'})
+  assert.equal(job.status,'검토 필요',JSON.stringify(job))
+  assert.ok(!shape(job).includes('합의 정리'))
+  assert.match(job.note,/Codex 1개만 남아 합의를 정리하지 않았습니다\. 빠진 AI: Grok\(한도 도달\)/)
+  assert.deepEqual(job.excluded.map(e=>[e.name,e.reason]),[['Grok','paused']])
+  assert.deepEqual(s.saved().find(j=>j.id===job.id).excluded.map(e=>e.name),['Grok'])
+  assert.deepEqual((await s.memory('한도')).turns,[])
+  assert.deepEqual(s.leftovers(),[])
+})
+
+test('시작 전 확인은 작업을 만들거나 AI를 부르지 않고 참여자·호출 수·대상을 알려준다',unix,async t=>{
+  const s=await server(t)
+  const preview=(body={},status=200,secret)=>s.request('/talk/preview',body,status,secret)
+  s.calls()
+  const plain=await preview()
+  assert.deepEqual({...plain,participants:plain.participants.toSorted()},{participants:['Codex','Grok'],excluded:[],calls:4,maxRounds:3,target:null})
+  for(const [depth,maxRounds] of [['lean',2],['standard',3],['thorough',4]]){
+    const answer=await preview({depth,talkLevel:'deep'})
+    assert.deepEqual([answer.maxRounds,answer.calls],[maxRounds,maxRounds+1])
+  }
+  // Without an answer to review there is no target, and that is not an error here.
+  assert.equal((await preview(CRITIQUE)).target,null)
+  assert.deepEqual(s.calls(),[])
+
+  await s.request('/main-chat',{name:'Codex',model:'',effort:'auto'})
+  const chat=await s.work({chat:true,mode:'Auto',prompt:'변수 이름은 왜 중요한가'}),count=s.saved().length
+  s.calls()
+  assert.deepEqual(await preview(CRITIQUE),{participants:['Grok','Codex'],excluded:[],calls:2,maxRounds:1,target:{kind:'chat',id:chat.id,title:'변수 이름은 왜 중요한가'}})
+  assert.equal((await preview({...CRITIQUE,session:'다른 대화'})).target,null)
+  assert.equal((await preview({session:'기본'},200,s.owner.secret)).participants.length,2)
+
+  for(const body of [{talkStyle:'debate'},{talkLevel:'max'}])assert.equal((await preview(body,400)).error,'invalid_talk')
+  for(const body of [{depth:'deep'},{depth:null},{session:''},{prompt:1}])await preview(body,400)
+  for(const secret of [s.member.secret,await s.grant()])await preview({},403,secret)
+  assert.equal(s.saved().length,count)
+  assert.deepEqual(s.calls(),[])
 })

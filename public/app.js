@@ -1700,7 +1700,7 @@ async function refreshState(){
       for(const mount of [mountConductor,mountAttachments,mountNotifications,mountDevUI]){
         try{mount(data)}catch(error){console.error(error)}
       }
-      try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction)}catch(error){console.error(error)}
+      try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction,startTalk)}catch(error){console.error(error)}
       mountManagement(data,headers,refresh,post,selectView)
       mountStation(data,post,refresh)
       mountHub(data,refresh)
@@ -1781,7 +1781,8 @@ async function post(path,body,onError,resend=false,{accepted,lost}={}){
       if(path==='/jobs'&&r.status===409){
         const answer=await failure()
         if(answer.error==='exhausted'){
-          const refusal=limitRefusal(answer)
+          // One AI alone would turn the Talk into a development task.
+          const refusal={...limitRefusal(answer),...(body.mode==='Talk'?{alternatives:[]}:{})}
           setLimitNotice({...refusal,projectId:original.projectId||context?.projectId,prompt:original.prompt,body:original,
             // The copy kept for sending again would otherwise start the same request twice.
             accepted:resend?()=>{closeRequests([original.requestId]);accepted?.()}:accepted})
@@ -1854,6 +1855,20 @@ async function rerunWithoutReserve(job){
   if(!await confirmDirtyBeforeSubmit({state:context,targetProject,prompt:payload.prompt,mode:payload.mode,chat:payload.chat,resolve:payload.resolve}))return false
   if(!context||context.projectId!==targetProject||!canSubmitJobs(context)||isRerunBlocked(context,job))return false
   return post('/jobs',rerunWithoutReservePayload(context,job))
+}
+// Starts a Talk from the conversation screen. With `work` the task options of the message box apply too.
+function startTalk({prompt,session,projectId,talkStyle,talkLevel,work},{accepted,refused}){
+  if(!context||context.remote||context.projectId!==projectId)return refused({})
+  const queue=work&&!!$('#queue')?.checked
+  return post('/jobs',{prompt,mode:'Talk',talkStyle,talkLevel,projectId,session,
+    ...(queue?{queue,when:Date.parse($('#when')?.value)||0}:{}),
+    ...(work?{tokens:Number($('#tokens').value),usd:Number($('#usd').value)}:{})},refused,false,{accepted(){
+    accepted()
+    if(queue&&$('#when'))$('#when').value=''
+    // Attached files stay for the next message, as a Talk cannot take them.
+    $('#compose').dispatchEvent(new window.CustomEvent('anthias:submitted',{detail:{session,projectId,prompt,attachments:[]}}))
+    preview()
+  }})
 }
 function correctReaction(job,kind){
   if(!context||!job?.id||!canCorrectReaction(context,job))return false

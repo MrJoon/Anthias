@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn,execFileSync} from 'node:child_process'
-import {mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
@@ -87,7 +87,7 @@ esac
   },'작업 미완료')
   await until(async()=>(await state()).available.length===2,'서버 준비 실패')
   return {
-    codexQuota,grokQuota,state,request,post,settled,
+    codexQuota,grokQuota,state,request,post,settled,path:name=>cwd+'/'+name,
     flag:name=>writeFileSync(cwd+'/'+name,''),clear:name=>rmSync(cwd+'/'+name,{force:true}),
     saved:id=>JSON.parse(readFileSync(store+'/jobs.json','utf8')).find(j=>j.id===id),
     provider:body=>post('/providers',body),
@@ -297,7 +297,7 @@ test('토의의 AI 호출도 보존 검사를 거쳐 기준선 이하인 AI는 �
   const s=await start(t)
   await s.provider({action:'reserve',name:'Codex',percent:30})
   const talk={mode:'Talk',prompt:'이름을 어떻게 지을까'}
-  // 26% is above the reserve of 25.7%, but not by the estimated 1% of a Talk.
+  // 26% is above the reserve of 25.7%, but not by the estimated 4% of a Talk with three rounds and a summary.
   s.codexQuota(26,6*DAY)
   await s.provider({action:'refresh'})
   const refused=await s.post('/jobs',talk,409)
@@ -306,7 +306,7 @@ test('토의의 AI 호출도 보존 검사를 거쳐 기준선 이하인 AI는 �
 
   // The balance drops after the start check has read it, so only the check right before the call can refuse.
   // The model list lookup after a scan also reads the mock, so let one Talk settle before the swap.
-  s.codexQuota(28,6*DAY)
+  s.codexQuota(30,6*DAY)
   await s.provider({action:'refresh'})
   assert.equal((await s.work(talk)).status,'완료')
   s.codexQuota(26,6*DAY,'codex.next')
@@ -316,6 +316,28 @@ test('토의의 AI 호출도 보존 검사를 거쳐 기준선 이하인 AI는 �
   assert.deepEqual(job.excluded.map(e=>[e.name,e.reason,e.remaining]),[['Codex','talk-quota',26]])
   assert.equal(job.status,'검토 필요')
   assert.match(job.note,/Grok 1개만 모여.*Codex\(토의 한도 부족\)/)
+})
+
+test('토의 라운드 사이에 보존 기준에 걸린 AI는 다음 라운드부터 부르지 않고 사유를 남긴다',unix,async t=>{
+  const s=await start(t)
+  await s.provider({action:'reserve',name:'Codex',percent:30})
+  for(const [left,reason] of [[26,'talk-quota'],[24,'reserve']]){
+    s.codexQuota(40,6*DAY)
+    await s.provider({action:'refresh'})
+    s.flag('codex.wait')
+    const {id}=await s.post('/jobs',{mode:'Talk',prompt:'이름을 어떻게 지을까',session:reason},202)
+    const codex=async()=>(await s.state()).jobs.find(j=>j.id===id).steps.find(x=>x.name==='Codex')?.status
+    for(let i=0;i<200&&!existsSync(s.path('codex.waiting'));i++)await delay(40)
+    assert.equal(await codex(),'실행 중')
+    // Its first opinion was already allowed when the balance drops.
+    s.codexQuota(left,6*DAY)
+    s.clear('codex.waiting')
+    const job=await s.settled(id)
+    assert.deepEqual(job.steps.filter(x=>x.name==='Codex').map(x=>[x.round,x.status]),[[1,'완료'],[2,'한도 도달']])
+    assert.deepEqual(job.excluded.map(e=>[e.name,e.reason]),[['Codex',reason]])
+    assert.equal(job.status,'검토 필요')
+    assert.match(job.note,/토의 도중 Grok 1개만 남아/)
+  }
 })
 
 test('서버는 저장된 기록이 3건이면 그 P75로, 2건이면 기본값으로 판단한다',unix,async t=>{

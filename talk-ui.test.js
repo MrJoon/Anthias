@@ -5,7 +5,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
 import {excludedLine,excludedLines,finalStep,hasReserveExclusion,isFinalAnswer,modeLabel,rerunWithoutReservePayload,retryJobPayload,specification,stepTitle,talkRefusal} from './public/detail.js'
 import {translate} from './public/language.js'
-import {CRITIC,REVISER,SOLO_NOTE,TALK_ROLE,filterTalkParticipants,talkBlock,talkOptions} from './talk.js'
+import {CRITIC,REVISER,SOLO_NOTE,SYNTHESIS,TALK_ROLE,filterTalkParticipants,talkBlock,talkOptions} from './talk.js'
 
 const HTML=readFileSync('public/index.html','utf8')
 const HANGUL=/[가-힣]/
@@ -143,7 +143,7 @@ test('서버가 보내는 토의 오류와 안내에는 모두 영어 번역이 
   const written=[...source.matchAll(/(?:\bbad\(|reason:)'([^']+)'/g)].map(m=>m[1])
   assert.equal(notes.length,3)
   assert.ok(written.length>=7)
-  for(const text of [...reasons,...notes,...written,CRITIC,REVISER,TALK_ROLE+' 중','CLI 기본값','토의 · 적대적 검토'])assert.doesNotMatch(translate(text),HANGUL,text)
+  for(const text of [...reasons,...notes,...written,CRITIC,REVISER,SYNTHESIS,TALK_ROLE+' 중','CLI 기본값','토의 · 적대적 검토','작업 중단 또는 예산 도달','원격 작업에서 제외','예약·대기열 작업에서 제외'])assert.doesNotMatch(translate(text),HANGUL,text)
   assert.equal(translate(notes.join(' · ')),notes.map(translate).join(' · '))
 })
 

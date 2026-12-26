@@ -3,30 +3,42 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {councilCall,excerpt,missingOpinions} from './council-call.js'
 import {allowance} from './public/allocation.js'
+import {DEPTH_PRESETS} from './public/depth.js'
 import {efforts,models,rivalModel,talkLevels,talkPlan} from './public/planner.js'
 import {quotaWindows} from './public/routing.js'
 import {agents} from './providers/index.js'
 import {clip} from './session-memory.js'
 import {estimateUsage} from './usage-estimate.js'
 
-// Conversation between several AIs. "opinions" asks each one once and stops there. "critique" has one AI
-// question the last chat answer and its author answer again.
+// Conversation between several AIs. "opinions" collects independent opinions, then lets the AIs answer each
+// other in turn until all agree or the rounds run out, and has one of them write down where they ended up.
+// "critique" has one AI question the last chat answer and its author answer again.
 // It never sees the project: the calls run in an empty folder and get only the session memory.
 export const TALK_ROLE='토의 의견'
 export const isTalk=job=>job?.mode==='Talk'
 
 export const talkStyles=['opinions','critique']
-// Both turns of a critique keep TALK_ROLE, so every rule about Talk turns covers them. This names the part.
-export const CRITIC='비판',REVISER='수정 답변'
+// Every turn keeps TALK_ROLE, so every rule about Talk turns covers it. `talkPart` names the ones that are
+// not a plain statement: both turns of a critique, and the closing summary of a discussion.
+export const CRITIC='비판',REVISER='수정 답변',SYNTHESIS='합의 정리'
 export const SOLO_NOTE='단일 AI 검토(역할 분담)'
 const NO_REVISION='수정 답변을 받지 못해 비판만 남았습니다.'
 const NO_TARGET='검토할 원래 답변을 찾을 수 없습니다.'
+// The reason councilCall gives when a CLI, not the server, reported the limit.
+const LIMIT_REASON='사용 한도 도달'
 
 const MAX_PARTICIPANTS=4
 const TARGET_LIMIT=8000
 const QUESTION_LIMIT=2000
 const ANSWER_LIMIT=1200
 const SUMMARY_LINE=120
+const CONSENSUS_LINE=160
+const CONSENSUS_LINES=2
+const TITLE_LIMIT=80
+// One statement in the transcript, and the whole transcript. A long Talk shortens every statement instead of
+// growing past what a CLI accepts as an argument.
+const STATEMENT_LIMIT=2400
+const TRANSCRIPT_LIMIT=16000
 const LIMITS=[
   '코드나 파일을 읽지 마세요. 현재 폴더는 비어 있습니다. 파일 검색, 명령 실행, 파일 수정, 네트워크 접근도 하지 말고 요청과 아래 세션 기억만으로 답하세요.',
   '확인하지 않은 코드 내용을 사실처럼 쓰지 말고, 모르는 것은 모른다고 쓰세요. 요청과 같은 언어로 답하세요(기본 한국어).'
@@ -50,6 +62,42 @@ const REVISION=[
   QUOTED,
   '타당한 지적은 반영하고, 받아들이지 않는 지적은 이유를 짧게 밝히세요. 원래 답변을 보지 않아도 읽을 수 있는 완결된 답변으로 쓰세요.'
 ].join('\n')
+
+const debate=(name,round,rounds)=>[
+  `여러 AI가 사용자의 대화 주제를 차례로 이야기하는 토의입니다. 당신은 ${name}이고, 지금은 ${round}라운드(최대 ${rounds}라운드)입니다. 아래는 지금까지의 모든 발언입니다.`,
+  ...LIMITS,
+  QUOTED,
+  '동의하지 않는 주장은 이유를 들어 반박하고, 빠진 점은 보완하고, 타당한 지적은 받아들여 입장을 고치세요. 합의하려고 억지로 맞추거나 이미 나온 말을 되풀이하지 마세요. [중간 생략] 표시가 있으면 생략된 내용을 추측하지 마세요. 12줄, '+ANSWER_LIMIT+'자 이내로 쓰세요.',
+  '마지막 줄에는 [동의] 또는 [이견] 하나만 쓰세요. 지금까지 모인 결론을 받아들이고 남은 이견이 없으면 [동의], 하나라도 있으면 [이견]입니다.'
+].join('\n')
+const CLOSING=[
+  '여러 AI가 나눈 토의를 중립적으로 정리하세요. 새 의견을 더하지 말고, 일부만 한 말을 합의로 쓰지 마세요.',
+  ...LIMITS,
+  QUOTED,
+  'Markdown으로 다음 세 섹션만 이 순서로 쓰세요: "## 합의", "## 남은 이견", "## 각자 최종 입장". 해당 내용이 없으면 "없음"이라고 쓰세요.',
+  '각자 최종 입장은 발언한 AI마다 한 줄씩 쓰고, 입장이 바뀌었으면 마지막 발언을 따르세요. 중간에 빠진 AI도 마지막 발언으로 적으세요. [중간 생략] 표시가 있으면 생략된 내용을 추측하지 마세요. 25줄 이내로 쓰세요.'
+].join('\n')
+
+const STANCES={동의:'agree',이견:'disagree'}
+const STANCE_LINE=/^[ \t*_`#-]*\[[ \t]*(동의|이견)[ \t]*\][ \t\r*_`.。]*$/gm
+const STANCE_END=/(?:(?<=^|\s)[*_`]+)?\[[ \t]*(동의|이견)[ \t]*\][\s*_`.。]*$/
+// Reads the [동의] or [이견] tag of a statement -> {text without it, stance}. A missing tag and two different
+// ones both leave the stance open, so neither ever counts as agreement. A tag inside a sentence is no tag.
+export function parseStance(value){
+  const found=new Set(),take=(_,tag)=>{found.add(STANCES[tag]);return ''}
+  let text=String(value??'').replace(STANCE_LINE,take).trim()
+  for(let before;before!==text;){
+    before=text
+    text=text.replace(STANCE_END,take).trim()
+  }
+  return {text,stance:found.size===1?[...found][0]:null}
+}
+
+// The most calls one AI can make in a Talk: one per round and, as any of them may be asked for it, the closing
+// summary. A single AI can end up with both turns of a critique.
+export const talkCalls=({talkStyle='opinions',rounds=DEPTH_PRESETS.standard.talkRounds}={})=>talkStyle==='critique'?2:rounds+1
+// How many AIs can take part, given the limit of the work depth.
+export const talkSeats=max=>Number.isInteger(max)&&max>0?Math.min(MAX_PARTICIPANTS,max):MAX_PARTICIPANTS
 
 const bad=reason=>({error:'invalid_talk',reason})
 // Reads the Talk fields of a request -> {fields} to store on the task, or {refused} with the reason.
@@ -78,12 +126,44 @@ export function talkOptions(body){
   return {fields:{talkStyle:talkStyle??'opinions',talkLevel:talkLevel??'auto',...(Object.keys(picks).length?{talkPicks:picks}:{})}}
 }
 
-const answerOf=job=>(job?.steps||[]).findLast(s=>s?.status==='완료'&&String(s.text||'').trim())
-// The last chat answer of the same conversation. Work recorded from a terminal is a report, not an answer.
+const targetAnswer=job=>{
+  if(!job)return undefined
+  const steps=(job.steps||[]).filter(s=>s?.status==='완료'&&String(s.text||'').trim())
+  if(job.chat)return steps.at(-1)
+  if(isTalk(job))return steps.findLast(s=>s.talkPart===SYNTHESIS)
+  const done=steps.filter(s=>s.role!=='계획')
+  return (job.mode==='Discuss'&&done.findLast(s=>s.role==='합의'))
+    ||done.findLast(s=>!['검토','재검토'].includes(s.role))
+    ||done.at(-1)
+}
+const targetKind=job=>job.chat?'chat':isTalk(job)?'talk':'job'
+const TARGET_PRIORITY={chat:0,talk:1,job:2}
+// The target of a critique in the same conversation: chat answer > Talk consensus > completed job answer.
+// Work recorded from a terminal is a report, and Talks without a closing summary are skipped.
 export function critiqueTarget(jobs,{projectId,session}){
-  const chats=jobs.filter(j=>j?.chat&&!j.synced&&!j.remote&&j.projectId===projectId&&j.session===session&&j.status==='완료'&&answerOf(j))
-  const last=chats.reduce((a,b)=>a&&(a.finished||0)>=(b.finished||0)?a:b,undefined)
-  return last&&{id:last.id,agent:answerOf(last).name}
+  let best,bestRank=Infinity,bestAnswer
+  for(const j of jobs||[]){
+    if(!j||j.synced||j.remote||j.projectId!==projectId||j.session!==session||j.status!=='완료')continue
+    const answer=targetAnswer(j)
+    if(!answer)continue
+    const rank=TARGET_PRIORITY[targetKind(j)]
+    if(rank<bestRank||(rank===bestRank&&(j.finished||0)>(best.finished||0))){
+      best=j
+      bestRank=rank
+      bestAnswer=answer
+    }
+  }
+  return best&&{id:best.id,agent:bestAnswer.name}
+}
+// The target as shown before a Talk starts, or null.
+export function targetInfo(jobs,target){
+  const job=target&&jobs.find(j=>j.id===target.id)
+  return job&&targetAnswer(job)?{kind:targetKind(job),id:job.id,title:clip(job.prompt,TITLE_LIMIT)}:null
+}
+// Who questions the answer and who then revises it. Both are the same AI only when there is no other.
+export function critiquePair(pool,author){
+  const critic=pool.find(name=>name!==author)??pool[0]
+  return [critic,pool.includes(author)?author:pool.find(name=>name!==critic)??critic]
 }
 // Why a Talk cannot start, or nothing. `subscribed` lists the AIs that could take part, whether or not
 // one of them has used up its limit for now.
@@ -112,7 +192,7 @@ export function talkUsageEstimate(jobs,name,{talkLevel='auto',calls=1}={}){
   return Object.fromEntries(TALK_WINDOWS.map(window=>[window,estimateUsage(list,name,window)*count*scale]))
 }
 
-// Participation threshold for multi-AI Talk ("opinions" and future multi-round discussions).
+// Participation threshold for multi-AI Talk ("opinions"). `calls` comes from talkCalls().
 // Every known window must satisfy remaining >= floor + estimate (equality allowed within EPS).
 // Missing windows follow the existing reserve rule; "critique" skips this threshold.
 export function talkQuotaCheck(name,{talkStyle='opinions',talkLevel='auto',calls=1,quota={},effective,jobs=[],exclude,reserve=0,now=Date.now()}={}){
@@ -191,11 +271,66 @@ export function filterTalkParticipants(names,{talkStyle='opinions',talkLevel='au
 }
 
 const opinions=job=>(job.steps||[]).filter(s=>s.role===TALK_ROLE&&s.status==='완료'&&String(s.text||'').trim())
+const CONSENSUS_HEAD=/^#{1,6}\s*\*{0,2}합의\*{0,2}(?:\s*[:：]\s*(.*))?$/
+const ANY_HEAD=/^#{1,6}\s/
+const RULE_LINE=/^[-*_]{3,}$/
+const TAG_PREFIX=/^(?:\[(?:결정|합의)\]|(?:결정|합의|decision)\s*[:：])\s*/i
+const EMPTY_CONSENSUS=/^(?:[([【]?\s*(?:없음|없습니다|해당\s*(?:사항\s*)?없음|합의\s*(?:된\s*)?(?:내용|사항)?\s*없음|none|n\/a|no\s+(?:consensus|agreement))\s*[)\]】]?|(?:합의(?:된\s*(?:내용|사항)이?|가|에)?\s*(?:이루어지지\s*않았|이르지\s*못했|되지\s*않았|없)|해당\s*(?:내용|사항)?이?\s*없)(?:습니다|음|다)|[-–—]+)[.。]?$/i
 
-// One line for the session memory. It stays a single line that starts with its own label, so a
-// [결정] or [쟁점] tag inside one opinion is never stored as something the session agreed on.
+function cleanConsensusLine(raw){
+  const stripped=String(raw??'').trim()
+  if(!stripped||RULE_LINE.test(stripped))return ''
+  const cleaned=stripped
+    .replace(/^(?:>\s*)+/,'')
+    .replace(/^(?:[-*•+]|\d+[.)])\s+/,'')
+    .replace(/\*\*|__|`/g,'')
+    .replace(TAG_PREFIX,'')
+    .trim()
+  if(!cleaned||EMPTY_CONSENSUS.test(cleaned))return ''
+  return clip(cleaned,CONSENSUS_LINE)
+}
+
+// Extracts 1-2 lines from the "## 합의" section of a completed Talk's closing summary.
+// Remaining disagreements and individual positions are ignored; empty or "없음" returns [].
+export function talkConsensus(job){
+  if(!job||job.talkStyle==='critique'||(job.status&&job.status!=='완료'))return []
+  const closing=(job.steps||[]).findLast(s=>s?.role===TALK_ROLE&&s.talkPart===SYNTHESIS&&s.status==='완료'&&String(s.text||'').trim())
+  if(!closing)return []
+  const body=[]
+  let inSection=false
+  for(const raw of String(closing.text).split(/\r?\n/)){
+    const trimmed=raw.trim()
+    if(!inSection){
+      const match=CONSENSUS_HEAD.exec(trimmed)
+      if(!match)continue
+      inSection=true
+      if(match[1]?.trim())body.push(match[1])
+      continue
+    }
+    if(ANY_HEAD.test(trimmed))break
+    body.push(raw)
+  }
+  const lines=[]
+  for(const raw of body){
+    const line=cleanConsensusLine(raw)
+    if(!line||lines.includes(line))continue
+    lines.push(line)
+    if(lines.length>=CONSENSUS_LINES)break
+  }
+  return lines
+}
+
+// Session memory text for a Talk. A completed Talk with real "## 합의" content records only those 1-2 lines.
+// Otherwise it stays a single "(합의 아님)" line so opinions or remaining disagreements are never stored as
+// session conclusions. Stopped or unfinished Talks record nothing.
 export function talkSummary(job){
-  const rows=opinions(job).map(({name,text,talkPart})=>{
+  if(!job||(job.status&&job.status!=='완료'))return ''
+  const agreed=talkConsensus(job)
+  if(agreed.length)return agreed.map(line=>'합의: '+line).join('\n')
+  let said=opinions(job)
+  // Of several rounds only the last statement of each AI counts, and the closing summary is nobody's opinion.
+  if(job.talkStyle!=='critique')said=[...new Map(said.filter(s=>s.talkPart!==SYNTHESIS).map(s=>[s.name,s])).values()]
+  const rows=said.map(({name,text,talkPart})=>{
     const line=String(text).split(/\r?\n/).map(l=>l.replace(/^[\s>#*-]+/,'').replace(/\*\*|`/g,'').trim()).find(Boolean)
     // Clipped with the memory's own helper, which masks credentials before it cuts.
     return name+(talkPart?' '+talkPart:'')+': '+clip(line,SUMMARY_LINE)
@@ -216,12 +351,12 @@ const addNote=(job,note)=>{job.note=[job.note,note].filter(Boolean).join(' · ')
 
 // Two calls at most: a failed one is not handed to another AI.
 async function runCritique(job,save,pool,say,health,options){
-  const target=options.target,answer=answerOf(target)
+  const target=options.target,answer=targetAnswer(target)
   if(!answer){addNote(job,NO_TARGET);save();return '중단'}
   const author=answer.name,quote=(tag,text,limit)=>`<${tag}>\n${excerpt(text,limit,/<\/(question|answer|critique)/gi)}\n</${tag}>`
   const material=[quote('question',target.prompt,QUESTION_LIMIT),quote('answer',answer.text,TARGET_LIMIT)]
   const ask=(instruction,rows)=>[instruction,options.context,...rows,'요청',job.prompt].filter(Boolean).join('\n')
-  const critic=pool.find(name=>name!==author)??pool[0]
+  const [critic]=critiquePair(pool,author)
   let selection=talkPlan(job,critic,{stats:options.stats})
   // Its own answer is best questioned by another model, unless the user picked one for this AI.
   if(critic===author&&selection.model&&!job.talkPicks?.[critic]?.model)
@@ -243,10 +378,113 @@ async function runCritique(job,save,pool,say,health,options){
   return options.over?.()?'예산 도달':'검토 필요'
 }
 
+// Round 1 is independent and parallel. From round 2 the AIs speak in turn and read everything said before them.
+// An AI whose turn fails is not asked again, and one that reached its limit is listed in job.excluded.
+async function runOpinions(job,save,{names,pausedOut,say,health,options}){
+  const rounds=Number.isInteger(options.maxRounds)&&options.maxRounds>0?options.maxRounds:DEPTH_PRESETS.standard.talkRounds
+  const halted=()=>options.signal?.aborted?'중단':options.over?.()?'예산 도달':null
+  const statements=[],failed=[]
+  let present=names
+
+  const leave=(name,limited,reason)=>{
+    present=present.filter(n=>n!==name)
+    // The server lists the AIs it refused itself. What is left are limits the CLI reported.
+    if(!limited||job.excluded?.some(e=>e.name===name))return
+    const entry=options.exclusion?.(name)??{name,reason:reason===LIMIT_REASON?'exhausted':'reserve',detail:reason}
+    job.excluded=[...(job.excluded||[]),entry]
+  }
+  // A limit another task ran into meanwhile also ends the part of that AI here.
+  const dropPaused=()=>{
+    const paused=health?.snapshot?.()||{}
+    for(const name of present)if(paused[name]){
+      pausedOut.push([name,paused[name].reason])
+      leave(name,paused[name].reason==='한도 도달',LIMIT_REASON)
+    }
+  }
+  const missing=()=>{
+    const left=missingOpinions(job,pausedOut,failed,present)
+    return [left.size,left.size?' 빠진 AI: '+[...left].map(([n,reason])=>`${n}(${reason})`).join(', '):'']
+  }
+  const alone=()=>{
+    addNote(job,(present.length?`토의 도중 ${present[0]} 1개만 남아`:'토의 도중 모든 AI가 빠져')+' 합의를 정리하지 않았습니다.'+missing()[1])
+    save()
+    return '검토 필요'
+  }
+  const ask=(instruction,rows=[])=>[instruction,options.context,...rows,'요청',job.prompt].filter(Boolean).join('\n')
+  const transcript=()=>{
+    const limit=Math.min(STATEMENT_LIMIT,Math.floor(TRANSCRIPT_LIMIT/statements.length))
+    return '<discussion>\n'+statements.map(({name,round,stance,text})=>
+      `### ${round}라운드 · ${name}${stance?' · '+(stance==='agree'?'동의':'이견'):''}\n${excerpt(text,limit,/<\/(discussion)/gi)}`).join('\n\n')+'\n</discussion>'
+  }
+  const speak=async(name,round,prompt)=>{
+    const result=await say(name,prompt,talkPlan(job,name,{stats:options.stats}),{round,stance:null},(step,{text})=>{
+      const parsed=parseStance(text)
+      step.text=parsed.text
+      // Nothing has been read in round 1, so there is nothing to agree with yet.
+      if(round>1)step.stance=parsed.stance
+    })
+    const {step}=result
+    return {name,round,step,stance:step.stance,text:result.text,spoke:result.ok&&Boolean(result.text.trim()||step.stance)}
+  }
+  const settle=turn=>{
+    if(turn.spoke)return statements.push(turn)
+    failed.push(turn.step)
+    leave(turn.name,turn.step.status==='한도 도달',turn.step.reason)
+  }
+
+  const first=await Promise.all(names.map(name=>speak(name,1,ask(INSTRUCTION))))
+  if(options.signal?.aborted)return '중단'
+  first.forEach(settle)
+  save()
+  if(present.length<names.length&&options.over?.())return '예산 도달'
+  if(!present.length)return '중단'
+  if(present.length===1){
+    const [count,list]=missing()
+    addNote(job,`의견이 ${present[0]} 1개만 모여 단독 의견입니다.`+list)
+    save()
+    // With nobody missing, a single opinion is all that was asked for.
+    return count?'검토 필요':'완료'
+  }
+
+  for(let round=2;round<=rounds;round++){
+    const turns=[]
+    for(const name of present){
+      const stop=halted()
+      if(stop)return stop
+      dropPaused()
+      if(present.length<2)return alone()
+      if(!present.includes(name))continue
+      const turn=await speak(name,round,ask(debate(name,round,rounds),[transcript()]))
+      if(options.signal?.aborted)return '중단'
+      settle(turn)
+      if(turn.spoke)turns.push(turn)
+      else{
+        save()
+        if(options.over?.())return '예산 도달'
+        if(present.length<2)return alone()
+      }
+    }
+    if(turns.length&&turns.every(t=>t.stance==='agree'))break
+  }
+
+  const stop=halted()
+  if(stop)return stop
+  dropPaused()
+  if(present.length<2)return alone()
+  // Asked once: a failed summary is not handed to another AI.
+  const name=present.includes(options.preferredSynthesizer)?options.preferredSynthesizer:present[0]
+  const closing=await say(name,ask(CLOSING,[transcript()]),talkPlan(job,name,{stats:options.stats}),{talkPart:SYNTHESIS})
+  if(options.signal?.aborted)return '중단'
+  if(closing.ok&&closing.text.trim())return '완료'
+  leave(name,closing.step.status==='한도 도달',closing.step.reason)
+  addNote(job,'합의 정리에 실패해 개별 의견만 남았습니다.')
+  save()
+  return options.over?.()?'예산 도달':'검토 필요'
+}
+
 export async function runTalk(job,save,pool,call,health,options={}){
   const paused=health?.snapshot?.()||{}
-  const limit=Number.isInteger(options.maxParticipants)&&options.maxParticipants>0?Math.min(MAX_PARTICIPANTS,options.maxParticipants):MAX_PARTICIPANTS
-  const invited=[...new Set(pool||[])],names=invited.filter(name=>!paused[name]).slice(0,limit)
+  const invited=[...new Set(pool||[])],names=invited.filter(name=>!paused[name]).slice(0,talkSeats(options.maxParticipants))
   if(!names.length){
     job.steps.push({name:'Talk',role:'선택',status:'보류',text:'사용 가능한 CLI가 없습니다. 인증 또는 사용량을 확인한 뒤 다시 요청하세요.'})
     save()
@@ -256,28 +494,12 @@ export async function runTalk(job,save,pool,call,health,options={}){
   if(options.over?.())return '예산 도달'
 
   const outside=(name,prompt,dir,selection,opts)=>call(name,prompt,dir,selection,{...opts,outsideRepo:true})
-  const say=(name,prompt,dir,selection,extra)=>councilCall({
-    job,save,health,name,prompt,dir,role:TALK_ROLE,signal:options.signal,selection,extra,call:outside
-  })
+  // Every call gets its own empty folder, so nothing one AI leaves behind reaches another.
+  const say=(name,prompt,selection,extra,onSuccess)=>inEmptyFolder(dir=>councilCall({
+    job,save,health,name,prompt,dir,role:TALK_ROLE,signal:options.signal,selection,extra,onSuccess,call:outside
+  }))
   if(job.talkStyle==='critique')
     return runCritique(job,save,invited.filter(name=>!paused[name]),(name,prompt,selection,talkPart)=>
-      inEmptyFolder(dir=>say(name,prompt,dir,selection,{talkPart})),health,options)
-
-  const firstStep=job.steps.length
-  const prompt=[INSTRUCTION,options.context,'요청',job.prompt].filter(Boolean).join('\n')
-  await inEmptyFolder(dir=>Promise.all(names.map(name=>say(name,prompt,dir,talkPlan(job,name,{stats:options.stats})))))
-  if(options.signal?.aborted)return '중단'
-
-  const steps=job.steps.slice(firstStep),answered=opinions({steps}).map(s=>s.name)
-  if(answered.length<names.length&&options.over?.())return '예산 도달'
-  if(!answered.length)return '중단'
-  if(answered.length===1){
-    const missing=missingOpinions(job,invited.filter(n=>paused[n]).map(n=>[n,paused[n].reason]),steps.filter(s=>!answered.includes(s.name)),answered[0])
-    const note=`의견이 ${answered[0]} 1개만 모여 단독 의견입니다.`+
-      (missing.size?' 빠진 AI: '+[...missing].map(([n,reason])=>`${n}(${reason})`).join(', '):'')
-    addNote(job,note)
-    save()
-    if(missing.size)return '검토 필요'
-  }
-  return '완료'
+      say(name,prompt,selection,{talkPart}),health,options)
+  return runOpinions(job,save,{names,pausedOut:invited.filter(n=>paused[n]).map(n=>[n,paused[n].reason]),say,health,options})
 }

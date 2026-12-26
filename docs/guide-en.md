@@ -57,6 +57,7 @@ Select **EN** at the top of the screen to use English. Some messages from checks
 |---|---|
 | New chat | Start a conversation. Enter sends a request. Shift+Enter adds a line. |
 | Chat / Task | Chat with your selected AI or ask an agent to work on files. |
+| Talk | Start a multi-round open discussion or adversarial review from the **Talk** button next to the message box, or by typing `/토의 <topic>` or `/검토`. Works on the host computer and owner devices even without a default chat AI. [Details](#talk) |
 | Details | See the outcome, final answer, review verdicts and checks first. Steps, logs and technical details are folded below. |
 | Recent chats | Select a conversation. Use Ctrl+K or Command+K to search. |
 | Projects → Create project | Create a project by name. On remote devices, the host controls whether creation is blocked, requires approval or runs immediately. Temporary request keys require host approval to switch. Owner keys can switch directly. |
@@ -131,6 +132,7 @@ At the top of **Settings → AI tools**, choose a **Work depth** preset. **Stand
 | Automatic fixes after unmet findings | Risky tasks only (1) | 1 | Up to 2 (same reviewer re-checks) |
 | Automatic fix after failing tests (when requested) | Once | Once | Up to 2 |
 | Multi-LLM Discuss participants | Up to 2 | Up to 4 | Up to 4 |
+| Talk max rounds | 2 | 3 | 4 |
 | Routing strategy | `economy` | `balanced` | `quality` |
 
 The preview, dashboard and task details show **difficulty**. Short typo and wording fixes are easy. Development requests naming two or more distinct files are at least normal. Test files and duplicate paths do not count. Hard tasks include money and rounding, path normalization and traversal, query and CSV parsing, encoding, dates and time zones, concurrency and reentrancy, and event listener cleanup. For example, Standard reviews a rounding change in `price.js` and `cart.js`, but skips review for `price.js` and `price.test.js`. Risky tasks such as authentication, payments, security and migrations get reviewed at any file count.
@@ -286,26 +288,74 @@ Topic words are compared with the conversation goal, the last three turns and op
 
 Task details show the characters actually sent and the decision, such as **Context sent: 1,840 characters · Continued**. The count covers session memory and the recent messages sent with it, not your request, project rules or repository information. For a task that calls an AI several times, it is the largest amount sent in one call. Greetings are sent without context and show 0, and tasks from before the update show nothing. Remote devices see [only the number](#context-length-on-remote-devices).
 
-### Talk — in progress
+### Talk
 
-Talk is a mode for hearing several AIs' opinions on a conversation topic rather than on development work, or for having another AI challenge the answer you just got. **There is no button to start one from the screen yet; it is planned for stage 4.** For now, start one with `ask --mode Talk` in a terminal or with `POST /jobs`. The result also appears in task details on the web. **Multi-LLM Discuss** works as before.
+Talk is a mode for holding a multi-round open discussion between several AIs on a conversation topic rather than on development work, or for having another AI challenge a recent answer. Start one from the conversation screen using the **Talk** button next to the message box or the `/토의` and `/검토` commands, or from a terminal with `ask --mode Talk` or `POST /jobs`. Existing **Multi-LLM Discuss** and **Chat** behavior stays unchanged.
 
 | | Multi-LLM Discuss | Talk |
 |---|---|---|
-| Purpose | Development discussion backed by code | Opinions on a conversation topic, or a review of an answer |
-| Rounds | Opinions, rebuttals, consensus | Several opinions: one from each AI. Adversarial review: one critique and one revised answer |
+| Purpose | Development discussion backed by code | Open discussion on a conversation topic, or adversarial review of a recent answer |
+| Rounds | Opinions, rebuttals, consensus | Open discussion: round 1 parallel independent opinions → round 2+ sequential replies with early stop → one consensus summary. Adversarial review: one critique and one revised answer |
 | Where it runs | A copy of the project, which the AIs read and search | An empty temporary folder, removed when the Talk ends or stops |
 | Sent with your request | Session memory, project rules, shared project memory and repository information | Session memory. An adversarial review also gets the original question and answer |
+| Conversation view | Task card | Group chat (per-AI speech bubbles, round dividers, Agrees/Disagrees badges, consensus summary) |
 | Routing records | Ratings between participants have a small effect | None |
 
 There are two styles.
 
-- **Several opinions (`opinions`, the default)** — Each AI answers once without seeing the others. As in Discuss, up to two take part in Lean and up to four in Standard and Thorough.
-- **Adversarial review (`critique`)** — One AI points out gaps, counterexamples and missing considerations in the original answer, and the AI that wrote it answers again with those points in mind.
+- **Open discussion (`opinions`, the default)** — Participating AIs give independent opinions in round 1, then take turns reading and responding to each other from round 2 on, finishing with a consensus summary. As in Discuss, up to two AIs join in Lean and up to four in Standard and Thorough.
+- **Adversarial review (`critique`)** — One AI points out gaps, counterexamples and missing considerations in a recent answer in this conversation, and the author answers again with those points in mind.
+
+#### Starting from the screen and pre-start preview
+
+Open the Talk dialog from the conversation screen in three ways.
+
+- **Talk button next to the message box** — Brings any text you typed into the topic field.
+- **`/토의 <topic>`** — Opens the dialog with **Open discussion** selected. Sending `/토의` without a topic creates no task and reminds you to add a topic.
+- **`/검토 [focus]`** — Opens the dialog with **Adversarial review** selected. Leaving the focus blank uses a default review prompt.
+
+In the pre-start dialog, pick the **Style** (**Open discussion** / **Adversarial review**) and **Level** (**Auto** / **Light** / **Balanced** / **Deep**). Without calling any AI, Anthias previews the Talk (`POST /talk/preview`) and shows:
+
+- **Participants** — Participating AIs for an open discussion, or who will write the **Critique** and **Revised answer** for an adversarial review (or a note when one AI does both).
+- **Max rounds and calls** — For an open discussion, the maximum rounds for your current Work depth and the maximum calls per AI.
+- **Answer to review** — For an adversarial review, the target type (**Chat answer**, **Talk consensus** or **Task answer**) and title.
+- **Left out this time** — Any AI excluded beforehand for quota thresholds, quota reserves, exhausted quota, pauses or expired sign-in, with the reason.
+
+If fewer than two AIs can join an open discussion, **Start** is disabled and the dialog suggests an adversarial review. When the Talk will be queued (scheduled, another task running in the conversation, or a restart scheduled), **Add to queue** stays available because participants are checked again when its turn comes. An adversarial review with no target cannot start even in the queue. If files are attached in the message box, the dialog notes that they are not sent to the Talk and stay in the box, and topics starting with `@uploads` are blocked.
+
+#### Group-chat conversation view
+
+Talks appear in the conversation timeline as a group chat rather than a task card.
+
+- **Per-AI speech bubbles** — Each bubble shows the AI's name and its actual model and effort in small text.
+- **Round dividers** — Lines mark each round (`Round 1 · Independent opinions`, `Round 2`, …).
+- **Agrees / Disagrees badges** — From round 2 on, the `[동의]` or `[이견]` tag at the end of a statement is hidden from the body and shown as an **Agrees** or **Disagrees** badge.
+- **Dropouts and consensus summary** — An AI that drops out mid-Talk is noted inline with the reason, and the closing **Consensus summary** appears in its own card at the end. While running, statements appear as each turn finishes.
+
+#### Multi-round flow, early stop and consensus summary
+
+An open discussion (`opinions`) runs in four stages.
+
+1. **Round 1 (parallel, independent opinions)** — Participating AIs answer at the same time without seeing each other's statements, so early speakers do not sway the rest.
+2. **Round 2 and later (sequential replies)** — Participants speak one by one after reading every earlier statement (long transcripts are shortened with mid-text excerpts so the prompt stays bounded). Each turn ends with `[동의]` (agrees) or `[이견]` (disagrees); the tag is stripped from the displayed text and shown as a badge. Missing or conflicting tags never count as agreement.
+3. **Early stop and max rounds by Work depth** — If every speaker in a round marks `[동의]`, the discussion stops early and moves straight to the summary. Otherwise it runs up to the [Work depth](#work-depth) cap: **Lean 2 rounds**, **Standard 3 rounds**, **Thorough 4 rounds** (**Custom 3 rounds**). This cap is separate from Multi-LLM Discuss's participant limit.
+4. **Consensus summary (one call)** — Whether it stopped early or hit the round limit, one participating AI (preferring the default chat AI if it took part) makes a single closing call with three Markdown sections: `## 합의` (consensus), `## 남은 이견` (remaining disagreements) and `## 각자 최종 입장` (each AI's final position). If that summary call fails, Anthias does not retry with another AI; the Talk ends as **Needs review** with the individual statements kept.
+
+#### Mid-Talk quota dropouts and Needs review
+
+- **Hitting a limit mid-Talk** — If an AI hits a usage limit or fails the per-call reserve or Talk quota check mid-discussion, Anthias records the reason in `job.excluded` and drops it from later rounds. An AI paused by a limit in another task is also dropped before its next turn. An AI that fails for another error is likewise not called again.
+- **Continuing with two or more** — As long as at least two participants remain, the rest finish the discussion and consensus summary. Statements already given by an AI that dropped out remain in the transcript.
+- **One participant left → Needs review, no summary** — If only one participant (or none) remains mid-Talk, Anthias skips the consensus summary call and ends the Talk as **Needs review** with the statements so far and a note naming the missing AIs and reasons. The same **Needs review** outcome applies if only one opinion comes back in round 1 because other AIs were missing.
 
 #### Adversarial review
 
-It reviews the answer of the last completed **chat** task in the same project and conversation. Development tasks, other Talks and records saved from a terminal with `sync` are not reviewed. The answer is chosen when you send the request, so a newer answer that arrives while the request is queued does not replace it. If there is no answer to review, the request is refused with a 409 that tells you to get an answer in chat first.
+It picks the most recent completed local result in the same project and conversation (excluding remote tasks and terminal `sync` records) in this priority order:
+
+1. **Chat answer** (`chat`)
+2. **Talk consensus** (the completed `합의 정리` closing summary of an open-discussion Talk)
+3. **Completed task final answer** (excluding plan, review and re-review steps; for Discuss, preferring the consensus step)
+
+An adversarial review works **even on installs with no default chat AI configured**, as long as a Talk consensus or completed task answer exists in that conversation. Tasks in other conversations, unfinished, stopped, failed or Needs-review tasks, and Talks without a closing summary (including earlier adversarial reviews) are skipped. The target is fixed when you send the request, so a newer answer arriving while it waits in the queue does not replace it. Without an eligible target, the pre-start dialog blocks submission and a direct request is refused with a 409.
 
 It makes at most two AI calls.
 
@@ -321,30 +371,30 @@ A failed call is not retried with another AI. If the critique fails, the Talk en
 
 #### Quota needed to take part
 
-Only AIs with enough quota join a Talk that collects several opinions. Anthias checks this condition in each known five-hour, weekly and plan window, and an AI must meet it in all of them. An exact match is enough.
+Only AIs with enough quota join an open-discussion Talk (`opinions`). Anthias checks this condition in each known five-hour, weekly and plan window, and an AI must meet it in all of them. An exact match is enough.
 
 `quota left ≥ time-scaled reserve + estimated use of this Talk`
 
 - **Quota left** — The balance after subtracting the [estimated use](#running-several-conversations-at-once) of other running and queued jobs.
 - **Time-scaled reserve** — The same value as “reserve now” under [Quota reserves](#quota-reserves). If the reserve is set to 0 or ignored with `--ignore-reserve`, this part is 0, but the estimated use is still checked.
-- **Estimated use of this Talk** — The per-call P75 × the expected number of calls × a level factor. With fewer than three records for a window, a call counts as 2 percentage points (pp) for five hours and 1 for weekly and plan. Several opinions take one call per AI. The factor is 1.5 for `deep`, 0.7 for `light` and 1 for the others.
+- **Estimated use of this Talk** — The per-call P75 × the expected number of calls × a level factor. With fewer than three records for a window, a call counts as 2 percentage points (pp) for five hours and 1 for weekly and plan. The expected calls per AI equal **max rounds + 1 closing summary**: **Lean 3**, **Standard 4**, **Thorough 5** (**Custom 4**). The level factor is 1.5 for `deep`, 0.7 for `light` and 1 for the others.
 - **Unknown balance** — If no window is known, an AI with a reserve is left out and an AI whose reserve is 0 takes part.
 
-For example, with a reserve of 10% now and fewer than three records, an AI needs 12% left in the five-hour window. `deep` needs 13% and `light` 11.4%.
+For example, with a reserve of 10% now and fewer than three records, a **Standard** open discussion (up to 4 calls) needs 18% left in the five-hour window (8 pp estimated). `deep` needs 22% (12 pp), `light` needs 15.6% (5.6 pp), and **Lean** (up to 3 calls) needs 16% (6 pp).
 
-Task details and `bridge.mjs status` show who was left out and why. `status` prints the line in Korean.
+The pre-start dialog, task details and `bridge.mjs status` show who was left out and why. `status` prints the line in Korean.
 
-> Codex · Left out of the Talk · An estimated 2 pp for this Talk would take it below its quota reserve
+> Codex · Left out of the Talk · An estimated 8 pp for this Talk would take it below its quota reserve
 
-With a reserve of 0, the reason reads “Less quota left than the estimated 2 pp for this Talk”.
+With a reserve of 0, the reason reads “Less quota left than the estimated 8 pp for this Talk”.
 
-If fewer than two AIs remain once those short of quota are left out, the Talk does not start. The request is refused with a 409 that says who was left out and why and suggests an adversarial review. A queued Talk is checked when it starts; with fewer than two AIs, it ends as **Stopped** with the same reason and calls no AI.
+If fewer than two AIs remain once those short of quota are left out, the open discussion does not start. The request is refused with a 409 that says who was left out and why and suggests an adversarial review. A queued Talk is checked when it starts; with fewer than two AIs, it ends as **Stopped** with the same reason and calls no AI.
 
-An adversarial review skips this condition and follows only the usual quota reserve rules.
+An adversarial review (at most 2 calls) skips this condition and follows only the usual quota reserve rules.
 
 #### With only one AI
 
-If only one AI can take part, you can only run an adversarial review. A request for several opinions is refused with a 409 and the reason. The count covers AIs that are signed in, turned on in Settings and allowed by the routing policy. An AI that has used up its limit still counts, because the subscription exists, but it does not take part in that Talk. If that leaves fewer than two AIs, the request is refused for [lack of quota](#quota-needed-to-take-part).
+If only one AI can take part, you can only run an adversarial review. A request for an open discussion is refused with a 409 and the reason. The count covers AIs that are signed in, turned on in Settings and allowed by the routing policy. An AI that has used up its limit still counts, because the subscription exists, but it does not take part in that Talk. If that leaves fewer than two AIs, the request is refused for [lack of quota](#quota-needed-to-take-part).
 
 #### Models and reasoning effort
 
@@ -359,7 +409,7 @@ If only one AI can take part, you can only run an adversarial review. A request 
 
 The model steps are Terra, Sol and Astra for Codex, and Hydrogen, Neon and Neon for Gemini. Gemini's middle and upper steps are the same model, so only the effort differs. Claude has no model list, so only the effort applies and its CLI picks the model. Grok's CLI takes neither setting, so both are ignored and it runs with its **CLI default**.
 
-To set each AI separately, add `talkPicks` to `POST /jobs`. A pick comes before `talkLevel`, and anything you leave out follows `talkLevel`. `ask` in a terminal has no option for it.
+To set each AI separately, add `talkPicks` to `POST /jobs`. A pick comes before `talkLevel`, and anything you leave out follows `talkLevel`. The screen dialog and `ask` in a terminal have no option for it.
 
 ```json
 {
@@ -379,22 +429,22 @@ To set each AI separately, add `talkPicks` to `POST /jobs`. A pick comes before 
 - An unknown AI name, a value that is not in the list, or any key other than `model` and `effort` is refused with a 400 and the reason. Only a pick for Grok is dropped without being checked.
 - `talkStyle`, `talkLevel` and `talkPicks` are also refused with a 400 on a request that is not a Talk.
 
-Task details, next to each turn's title, and `bridge.mjs status` show in small text the model and effort each turn ran with. The model is the one its CLI reported, or the one requested if the CLI does not report it. Older tasks without these values show nothing, except that Grok always shows **CLI default**.
+Each speech bubble in the conversation view, each turn title in task details and `bridge.mjs status` show in small text the model and effort each turn ran with. The model is the one its CLI reported, or the one requested if the CLI does not report it. Older tasks without these values show nothing, except that Grok always shows **CLI default**.
 
 #### Start one from a terminal
 
 ```bash
-# Ask several AIs for their own opinion
+# Start a multi-round open discussion
 node bridge.mjs ask --mode Talk "How should we name variables?"
 
-# Challenge the last answer of this conversation with the upper models
+# Challenge the previous answer (chat, Talk consensus or task) with the upper models
 node bridge.mjs ask --mode Talk --talk-style critique --talk-level deep --session "Naming" "Did it miss a counterexample?"
 
 # See the model and effort of each turn
 node bridge.mjs status <task ID>
 ```
 
-`--talk-style` accepts `opinions` (default) and `critique`, and `--talk-level` accepts `auto` (default), `light`, `balanced` and `deep`. Both work only with `--mode Talk`; otherwise the command ends with exit code `2` without sending a request. Without `--session`, the default conversation (`기본`) is used, so name the conversation whose answer you want reviewed. `ask` prints only the last turn in full and the start of the earlier ones. Use `--json` or task details to read every turn in full.
+`--talk-style` accepts `opinions` (default) and `critique`, and `--talk-level` accepts `auto` (default), `light`, `balanced` and `deep`. Both work only with `--mode Talk`; otherwise the command ends with exit code `2` without sending a request. Without `--session`, the default conversation (`기본`) is used, so name the conversation whose answer you want reviewed. `ask` prints only the last turn (consensus summary or revised answer) in full and the start of earlier ones. Use `--json` or the web screen to read every turn in full.
 
 `status` lists the turns like this, in Korean. `비판` is the critique, `수정 답변` the revised answer and `CLI 기본값` the CLI default:
 
@@ -403,13 +453,12 @@ node bridge.mjs status <task ID>
 - Codex · 토의 의견 · 수정 답변 · 완료 (gpt-6.3-astra · high)
 ```
 
-#### Rules for both styles
+#### Rules and session memory
 
-- **Quota reserves** — An AI held back by its [quota reserve](#quota-reserves) is left out, as in any other task. Several opinions also need [enough quota to take part](#quota-needed-to-take-part).
-- **How several opinions end** — With two or more opinions it ends as **Done**. If only one comes back because other AIs were missing, it ends as **Needs review** and lists the missing AIs and their reasons. With none, it ends as **Stopped**.
-- **Session memory** — Only a Talk that ends as **Done** leaves a one-line summary, which starts with “토의 의견(합의 아님)” (opinions, not a consensus) or “적대적 검토(합의 아님)” (adversarial review, not a consensus). One that was stopped or ended as **Needs review** leaves nothing, and what was said is never saved as a decision.
+- **Quota reserves** — An AI held back by its [quota reserve](#quota-reserves) is left out, as in any other task. Open discussions also need [enough quota to take part](#quota-needed-to-take-part).
+- **Session memory** — When an open-discussion Talk finishes as **Done** with real content under `## 합의`, Anthias records 1–2 lines from that section (`합의: …`) into session memory and decisions (remaining disagreements and individual positions are never saved as decisions, and secret-like patterns are masked). When `## 합의` is empty or `없음`, or for an adversarial review, only a single non-decision summary line starting with “토의 의견(합의 아님)” or “적대적 검토(합의 아님)” is saved. Talks that end as **Stopped**, **Needs review**, **Budget reached** or **Failed** record nothing.
 - **Where it is left out** — Routing records, [reaction reading](#reading-reactions-from-conversation), task alerts through Slack and other webhooks, and shared project memory. Phone push, which carries only the status, and alerts that an AI reached its limit are still sent.
-- **What it cannot be combined with** — It takes no attachments, uploaded files or designs. You cannot continue from an earlier result, add instructions while it runs or apply anything from it.
+- **What it cannot be combined with** — It takes no attachments, uploaded files (`@uploads`) or designs. You cannot continue from an earlier result, add instructions while it runs or apply anything from it.
 - **Who can start one** — Only the host computer and owner devices. See [Talk on remote devices](#talk-on-remote-devices).
 
 ## Running several conversations at once
@@ -458,7 +507,7 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 |---|---|
 | `node bridge.mjs open` | Open this computer's browser already signed in. |
 | `node bridge.mjs ask --mode Auto "request"` | Run a task in the current folder's project and wait for the result. Also accepts `Review`, `Discuss`, `Chat` and `Talk`. It waits 180 seconds by default; add `--timeout 1800` for long tasks. |
-| `node bridge.mjs ask --mode Talk [--talk-style opinions\|critique] [--talk-level auto\|light\|balanced\|deep] "topic"` | Hear several AIs' opinions, or have the last chat answer challenged. [Details](#start-one-from-a-terminal) |
+| `node bridge.mjs ask --mode Talk [--talk-style opinions\|critique] [--talk-level auto\|light\|balanced\|deep] "topic"` | Start a multi-round open discussion, or challenge a recent answer (chat, Talk consensus or task). [Details](#start-one-from-a-terminal) |
 | `node bridge.mjs ask --continue "request"` | Continue from the last result in the same conversation. |
 | `node bridge.mjs ask --ignore-reserve [name,...] "request"` | Ignore the [quota reserves](#quota-reserves) of the named AIs for this task only. Without names, it covers every available AI. |
 | `node bridge.mjs ask --reserve-on-limit "request"` | If quota keeps the request from starting, schedule this one request after the reset instead of refusing it. It applies whatever **When quota runs out** is set to. [Details](#when-quota-runs-out) |
@@ -668,7 +717,7 @@ When an installed AI is left out of automatic routing, Multi-LLM Discuss, a Talk
 | **Sign-in expired** | `Claude · Sign-in expired · Test connection in Settings → AI tools` (on the web, includes `Resumes HH:MM` when paused after a sign-in failure) | Sign-in expired, connection needs verification or the AI is paused after a sign-in failure. Sign in to that CLI again on the host computer, then run **Test connection** in **Settings → AI tools**. Codex has no connection test, so click **Check again**. [Details](#use-an-ai-again-after-signing-in) |
 | **Exhausted** | `Codex · Exhausted · Weekly limit · until Dec 27, 07:01` or `Codex · Exhausted · Resets 09:05` (reset time omitted when unknown) | Five-hour, weekly or plan quota is 0%, or reaches 0% after subtracting estimated use of running tasks. It becomes eligible again once every exhausted window resets and a fresh reading confirms recovery. If usage could not be read after the reset, you may first need to [recover it with a connection test](#when-a-reset-has-passed-but-usage-was-not-read); until then this notice shows **Sign-in expired**. |
 | **Paused** | `Codex · Paused · Weekly limit · until Dec 27, 07:01`, `Gemini · Paused · 5-hour limit · recheck needed` (or `Grok · Paused · Resumes 14:30` when the cause window is unknown) | Paused after a rate-limit response during a run. When an immediate recheck finds a window at 0%, the pause lasts until that window resets and lifts only when a fresh reading confirms recovery. Otherwise (check failed, unsupported, no reset time, or remaining quota above 0%), it stays at 15 minutes and ends automatically. Passing a connection test does not end it early. [Details](#when-an-ai-is-paused-after-a-usage-limit) |
-| **Left out of the Talk** | `Codex · Left out of the Talk · An estimated 2 pp for this Talk would take it below its quota reserve` | The AI lacks the [quota needed](#quota-needed-to-take-part) for a Talk that collects several opinions. Ask again after its quota resets, or use `--talk-level light` or an adversarial review. **Rerun ignoring reserve** does not appear for this reason. |
+| **Left out of the Talk** | `Codex · Left out of the Talk · An estimated 8 pp for this Talk would take it below its quota reserve` | The AI lacks the [quota needed](#quota-needed-to-take-part) for an open-discussion Talk. Ask again after its quota resets, or choose **Light** (`--talk-level light`) or an adversarial review. **Rerun ignoring reserve** does not appear for this reason. |
 | **Permission denial** | `Grok · Deprioritized after recent permission denial` | A tool permission was recently denied for this role in the same project, so other candidates are favored for up to 15 minutes. Clears if no other AI is available or once it succeeds in that role. |
 | **Off** | `Gemini · Off · Turn on in Settings` | The AI is turned off in **Settings → AI tools**. Turn it back on in Settings to include it again. |
 | **Routing policy** | `Claude · Excluded by routing policy · Check routing policy in Settings` | Automatic routing is off, or the AI is excluded from Auto, remote or queued/scheduled work under **Settings → Advanced → Routing & review details**. Update your routing policy there if needed. |
@@ -916,18 +965,19 @@ A remote device sees a [reaction](#check-and-correct-a-reaction) and its correct
 
 ### Talk on remote devices
 
-[Talk](#talk--in-progress) has no start button on the screen yet; it is planned for stage 4. The server already applies the permissions below, and they are the same for several opinions and for an adversarial review.
+[Talk](#talk) permissions and screen behavior differ between owner devices and other remote sessions, and apply equally to open discussions and adversarial reviews.
 
-| Access | Start a Talk | What the AIs said |
+| Access | Start button, `/토의`·`/검토` and preview | What the AIs said |
 |---|---|---|
-| Host computer and owner devices | Yes | Shown |
-| Collaborator devices, temporary keys, and webhook sign-ins such as Slack | Refused with a 409 | Hidden |
+| Host computer and owner devices | Available (button, commands and pre-start preview) | Shown (bubbles, badges and consensus summary) |
+| Collaborator devices, temporary keys, and webhook sign-ins such as Slack | Hidden / refused (403 on `/talk/preview`, 409 on `/jobs`) | Hidden (placeholder text) |
 
-- **When it is refused** — The message is **A Talk can only be started from the host computer or an owner device.** It is not filed as an approval request either. The server checks this before it reads `talkStyle`, `talkLevel` or `talkPicks`, so no choice of style or model gets around it. `ask --mode Talk` on a remote address is refused in the same way unless it uses an owner device's key.
-- **When quota is short** — If fewer than two AIs have the [quota needed to take part](#quota-needed-to-take-part), a request from an owner device is refused with a 409 as well. It shows who was left out, why, and the suggestion to use an adversarial review. `ask` on a remote address prints the same reason to stderr and ends with exit code `1`.
-- **AIs left out of a Talk** — Any device that can see the task also sees who was left out and the reason, such as **Left out of the Talk · An estimated 2 pp for this Talk would take it below its quota reserve**.
-- **What is hidden** — The text of opinions, critiques and revised answers, whether the Talk is running or finished, and which earlier task an adversarial review looked at. The request, the participating AIs, the status, the Talk style, the chosen level and per-AI picks, the model and effort of each turn, and the **Single-AI review (split roles)** mark appear as in any other task.
-- **Session memory** — The one-line summary a Talk leaves goes only into the memory that the host computer and owner devices see.
+- **Owner devices** — Work like the host computer: you see the **Talk** button next to the message box, can use `/토의 <topic>` and `/검토`, preview participants and excluded AIs before starting (`POST /talk/preview`), view the group-chat bubbles, **Agrees** / **Disagrees** badges and consensus summary, and share Talk session memory.
+- **Other remote sessions** — The **Talk** button is hidden. Typing `/토의` or `/검토` shows **A Talk can only be started from the host computer or an owner device.** without sending a request. Calling `POST /talk/preview` returns 403, and sending `mode: "Talk"` directly or via remote `ask --mode Talk` is refused with a 409 (and is never filed as an approval request). The server checks this before reading `talkStyle`, `talkLevel` or `talkPicks`.
+- **When quota is short** — If fewer than two AIs have the [quota needed to take part](#quota-needed-to-take-part), the pre-start dialog warns you and disables **Start**, and a direct request from an owner device is refused with a 409 listing who was left out and suggesting an adversarial review. `ask` on a remote address prints the same reason to stderr and ends with exit code `1`.
+- **AIs left out of a Talk** — Any device that can see the task also sees who was left out and the reason, such as **Left out of the Talk · An estimated 8 pp for this Talk would take it below its quota reserve**.
+- **What is hidden** — The text of opinions, critiques, revised answers and consensus summaries (whether running or finished), each turn's `[동의]` / `[이견]` stance (`stance`), and which earlier task an adversarial review looked at (`talkTarget`). Completed bubbles on non-owner remote screens show **Statements can only be read on the host computer or an owner device.** instead of the text. The request, participating AIs, rounds and roles, status, Talk style, chosen level and per-AI picks, model and effort of each turn, excluded AIs, and the **Single-AI review (split roles)** mark remain visible.
+- **Session memory** — Both the 1–2 line consensus summary and the non-decision summary go only into the memory seen by the host computer and owner devices.
 
 ### Check results and test logs on remote devices
 

@@ -103,6 +103,9 @@ header b img{width:28px;height:28px}
  background:var(--glass);box-shadow:var(--rim);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:0;color:var(--ink)
 }
 #dock footer #attachFile{position:absolute;left:0;bottom:max(21px,calc(var(--bottom) + 1px));width:46px;height:46px;border-radius:50%;font-size:28px;line-height:1;font-weight:350}
+#dock #compose:has(#talkStart:not([hidden])){padding-left:108px}
+#dock footer #talkStart{position:absolute;left:52px;bottom:max(21px,calc(var(--bottom) + 1px));display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--glass);box-shadow:var(--rim);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
+#talkStart span{display:none}
 #dock footer :is(#startWork,#cd-chat-submit){grid-area:1/2;position:relative;width:34px;height:34px;margin:7px;border-radius:50%;font-size:0;min-width:34px;display:grid;place-items:center;background:var(--bubble);color:white}
 #dock footer :is(#startWork,#cd-chat-submit)::before{content:"↑";font:600 21px/1 system-ui}
 #sheetShade{position:fixed;inset:0;width:100%;height:100%;background:#0004;border-radius:0;z-index:39}
@@ -257,6 +260,10 @@ body:has(#login:not([hidden])) header{visibility:hidden}
  #dock footer :is(#cd-chat-submit,#startWork){grid-area:2/2/3/3;width:44px;height:44px;min-width:44px;margin:1px;padding:5px;background-clip:content-box}
  #dock footer #attachFile{width:44px;height:44px;bottom:calc(var(--bottom) + 1px)}
  #dock footer #activeModel{display:inline-block;grid-area:1/1/2/3;justify-self:start;margin:0;min-height:44px;padding:3px 10px;border-radius:999px;background:var(--mist);font-size:12px;max-width:100%}
+ #dock #compose:has(#talkStart:not([hidden])){padding-left:52px}
+ #dock footer #talkStart{position:static;grid-area:1/1/2/3;justify-self:end;display:inline-flex;align-items:center;gap:6px;width:auto;height:auto;min-height:44px;padding:3px 12px;border-radius:999px;background:var(--mist);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-size:12px}
+ #talkStart span{display:inline}
+ #dock #compose:has(#talkStart:not([hidden])) #activeModel{max-width:calc(100% - 96px)}
  #quickOptions{position:fixed;bottom:0;left:0;width:100%;max-height:80%;padding:0 18px var(--bottom);border-radius:28px 28px 0 0}
  #quickOptions .option-title{touch-action:none;user-select:none;height:66px;padding-top:9px}
  .option-title::before{content:"";width:36px;height:5px;background:var(--line);border-radius:5px;position:absolute;top:6px;left:calc(50% - 18px)}
@@ -289,7 +296,7 @@ body:has(#login:not([hidden])) header{visibility:hidden}
 #quickOptions .x-tool-btn{color:var(--brand);background:var(--mist);border:0}
 #quickOptions .x-meter{accent-color:var(--brand)}
 @media(max-width:760px){
- #compose:has(#quickOptions:not([hidden])) :is(#attachFile,#activeModel){visibility:hidden}
+ #compose:has(#quickOptions:not([hidden])) :is(#attachFile,#activeModel,#talkStart){visibility:hidden}
  #quickOptions .x-meta-row{justify-content:flex-end}
  #rail .thread{min-height:66px}
 }
@@ -897,4 +904,65 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
   #firstRunGuide:not([hidden]){padding:12px 14px;max-height:42dvh;overflow:auto;overscroll-behavior:contain}
   #firstRunGuide .first-run-close{min-height:44px;min-width:44px}
   #firstRunGuide .first-run-steps{grid-template-columns:1fr}
+}
+.talk-log{display:grid;gap:14px;min-width:0}
+.talk-log>p,.talk-who,.talk-final>h3{margin:0}
+.talk-log>.talk-round{display:flex;align-items:center;gap:12px;margin-top:6px;font-size:12px;font-weight:600;color:var(--quiet)}
+.talk-round::before,.talk-round::after{content:"";flex:1;height:1px;background:var(--line)}
+.talk-turn,.talk-final{--agent:var(--quiet);min-width:0}
+:is(.talk-turn,.talk-final)[data-agent=Codex]{--agent:#2563eb}
+:is(.talk-turn,.talk-final)[data-agent=Claude]{--agent:#ea710c}
+:is(.talk-turn,.talk-final)[data-agent=Gemini]{--agent:#8150d9}
+:root[data-theme=dark] :is(.talk-turn,.talk-final)[data-agent=Codex]{--agent:#60a5fa}
+:root[data-theme=dark] :is(.talk-turn,.talk-final)[data-agent=Claude]{--agent:#fb923c}
+:root[data-theme=dark] :is(.talk-turn,.talk-final)[data-agent=Gemini]{--agent:#a78bfa}
+.talk-turn{max-width:92%}
+.talk-who{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;font-size:13px;color:var(--ink)}
+.talk-who::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--agent)}
+.talk-who small{font-size:12px;letter-spacing:0;text-transform:none;color:var(--quiet);overflow-wrap:anywhere}
+.talk-part{font-size:12px;color:var(--quiet)}
+.talk-stance{padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--mist);color:var(--ink)}
+.talk-stance.is-disagree{background:var(--warn-bg);color:var(--warn-text)}
+.talk-turn .talk-text{width:fit-content;max-width:100%;box-sizing:border-box;margin-top:5px;padding:10px 15px;border:1px solid var(--line);border-radius:5px 18px 18px 18px;overflow-wrap:anywhere}
+.talk-text>:first-child{margin-top:0}
+.talk-text>:last-child{margin-bottom:0}
+.talk-text .talk-empty{color:var(--quiet)}
+.talk-event{font-size:13px;text-align:center;color:var(--quiet);overflow-wrap:anywhere}
+:is(.talk-who,.talk-event,.talk-check) b{font-size:inherit;font-weight:600;letter-spacing:-.2px}
+.talk-final{margin-top:6px;padding:14px 16px;border:1px solid var(--line);border-left:3px solid var(--brand);border-radius:14px;background:var(--mist);overflow-wrap:anywhere}
+.talk-final>h3{margin-bottom:5px;font-size:16px;letter-spacing:-.3px}
+.talk-final .talk-text{margin-top:10px}
+.talk-note{margin:14px 0 0;font-size:13px;line-height:1.5;color:var(--quiet);overflow-wrap:anywhere}
+.talk-note.is-review{display:grid;gap:2px;padding:9px 13px;border-radius:12px;background:var(--warn-bg);color:var(--warn-text)}
+.talk-note strong{margin:0;font-size:13px}
+.talk-dialog{width:min(500px,calc(100vw - 28px));max-height:86dvh;overflow:auto;overscroll-behavior:contain;padding:20px 22px;border:1px solid var(--line);border-radius:18px;background:var(--paper);color:var(--ink)}
+.talk-dialog::backdrop{background:#11182766}
+.talk-dialog form{display:grid;gap:14px;margin:0;background:none}
+.talk-dialog :is(h2,p){margin:0}
+.talk-dialog h2{font-size:19px;letter-spacing:-.4px}
+.talk-choices{display:flex;flex-wrap:wrap;gap:8px;min-width:0;margin:0;padding:0;border:0}
+.talk-choices legend,.talk-topic>span{padding:0;margin-bottom:6px;font-size:13px;font-weight:600;color:var(--quiet)}
+.talk-choices label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:2px 8px;flex:1 1 90px;min-height:44px;box-sizing:border-box;padding:8px 12px;border:1px solid var(--line);border-radius:12px;font-size:15px;color:var(--ink);cursor:pointer}
+.talk-choices[data-choice=talkStyle] label{flex-basis:190px;align-content:start}
+.talk-choices label:has(input:checked){border-color:var(--brand);background:var(--pill)}
+.talk-choices label:focus-within{outline:2px solid var(--brand);outline-offset:1px}
+.talk-choices input{width:16px;height:16px;margin:0;accent-color:var(--brand)}
+.talk-choices small{grid-column:2;font-size:12px;line-height:1.45;letter-spacing:0;text-transform:none;color:var(--quiet)}
+.talk-topic{display:grid}
+.talk-topic textarea{height:auto;min-height:76px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-size:16px;background:var(--mist);color:var(--ink)}
+.talk-dialog :is(.talk-level-note,.talk-quiet){font-size:12px;line-height:1.5;color:var(--quiet)}
+.talk-check{display:grid;gap:6px;padding:12px 14px;border-radius:12px;background:var(--mist);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.talk-check p{font-size:14px;color:var(--ink)}
+.talk-check button{justify-self:start;min-height:44px;background:var(--pill);color:var(--brand)}
+.talk-target span{white-space:pre-line}
+.talk-out{display:grid;gap:3px;margin:0;padding-left:18px;font-size:13px}
+.talk-check .talk-blocked,.talk-error{font-size:13px;line-height:1.5;color:var(--warn-text)}
+.talk-error:empty{display:none}
+.talk-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.talk-actions button{min-width:88px;min-height:44px;border-radius:10px;background:var(--bubble);color:#fff}
+.talk-actions button.light{background:var(--pill);color:var(--brand)}
+@media(max-width:580px){
+  .talk-turn{max-width:100%}
+  .talk-dialog{padding:18px}
+  .talk-actions button{flex:1}
 }

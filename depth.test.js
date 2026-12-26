@@ -106,9 +106,9 @@ test('표준은 위험 작업 외에 어려운 다중 파일 작업만 자동 �
 })
 
 test('작업 강도 3단계 프리셋 표와 표준 기본 동작 일치 확인',()=>{
-  assert.deepEqual(DEPTH_PRESETS.lean,{crossReview:false,effort:'low',strategy:'economy',fixPasses:'risky',discussMax:2})
-  assert.deepEqual(DEPTH_PRESETS.standard,{crossReview:false,effort:'auto',strategy:'balanced',fixPasses:1,discussMax:4})
-  assert.deepEqual(DEPTH_PRESETS.thorough,{crossReview:true,effort:'high',strategy:'quality',fixPasses:2,discussMax:4})
+  assert.deepEqual(DEPTH_PRESETS.lean,{crossReview:false,effort:'low',strategy:'economy',fixPasses:'risky',discussMax:2,talkRounds:2})
+  assert.deepEqual(DEPTH_PRESETS.standard,{crossReview:false,effort:'auto',strategy:'balanced',fixPasses:1,discussMax:4,talkRounds:3})
+  assert.deepEqual(DEPTH_PRESETS.thorough,{crossReview:true,effort:'high',strategy:'quality',fixPasses:2,discussMax:4,talkRounds:4})
 
   assert.equal(maxFixPasses('lean',false),0)
   assert.equal(maxFixPasses('lean',true),1)
@@ -122,6 +122,8 @@ test('작업 강도 3단계 프리셋 표와 표준 기본 동작 일치 확인'
   assert.equal(depthBehavior('standard').discussMax,4)
   assert.equal(depthBehavior('thorough').discussMax,4)
   assert.equal(depthBehavior('custom').discussMax,4)
+  // Rounds of a Talk are separate from the number of AIs in a Discuss.
+  assert.deepEqual(['lean','standard','thorough','custom'].map(d=>depthBehavior(d).talkRounds),[2,3,4,3])
 
   // depth가 없는 이전 호출과 사용자 정의 설정은 저장된 강도와 전략을 계속 따른다.
   const normalPrompt='기능 구현해 줘'

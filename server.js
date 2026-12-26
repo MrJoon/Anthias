@@ -32,11 +32,11 @@ import {discover,providerStatus,verify} from './providers.js'
 import {categories,learn,recommend,classify,reactionTarget,REACTION_KINDS} from './public/routing.js'
 import {AUTH_PAUSED,AgentHealth,agents,run,exclusion,recentDialogue,sessionContext,sentChars,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
 import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock,autoReview,nonEditJob,readOnlyRequest,workLevel} from './public/planner.js'
-import {applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from './public/depth.js'
+import {DEPTHS,applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from './public/depth.js'
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
-import {TALK_QUOTA_REASON,critiqueTarget,filterTalkParticipants,isTalk,runTalk,talkBlock,talkOptions,talkQuotaCheck,talkSummary} from './talk.js'
+import {TALK_QUOTA_REASON,critiquePair,critiqueTarget,filterTalkParticipants,isTalk,runTalk,talkBlock,talkCalls,talkOptions,talkQuotaCheck,talkSeats,talkSummary,targetInfo} from './talk.js'
 import {createQueue,waiting} from './queue.js'
 import {RETRY_MS,alternativesFor,limitFor,limitedAgents,limitOf,pauseMessage,rejection,waitText} from './exhaustion.js'
 import {createRestart} from './restart.js'
@@ -759,7 +759,7 @@ function evaluateTalkOpinions(job,scope,{source=quota,now=Date.now(),ranked}={})
   const {eligible,excluded:talkExcluded}=filterTalkParticipants(pool,{
     talkStyle:'opinions',
     talkLevel:job.talkLevel||'auto',
-    calls:1,
+    calls:talkCalls({rounds:depthBehavior(job.depth??resolveDepth(settings)).talkRounds}),
     effectiveQuota:effective,
     jobs,
     exclude:job.id,
@@ -778,6 +778,26 @@ function evaluateTalkOpinions(job,scope,{source=quota,now=Date.now(),ranked}={})
     ?{error:'talk_quota',reason:talkQuotaMessage(excluded),excluded}
     :null
   return {eligible,talkExcluded,excluded,blocked}
+}
+// Who would take part if this Talk started now, from the balances already known. Creates and calls nothing.
+function talkPreview(request){
+  const job={...request,mode:'Talk',remote:false,projectId:viewId(),strategy:settings.routing.strategy}
+  const {discussMax,talkRounds}=depthBehavior(job.depth),critique=job.talkStyle==='critique'
+  const scope={remote:false,projectId:job.projectId}
+  const ranked=route({...scope,prompt:job.prompt,strategy:job.strategy},current()),pool=ranked.map(r=>r.name)
+  const found=critique?critiqueTarget(jobs,job):undefined
+  const {eligible,excluded}=critique?{eligible:[...new Set(critiquePair(pool,found?.agent))].filter(Boolean),excluded:[]}
+    :evaluateTalkOpinions(job,scope,{ranked})
+  // An AI the user switched off or kept out of assignment is no news, unless that applies to all of them.
+  const quiet=['disabled',...(settings.routing.auto?['policy']:[])]
+  const others=providers.filter(p=>!pool.includes(p.name)).map(p=>exclusionFor(job,p.name)).filter(e=>e&&!quiet.includes(e.reason))
+  return {
+    participants:critique?eligible:eligible.slice(0,talkSeats(discussMax)),
+    excluded:mergeJobExcluded(others,excluded).map(e=>({agent:e.name,reason:e.detail})),
+    calls:talkCalls({talkStyle:job.talkStyle,rounds:talkRounds}),
+    maxRounds:critique?1:talkRounds,
+    target:targetInfo(jobs,found)
+  }
 }
 const installedEnabled=()=>providers.filter(p=>p.installed&&settings.enabled[p.name]!==false)
 function limitScope(job,scope={}){
@@ -1004,7 +1024,7 @@ function guidanceFor({remote,requester,access,owner}){
     if(named?!permitted(scope,false).includes(mode):permitted(scope).length<(mode==='Review'?2:1))return false
     // A new request looks for the answer to review again, so an older target does not count.
     if(mode==='Talk'&&talkBlock({talkStyle:job.talkStyle,talkTarget:critiqueTarget(jobs,{projectId:viewId(),session:job.session})},talkers(scope)))return false
-    if(mode==='Talk'&&!queued&&isTalkOpinions(job)&&evaluateTalkOpinions({...job,id:undefined,projectId:scope.projectId,ignoreReserve:scope.ignoreReserve},scope).blocked)return false
+    if(mode==='Talk'&&!queued&&isTalkOpinions(job)&&evaluateTalkOpinions({...job,id:undefined,depth:undefined,projectId:scope.projectId,ignoreReserve:scope.ignoreReserve},scope).blocked)return false
     if(approval)return scoped().filter(j=>j.status===pending).length<5
     return queued||!(remote&&reason)&&usable(mode,scope)
   }
@@ -1042,7 +1062,7 @@ function history(remote,includeChat=false,viewer={remote}){
       const remoteRouting=routing?{name:routing.name,reason:typeof routing.reason==='string'?routing.reason.replace(/^사용자 (?:우선순위 \d+ \/ 5|순서 \d+순위)/,'사용자 우선순위'):'',...(routing.resetsSoon?{resetsSoon:true}:{}),...(routing.level?{level:routing.level}:{})}:undefined
       // What the AIs said in a Talk is conversation, so its step texts stay on this computer and owner devices.
       return {...j,guidance:guide(job),...(job.status==='대기열'&&job.limitWait?{waiting:waiting(jobs,job),waitingText:waitText(job.limitWait)}:{}),...(validation?{validation:remoteValidation(validation)}:{}),...(remoteRouting?{routing:remoteRouting}:{}),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
-        steps:steps.map(({rating,handoff,...s})=>({...s,...(handoff?{handoff:{from:handoff.from,reason:handoff.reason,...(handoff.repair?{repair:true}:{})}}:{}),text:s.status==='완료'&&!isTalk(job)?s.text?.replaceAll(homedir(),'~'):''}))}
+        steps:steps.map(({rating,handoff,stance,...s})=>({...s,...(handoff?{handoff:{from:handoff.from,reason:handoff.reason,...(handoff.repair?{repair:true}:{})}}:{}),text:s.status==='완료'&&!isTalk(job)?s.text?.replaceAll(homedir(),'~'):''}))}
     }
     if(job.status==='대기열')return {...row,guidance:null,waiting:waiting(jobs,job),...(job.limitWait?{waitingText:waitText(job.limitWait)}:{})}
     const owner=job.status===pending&&approvableSession(job)
@@ -1396,7 +1416,8 @@ async function start(job,controller,ticket){
         if(!spendable||!reserveAllows(effective,reserve,now)){
           const entry=spendable&&heldEntry(name,effective,reserve,now)
           if(entry)addHeld(job,[entry])
-          else if(!ran.has(name))addExcluded(job,[exclusionFor(job,name,{source:measured,reserve})])
+          // A Talk calls the same AI again each round, so having run once does not mean it still takes part.
+          else if(!ran.has(name)||isTalkOpinions(job))addExcluded(job,[exclusionFor(job,name,{source:measured,reserve})])
           return {ok:false,policy:true,limited:true,text:'보존 한도 도달 또는 잔여량 미확인'}
         }
         if(isTalkOpinions(job)){
@@ -1453,7 +1474,10 @@ async function start(job,controller,ticket){
       job.rounds=1
       job.status=await runTalk(job,save,pool,call,health,{signal:controller.signal,context,over:()=>over(job),stats:learn(jobs),
         target:job.talkTarget&&jobs.find(j=>j.id===job.talkTarget.id),
-        maxParticipants:depthPolicy.discussMax})
+        maxParticipants:depthPolicy.discussMax,
+        maxRounds:depthPolicy.talkRounds,
+        preferredSynthesizer:job.defaultLlm||settings.mainChat?.name,
+        exclusion:name=>exclusionFor(job,name)})
       return
     }
     const recover=async()=>{
@@ -1663,7 +1687,7 @@ async function start(job,controller,ticket){
         const final=(job.mode==='Discuss'&&done.findLast(s=>s.role==='합의'))||done.findLast(s=>!['검토','재검토'].includes(s.role))||done.at(-1)
         const verdicts=job.quality?.evidence?.verdicts||[]
         const memRemote=!!job.remote&&!(shareDirectChat&&job.directRequest)
-        // A Talk reaches no conclusion, so one line about the opinions stands in for the last one.
+        // A completed Talk records only its "## 합의" summary, or a non-conclusion line when there is none.
         const reply=isTalk(job)?talkSummary(job):final?.text
         if(reply)sessionMemory.recordTurn({projectId:job.projectId,session:job.session,remote:memRemote,source:job.source||(job.remote?'remote':'web'),
           prompt:job.prompt,reply,agents:[...new Set(done.map(s=>s.name))],mode:job.mode,
@@ -2632,6 +2656,14 @@ function handler(external){
       }else return reply(400)
       center.log(viewId(),device?.name||'PC',body.action,job.id)
       return reply(200)
+    }
+    if(!remote&&req.url==='/talk/preview'){
+      const {prompt='',session='기본',depth=resolveDepth(settings)}=body
+      const options=talkOptions({...body,mode:'Talk'})
+      if(options.refused)return reply(400,options.refused)
+      if(typeof prompt!=='string'||prompt.length>4000||typeof session!=='string'||!session.trim()||session.length>60||
+        ![...DEPTHS,'custom'].includes(depth))return reply(400)
+      return reply(200,talkPreview({...options.fields,prompt:prompt.trim(),session:session.trim(),depth}))
     }
     if(req.url!=='/jobs') return reply(404)
     // Recheck after reading the body in case the key was revoked during upload.

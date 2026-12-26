@@ -443,7 +443,57 @@ Object.assign(en,{
   '토의 방식은 opinions 또는 critique여야 합니다.':'The Talk style must be opinions or critique.',
   '토의 수준은 auto, light, balanced, deep 중 하나여야 합니다.':'The Talk level must be auto, light, balanced or deep.',
   'AI별 지정은 {AI 이름: {model, effort}} 형식이어야 합니다.':'Per-AI choices must use the form {AI name: {model, effort}}.',
-  'AI별 지정에 알 수 없는 AI가 있습니다.':'The per-AI choices include an unknown AI.'
+  'AI별 지정에 알 수 없는 AI가 있습니다.':'The per-AI choices include an unknown AI.',
+  '합의 정리':'Consensus summary',
+  '합의 정리에 실패해 개별 의견만 남았습니다.':'The consensus summary failed, so only the separate statements are available.',
+  '독립 의견':'Independent opinions',
+  '동의':'Agrees',
+  '이견':'Disagrees',
+  '발언 중…':'Speaking…',
+  '합의를 정리하고 있습니다…':'Summing up the consensus…',
+  '다음 발언을 준비하고 있습니다…':'Preparing the next statement…',
+  '토의를 준비하고 있습니다…':'Preparing the Talk…',
+  '빈 답변':'Empty answer',
+  '이후 토의에서 빠졌습니다.':'Left the rest of the Talk.',
+  '덧붙인 말이 없습니다.':'Nothing further to add.',
+  '발언 내용은 이 컴퓨터나 소유자 기기에서만 볼 수 있습니다.':'Statements can only be read on the host computer or an owner device.',
+  '토의 시작':'Start a Talk',
+  '방식':'Style',
+  '자유 토의':'Open discussion',
+  '여러 AI가 의견을 주고받은 뒤 합의를 정리합니다.':'Several AIs exchange views, then one sums up the consensus.',
+  '이 대화의 앞 답변을 비판하고 고쳐 씁니다.':'Challenges the previous answer in this conversation and revises it.',
+  '수준':'Level',
+  '가볍게':'Light',
+  '깊게':'Deep',
+  '수준이 높을수록 상위 모델과 강한 추론을 쓰고 사용량이 늘어납니다.':'Higher levels use stronger models and more reasoning, and more of your quota.',
+  '주제':'Topic',
+  '집중해서 볼 점 (선택)':'What to focus on (optional)',
+  '예: 새 기능 이름을 어떻게 정할까':'Example: What should we call the new feature?',
+  '앞 답변의 허점과 빠진 고려를 검토해 줘.':'Review the previous answer for weak points and anything it missed.',
+  '주제를 입력하세요.':'Enter a topic.',
+  '토의할 주제를 함께 적어 주세요. 예: /토의 새 기능 이름을 어떻게 정할까':'Add a topic after the command. Example: /토의 What should we call the new feature?',
+  '토의에서는 @uploads를 쓸 수 없습니다. 내용을 직접 적어 주세요.':'A Talk cannot use @uploads. Write out the content instead.',
+  '첨부한 파일은 토의에 전달되지 않고 입력창에 남습니다.':'Attached files are not sent to the Talk and stay in the message box.',
+  '참여할 AI를 확인하고 있습니다…':'Checking which AIs can take part…',
+  '참여할 AI를 확인하지 못했습니다.':'Could not check which AIs can take part.',
+  '참여 AI':'Participants',
+  '이번에 빠지는 AI':'Left out this time',
+  '자동 배정 꺼짐':'Automatic assignment is off',
+  '자동 배정에서 제외':'Excluded from automatic routing',
+  '원격 작업에서 제외':'Excluded from remote tasks',
+  '예약·대기열 작업에서 제외':'Excluded from queued or scheduled tasks',
+  '작업 중단 또는 예산 도달':'Task stopped or budget reached',
+  '토의 참여 기준 미달':'Below the Talk participation threshold',
+  '검토 대상':'Answer to review',
+  '대화 답변':'Chat answer',
+  '토의 합의':'Talk consensus',
+  '작업 답변':'Task answer',
+  '앞 답변':'Previous answer',
+  'AI가 1개라 비판과 수정 답변을 모두 맡습니다.':'With only one AI, it writes both the critique and the revised answer.',
+  '이 대화에 검토할 답변이 없습니다. 대화나 토의, 작업 답변을 받은 뒤 다시 시작하세요.':'This conversation has no answer to review. Get an answer from a chat, Talk or task first, then try again.',
+  '지금 참여할 수 있는 AI가 없습니다.':'No AI can take part right now.',
+  '참여할 AI가 2개보다 적어 자유 토의를 시작할 수 없습니다. 적대적 검토를 선택해 보세요.':'Fewer than two AIs can take part, so an open discussion cannot start. Try an adversarial review instead.',
+  '차례가 되면 시작하며, 참여할 AI는 그때 다시 확인합니다.':'It starts when its turn comes, and checks then which AIs can take part.'
 })
 const contextDecisionEn={'주제 전환':'New topic','이어가기':'Continued','일반':'Standard'}
 const stepReasonEn={
@@ -533,6 +583,10 @@ function translateTalkQuota(value){
   return `Fewer than two AIs have enough quota for this Talk. Left out: ${left}. Use an adversarial review (critique) instead.`
 }
 
+function missingAIs(list){
+  const missing=list?.replace(/\(([^()]*)\)/g,(_,r)=>' ('+(Object.hasOwn(missingReasonEn,r)?missingReasonEn[r]:translate(r))+')')
+  return missing?` Missing ${missing.includes('), ')?'AIs':'AI'}: ${missing}`:''
+}
 export function translate(value){
   if(typeof value!=='string')return value
   if(Object.hasOwn(en,value))return en[value]
@@ -542,10 +596,13 @@ export function translate(value){
   if((m=/^통합 충돌로 작업 폴더를 보존했습니다: ([\s\S]+?)(?: 외 (\d+)개)?$/.exec(value)))return 'Merge conflict. The task folders were kept: '+m[1].replace(/([(,] ?)레인 (\d+)(?= ‘|, 레인|\))/g,'$1lane $2')+(m[2]?' and '+m[2]+' more':'')
   // An earlier note may come first, so this runs before patterns that would swallow the whole line.
   if((m=/^(?:([\s\S]+) · )?의견이 (\S+) 1개만 모여 단독 의견입니다\.(?: 빠진 AI: ([^(),]+\([^()]*\)(?:, [^(),]+\([^()]*\))*))?$/.exec(value))){
-    const missing=m[3]?.replace(/\(([^()]*)\)/g,(_,r)=>' ('+(Object.hasOwn(missingReasonEn,r)?missingReasonEn[r]:translate(r))+')')
-    return (m[1]?translate(m[1])+' · ':'')+`Only ${m[2]} gave an opinion, so this is a single opinion.`+
-      (missing?` Missing ${missing.includes('), ')?'AIs':'AI'}: ${missing}`:'')
+    return (m[1]?translate(m[1])+' · ':'')+`Only ${m[2]} gave an opinion, so this is a single opinion.`+missingAIs(m[3])
   }
+  if((m=/^(?:([\s\S]+) · )?토의 도중 (?:(\S+) 1개만 남아|모든 AI가 빠져) 합의를 정리하지 않았습니다\.(?: 빠진 AI: ([^(),]+\([^()]*\)(?:, [^(),]+\([^()]*\))*))?$/.exec(value)))
+    return (m[1]?translate(m[1])+' · ':'')+(m[2]?`Only ${m[2]} was left during the Talk`:'Every AI left during the Talk')+', so no consensus was summed up.'+missingAIs(m[3])
+  if((m=/^(\d+)라운드$/.exec(value)))return 'Round '+m[1]
+  if((m=/^최대 (\d+)라운드까지 이야기하고, 모두 동의하면 일찍 끝냅니다\.$/.exec(value)))return `Runs up to ${m[1]} ${m[1]==='1'?'round':'rounds'} and ends early once everyone agrees.`
+  if((m=/^AI마다 최대 (\d+)번 호출합니다\.$/.exec(value)))return `Calls each AI up to ${m[1]} ${m[1]==='1'?'time':'times'}.`
   if((m=/^(\S+)에서 고를 수 없는 (모델|추론 강도)입니다\.$/.exec(value)))return `This ${m[2]==='모델'?'model':'effort level'} is not available for ${m[1]}.`
   if((m=/^레인 (\d+)$/.exec(value)))return 'Lane '+m[1]
   if((m=/^변경 파일 (\d+)개$/.exec(value)))return m[1]==='1'?'1 changed file':m[1]+' changed files'
@@ -686,7 +743,7 @@ export function mountLanguage(){
   }
   document.documentElement.lang='en'
   document.title='Anthias · Workspace'
-  const controls='#fresh>span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage,#firstRunGuide p,#firstRunGuide span,#firstRunGuide strong'
+  const controls='#fresh>span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage,#firstRunGuide p,#firstRunGuide span,#firstRunGuide strong,#talkStart span'
   const skip='[translate=no],[data-language],.quota-tasks,#messages .question,#messages .prose,#messages .usageItem,#threads,#threadList,#jobs,#timeline,#intro,pre,code,textarea,.prose,#repo,#quickRepo'
   function convert(node){
     if(node.nodeType===3){
