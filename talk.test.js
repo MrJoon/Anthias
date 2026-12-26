@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import {basename} from 'node:path'
 import {critiqueTarget,CRITIC,isTalk,REVISER,runTalk,SOLO_NOTE,talkBlock,talkOptions,talkSummary,TALK_ROLE} from './talk.js'
 import {efforts,models,plan,rivalModel,talkPlan} from './public/planner.js'
+import {translate} from './public/language.js'
 import {AgentHealth} from './runner.js'
 import {invocation} from './providers/index.js'
 import {failureGuidance} from './failure-guidance.js'
@@ -47,6 +48,15 @@ test('runTalk은 일부가 실패해도 남은 의견으로 끝내고 하나만 
   const one=talk({note:'앞선 안내'})
   assert.equal(await runTalk(one,()=>{},['Codex','Claude','Grok'],answer('Codex'),new AgentHealth()),'검토 필요')
   assert.equal(one.note,'앞선 안내 · 의견이 Codex 1개만 모여 단독 의견입니다. 빠진 AI: Claude(실패), Grok(한도 도달)')
+
+  // An AI short of the threshold was never asked, or was refused right before its call. It did not fail.
+  const short={name:'Grok',reason:'talk-quota',detail:'남은 양이 토의 예상 사용량 1%p보다 적음'}
+  for(const pool of [['Codex','Claude'],['Codex','Claude','Grok']]){
+    const job=talk({excluded:[short]})
+    assert.equal(await runTalk(job,()=>{},pool,answer('Codex'),new AgentHealth()),'검토 필요')
+    assert.equal(job.note,'의견이 Codex 1개만 모여 단독 의견입니다. 빠진 AI: Grok(토의 한도 부족), Claude(실패)')
+    assert.equal(translate(job.note),'Only Codex gave an opinion, so this is a single opinion. Missing AIs: Grok (not enough quota for the Talk), Claude (failed)')
+  }
 
   // With one AI invited, one opinion is all that was asked for.
   assert.equal(await runTalk(talk(),()=>{},['Codex'],answer('Codex'),new AgentHealth()),'완료')

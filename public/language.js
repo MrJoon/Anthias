@@ -357,6 +357,8 @@ Object.assign(en,{
   '일시정지 해제':'Pause lifted',
   '인증 실패로 일시정지':'Paused after sign-in failure',
   '한도 도달로 일시정지':'Paused after usage limit',
+  '사용 한도 소진':'Quota used up',
+  '진행 중인 작업의 예상 사용량을 빼면 남은 한도 없음':'No quota left after the estimated use of running tasks',
   '연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.':'Connection test failed. Check your CLI sign-in and plan.',
   '소유자 확인을 취소했습니다.':'Owner confirmation was cancelled.',
   '작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.':'Check the task status and uncommitted changes in the original repo. Changes cannot be applied if the repo changed after review.',
@@ -434,6 +436,9 @@ Object.assign(en,{
   '검토할 원래 답변을 찾을 수 없습니다.':'The original answer to review could not be found.',
   '이 대화에 검토할 AI 답변이 없습니다. 먼저 대화로 답변을 받은 뒤 다시 요청하세요.':'This conversation has no AI answer to review. Get an answer in chat first, then try again.',
   '토의에 참여할 수 있는 AI가 1개뿐이라 여러 의견을 받을 수 없습니다. 적대적 검토(critique)를 사용하세요.':'Only one AI can join the Talk, so it cannot collect several opinions. Use an adversarial review (critique) instead.',
+  '토의를 시작하지 못했습니다.':'The Talk did not start.',
+  '토의에서 제외':'Left out of the Talk',
+  '토의에 쓸 한도가 부족함':'Not enough quota for a Talk',
   '토의 방식과 모델 선택은 토의에서만 쓸 수 있습니다.':'Talk style and model choices can only be used in a Talk.',
   '토의 방식은 opinions 또는 critique여야 합니다.':'The Talk style must be opinions or critique.',
   '토의 수준은 auto, light, balanced, deep 중 하나여야 합니다.':'The Talk level must be auto, light, balanced or deep.',
@@ -471,6 +476,7 @@ const stepReasonEn={
 // Reasons shown in parentheses after each AI missing from a discussion.
 const missingReasonEn={
   '보존 한도':'quota reserve',
+  '토의 한도 부족':'not enough quota for the Talk',
   '한도 도달':'limit reached',
   '인증 필요':'sign-in required',
   '권한 거부':'permission denied',
@@ -515,10 +521,22 @@ function translateQuota(value){
   return null
 }
 
+// Why an AI was left out of a Talk, as talk.js writes it.
+const TALK_REFUSED=/^토의 참여 기준을 충족하는 AI가 2개 미만이라 여러 의견을 받을 수 없습니다\. 빠진 AI: (.+)\. 적대적 검토\(critique\)를 사용하세요\.$/
+function translateTalkQuota(value){
+  let m
+  if((m=/^토의 예상 사용량 (\d+(?:\.\d+)?)%p를 쓰면 보존 기준 아래로 내려감$/.exec(value)))return `An estimated ${m[1]} pp for this Talk would take it below its quota reserve`
+  if((m=/^남은 양이 토의 예상 사용량 (\d+(?:\.\d+)?)%p보다 적음$/.exec(value)))return `Less quota left than the estimated ${m[1]} pp for this Talk`
+  // A refused Talk. Any quota reason can be listed, not only the ones above.
+  if(!(m=TALK_REFUSED.exec(value)))return null
+  const left=m[1].replace(/\(([^()]*)\)/g,(_,why)=>` (${translate(why)})`)
+  return `Fewer than two AIs have enough quota for this Talk. Left out: ${left}. Use an adversarial review (critique) instead.`
+}
+
 export function translate(value){
   if(typeof value!=='string')return value
   if(Object.hasOwn(en,value))return en[value]
-  let m=translateQuota(value)
+  let m=translateQuota(value)??translateTalkQuota(value)
   if(m)return m
   // File names and lane titles are user content, so only the words around them change.
   if((m=/^통합 충돌로 작업 폴더를 보존했습니다: ([\s\S]+?)(?: 외 (\d+)개)?$/.exec(value)))return 'Merge conflict. The task folders were kept: '+m[1].replace(/([(,] ?)레인 (\d+)(?= ‘|, 레인|\))/g,'$1lane $2')+(m[2]?' and '+m[2]+' more':'')

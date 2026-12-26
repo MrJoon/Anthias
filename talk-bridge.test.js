@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {runBridge} from './bridge.mjs'
+import {filterTalkParticipants} from './talk.js'
 
 const id='11111111-2222-4333-8444-555555555555'
 const defaultTalkJob={
@@ -284,4 +285,36 @@ test('기존 모드의 요청 필드와 status 동작은 바뀌지 않는다',as
   assert.equal(withPicks.code,0,withPicks.err)
   assert.match(withPicks.out,/웹 화면에서 할 수 있는 일 · 다시 실행/)
   assert.doesNotMatch(withPicks.out,/다시 실행 예시/)
+})
+
+// Entries written by the real threshold check.
+const talkExcluded=()=>filterTalkParticipants(['Codex','Grok'],{reserve:{Codex:30,Grok:30},talkLevel:'deep',
+  quota:{Codex:{five:20,fiveResetAt:Date.now()+5*3600000},Grok:{}}}).excluded
+
+test('status는 토의 문턱으로 빠진 AI와 이유를 보존 제외와 구분해 보여 준다',async()=>{
+  const excluded=[...talkExcluded(),{name:'Claude',reason:'reserve',detail:'보존 한도 적용 중'}]
+  const res=await bridge(['status',id],{job:{...defaultTalkJob,excluded}})
+  assert.equal(res.code,0,res.err)
+  assert.deepEqual(res.out.split('\n').filter(line=>line.startsWith('빠진 AI')),[
+    '빠진 AI · Codex · 토의에서 제외 · 토의 예상 사용량 3%p를 쓰면 보존 기준 아래로 내려감',
+    '빠진 AI · Grok · 토의에서 제외 · 잔여량 미확인으로 보존 한도 적용',
+    '빠진 AI · Claude · 보존 한도로 이번 작업에서 제외',
+  ])
+  assert.deepEqual(JSON.parse((await bridge(['status',id,'--json'],{job:{...defaultTalkJob,excluded}})).out).excluded,excluded)
+
+  const older=await bridge(['status',id])
+  assert.equal(older.code,0,older.err)
+  assert.doesNotMatch(older.out,/빠진 AI/)
+  assert.equal('excluded' in JSON.parse((await bridge(['status',id,'--json'])).out),false)
+})
+
+test('참여자가 부족해 409를 받으면 서버의 이유와 critique 안내를 그대로 출력한다',async()=>{
+  const excluded=talkExcluded()
+  const reason=`토의 참여 기준을 충족하는 AI가 2개 미만이라 여러 의견을 받을 수 없습니다. 빠진 AI: ${excluded.map(e=>`${e.name}(${e.detail})`).join(', ')}. 적대적 검토(critique)를 사용하세요.`
+  for(const extra of [[],['--json']]){
+    const res=await bridge(['ask','--mode','Talk',...extra,'이름 규칙 토의'],{post:()=>Response.json({error:'talk_quota',reason,excluded},{status:409})})
+    assert.equal(res.code,1)
+    assert.equal(res.out,'')
+    assert.equal(res.err,reason+'\n')
+  }
 })

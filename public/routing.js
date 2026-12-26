@@ -486,6 +486,17 @@ function reserveWindows(q,reserve,now=Date.now()){
   return known
 }
 
+// Public view of each known quota window (five/week/plan) for one AI from its allowance-adjusted
+// quota object `q` and reserve setting. Reserve <= 0 yields floor 0 while still returning window data.
+export function quotaWindows(q,reserve=0,now=Date.now()){
+  return reserveWindows(q,reserve,now).map(({key,pct,resetMs,effective})=>({
+    window:key,
+    remaining:pct,
+    floor:effective,
+    resetMs
+  }))
+}
+
 // Representative effective reserve (%) for UI and hold notices: the effective reserve of
 // the known window with the smallest margin (remaining % - effective reserve), or R if none.
 // The window that binds: least room above its own floor. Its floor and what is left belong together.

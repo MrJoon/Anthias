@@ -319,9 +319,32 @@ When one AI makes both calls, the result is marked **Single-AI review (split rol
 
 A failed call is not retried with another AI. If the critique fails, the Talk ends as **Stopped**. If the critique arrives but the revised answer fails, it ends as **Needs review** and keeps only the critique.
 
+#### Quota needed to take part
+
+Only AIs with enough quota join a Talk that collects several opinions. Anthias checks this condition in each known five-hour, weekly and plan window, and an AI must meet it in all of them. An exact match is enough.
+
+`quota left ≥ time-scaled reserve + estimated use of this Talk`
+
+- **Quota left** — The balance after subtracting the [estimated use](#running-several-conversations-at-once) of other running and queued jobs.
+- **Time-scaled reserve** — The same value as “reserve now” under [Quota reserves](#quota-reserves). If the reserve is set to 0 or ignored with `--ignore-reserve`, this part is 0, but the estimated use is still checked.
+- **Estimated use of this Talk** — The per-call P75 × the expected number of calls × a level factor. With fewer than three records for a window, a call counts as 2 percentage points (pp) for five hours and 1 for weekly and plan. Several opinions take one call per AI. The factor is 1.5 for `deep`, 0.7 for `light` and 1 for the others.
+- **Unknown balance** — If no window is known, an AI with a reserve is left out and an AI whose reserve is 0 takes part.
+
+For example, with a reserve of 10% now and fewer than three records, an AI needs 12% left in the five-hour window. `deep` needs 13% and `light` 11.4%.
+
+Task details and `bridge.mjs status` show who was left out and why. `status` prints the line in Korean.
+
+> Codex · Left out of the Talk · An estimated 2 pp for this Talk would take it below its quota reserve
+
+With a reserve of 0, the reason reads “Less quota left than the estimated 2 pp for this Talk”.
+
+If fewer than two AIs remain once those short of quota are left out, the Talk does not start. The request is refused with a 409 that says who was left out and why and suggests an adversarial review. A queued Talk is checked when it starts; with fewer than two AIs, it ends as **Stopped** with the same reason and calls no AI.
+
+An adversarial review skips this condition and follows only the usual quota reserve rules.
+
 #### With only one AI
 
-If only one AI can take part, you can only run an adversarial review. A request for several opinions is refused with a 409 and the reason. The count covers AIs that are signed in, turned on in Settings and allowed by the routing policy. An AI that has used up its limit still counts, because the subscription exists, but it does not take part in that Talk.
+If only one AI can take part, you can only run an adversarial review. A request for several opinions is refused with a 409 and the reason. The count covers AIs that are signed in, turned on in Settings and allowed by the routing policy. An AI that has used up its limit still counts, because the subscription exists, but it does not take part in that Talk. If that leaves fewer than two AIs, the request is refused for [lack of quota](#quota-needed-to-take-part).
 
 #### Models and reasoning effort
 
@@ -382,7 +405,7 @@ node bridge.mjs status <task ID>
 
 #### Rules for both styles
 
-- **Quota reserves** — An AI held back by its [quota reserve](#quota-reserves) is left out, as in any other task.
+- **Quota reserves** — An AI held back by its [quota reserve](#quota-reserves) is left out, as in any other task. Several opinions also need [enough quota to take part](#quota-needed-to-take-part).
 - **How several opinions end** — With two or more opinions it ends as **Done**. If only one comes back because other AIs were missing, it ends as **Needs review** and lists the missing AIs and their reasons. With none, it ends as **Stopped**.
 - **Session memory** — Only a Talk that ends as **Done** leaves a one-line summary, which starts with “토의 의견(합의 아님)” (opinions, not a consensus) or “적대적 검토(합의 아님)” (adversarial review, not a consensus). One that was stopped or ended as **Needs review** leaves nothing, and what was said is never saved as a decision.
 - **Where it is left out** — Routing records, [reaction reading](#reading-reactions-from-conversation), task alerts through Slack and other webhooks, and shared project memory. Phone push, which carries only the status, and alerts that an AI reached its limit are still sent.
@@ -479,7 +502,7 @@ If quota keeps a request from starting, `ask` prints the reason, when the AI can
 
 - **Running or queued** — It shows the `wait` command.
 - **Failed or stopped** — It shows the reason. If the terminal can send the same request again, it shows a sample `ask` command where you replace `<기존 요청 내용>` with your request. Actions the terminal cannot do, such as continuing or testing a connection, and retries of tasks with attachments or a budget are listed as things to do on the web.
-- **When AIs were skipped** — For each AI skipped due to a quota reserve, expired sign-in, exhausted quota, pause, recent permission denial, being turned off or a routing policy exclusion, `status` prints one line (`빠진 AI · …`) with the reason and next step. When a usage-limit pause has a known cause window, it shows the window and end time (or `재확인 필요` while rechecking); when a reset or resume time falls on another day, it includes the date. [Reasons and next steps](#reasons-an-ai-was-skipped)
+- **When AIs were skipped** — For each AI skipped due to a quota reserve, expired sign-in, exhausted quota, pause, too little quota for a Talk, recent permission denial, being turned off or a routing policy exclusion, `status` prints one line (`빠진 AI · …`) with the reason and next step. When a usage-limit pause has a known cause window, it shows the window and end time (or `재확인 필요` while rechecking); when a reset or resume time falls on another day, it includes the date. [Reasons and next steps](#reasons-an-ai-was-skipped)
 
 With `--json`, the reason is in `guidance.reason`, the next command in `command`, the web actions in `webActions`, and skipped AIs in `excluded` (with quota reserve numbers in `held`).
 
@@ -595,7 +618,7 @@ With 60% and 20% quota left, two AIs have targets of 75% and 25%. If the first A
 For example, with 24% of the weekly quota left and an estimated 1 percentage point for this call, the projected balance is 23%. That clears the weekly reserve 12 hours before the reset but falls short 6 days before it.
 
 - **Each limit separately** — Anthias subtracts the [estimated use](#running-several-conversations-at-once) of other running and queued jobs, then deducts the estimate for the upcoming call once, just before the call. The projected balance must exceed the current reserve in every known window. Anthias skips the AI if any projected balance is at or below its reserve or if no balance is known.
-- **Estimate for this call** — For each past record for the same AI and quota window, Anthias divides the drop in remaining quota by the number of calls to that AI. It uses the 75th percentile (P75) of those per-call drops. With fewer than three valid records for a window, it uses 2 percentage points for the five-hour window and 1 for weekly and plan windows. If actual use exceeds the estimate, the balance can fall below the reserve during the task.
+- **Estimate for this call** — For each past record for the same AI and quota window, Anthias divides the drop in remaining quota by the number of calls to that AI. It uses the 75th percentile (P75) of those per-call drops. With fewer than three valid records for a window, it uses 2 percentage points for the five-hour window and 1 for weekly and plan windows. For Grok, the change in its plan balance before and after a task is the record for the plan window. Readings mixed up by a reset during the task or by another task running at the same time are not recorded. If actual use exceeds the estimate, the balance can fall below the reserve during the task.
 - **Unknown reset time** — If the reset time is missing or already past, the full setting applies.
 - **Fallback** — **Fallback reserve on failure** is calculated the same way.
 - **Per-task minimum** — The **Minimum quota (%)** you set for an autonomous task applies exactly as entered, whatever time is left. If the AI also has a reserve, both conditions must be met.
@@ -637,7 +660,7 @@ The notice appears only with task results (below the chat answer and in task det
 
 #### Reasons an AI was skipped
 
-When an installed AI is left out of automatic routing, Multi-LLM Discuss or a fallback, one line per AI shows the reason and next step below the chat answer, in task details and in `node bridge.mjs status`.
+When an installed AI is left out of automatic routing, Multi-LLM Discuss, a Talk or a fallback, one line per AI shows the reason and next step below the chat answer, in task details and in `node bridge.mjs status`.
 
 | Reason | Example | Meaning and what to do |
 |---|---|---|
@@ -645,11 +668,12 @@ When an installed AI is left out of automatic routing, Multi-LLM Discuss or a fa
 | **Sign-in expired** | `Claude · Sign-in expired · Test connection in Settings → AI tools` (on the web, includes `Resumes HH:MM` when paused after a sign-in failure) | Sign-in expired, connection needs verification or the AI is paused after a sign-in failure. Sign in to that CLI again on the host computer, then run **Test connection** in **Settings → AI tools**. Codex has no connection test, so click **Check again**. [Details](#use-an-ai-again-after-signing-in) |
 | **Exhausted** | `Codex · Exhausted · Weekly limit · until Dec 27, 07:01` or `Codex · Exhausted · Resets 09:05` (reset time omitted when unknown) | Five-hour, weekly or plan quota is 0%, or reaches 0% after subtracting estimated use of running tasks. It becomes eligible again once every exhausted window resets and a fresh reading confirms recovery. If usage could not be read after the reset, you may first need to [recover it with a connection test](#when-a-reset-has-passed-but-usage-was-not-read); until then this notice shows **Sign-in expired**. |
 | **Paused** | `Codex · Paused · Weekly limit · until Dec 27, 07:01`, `Gemini · Paused · 5-hour limit · recheck needed` (or `Grok · Paused · Resumes 14:30` when the cause window is unknown) | Paused after a rate-limit response during a run. When an immediate recheck finds a window at 0%, the pause lasts until that window resets and lifts only when a fresh reading confirms recovery. Otherwise (check failed, unsupported, no reset time, or remaining quota above 0%), it stays at 15 minutes and ends automatically. Passing a connection test does not end it early. [Details](#when-an-ai-is-paused-after-a-usage-limit) |
+| **Left out of the Talk** | `Codex · Left out of the Talk · An estimated 2 pp for this Talk would take it below its quota reserve` | The AI lacks the [quota needed](#quota-needed-to-take-part) for a Talk that collects several opinions. Ask again after its quota resets, or use `--talk-level light` or an adversarial review. **Rerun ignoring reserve** does not appear for this reason. |
 | **Permission denial** | `Grok · Deprioritized after recent permission denial` | A tool permission was recently denied for this role in the same project, so other candidates are favored for up to 15 minutes. Clears if no other AI is available or once it succeeds in that role. |
 | **Off** | `Gemini · Off · Turn on in Settings` | The AI is turned off in **Settings → AI tools**. Turn it back on in Settings to include it again. |
 | **Routing policy** | `Claude · Excluded by routing policy · Check routing policy in Settings` | Automatic routing is off, or the AI is excluded from Auto, remote or queued/scheduled work under **Settings → Advanced → Routing & review details**. Update your routing policy there if needed. |
 
-- **One most decisive reason per AI** — When multiple reasons apply to the same AI, Anthias keeps only the most decisive one, in this order: **Off → Excluded by routing policy → Sign-in expired → Exhausted → Paused → Quota reserve → Deprioritized after recent permission denial**. If an AI ends up running via fallback or recovery, it is removed from the list.
+- **One most decisive reason per AI** — When multiple reasons apply to the same AI, Anthias keeps only the most decisive one, in this order: **Off → Excluded by routing policy → Sign-in expired → Exhausted → Paused → Quota reserve → Left out of the Talk → Deprioritized after recent permission denial**. If an AI ends up running via fallback or recovery, it is removed from the list.
 - **Not recorded when you choose an AI directly** — Tasks assigned to a specific AI by name do not record skipped AIs. In light chat, exclusions are recorded only when the default AI had to be replaced because it was paused or exhausted.
 - **Existing reserve notice and compatibility preserved** — The reserve notice text and **Rerun ignoring reserve** button work as before, and older tasks that only saved `held` continue to display.
 
@@ -900,6 +924,8 @@ A remote device sees a [reaction](#check-and-correct-a-reaction) and its correct
 | Collaborator devices, temporary keys, and webhook sign-ins such as Slack | Refused with a 409 | Hidden |
 
 - **When it is refused** — The message is **A Talk can only be started from the host computer or an owner device.** It is not filed as an approval request either. The server checks this before it reads `talkStyle`, `talkLevel` or `talkPicks`, so no choice of style or model gets around it. `ask --mode Talk` on a remote address is refused in the same way unless it uses an owner device's key.
+- **When quota is short** — If fewer than two AIs have the [quota needed to take part](#quota-needed-to-take-part), a request from an owner device is refused with a 409 as well. It shows who was left out, why, and the suggestion to use an adversarial review. `ask` on a remote address prints the same reason to stderr and ends with exit code `1`.
+- **AIs left out of a Talk** — Any device that can see the task also sees who was left out and the reason, such as **Left out of the Talk · An estimated 2 pp for this Talk would take it below its quota reserve**.
 - **What is hidden** — The text of opinions, critiques and revised answers, whether the Talk is running or finished, and which earlier task an adversarial review looked at. The request, the participating AIs, the status, the Talk style, the chosen level and per-AI picks, the model and effort of each turn, and the **Single-AI review (split roles)** mark appear as in any other task.
 - **Session memory** — The one-line summary a Talk leaves goes only into the memory that the host computer and owner devices see.
 

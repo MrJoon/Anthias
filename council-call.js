@@ -11,7 +11,7 @@ export function excerpt(text,n,escapeTags=/<\/(round-[12])/gi){
 }
 
 // Short fixed labels only: raw CLI output and saved setting values never reach the note.
-const EXCLUDED_LABEL={auth:'인증 필요',exhausted:'한도 도달',paused:'한도 도달',reserve:'보존 한도',denied:'권한 거부'}
+const EXCLUDED_LABEL={auth:'인증 필요',exhausted:'한도 도달',paused:'한도 도달',reserve:'보존 한도','talk-quota':'토의 한도 부족',denied:'권한 거부'}
 const FAILED='실패'
 const failedLabel=step=>['한도 도달','인증 필요'].includes(step.status)?step.status:step.reason==='응답 시간 초과'?'시간 초과':FAILED
 
@@ -22,9 +22,10 @@ export function missingOpinions(job,paused,failedSteps,answered){
   const missing=new Map()
   for(const {name,reason} of excluded)missing.set(name,Object.hasOwn(EXCLUDED_LABEL,reason)?EXCLUDED_LABEL[reason]:FAILED)
   for(const [name,reason] of paused||[])if(!missing.has(name))missing.set(name,reason==='인증 필요'?reason:'한도 도달')
-  // The failed call is the latest news, but a call refused by the reserve only reports a reached limit.
+  // The failed call is the latest news, but a call refused by the reserve or the Talk threshold only
+  // reports a reached limit.
   for(const step of failedSteps||[])
-    if(missing.get(step.name)!==EXCLUDED_LABEL.reserve)missing.set(step.name,failedLabel(step))
+    if(![EXCLUDED_LABEL.reserve,EXCLUDED_LABEL['talk-quota']].includes(missing.get(step.name)))missing.set(step.name,failedLabel(step))
   if(Array.isArray(answered)||answered instanceof Set){
     for(const name of answered)missing.delete(name)
   }else if(answered!=null){

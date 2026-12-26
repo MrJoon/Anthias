@@ -3,16 +3,16 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
-import {finalStep,isFinalAnswer,modeLabel,rerunWithoutReservePayload,retryJobPayload,specification,stepTitle} from './public/detail.js'
+import {excludedLine,excludedLines,finalStep,hasReserveExclusion,isFinalAnswer,modeLabel,rerunWithoutReservePayload,retryJobPayload,specification,stepTitle,talkRefusal} from './public/detail.js'
 import {translate} from './public/language.js'
-import {CRITIC,REVISER,SOLO_NOTE,TALK_ROLE,talkBlock,talkOptions} from './talk.js'
+import {CRITIC,REVISER,SOLO_NOTE,TALK_ROLE,filterTalkParticipants,talkBlock,talkOptions} from './talk.js'
 
 const HTML=readFileSync('public/index.html','utf8')
 const HANGUL=/[가-힣]/
 let bootSeq=0
 
 // Loads the real page script on a mocked server state and returns the detail card of the only task.
-async function card(t,job,lang='ko'){
+async function card(t,job,lang='ko',onJob=()=>Response.json({})){
   const {window}=new JSDOM(HTML,{url:'http://localhost:4317/'})
   window.localStorage.setItem('anthias.intro.v1','done')
   window.localStorage.setItem('anthias.language',lang)
@@ -28,7 +28,7 @@ async function card(t,job,lang='ko'){
     window,document:window.document,Option:window.Option,Node:window.Node,
     localStorage:window.localStorage,sessionStorage:window.sessionStorage,
     MutationObserver:window.MutationObserver,setInterval:()=>0,
-    fetch:async(url,init={})=>Response.json(init.method==='POST'?{}:state)
+    fetch:async(url,init={})=>init.method!=='POST'?Response.json(state):url==='/jobs'?onJob(JSON.parse(init.body)):Response.json({})
   }
   const old=Object.keys(bindings).map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)])
   for(const [k,value] of Object.entries(bindings))Object.defineProperty(globalThis,k,{configurable:true,writable:true,value})
@@ -145,4 +145,84 @@ test('서버가 보내는 토의 오류와 안내에는 모두 영어 번역이 
   assert.ok(written.length>=7)
   for(const text of [...reasons,...notes,...written,CRITIC,REVISER,TALK_ROLE+' 중','CLI 기본값','토의 · 적대적 검토'])assert.doesNotMatch(translate(text),HANGUL,text)
   assert.equal(translate(notes.join(' · ')),notes.map(translate).join(' · '))
+})
+
+const translateFor=(lang,text)=>lang==='en'?translate(text):text
+// Entries written by the real threshold check, so a change of its wording or fields shows up here.
+const DAY=86400000
+const leftOut=(reserve,quota)=>filterTalkParticipants(Object.keys(quota),{reserve,quota}).excluded
+const shortOnQuota=()=>leftOut({Codex:30,Grok:30},{Codex:{week:10,weekResetAt:Date.now()+6*DAY},Grok:{}})
+const quotaRefusal=excluded=>({error:'talk_quota',excluded,
+  reason:`토의 참여 기준을 충족하는 AI가 2개 미만이라 여러 의견을 받을 수 없습니다. 빠진 AI: ${excluded.map(e=>`${e.name}(${e.detail})`).join(', ')}. 적대적 검토(critique)를 사용하세요.`})
+
+test('토의 문턱으로 빠진 AI는 보존 제외와 구분하고 숫자가 바뀌어도 영어로 나온다',()=>{
+  const [codex,grok]=shortOnQuota(),[empty]=leftOut({},{Codex:{five:1.5}})
+  const level=filterTalkParticipants(['Codex'],{quota:{Codex:{five:1}},talkLevel:'light'}).excluded[0]
+  for(const [entry,ko,en] of [
+    [codex,'Codex · 토의에서 제외 · 토의 예상 사용량 1%p를 쓰면 보존 기준 아래로 내려감','Codex · Left out of the Talk · An estimated 1 pp for this Talk would take it below its quota reserve'],
+    [grok,'Grok · 토의에서 제외 · 잔여량 미확인으로 보존 한도 적용','Grok · Left out of the Talk · Quota reserve active (quota unknown)'],
+    [empty,'Codex · 토의에서 제외 · 남은 양이 토의 예상 사용량 2%p보다 적음','Codex · Left out of the Talk · Less quota left than the estimated 2 pp for this Talk'],
+    [level,'Codex · 토의에서 제외 · 남은 양이 토의 예상 사용량 1.4%p보다 적음','Codex · Left out of the Talk · Less quota left than the estimated 1.4 pp for this Talk'],
+    [{name:'Grok',reason:'talk-quota'},'Grok · 토의에서 제외 · 토의에 쓸 한도가 부족함','Grok · Left out of the Talk · Not enough quota for a Talk'],
+  ]){
+    assert.equal(excludedLine(entry),ko)
+    assert.equal(translate(ko),en)
+  }
+  // Only a saved reserve offers to run again without it.
+  assert.equal(hasReserveExclusion({excluded:[codex]}),false)
+  assert.equal(hasReserveExclusion({excluded:[codex,{name:'Grok',reason:'reserve'}]}),true)
+  assert.deepEqual(excludedLines({mode:'Talk'}),[])
+})
+
+test('작업 상세에 토의에서 빠진 AI와 이유를 글자로만 표시하고 없는 작업에는 안내가 없다',async t=>{
+  const steps=[step('Codex')],[quota]=shortOnQuota()
+  for(const [lang,label] of [['ko','토의에서 제외'],['en','Left out of the Talk']])await t.test(lang,async t=>{
+    const unsafe={name:'Grok',reason:'talk-quota',detail:'<img src=x onerror=alert(1)>'}
+    const root=await card(t,talk(steps,{excluded:[quota,unsafe]}),lang)
+    const lines=texts(root,'.held-line')
+    assert.deepEqual(lines,[translateFor(lang,excludedLine(quota)),`Grok · ${label} · <img src=x onerror=alert(1)>`])
+    assert.equal(root.querySelector('.held-notice img'),null)
+    assert.equal(root.querySelector('.held-rerun'),null)
+    assert.equal(root.querySelector('.held-line').dataset.reason,'talk-quota')
+  })
+  await t.test('이전 작업',async t=>assert.equal((await card(t,talk(steps))).querySelector('.held-notice'),null))
+})
+
+test('토의를 시작하지 못하면 화면에 이유와 critique 안내가 남는다',async t=>{
+  const answer=quotaRefusal(shortOnQuota())
+  for(const lang of ['ko','en'])await t.test(lang,async t=>{
+    const sent=[]
+    const root=await card(t,talk([],{status:'중단',guidance:{reason:'중단됨',actions:['retry']}}),lang,body=>{
+      sent.push(body)
+      return Response.json(answer,{status:409})
+    })
+    const el=id=>root.ownerDocument.querySelector(id)
+    root.querySelector('[data-action=retry]').click()
+    for(let i=0;i<100&&el('#limitNotice').hidden;i++)await delay(10)
+    assert.equal(sent.length,1)
+    assert.equal(sent[0].mode,'Talk')
+    assert.equal(el('#limitNotice').hidden,false)
+    assert.equal(el('#limitTitle').textContent,translateFor(lang,'토의를 시작하지 못했습니다.'))
+    assert.deepEqual(texts(el('#limitLines'),'li'),[translateFor(lang,answer.reason)])
+    if(lang==='en')assert.doesNotMatch(el('#limitText').textContent.replace(sent[0].prompt,''),HANGUL)
+    // Another AI or a later start would not make this Talk possible.
+    for(const id of ['#limitAlternative','#limitSwitch','#limitReserve'])assert.equal(el(id).hidden,true)
+    assert.equal(el('#error').textContent,'')
+  })
+})
+
+test('거절 문장은 숫자와 AI에 맞춰 영어로 바뀌고 문장에 없는 AI만 따로 알린다',()=>{
+  const excluded=shortOnQuota(),{reason}=quotaRefusal(excluded)
+  assert.equal(translate(reason),'Fewer than two AIs have enough quota for this Talk. Left out: '+
+    'Codex (An estimated 1 pp for this Talk would take it below its quota reserve), Grok (Quota reserve active (quota unknown)). '+
+    'Use an adversarial review (critique) instead.')
+  // AIs left out for another quota reason are listed too.
+  assert.equal(translate(quotaRefusal([{name:'Gemini',detail:'보존 한도 적용 중'},{name:'Claude',detail:'사용 한도 소진'},
+    {name:'Grok',detail:'진행 중인 작업의 예상 사용량을 빼면 남은 한도 없음'}]).reason),'Fewer than two AIs have enough quota for this Talk. Left out: '+
+    'Gemini (Quota reserve active), Claude (Quota used up), Grok (No quota left after the estimated use of running tasks). Use an adversarial review (critique) instead.')
+
+  assert.deepEqual(talkRefusal({reason,excluded}).lines,[reason])
+  assert.deepEqual(talkRefusal({reason:'시작할 수 없습니다.',excluded:[...excluded,null,{}]}).lines,['시작할 수 없습니다.',...excluded.map(e=>excludedLine(e))])
+  assert.deepEqual(talkRefusal(talkBlock({talkStyle:'opinions'},['Codex'])).lines,[talkBlock({talkStyle:'opinions'},['Codex']).reason])
+  for(const answer of [undefined,{},{reason:' ',excluded:'x'}])assert.equal(talkRefusal(answer),null)
 })

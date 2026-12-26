@@ -12,6 +12,8 @@ const EVIDENCE=['계획','검토','재검토']
 const MODES={Review:'개발 + 검토',Parallel:'병렬 개발',Discuss:'다중 논의',Talk:'토의'}
 // Labels the server writes on Talk turns (talk.js).
 const TALK_ROLE='토의 의견',REVISER='수정 답변'
+// The reason the server writes for an AI without enough quota for a Talk (talk.js).
+const TALK_QUOTA='talk-quota'
 const expanded=new Set()
 function add(parent,tag,cls,text){
   const n=document.createElement(tag)
@@ -400,6 +402,8 @@ export function excludedLine(entry,held,now=Date.now()){
     if(reserveText)return reserveText
     return `${name} · ${detail||'보존 한도 적용 중'}`
   }
+  // Its detail can read like a saved reserve's, so the line says that only the Talk left this AI out.
+  if(reason===TALK_QUOTA)return `${name} · 토의에서 제외 · ${detail||'토의에 쓸 한도가 부족함'}`
   if(reason==='auth'){
     return [name,'인증 만료',clock?`해제 ${clock}`:'','설정 → AI 도구에서 연결 검사'].filter(Boolean).join(' · ')
   }
@@ -423,6 +427,15 @@ export function excludedLine(entry,held,now=Date.now()){
     return `${name} · 배정 정책으로 제외 · 설정에서 배정 정책 확인`
   }
   return [name,detail||'이번 작업에서 제외됨',clock?`해제 ${clock}`:''].filter(Boolean).join(' · ')
+}
+
+// What to show for a Talk the server refused to start, or null when it gave no reason.
+export function talkRefusal(answer){
+  const reason=typeof answer?.reason==='string'?tr(answer.reason.trim()):''
+  // The reason normally names every AI. Only the ones it leaves out get a line of their own.
+  const missing=(Array.isArray(answer?.excluded)?answer.excluded:[]).filter(e=>excludedLine(e)&&!reason.includes(e.name.trim()))
+  const lines=[reason,...missing.map(e=>tr(excludedLine(e)))].filter(Boolean)
+  return lines.length?{title:tr('토의를 시작하지 못했습니다.'),lines}:null
 }
 
 function collectExcluded(job){

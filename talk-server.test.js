@@ -436,15 +436,16 @@ test('AI가 하나면 여러 의견은 409로 거절하고 적대적 검토는 �
   assert.deepEqual(s.calls().map(modelOf).sort(),[models.Codex[1],models.Codex[2]].sort())
 })
 
-test('AI 하나가 한도를 다 써도 구독이 둘이면 여러 의견을 단일 AI로 거절하지 않는다',unix,async t=>{
+test('구독이 둘인데 AI 하나가 한도를 다 썼으면 단일 AI가 아니라 한도 부족을 이유로 거절한다',unix,async t=>{
   const s=await server(t)
   const grok=join(s.home,'grok')
   fs.writeFileSync(grok,fs.readFileSync(grok,'utf8').replace('"usedPercent":10','"usedPercent":100'),{mode:0o700})
   await s.request('/providers',{action:'refresh'})
   assert.deepEqual((await s.state()).available,['Codex'])
-  const job=await s.work({})
-  assert.deepEqual(job.steps.map(x=>[x.name,x.status]),[['Codex','완료']])
-  assert.match(job.note,/Codex 1개만 모여.*Grok\(한도 도달\)/)
+  const refused=await s.post({},409)
+  assert.equal(refused.error,'talk_quota')
+  assert.match(refused.reason,/Grok\(사용 한도 소진\).*적대적 검토\(critique\)/)
+  assert.deepEqual(s.calls(),[])
   // Switching it off in Settings does leave a single AI.
   await s.request('/providers',{action:'toggle',name:'Grok',enabled:false})
   assert.equal((await s.post({},409)).error,'talk_single_ai')

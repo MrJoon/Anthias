@@ -2,9 +2,12 @@ import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {councilCall,excerpt,missingOpinions} from './council-call.js'
+import {allowance} from './public/allocation.js'
 import {efforts,models,rivalModel,talkLevels,talkPlan} from './public/planner.js'
+import {quotaWindows} from './public/routing.js'
 import {agents} from './providers/index.js'
 import {clip} from './session-memory.js'
+import {estimateUsage} from './usage-estimate.js'
 
 // Conversation between several AIs. "opinions" asks each one once and stops there. "critique" has one AI
 // question the last chat answer and its author answer again.
@@ -89,6 +92,102 @@ export function talkBlock({talkStyle,talkTarget},subscribed){
     {error:'talk_no_answer',reason:'이 대화에 검토할 AI 답변이 없습니다. 먼저 대화로 답변을 받은 뒤 다시 요청하세요.'}
   if(subscribed.length===1)
     return {error:'talk_single_ai',reason:'토의에 참여할 수 있는 AI가 1개뿐이라 여러 의견을 받을 수 없습니다. 적대적 검토(critique)를 사용하세요.'}
+}
+
+export const TALK_QUOTA_REASON='talk-quota'
+const TALK_WINDOWS=['five','week','plan']
+const TALK_LEVEL_SCALE={deep:1.5,light:.7}
+const TALK_QUOTA_EPS=1e-9
+const round2=n=>Math.round(n*100)/100
+const safeQuotaMap=quota=>Object.fromEntries(
+  Object.entries(quota&&typeof quota==='object'?quota:{}).filter(([,q])=>q&&typeof q==='object')
+)
+
+// Expected quota use (%p) per window for one AI in this Talk:
+// per-call P75 (or fallback: five 2%p, week/plan 1%p when < 3 samples) * calls * talkLevel multiplier.
+export function talkUsageEstimate(jobs,name,{talkLevel='auto',calls=1}={}){
+  const list=Array.isArray(jobs)?jobs:[]
+  const count=Number.isFinite(calls)&&calls>0?calls:1
+  const scale=TALK_LEVEL_SCALE[talkLevel]??1
+  return Object.fromEntries(TALK_WINDOWS.map(window=>[window,estimateUsage(list,name,window)*count*scale]))
+}
+
+// Participation threshold for multi-AI Talk ("opinions" and future multi-round discussions).
+// Every known window must satisfy remaining >= floor + estimate (equality allowed within EPS).
+// Missing windows follow the existing reserve rule; "critique" skips this threshold.
+export function talkQuotaCheck(name,{talkStyle='opinions',talkLevel='auto',calls=1,quota={},effective,jobs=[],exclude,reserve=0,now=Date.now()}={}){
+  if(talkStyle==='critique')return {allowed:true,excluded:null,windows:[],estimates:null}
+  const history=Array.isArray(jobs)?jobs:[]
+  const savedReserve=Number.isFinite(reserve)&&reserve>0?reserve:0
+  const raw=quota?.[name]
+  const q=effective!==undefined?effective:(raw&&typeof raw==='object'?allowance({[name]:raw},history,exclude)[name]:undefined)
+  const windows=quotaWindows(q,savedReserve,now)
+  const estimates=talkUsageEstimate(history,name,{talkLevel,calls})
+  if(!windows.length){
+    if(savedReserve>0){
+      return {
+        allowed:false,
+        excluded:{
+          name,
+          reason:TALK_QUOTA_REASON,
+          window:null,
+          remaining:null,
+          floor:round2(savedReserve),
+          estimate:null,
+          detail:'잔여량 미확인으로 보존 한도 적용'
+        },
+        windows,
+        estimates
+      }
+    }
+    return {allowed:true,excluded:null,windows,estimates}
+  }
+  let blocked=null
+  for(const w of windows){
+    const rawEstimate=estimates[w.window]
+    const margin=w.remaining-(w.floor+rawEstimate)
+    if(margin>=-TALK_QUOTA_EPS)continue
+    if(!blocked||margin<blocked.margin||(margin===blocked.margin&&(w.floor>blocked.w.floor||(w.floor===blocked.w.floor&&rawEstimate>blocked.rawEstimate)))){
+      blocked={w,rawEstimate,margin}
+    }
+  }
+  if(!blocked)return {allowed:true,excluded:null,windows,estimates}
+  const estimate=round2(blocked.rawEstimate)
+  const detail=savedReserve>0
+    ?`토의 예상 사용량 ${estimate}%p를 쓰면 보존 기준 아래로 내려감`
+    :`남은 양이 토의 예상 사용량 ${estimate}%p보다 적음`
+  return {
+    allowed:false,
+    excluded:{
+      name,
+      reason:TALK_QUOTA_REASON,
+      window:blocked.w.window,
+      remaining:round2(blocked.w.remaining),
+      floor:round2(blocked.w.floor),
+      estimate,
+      detail
+    },
+    windows,
+    estimates
+  }
+}
+
+// Filters a candidate pool with talkQuotaCheck, computing allowance once across the pool.
+export function filterTalkParticipants(names,{talkStyle='opinions',talkLevel='auto',calls=1,quota={},effectiveQuota,jobs=[],exclude,reserve={},now=Date.now()}={}){
+  const list=Array.isArray(names)?[...new Set(names)]:[]
+  if(talkStyle==='critique')return {eligible:list,excluded:[]}
+  const history=Array.isArray(jobs)?jobs:[]
+  const effective=effectiveQuota||allowance(safeQuotaMap(quota),history,exclude)
+  const eligible=[],excluded=[]
+  for(const name of list){
+    const res=talkQuotaCheck(name,{
+      talkStyle,talkLevel,calls,effective:effective?.[name]??{},jobs:history,
+      reserve:reserve?.[name]??0,now
+    })
+    if(res.allowed)eligible.push(name)
+    else excluded.push(res.excluded)
+  }
+  return {eligible,excluded}
 }
 
 const opinions=job=>(job.steps||[]).filter(s=>s.role===TALK_ROLE&&s.status==='완료'&&String(s.text||'').trim())

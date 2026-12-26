@@ -296,14 +296,26 @@ test('이번 작업 예상 사용량을 빼면 기준선 이하인 AI는 호출�
 test('토의의 AI 호출도 보존 검사를 거쳐 기준선 이하인 AI는 부르지 않는다',unix,async t=>{
   const s=await start(t)
   await s.provider({action:'reserve',name:'Codex',percent:30})
-  // 26% clears the ranking, so only the check right before the call can refuse it.
+  const talk={mode:'Talk',prompt:'이름을 어떻게 지을까'}
+  // 26% is above the reserve of 25.7%, but not by the estimated 1% of a Talk.
   s.codexQuota(26,6*DAY)
   await s.provider({action:'refresh'})
-  const job=await s.work({mode:'Talk',prompt:'이름을 어떻게 지을까'})
+  const refused=await s.post('/jobs',talk,409)
+  assert.equal(refused.error,'talk_quota')
+  assert.deepEqual(refused.excluded.map(e=>[e.name,e.reason,e.window]),[['Codex','talk-quota','week']])
+
+  // The balance drops after the start check has read it, so only the check right before the call can refuse.
+  // The model list lookup after a scan also reads the mock, so let one Talk settle before the swap.
+  s.codexQuota(28,6*DAY)
+  await s.provider({action:'refresh'})
+  assert.equal((await s.work(talk)).status,'완료')
+  s.codexQuota(26,6*DAY,'codex.next')
+  const job=await s.work(talk)
   assert.deepEqual(job.steps.map(x=>[x.name,x.role,x.status]).sort(),[['Codex','토의 의견','한도 도달'],['Grok','토의 의견','완료']])
-  assert.deepEqual(job.held,[estimated(26,1)])
+  assert.equal('held' in job,false)
+  assert.deepEqual(job.excluded.map(e=>[e.name,e.reason,e.remaining]),[['Codex','talk-quota',26]])
   assert.equal(job.status,'검토 필요')
-  assert.match(job.note,/Grok 1개만 모여.*Codex\(보존 한도\)/)
+  assert.match(job.note,/Grok 1개만 모여.*Codex\(토의 한도 부족\)/)
 })
 
 test('서버는 저장된 기록이 3건이면 그 P75로, 2건이면 기본값으로 판단한다',unix,async t=>{

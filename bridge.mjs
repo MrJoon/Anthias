@@ -6,9 +6,9 @@ import {randomUUID} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
 import {localLink,openBrowser,readLocalKey} from './local-auth.js'
 import {canContinue,readOnlyRequest,talkLevels} from './public/planner.js'
-import {talkStyles} from './talk.js'
+import {TALK_QUOTA_REASON,talkStyles} from './talk.js'
 import {statusLabel} from './public/allocation.js'
-import {heldLine} from './public/detail.js'
+import {excludedLine,heldLine} from './public/detail.js'
 import {evaluateQuality} from './verify.js'
 import {agents} from './providers/index.js'
 import {failureGuidance} from './failure-guidance.js'
@@ -308,6 +308,7 @@ function excludedLines(job,now){
     if(!entries.has(entry.name))entries.set(entry.name,entry)
   return [...entries.values()].map(entry=>{
     const {name,reason,until,detail}=entry
+    if(reason===TALK_QUOTA_REASON)return '빠진 AI · '+excludedLine(entry)
     const hold=reason==='reserve'?held.get(name):undefined
     // A hold caused by this call's estimate explains itself in its own detail.
     const line=Number.isFinite(hold?.estimate)&&typeof hold.detail==='string'&&hold.detail.trim()?`${name} · ${hold.detail.trim()}`:heldLine(hold)

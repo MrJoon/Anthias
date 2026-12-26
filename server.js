@@ -30,13 +30,13 @@ import {prepare,prepareContinuation,readPatch,lanePatch,holdReport,stamp,settle,
 import {metrics,isSynced} from './metrics.js'
 import {discover,providerStatus,verify} from './providers.js'
 import {categories,learn,recommend,classify,reactionTarget,REACTION_KINDS} from './public/routing.js'
-import {AUTH_PAUSED,AgentHealth,agents,run,exclusion,mergeExcluded,recentDialogue,sessionContext,sentChars,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
+import {AUTH_PAUSED,AgentHealth,agents,run,exclusion,recentDialogue,sessionContext,sentChars,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
 import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock,autoReview,nonEditJob,readOnlyRequest,workLevel} from './public/planner.js'
 import {applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from './public/depth.js'
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
-import {critiqueTarget,isTalk,runTalk,talkBlock,talkOptions,talkSummary} from './talk.js'
+import {TALK_QUOTA_REASON,critiqueTarget,filterTalkParticipants,isTalk,runTalk,talkBlock,talkOptions,talkQuotaCheck,talkSummary} from './talk.js'
 import {createQueue,waiting} from './queue.js'
 import {RETRY_MS,alternativesFor,limitFor,limitedAgents,limitOf,pauseMessage,rejection,waitText} from './exhaustion.js'
 import {createRestart} from './restart.js'
@@ -365,7 +365,7 @@ function releaseAuth(name,checkedFrom){
   for(const job of jobs){
     if(job.excluded?.some(e=>e.name===name&&e.detail===AUTH_PAUSED&&e.until>now)){
       dropExcluded(job,name)
-      if(left)job.excluded=mergeExcluded(job.excluded,[left])
+      if(left)job.excluded=mergeJobExcluded(job.excluded,[left])
     }
     for(const step of job.steps||[]){
       if(step.name===name&&(step.status==='인증 필요'||step.reason==='인증 필요')&&(step.finished||0)>=(stopped?.finished||0))stopped=step
@@ -661,11 +661,25 @@ function exclusionFor(job,name,{source=quota,reserve=reservesFor(job)[name],deni
   }
   return entry
 }
+const EXCLUDED_RANK=['disabled','policy','auth','exhausted','paused','reserve',TALK_QUOTA_REASON,'denied']
+const excludedRank=reason=>{
+  const at=EXCLUDED_RANK.indexOf(reason)
+  return at===-1?EXCLUDED_RANK.length:at
+}
+function mergeJobExcluded(list,entries){
+  const merged=[...(list||[])]
+  for(const entry of entries){
+    const at=merged.findIndex(e=>e.name===entry.name)
+    if(at===-1)merged.push(entry)
+    else if(excludedRank(entry.reason)<=excludedRank(merged[at].reason))merged[at]=entry
+  }
+  return merged
+}
 function addExcluded(job,entries){
   // Work given to one AI by name has nobody left out. A chat only names the default AI.
   if(!job.chat&&Object.hasOwn(agents,job.mode))return
   const found=entries.filter(Boolean)
-  if(found.length)job.excluded=mergeExcluded(job.excluded,found)
+  if(found.length)job.excluded=mergeJobExcluded(job.excluded,found)
 }
 const exclude=(job,ran,deferred=[])=>
   addExcluded(job,providers.filter(p=>!ran.has(p.name)).map(({name})=>exclusionFor(job,name,{denied:deferred.includes(name)})))
@@ -730,6 +744,41 @@ function supports(mode,job={}){
 }
 // AIs signed in and allowed to take part in a Talk. A used-up limit does not end a subscription.
 const talkers=scope=>candidates(providers.filter(p=>p.installed&&settings.enabled[p.name]!==false&&(p.ready||usedUp(p.name))).map(p=>p.name),settings.routing,scope)
+const isTalkOpinions=job=>isTalk(job)&&(job.talkStyle??'opinions')==='opinions'
+function talkQuotaMessage(excluded){
+  const list=excluded.map(e=>`${e.name}(${e.detail})`).join(', ')
+  return `토의 참여 기준을 충족하는 AI가 2개 미만이라 여러 의견을 받을 수 없습니다. 빠진 AI: ${list}. 적대적 검토(critique)를 사용하세요.`
+}
+function evaluateTalkOpinions(job,scope,{source=quota,now=Date.now(),ranked}={}){
+  const project=job.projectId===undefined?current():config.items.find(p=>p.id===job.projectId)
+  const rows=ranked??route({...scope,prompt:job.prompt,id:job.id,floor:job.floor,strategy:job.strategy,defaultLlm:job.defaultLlm,ignoreReserve:job.ignoreReserve},project)
+  const pool=rows.map(r=>r.name)
+  const reserves=reservesFor(job)
+  const safeSource=Object.fromEntries(Object.entries(source&&typeof source==='object'?source:{}).filter(([,q])=>q&&typeof q==='object'))
+  const effective=allowance(safeSource,jobs,job.id)
+  const {eligible,excluded:talkExcluded}=filterTalkParticipants(pool,{
+    talkStyle:'opinions',
+    talkLevel:job.talkLevel||'auto',
+    calls:1,
+    effectiveQuota:effective,
+    jobs,
+    exclude:job.id,
+    reserve:reserves,
+    now
+  })
+  const paused=health.snapshot(now)
+  // An AI with nothing left is no longer available, but it falls short of the threshold like the others.
+  const spent=q=>[q?.five,q?.week,q?.planRemaining].some(v=>Number.isFinite(v)&&v<=0)
+  const otherQuotaExcluded=talkers(scope)
+    .filter(name=>!pool.includes(name)&&(spent(effective[name])||!paused[name]&&!reserveAllows(effective[name],reserves[name],now)))
+    .map(name=>exclusionFor(job,name,{source:safeSource,reserve:reserves[name]}))
+    .filter(Boolean)
+  const excluded=mergeJobExcluded(otherQuotaExcluded,talkExcluded)
+  const blocked=eligible.length<2&&excluded.length>0
+    ?{error:'talk_quota',reason:talkQuotaMessage(excluded),excluded}
+    :null
+  return {eligible,talkExcluded,excluded,blocked}
+}
 const installedEnabled=()=>providers.filter(p=>p.installed&&settings.enabled[p.name]!==false)
 function limitScope(job,scope={}){
   return {remote:job.remote,when:scope.when??job.when,projectId:job.projectId??scope.projectId,ignoreReserve:job.ignoreReserve??scope.ignoreReserve}
@@ -955,6 +1004,7 @@ function guidanceFor({remote,requester,access,owner}){
     if(named?!permitted(scope,false).includes(mode):permitted(scope).length<(mode==='Review'?2:1))return false
     // A new request looks for the answer to review again, so an older target does not count.
     if(mode==='Talk'&&talkBlock({talkStyle:job.talkStyle,talkTarget:critiqueTarget(jobs,{projectId:viewId(),session:job.session})},talkers(scope)))return false
+    if(mode==='Talk'&&!queued&&isTalkOpinions(job)&&evaluateTalkOpinions({...job,id:undefined,projectId:scope.projectId,ignoreReserve:scope.ignoreReserve},scope).blocked)return false
     if(approval)return scoped().filter(j=>j.status===pending).length<5
     return queued||!(remote&&reason)&&usable(mode,scope)
   }
@@ -1273,11 +1323,32 @@ async function start(job,controller,ticket){
     const nonEdit=talking||nonEditJob(job)
     const risky=!nonEdit&&[job.prompt,...(job.directives||[]),...(job.boardTasks||[]).flatMap(t=>[t.title,t.prompt])].some(riskyPrompt)
     if(risky)job.risky=true
+    if(isTalkOpinions(job)&&job.excluded?.length){
+      const rest=job.excluded.filter(e=>e.reason!==TALK_QUOTA_REASON)
+      if(rest.length)job.excluded=rest
+      else delete job.excluded
+    }
     const ranked=rank(job)
     const manual=available.includes(job.mode)
     const previousEditor=continuationExclusion(job,job.continueFrom&&jobs.find(j=>j.id===job.continueFrom),ranked)
-    const editRanked=ranked.filter(row=>row.name!==previousEditor)
+    let editRanked=ranked.filter(row=>row.name!==previousEditor)
     const reviewOnly=ranked.find(row=>row.name===previousEditor)?.name
+    if(isTalkOpinions(job)){
+      const freshQuota=before?{...quota,...before}:quota
+      const talkScope={remote:job.remote,when:job.when,projectId:job.projectId,ignoreReserve:job.ignoreReserve}
+      const {eligible,talkExcluded,excluded,blocked}=evaluateTalkOpinions(job,talkScope,{source:freshQuota,now:Date.now(),ranked:editRanked})
+      if(talkExcluded.length){
+        addExcluded(job,talkExcluded)
+        save()
+      }
+      if(blocked){
+        if(excluded.length)addExcluded(job,excluded)
+        job.status='중단'
+        job.note=blocked.reason
+        return
+      }
+      editRanked=editRanked.filter(row=>eligible.includes(row.name))
+    }
     job.fallback=settings.routing.auto&&settings.routing.fallback
     const canReview=!manual&&ranked.length>1&&!nonEdit
     const reviewAll=job.depth==='custom'&&settings.routing.crossReview
@@ -1328,12 +1399,20 @@ async function start(job,controller,ticket){
           else if(!ran.has(name))addExcluded(job,[exclusionFor(job,name,{source:measured,reserve})])
           return {ok:false,policy:true,limited:true,text:'보존 한도 도달 또는 잔여량 미확인'}
         }
-        const forecast=estimatedHold(jobs,name,effective,reserve,now)
-        if(forecast){
-          // A recovery attempt can replace an earlier hold at the normal reserve.
-          dropHeld(job,name)
-          addHeld(job,[forecast])
-          return {ok:false,policy:true,limited:true,text:forecast.detail}
+        if(isTalkOpinions(job)){
+          const check=talkQuotaCheck(name,{talkStyle:'opinions',talkLevel:job.talkLevel||'auto',calls:1,effective:effective??{},jobs,reserve,now})
+          if(!check.allowed){
+            if(check.excluded)addExcluded(job,[check.excluded])
+            return {ok:false,policy:true,limited:true,text:check.excluded?.detail||'토의 참여 기준 미달'}
+          }
+        }else{
+          const forecast=estimatedHold(jobs,name,effective,reserve,now)
+          if(forecast){
+            // A recovery attempt can replace an earlier hold at the normal reserve.
+            dropHeld(job,name)
+            addHeld(job,[forecast])
+            return {ok:false,policy:true,limited:true,text:forecast.detail}
+          }
         }
         if(controller.signal.aborted||over(job))return {ok:false,policy:true,text:'작업 중단 또는 예산 도달'}
       }
@@ -2662,6 +2741,12 @@ function handler(external){
     if(!remote&&!chat){
       try{Object.assign(job,autonomyOptions({strategy:settings.routing.strategy,...body,tokens:job.tokens,usd:job.usd}))}catch{return reply(400)}
     }
+    let talkInitialExcluded=[]
+    if(isTalkOpinions(job)&&!refusal&&startsNow){
+      const check=evaluateTalkOpinions(job,scope)
+      if(check.blocked)return reply(409,check.blocked)
+      talkInitialExcluded=check.talkExcluded
+    }
     if(scoped().some(j=>j.session===job.session&&j.pinned))job.pinned=true
     if(/^@uploads(?:\s|$)/i.test(job.prompt)){
       if(remote&&!access.direct)return reply(403)
@@ -2702,6 +2787,7 @@ function handler(external){
       if(device)center.log(job.projectId,device.name,'request',job.id)
       return reply(202,{id:job.id,status:job.status})
     }
+    if(talkInitialExcluded.length)addExcluded(job,talkInitialExcluded)
     jobs.unshift(job)
     if(device)center.log(job.projectId,device.name,'request',job.id)
     if(wait && slackSession?.request && !slackSession.away)sessionOwners.set(job,slackSession)
