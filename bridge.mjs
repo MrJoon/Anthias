@@ -132,8 +132,11 @@ const clip=(text,n)=>{
   const s=String(text??'').trim()
   return s.length>n?s.slice(0,n-1)+'…':s
 }
+// What the user added while a Talk was running. Such a step has a `speaker` and no `name`, as it is no AI's.
+const isUserTurn=step=>step?.role==='user'
+const USER_PART='토의에 보탠 의견'
 const finalStep=job=>{
-  const done=(job?.steps||[]).filter(s=>s.status==='완료'&&s.text&&s.role!=='계획')
+  const done=(job?.steps||[]).filter(s=>s.status==='완료'&&s.text&&s.role!=='계획'&&!isUserTurn(s))
   return (job?.mode==='Discuss'&&done.findLast(s=>s.role==='합의'))||done.at(-1)
 }
 function rootPath(path){
@@ -228,10 +231,11 @@ const stepPart=step=>typeof step?.talkPart==='string'&&step.talkPart.trim()?step
 // Only Talk turns carry these. The steps of every other mode keep their three fields.
 const talkFields=step=>{
   const model=stepModel(step),effort=stepEffort(step),talkPart=stepPart(step)
-  return {...(talkPart?{talkPart}:{}),...(model?{model}:{}),...(effort?{effort}:{})}
+  return {...(isUserTurn(step)?{speaker:step.speaker||'사용자'}:{}),...(talkPart?{talkPart}:{}),...(model?{model}:{}),...(effort?{effort}:{})}
 }
 // Prints a step of jobStatus().
-const stepLine=({name,role,talkPart,status,model,effort})=>{
+const stepLine=({name,role,speaker,talkPart,status,model,effort})=>{
+  if(speaker)return `- ${[speaker,USER_PART,status||'-'].join(' · ')}`
   const spec=[model,effort].filter(Boolean).join(' · ')
   return `- ${[name||'-',role||'-',...(talkPart?[talkPart]:[]),status||'-'].join(' · ')}${spec?` (${spec})`:''}`
 }
@@ -480,7 +484,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       print(`[${job.status}] ${job.mode} · ${agents.join(', ')||'-'} · ${id}`)
       if(job.note)print('참고: '+job.note)
       const final=finalStep(job)
-      for(const s of job.steps||[])if(s!==final)print(`- ${s.name} ${stepPart(s)||s.role||''} · ${s.status}${s.status==='완료'&&s.text?' · '+clip(s.text.replace(/\s+/g,' '),160):''}`)
+      for(const s of job.steps||[])if(s!==final)print(`- ${isUserTurn(s)?(s.speaker||'사용자')+' '+USER_PART:s.name+' '+(stepPart(s)||s.role||'')} · ${s.status}${s.status==='완료'&&s.text?' · '+clip(s.text.replace(/\s+/g,' '),160):''}`)
       if(final)print(`\n--- ${stepPart(final)||final.role||'결과'} (${final.name}) ---\n${final.text.trim()}`)
     }
     return job.status==='완료'?0:1

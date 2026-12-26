@@ -245,6 +245,25 @@ test('ask 결과는 비판과 수정 답변을 구분하고 --json은 발언별 
   ])
 })
 
+test('사용자가 토의에 보탠 의견은 AI의 답변이 아니라 사용자 발언으로 출력한다',async()=>{
+  const said={role:'user',speaker:'사용자',round:2,steerId:'s1',status:'완료',text:'짧은 이름만 보자',usage:{input:0,output:0,usd:0}}
+  // Stopped right after the user spoke, so the user's words are the last finished step.
+  const job={...defaultTalkJob,status:'중단',steps:[...defaultTalkJob.steps,said,{name:'Codex',role:'토의 의견',round:2,status:'중단'}]}
+  const status=await bridge(['status',id],{job})
+  assert.match(status.out,/^- 사용자 · 토의에 보탠 의견 · 완료$/m)
+  assert.deepEqual(JSON.parse((await bridge(['status',id,'--json'],{job})).out).steps[2],{role:'user',status:'완료',speaker:'사용자'})
+
+  const waited=await bridge(['wait',id],{job})
+  assert.match(waited.out,/^\[중단\] Talk · Codex, Grok · /)
+  assert.match(waited.out,/^- 사용자 토의에 보탠 의견 · 완료 · 짧은 이름만 보자$/m)
+  assert.match(waited.out,/--- 토의 의견 \(Grok\) ---\n길게 쓰자/)
+  const json=JSON.parse((await bridge(['wait',id,'--json'],{job})).out)
+  assert.equal(json.reply,'길게 쓰자')
+  assert.deepEqual(json.agents,['Codex','Grok'])
+  assert.deepEqual(json.steps[2],{role:'user',status:'완료',speaker:'사용자',text:'짧은 이름만 보자'})
+  for(const {out} of [status,waited])assert.doesNotMatch(out,/undefined/)
+})
+
 test('기존 모드의 요청 필드와 status 동작은 바뀌지 않는다',async()=>{
   for(const [mode,expected] of [['Auto',{mode:'Auto'}],['Discuss',{mode:'Discuss'}],['Chat',{chat:true}]]){
     const res=await bridge(['ask','--mode',mode,'질문'],{

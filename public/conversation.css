@@ -761,8 +761,8 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 .thread-status.is-failed{color:#b02a1c}
 :root[data-theme=dark] .thread-status.is-failed{color:#ff9d90}
 .compose-queue-hint{margin:0 0 6px 56px;font-size:13px;color:var(--warn-text);line-height:1.4;overflow-wrap:anywhere}
-#messages .footnote .cancelQueue{color:#b02a1c;font-weight:600}
-:root[data-theme=dark] #messages .footnote .cancelQueue{color:#ff9d90}
+#messages .footnote :is(.cancelQueue,.stopTalk){color:#b02a1c;font-weight:600}
+:root[data-theme=dark] #messages .footnote :is(.cancelQueue,.stopTalk){color:#ff9d90}
 .default-llm-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .default-llm-summary{font-size:13px;color:var(--ink);font-weight:500;min-width:0;overflow-wrap:anywhere}
 .default-llm-link{padding:6px 10px;min-height:44px;font-size:13px;border-radius:9px;background:var(--paper);color:var(--brand);border:1px solid var(--line)}
@@ -924,6 +924,10 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 .talk-stance{padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--mist);color:var(--ink)}
 .talk-stance.is-disagree{background:var(--warn-bg);color:var(--warn-text)}
 .talk-turn .talk-text{width:fit-content;max-width:100%;box-sizing:border-box;margin-top:5px;padding:10px 15px;border:1px solid var(--line);border-radius:5px 18px 18px 18px;overflow-wrap:anywhere}
+.talk-user{justify-self:end;display:grid;justify-items:end;min-width:0;max-width:84%}
+.talk-user .talk-who::before{content:none}
+.talk-said{max-width:100%;box-sizing:border-box;margin-top:5px;padding:10px 15px;border-radius:18px 5px 18px 18px;background:var(--bubble);color:#fff;font-size:16px;line-height:1.55;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.talk-user.is-waiting .talk-said{background:var(--pill);color:var(--ink)}
 .talk-text>:first-child{margin-top:0}
 .talk-text>:last-child{margin-bottom:0}
 .talk-text .talk-empty{color:var(--quiet)}

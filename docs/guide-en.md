@@ -338,8 +338,23 @@ An open discussion (`opinions`) runs in four stages.
 
 1. **Round 1 (parallel, independent opinions)** — Participating AIs answer at the same time without seeing each other's statements, so early speakers do not sway the rest.
 2. **Round 2 and later (sequential replies)** — Participants speak one by one after reading every earlier statement (long transcripts are shortened with mid-text excerpts so the prompt stays bounded). Each turn ends with `[동의]` (agrees) or `[이견]` (disagrees); the tag is stripped from the displayed text and shown as a badge. Missing or conflicting tags never count as agreement.
-3. **Early stop and max rounds by Work depth** — If every speaker in a round marks `[동의]`, the discussion stops early and moves straight to the summary. Otherwise it runs up to the [Work depth](#work-depth) cap: **Lean 2 rounds**, **Standard 3 rounds**, **Thorough 4 rounds** (**Custom 3 rounds**). This cap is separate from Multi-LLM Discuss's participant limit.
+3. **Early stop and max rounds by Work depth** — If every speaker in a round marks `[동의]` (and you [added nothing](#adding-to-a-running-talk-and-stopping-it) in that round), the discussion stops early and moves straight to the summary. Otherwise it runs up to the [Work depth](#work-depth) cap: **Lean 2 rounds**, **Standard 3 rounds**, **Thorough 4 rounds** (**Custom 3 rounds**). This cap is separate from Multi-LLM Discuss's participant limit.
 4. **Consensus summary (one call)** — Whether it stopped early or hit the round limit, one participating AI (preferring the default chat AI if it took part) makes a single closing call with three Markdown sections: `## 합의` (consensus), `## 남은 이견` (remaining disagreements) and `## 각자 최종 입장` (each AI's final position). If that summary call fails, Anthias does not retry with another AI; the Talk ends as **Needs review** with the individual statements kept.
+
+#### Adding to a running Talk and stopping it
+
+While an open discussion runs, the message box of that conversation reads **Add to the Talk**. What you send then joins the discussion as your statement instead of starting a new task. `/토의` and `/검토` still open the pre-start dialog.
+
+- **When it is read** — An AI that is already speaking does not see it. AIs read it **from the next turn on**. Round 1 collects independent opinions, so a message sent during it is added at the start of round 2. Several messages are all added in the order you sent them.
+- **How AIs read it** — Unlike the statements of other AIs, it is passed on as your words following the request, and the AIs are told to follow the later message when it differs from the request or an earlier one. Long messages are shortened in the middle, like the AIs' statements.
+- **Extra round** — A round that took in your message does not end early even if everyone marks `[동의]`; one more round follows. If you speak in the last round, one round is added. This happens once per Talk, so it never exceeds the **max rounds + 1** (Lean 3, Standard 4, Thorough 5, Custom 4). A message sent during the added round goes to the remaining turns and the consensus summary without adding another round.
+- **Calls** — An added round also adds one call per AI. The number of calls in the pre-start dialog and the [quota needed to take part](#quota-needed-to-take-part) do not count it in advance. Quota reserves and budgets still apply to calls in the added round.
+- **On screen** — Your message appears exactly as typed in a **You** bubble on the right. It is marked **Added at the next turn** while it waits, and **Not added to the Talk** if the Talk ends before it is read.
+- **When you cannot add** — A message can have up to 1,500 characters. A queued Talk, one whose consensus summary has started, one that has ended or been stopped, and an adversarial review take none. If sending fails, your text stays in the box with the reason. Attachments are not sent and stay in the message box.
+
+**Stop the Talk** below the bubbles stops the running AI calls at once and ends the Talk as **Stopped**. It also works for an adversarial review. Finished statements and the messages already added stay on screen and in the task record; the unfinished answer of an AI that was speaking does not. No consensus summary is called and nothing is saved to session memory.
+
+To send a request directly, post `{"action": "steer", "id": "<task ID>", "text": "…"}` to `POST /control`. It returns 202 when accepted, 409 with the reason when the Talk cannot take a message now, and 400 with the reason when the text is empty or longer than 1,500 characters. To stop, send `{"action": "stop", "id": "<task ID>"}`. `bridge.mjs` has no command for either; `status` and the results of `ask` and `wait` show your messages as `사용자` (you).
 
 #### Mid-Talk quota dropouts and Needs review
 
@@ -458,8 +473,8 @@ node bridge.mjs status <task ID>
 - **Quota reserves** — An AI held back by its [quota reserve](#quota-reserves) is left out, as in any other task. Open discussions also need [enough quota to take part](#quota-needed-to-take-part).
 - **Session memory** — When an open-discussion Talk finishes as **Done** with real content under `## 합의`, Anthias records 1–2 lines from that section (`합의: …`) into session memory and decisions (remaining disagreements and individual positions are never saved as decisions, and secret-like patterns are masked). When `## 합의` is empty or `없음`, or for an adversarial review, only a single non-decision summary line starting with “토의 의견(합의 아님)” or “적대적 검토(합의 아님)” is saved. Talks that end as **Stopped**, **Needs review**, **Budget reached** or **Failed** record nothing.
 - **Where it is left out** — Routing records, [reaction reading](#reading-reactions-from-conversation), task alerts through Slack and other webhooks, and shared project memory. Phone push, which carries only the status, and alerts that an AI reached its limit are still sent.
-- **What it cannot be combined with** — It takes no attachments, uploaded files (`@uploads`) or designs. You cannot continue from an earlier result, add instructions while it runs or apply anything from it.
-- **Who can start one** — Only the host computer and owner devices. See [Talk on remote devices](#talk-on-remote-devices).
+- **What it cannot be combined with** — It takes no attachments, uploaded files (`@uploads`) or designs. You cannot continue from an earlier result or apply anything from it. You can [add to a running open discussion](#adding-to-a-running-talk-and-stopping-it), but not switch its AIs or effort as with a follow-up to a development task.
+- **Who can start or join in** — Only the host computer and owner devices can start a Talk, add to it or stop it. See [Talk on remote devices](#talk-on-remote-devices).
 
 ## Running several conversations at once
 
@@ -967,16 +982,17 @@ A remote device sees a [reaction](#check-and-correct-a-reaction) and its correct
 
 [Talk](#talk) permissions and screen behavior differ between owner devices and other remote sessions, and apply equally to open discussions and adversarial reviews.
 
-| Access | Start button, `/토의`·`/검토` and preview | What the AIs said |
-|---|---|---|
-| Host computer and owner devices | Available (button, commands and pre-start preview) | Shown (bubbles, badges and consensus summary) |
-| Collaborator devices, temporary keys, and webhook sign-ins such as Slack | Hidden / refused (403 on `/talk/preview`, 409 on `/jobs`) | Hidden (placeholder text) |
+| Access | Start button, `/토의`·`/검토` and preview | Adding to a running Talk and stopping it | What the AIs and you said |
+|---|---|---|---|
+| Host computer and owner devices | Available (button, commands and pre-start preview) | Available | Shown (bubbles, badges and consensus summary) |
+| Collaborator devices, temporary keys, and webhook sign-ins such as Slack | Hidden / refused (403 on `/talk/preview`, 409 on `/jobs`) | Hidden / refused (403 on `/control`) | Hidden (placeholder text) |
 
 - **Owner devices** — Work like the host computer: you see the **Talk** button next to the message box, can use `/토의 <topic>` and `/검토`, preview participants and excluded AIs before starting (`POST /talk/preview`), view the group-chat bubbles, **Agrees** / **Disagrees** badges and consensus summary, and share Talk session memory.
 - **Other remote sessions** — The **Talk** button is hidden. Typing `/토의` or `/검토` shows **A Talk can only be started from the host computer or an owner device.** without sending a request. Calling `POST /talk/preview` returns 403, and sending `mode: "Talk"` directly or via remote `ask --mode Talk` is refused with a 409 (and is never filed as an approval request). The server checks this before reading `talkStyle`, `talkLevel` or `talkPicks`.
+- **Adding to and stopping a Talk** — Only the host computer and owner devices can [add to a running open discussion or stop a Talk](#adding-to-a-running-talk-and-stopping-it). On other remote sessions the message box does not change to **Add to the Talk** and there is no **Stop the Talk** button. Sending `steer` or `stop` to `POST /control` directly is refused with a 403, and nothing is saved.
 - **When quota is short** — If fewer than two AIs have the [quota needed to take part](#quota-needed-to-take-part), the pre-start dialog warns you and disables **Start**, and a direct request from an owner device is refused with a 409 listing who was left out and suggesting an adversarial review. `ask` on a remote address prints the same reason to stderr and ends with exit code `1`.
 - **AIs left out of a Talk** — Any device that can see the task also sees who was left out and the reason, such as **Left out of the Talk · An estimated 8 pp for this Talk would take it below its quota reserve**.
-- **What is hidden** — The text of opinions, critiques, revised answers and consensus summaries (whether running or finished), each turn's `[동의]` / `[이견]` stance (`stance`), and which earlier task an adversarial review looked at (`talkTarget`). Completed bubbles on non-owner remote screens show **Statements can only be read on the host computer or an owner device.** instead of the text. The request, participating AIs, rounds and roles, status, Talk style, chosen level and per-AI picks, model and effort of each turn, excluded AIs, and the **Single-AI review (split roles)** mark remain visible.
+- **What is hidden** — The text of opinions, critiques, revised answers and consensus summaries (whether running or finished), the text of messages added to the Talk and the list of those still waiting (`talkSteers`), each turn's `[동의]` / `[이견]` stance (`stance`), and which earlier task an adversarial review looked at (`talkTarget`). Completed bubbles on non-owner remote screens show **Statements can only be read on the host computer or an owner device.** instead of the text. The request, participating AIs, rounds and roles, status, Talk style, chosen level and per-AI picks, model and effort of each turn, excluded AIs, and the **Single-AI review (split roles)** mark remain visible.
 - **Session memory** — Both the 1–2 line consensus summary and the non-decision summary go only into the memory seen by the host computer and owner devices.
 
 ### Check results and test logs on remote devices

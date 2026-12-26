@@ -36,7 +36,7 @@ export function usageLine(job){
   }).join('  /  ')
 }
 const labels={chat:'대화',dash:'대시보드',tools:'프로젝트',prefs:'설정',detail:'실행 상세'}
-let selectView,onRerunHeld,onGuidanceAction,onStartTalk
+let selectView,onRerunHeld,onGuidanceAction,onStartTalk,onTalkControl
 let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false
 const session=j=>j.session||'기본'
 export function threadState(threadJobs,limits,restart){
@@ -298,8 +298,19 @@ function updateContinuation(mode){
   $('#startFresh').onclick=()=>select(true)
   paintChoice(!!freshThreads.get(key))
 }
+// The open discussion running in this conversation, which takes what is typed until it ends. An adversarial
+// review has no rounds to add to, and other remote devices may not take part.
+function runningTalk(){
+  return data.remote?undefined:data.jobs.find(j=>session(j)===(thread||'기본')&&j.status==='실행 중'&&
+    j.mode==='Talk'&&(j.talkStyle??'opinions')==='opinions')
+}
+let steerPlace='',steering=false
 function updateMode(){
   const chat=$('#cd-chat-submit')
+  const talk=runningTalk(),place=JSON.stringify([data.projectId,thread])
+  // Without this, words meant for the Talk would quietly start a new task.
+  if(!talk&&steerPlace===place&&$('#compose textarea').value.trim())talkHint('토의가 끝났습니다. 지금 보내면 새 요청으로 시작합니다.')
+  steerPlace=talk?place:''
   $('#talkStart').hidden=!!data.remote
   $('#dock').dataset.policy=!data.remote?'':!data.grant?'조회 전용':!(data.grant.direct||data.grant.remaining)?'승인 후 실행':'바로 실행'
   const allowed=!data.remote&&!!data.mainChat?.name&&(data.available.includes(data.mainChat.name)||exhaustedAgents(data).includes(data.mainChat.name))
@@ -308,9 +319,9 @@ function updateMode(){
   $('#intentSwitch').hidden=!allowed
   $('#talkIntent').setAttribute('aria-pressed',String(asChat))
   $('#workIntent').setAttribute('aria-pressed',String(!asChat))
-  const btn=asChat?chat:$('#startWork')
-  if(chat)chat.hidden=!asChat
-  $('#startWork').hidden=asChat
+  const btn=asChat&&!talk?chat:$('#startWork')
+  if(chat)chat.hidden=!asChat||!!talk
+  $('#startWork').hidden=asChat&&!talk
   const def=activeDefaultLlm()
   const q=def?.name?quotaInfo(data.quota,def.name):null
   const defUnavail=Boolean(def?.name&&!data.available.includes(def.name))
@@ -362,6 +373,19 @@ function updateMode(){
     +(!asChat&&modeVal==='Auto'&&def?.name?' · 기본 '+def.name:'')
     +(asChat&&q?.label?' · '+q.label:'')
     +(data.remote?((data.grant?.direct||data.grant?.remaining)?' · 즉시 실행':' · 승인 후 실행'):'')
+  if(talk){
+    // None of the options for a new task apply to a message that joins the Talk.
+    $('#continueChoice').hidden=$('#intentSwitch').hidden=true
+    $('#dock').classList.add('talking')
+    $('#compose textarea').placeholder='토의에 의견 보태기'
+    $('#compose textarea').setAttribute('aria-label','토의에 의견 보태기')
+    btn.setAttribute('aria-label','의견 보내기')
+    btn.title='의견 보내기'
+    btn.disabled=steering
+    if(hint)hint.hidden=true
+    $('#activeModel').textContent='토의'
+    $('#activeModel').classList.remove('is-low')
+  }
   if(!savingDefault)syncQuickDefault()
 }
 // '/토의 <topic>' starts an open discussion and '/검토 [focus]' an adversarial review.
@@ -389,6 +413,61 @@ function runTalkCommand(){
   else if(command.style==='opinions'&&!command.topic)talkHint('토의할 주제를 함께 적어 주세요. 예: /토의 새 기능 이름을 어떻게 정할까')
   else openTalk(command)
   return true
+}
+// The most characters the server takes in one message to a running task.
+const STEER_LIMIT=1500
+const talkFailure=(text,answer)=>talkHint([tr(text),typeof answer?.reason==='string'&&tr(answer.reason.trim())].filter(Boolean).join(' '))
+// Returns true when a Talk is running here, whose message is then never sent as a new request.
+function steerTalk(){
+  const job=runningTalk()
+  if(!job)return false
+  const box=$('#compose textarea'),typed=box.value,text=typed.trim()
+  if(!text||steering)return true
+  if(text.length>STEER_LIMIT){
+    talkHint(`토의에 보태는 의견은 ${STEER_LIMIT}자까지 보낼 수 있습니다.`)
+    return true
+  }
+  const scope={projectId:data.projectId,session:thread||'기본'}
+  const here=()=>data.projectId===scope.projectId&&(thread||'기본')===scope.session
+  talkHint()
+  steering=true
+  updateMode()
+  void Promise.resolve(onTalkControl?.({action:'steer',id:job.id,text},{
+    accepted(){
+      // Keep anything typed since then.
+      if(here()&&box.value===typed)box.value=''
+      $('#compose').dispatchEvent(new window.CustomEvent('anthias:submitted',{detail:{...scope,prompt:text,attachments:[]}}))
+      if(here())talkHint($('#attachTray')?.children.length?'첨부한 파일은 토의에 전달되지 않고 입력창에 남습니다.':'')
+    },
+    refused(answer){if(here())talkFailure('의견을 보내지 못했습니다.',answer)}
+  })).finally(()=>{steering=false;updateMode()})
+  return true
+}
+// Tasks asked to stop that have not ended yet.
+const stopping=new Set()
+function stopButton(parent,job){
+  const button=add(parent,'button','light stopTalk')
+  button.type='button'
+  const sync=()=>{
+    button.disabled=stopping.has(job.id)
+    button.textContent=tr(button.disabled?'중단하는 중…':'토의 중단')
+  }
+  button.onclick=()=>{
+    stopping.add(job.id)
+    sync()
+    talkHint()
+    // An expired sign-in ends without an answer, so the result decides whether the button comes back.
+    void Promise.resolve(onTalkControl?.({action:'stop',id:job.id},{accepted(){},refused(answer){
+      talkFailure('토의를 중단하지 못했습니다.',answer)
+    }})).then(sent=>{
+      if(sent)return
+      stopping.delete(job.id)
+      // The list may have been drawn again since.
+      renderKey=null
+      paint()
+    })
+  }
+  sync()
 }
 // Asks for the style and level, and shows who would take part before anything starts.
 function openTalk({style='opinions',topic=''}={}){
@@ -682,6 +761,8 @@ function timeline(rows){
     if(j.mode==='Talk')add(meta,'span','sourceBadge',modeLabel(j))
     const line=usageLine(j)
     if(line)for(const item of line.split('  /  '))add(meta,'span','usageItem',item)
+    if(j.status!=='실행 중')stopping.delete(j.id)
+    else if(talk&&!data.remote)stopButton(meta,j)
     if(j.status==='대기열'&&!data.remote){
       const cancel=add(meta,'button','light cancelQueue',tr('대기 취소'))
       cancel.type='button'
@@ -1142,7 +1223,7 @@ function setup(){
   }
   const ta=$('#compose textarea')
   $('#compose').addEventListener('submit',event=>{
-    if(runTalkCommand()){
+    if(runTalkCommand()||steerTalk()){
       event.preventDefault()
       event.stopImmediatePropagation()
       return
@@ -1185,11 +1266,11 @@ function setup(){
   $('#workIntent').onclick=()=>{asChat=false;updateMode();ta.focus()}
   $('#mode').addEventListener('change',updateMode)
   $('#queue')?.addEventListener('change',updateMode)
-  $('#session').addEventListener('change',()=>{thread=$('#session').value.trim()||'기본';renderKey=null;memoryKey='';paint();syncSessionMemory()})
+  $('#session').addEventListener('change',()=>{thread=$('#session').value.trim()||'기본';talkHint();renderKey=null;memoryKey='';paint();syncSessionMemory()})
   ta.addEventListener('keydown',e=>{
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229&&!window.matchMedia?.('(pointer: coarse)').matches){
       e.preventDefault()
-      if(ta.value.trim())$(asChat?'#cd-chat-submit':'#startWork').click()
+      if(ta.value.trim())$(asChat&&!runningTalk()?'#cd-chat-submit':'#startWork').click()
     }
   })
   ta.addEventListener('input',()=>talkHint())
@@ -1551,11 +1632,12 @@ export function renderFirstRunGuide(root,state){
   return true
 }
 
-export function mountConversation(state,changeView,rerun,guidanceAction,startTalk){
+export function mountConversation(state,changeView,rerun,guidanceAction,startTalk,talkControl){
   selectView=changeView??selectView
   onRerunHeld=rerun??onRerunHeld
   onGuidanceAction=guidanceAction??onGuidanceAction
   onStartTalk=startTalk??onStartTalk
+  onTalkControl=talkControl??onTalkControl
   const switched=data?.projectId!==state.projectId||!$('#messages').children.length
   data=state
   $("#dock").classList.toggle("remote",state.remote)

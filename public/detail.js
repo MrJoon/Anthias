@@ -12,6 +12,8 @@ const EVIDENCE=['계획','검토','재검토']
 const MODES={Review:'개발 + 검토',Parallel:'병렬 개발',Discuss:'다중 논의',Talk:'토의'}
 // Labels the server writes on Talk turns (talk.js).
 const TALK_ROLE='토의 의견',REVISER='수정 답변',SYNTHESIS='합의 정리'
+// What the user added while a Talk was running. Such a step has a `speaker` and no `name`, as it is no AI's.
+export const isUserTurn=step=>step?.role==='user'
 // The reason the server writes for an AI without enough quota for a Talk (talk.js).
 const TALK_QUOTA='talk-quota'
 const expanded=new Set()
@@ -24,7 +26,7 @@ function add(parent,tag,cls,text){
 }
 
 export function finalStep(job){
-  const steps=job.steps||[]
+  const steps=(job.steps||[]).filter(s=>!isUserTurn(s))
   // A failed revision only holds an error, so the critique that was received is shown instead.
   const said=job.mode==='Talk'&&steps.findLast(s=>s.status==='완료'&&s.text)
   if(said)return said
@@ -40,7 +42,7 @@ export function specification(step){
 }
 // Both turns of a critique share one role, so the part each one played is named instead.
 export const stepTitle=(job,step)=>job.mode==='Discuss'?step.name:
-  [tr(step.talkPart||step.role),...(Number.isInteger(step.round)?[tr(step.round+'라운드')]:[]),step.name].join(' · ')
+  [tr(isUserTurn(step)?'사용자':step.talkPart||step.role),...(Number.isInteger(step.round)?[tr(step.round+'라운드')]:[]),step.name].filter(Boolean).join(' · ')
 // Opinions and a critique left without a revision are not a final answer.
 export const isFinalAnswer=step=>step?.role!==TALK_ROLE||[REVISER,SYNTHESIS].includes(step.talkPart)
 
@@ -490,12 +492,17 @@ function statement(value){
   return text
 }
 const SPOKEN=['완료','실행 중']
+const HIDDEN_WORDS='발언 내용은 이 컴퓨터나 소유자 기기에서만 볼 수 있습니다.'
 // Shows a Talk as a group chat: one bubble per statement, a line where a round starts, and the closing
 // summary set apart. Returns null for a Talk in which nobody was asked yet and that is not running.
 // Tasks from before the rounds have neither `round` nor `stance`, so they show bubbles only.
+// What the user adds stands between the statements once it is taken in. Until then job.talkSteers holds it and
+// it waits below them.
 export function renderTalk(parent,job,{remote=false}={}){
-  const turns=(job.steps||[]).filter(s=>s?.role===TALK_ROLE),running=job.status==='실행 중'
-  if(!turns.length&&!running)return null
+  const said=(job.steps||[]).filter(s=>s?.role===TALK_ROLE||isUserTurn(s)),running=job.status==='실행 중'
+  const turns=said.filter(s=>!isUserTurn(s)),taken=new Set(said.map(s=>s.steerId).filter(Boolean))
+  const waiting=(Array.isArray(job.talkSteers)?job.talkSteers:[]).filter(s=>s?.status==='pending'&&!taken.has(s.id))
+  if(!said.length&&!waiting.length&&!running)return null
   const box=add(parent,'div','talk-log')
   const event=(name,...rest)=>{
     const line=add(box,'p','talk-event')
@@ -516,7 +523,17 @@ export function renderTalk(parent,job,{remote=false}={}){
     const text=step.status==='완료'?statement(step.text):''
     if(text)renderReply(body,text)
     else add(body,'p','talk-empty',tr(step.status==='실행 중'?waiting:
-      remote?'발언 내용은 이 컴퓨터나 소유자 기기에서만 볼 수 있습니다.':'덧붙인 말이 없습니다.'))
+      remote?HIDDEN_WORDS:'덧붙인 말이 없습니다.'))
+  }
+  // The user's words are shown as typed, never as Markdown.
+  const userSays=(id,text,note)=>{
+    const row=add(box,'div','talk-user'),who=add(row,'p','talk-who')
+    if(id)row.dataset.steer=id
+    add(who,'b','',tr('사용자'))
+    if(note)add(who,'small','talk-wait',tr(note))
+    if(note)row.classList.add('is-waiting')
+    const body=add(row,'div','talk-said',remote?tr(HIDDEN_WORDS):String(text??''))
+    body.setAttribute('translate','no')
   }
   const failed=step=>!SPOKEN.includes(step.status)||step.status==='완료'&&!remote&&!hasStance(step)&&!statement(step.text)
   const left=new Set()
@@ -536,15 +553,16 @@ export function renderTalk(parent,job,{remote=false}={}){
   }
   const rounds=[...new Set(turns.map(s=>s.round).filter(Number.isInteger))]
   let round
-  for(let i=0;i<turns.length;i++){
-    const step=turns[i]
+  for(let i=0;i<said.length;i++){
+    const step=said[i]
     if(Number.isInteger(step.round)&&step.round!==round){
       round=step.round
       const line=add(box,'p','talk-round',tr(round+'라운드')+(round===1?' · '+tr('독립 의견'):''))
       line.dataset.round=round
     }
     const closing=step.talkPart===SYNTHESIS
-    if(failed(step))fail(step,!closing&&step.status!=='중단'&&Number.isInteger(step.round))
+    if(isUserTurn(step))userSays(step.steerId,step.text)
+    else if(failed(step))fail(step,!closing&&step.status!=='중단'&&Number.isInteger(step.round))
     else{
       const row=add(box,closing?'section':'div',closing?'talk-final':'talk-turn')
       row.dataset.agent=step.name
@@ -553,12 +571,15 @@ export function renderTalk(parent,job,{remote=false}={}){
       say(row,step,closing?'합의를 정리하고 있습니다…':'발언 중…')
     }
     // Who is missing from a round is known only once something follows it.
-    const next=turns[i+1],prev=rounds[rounds.indexOf(round)-1]
+    const next=said[i+1],prev=rounds[rounds.indexOf(round)-1]
     if(round>1&&prev!==undefined&&step.round===round&&next&&next.round!==round)
       missed(turns.filter(s=>s.round===prev),turns.filter(s=>s.round===round))
   }
   if(running&&!turns.some(s=>s.status==='실행 중'))
     add(box,'p','talk-event is-waiting',tr(turns.length?'다음 발언을 준비하고 있습니다…':'토의를 준비하고 있습니다…'))
+  // Nothing speaks after the closing summary has begun, so a message still waiting then is not taken in.
+  const open=running&&!turns.some(s=>s.talkPart===SYNTHESIS)
+  for(const {id,text} of waiting)userSays(id,text,open?'다음 차례에 반영':'토의에 반영되지 않음')
   // The reason shown with the possible actions is not repeated here.
   if(typeof job.note==='string'&&job.note.trim()&&normalizeGuidance(job)?.reason!==job.note.trim()){
     const review=job.status==='검토 필요'

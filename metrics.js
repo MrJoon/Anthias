@@ -2,7 +2,8 @@ import {learn,recommend,categories,classify} from './public/routing.js'
 export const SKIP = new Set(['실행 중', '보류']);
 const num = v => (Number.isFinite(v) ? v : null);
 const ms = v => (Number.isFinite(v) ? v : typeof v === 'string' ? Date.parse(v) : NaN);
-const done = s => Boolean(s && !SKIP.has(s.status));
+// What the user says during a Talk is kept as a step too, but no AI was called for it.
+const done = s => Boolean(s && s.role !== 'user' && !SKIP.has(s.status));
 // Bridge notes are work records, not AI calls. Older ones lack the flag but start and finish at the same instant.
 export const isSynced=job=>job?.synced===true||job?.source==='orca'&&job.chat===true&&job.steps?.length===1&&
   Number.isFinite(job.steps[0]?.started)&&job.steps[0].started===job.steps[0].finished&&!job.steps[0].usage

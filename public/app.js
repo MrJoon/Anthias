@@ -7,7 +7,7 @@ import {previewAssignment,renderAssignmentMismatch} from './assignment.js'
 import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch,renderFirstRunGuide} from './conversation.js'
-import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction,isFinalAnswer,specification,stepTitle,talkRefusal} from './detail.js'
+import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction,isFinalAnswer,isUserTurn,specification,stepTitle,talkRefusal} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart,waitReasonText,exhaustedAgents,limitRefusal,limitReservation,limitRetryBody} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
@@ -154,7 +154,7 @@ function badge(parent,name){
     path.setAttribute('d','M16 0Q17 15 32 16Q17 17 16 32Q15 17 0 16Q15 15 16 0')
     path.setAttribute('fill','currentColor')
   }else{
-    path.setAttribute('d',name==='Claude'?
+    path.setAttribute('d',name==='User'?'M16 4a6 6 0 1 1 0 12a6 6 0 1 1 0-12M5 28q11-13 22 0':name==='Claude'?
       'M16 3v26 M3 16h26 M7 7l18 18 M25 7L7 25 M11 4l10 24 M4 11l24 10 M4 21l24-10 M11 28L21 4':
       'M5 8l8 8-8 8 M16 24h10')
     path.setAttribute('stroke','currentColor')
@@ -181,7 +181,7 @@ function monitor(data){
   const recent=data.jobs.find(j=>j.steps.length)
   const job=active||pending[0]||recent
   const live=active?.steps.filter(s=>s.status==='실행 중')||[]
-  const step=live[0]||active?.steps.at(-1)
+  const step=live[0]||active?.steps.findLast(s=>!isUserTurn(s))
   const signal=$('#signal')
   const timeline=$('#timeline')
   signal.replaceChildren()
@@ -200,7 +200,7 @@ function monitor(data){
       const li=element(list,'li','')
       li.className='monitor-job'
       const itemLive=(item.steps||[]).filter(s=>s.status==='실행 중')
-      const itemStep=itemLive[0]||item.steps?.at(-1)
+      const itemStep=itemLive[0]||item.steps?.findLast(s=>!isUserTurn(s))
       const stage=itemLive.length>1
         ?itemLive.map(s=>s.name).join(' + ')+(en?' · Parallel':' · 병렬')
         :itemStep?(itemStep.name+' · '+uiLabel((itemStep.role||'개발')+' 중')):(en?'Preparing workspace':'작업 폴더 준비 중')
@@ -221,7 +221,7 @@ function monitor(data){
   started=active?.started
   element(line,'time',!active&&job?.finished?(en?'Last run · ':'최근 작업 · ')+duration(job.finished-job.started):'').id='clock'
   tick()
-  const last=job?.steps.at(-1)
+  const last=job?.steps.findLast(s=>!isUserTurn(s))
   const title=en?(active?(step?step.name+' · '+specification(step)+' · '+uiLabel(step.role+' 중'):'Preparing workspace'):pending.length?'Review pending requests':recent?'Recent task · '+uiLabel(statusLabel(recent)):'Ready for work'):active?(step?step.name+' · '+specification(step)+' · '+step.role+' 중':'작업 폴더 준비 중')
     :pending.length?'승인할 작업이 있어요':recent?'최근 작업 · '+statusLabel(recent):'작업을 시작할 수 있어요'
   element(signal,'h2',live.length>1?live.map(s=>s.name).join(' + ')+(en?' · Parallel development':' · 병렬 개발 중'):title)
@@ -1341,12 +1341,13 @@ function draw(data){
       row.className='detail-step'
       keep(row,s.status==='실행 중')
       const summary=element(row,'summary','')
-      badge(summary,s.name)
+      const user=isUserTurn(s)
+      badge(summary,user?'User':s.name)
       const title=element(summary,'span','')
       element(title,'b',stepTitle(j,s))
       if(s===final&&isFinalAnswer(s))element(title,'i',uiLabel('최종'))
       if(specification(s))element(title,'small',specification(s))
-      const state=element(summary,'em',uiLabel(s.status)+(s.finished?' · '+elapsed(s.finished-s.started):''))
+      const state=element(summary,'em',uiLabel(s.status)+(s.finished&&!user?' · '+elapsed(s.finished-s.started):''))
       if(!['완료','실행 중'].includes(s.status))state.className='is-bad'
       if(!s.handoff&&!s.text&&!s.usage&&!s.events?.length) row.className+=' noText'
       renderStageText(row,s,s===final)
@@ -1355,6 +1356,8 @@ function draw(data){
         log.className='detail-events'
         for(const item of s.events)element(log,'p',new Date(item.at).toLocaleTimeString(inEnglish()?'en':'ko')+' · '+uiLabel(item.message))
       }
+      // No AI was called for what the user said, so there is nothing to count or rate.
+      if(user)return
       if(s.usage){
         const u=s.usage
         const cache=u.cached==null&&u.write==null?'캐시 사용량 미제공':u.cached+u.write>u.input?'캐시 수치 불일치 · 비용 계산 제외':'캐시 읽기 '+count(u.cached)+', 쓰기 '+count(u.write)+' 포함'
@@ -1700,7 +1703,7 @@ async function refreshState(){
       for(const mount of [mountConductor,mountAttachments,mountNotifications,mountDevUI]){
         try{mount(data)}catch(error){console.error(error)}
       }
-      try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction,startTalk)}catch(error){console.error(error)}
+      try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction,startTalk,controlTalk)}catch(error){console.error(error)}
       mountManagement(data,headers,refresh,post,selectView)
       mountStation(data,post,refresh)
       mountHub(data,refresh)
@@ -1869,6 +1872,13 @@ function startTalk({prompt,session,projectId,talkStyle,talkLevel,work},{accepted
     $('#compose').dispatchEvent(new window.CustomEvent('anthias:submitted',{detail:{session,projectId,prompt,attachments:[]}}))
     preview()
   }})
+}
+// Adds the user's message to a running Talk or stops it. `refused` gets the reason, if there is one.
+function controlTalk(payload,{accepted,refused}){
+  if(!context||context.remote)return refused({})
+  // post() drops a request made while another one is on its way.
+  if(sending)return refused({reason:'다른 요청을 처리하고 있습니다. 잠시 후 다시 시도하세요.'})
+  return post('/control',payload,refused,false,{accepted(){accepted();preview()}})
 }
 function correctReaction(job,kind){
   if(!context||!job?.id||!canCorrectReaction(context,job))return false

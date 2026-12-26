@@ -258,8 +258,8 @@ function buildStageModel(job) {
     id: `step-${i}`,
     index: i,
     wave: i + 1,
-    title: `${s.role || '단계'} · ${s.name || '에이전트'}`,
-    agent: s.name || '에이전트',
+    title: s.role === 'user' ? '사용자' : `${s.role || '단계'} · ${s.name || '에이전트'}`,
+    agent: s.name || (s.role === 'user' ? '사용자' : '에이전트'),
     meta: [s.model, s.effort].filter(Boolean).join(' · '),
     status: s.status || '대기',
     dependsOn: i > 0 ? [i - 1] : [],
@@ -1069,7 +1069,7 @@ function renderChatTimeline(ctx, state, visibleJobs) {
       agentBubble.append(chips);
     }
 
-    const latestWithText = [...steps].reverse().find((s) => s?.text);
+    const latestWithText = [...steps].reverse().find((s) => s?.text && s.role !== 'user');
     if (latestWithText?.text) {
       agentBubble.append(el('pre', 'st-bubble-response', latestWithText.text));
     } else if (job.status === '실행 중') {

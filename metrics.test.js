@@ -29,6 +29,15 @@ test('기간별 입력·출력·캐시를 중복 합산하지 않고 미측정 �
  assert.equal(p.byAgent.Grok.measured,0)
 })
 
+test('토의에 보탠 사용자 발언은 AI 호출로 집계하지 않는다',()=>{
+ const said={role:'user',speaker:'사용자',status:'완료',text:'짧게',usage:{input:0,output:0,usd:0}}
+ const steps=[{name:'Codex',role:'토의 의견',status:'완료',usage:{input:10,output:5,usd:0.01}},said]
+ const m=metrics([{date:Date.now(),mode:'Talk',status:'완료',steps}]),p=m.periods[0]
+ assert.deepEqual(Object.keys(p.byAgent),['Codex'])
+ assert.deepEqual([p.byAgent.Codex.calls,p.tokens,p.measured,p.missing],[1,15,1,0])
+ assert.equal(m.models.length,1)
+})
+
 test('브리지 동기화 기록은 AI 호출로 집계하지 않고 실제 브리지 요청은 센다',()=>{
  const now=Date.now(),usage={input:10,output:5,usd:0.01}
  const note={date:now,source:'orca',chat:true,status:'완료',steps:[{name:'Claude Code',role:'대화',status:'완료',started:now,finished:now}]}

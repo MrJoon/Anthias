@@ -329,6 +329,17 @@ test('iOS Safari shows install guide and blocked storage does not break mountStu
   assert.equal(el('#room').dataset.studioView, 'list');
 });
 
+test('실행 히스토리는 사용자가 토의에 보탠 말을 AI의 답변으로 보여주지 않는다',async t=>{
+  const {el}=setupDom(t)
+  el('#room').hidden=false
+  const {mountStudio}=await import(`./public/studio.js?case=${++seq}`)
+  mountStudio({...sampleState(),jobs:[{id:'talk',date:1,session:'토의',mode:'Talk',status:'중단',prompt:'이름 규칙',steps:[
+    {name:'Codex',role:'토의 의견',status:'완료',text:'AI가 한 말'},
+    {role:'user',speaker:'사용자',status:'완료',text:'사용자가 보탠 말'}
+  ]}]})
+  assert.equal(el('#studio-chat .st-bubble-response').textContent,'AI가 한 말')
+})
+
 test('순차 실행은 단계 카드에서 실패 사유와 로그 필터를 제공한다',async t=>{
   const {el,all}=setupDom(t)
   el('#room').hidden=false

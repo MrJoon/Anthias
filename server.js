@@ -36,7 +36,7 @@ import {DEPTHS,applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,no
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
-import {TALK_QUOTA_REASON,critiquePair,critiqueTarget,filterTalkParticipants,isTalk,runTalk,talkBlock,talkCalls,talkOptions,talkQuotaCheck,talkSeats,talkSummary,targetInfo} from './talk.js'
+import {SYNTHESIS,TALK_QUOTA_REASON,critiquePair,critiqueTarget,filterTalkParticipants,isTalk,runTalk,talkBlock,talkCalls,talkOptions,talkQuotaCheck,talkSeats,talkSummary,targetInfo} from './talk.js'
 import {createQueue,waiting} from './queue.js'
 import {RETRY_MS,alternativesFor,limitFor,limitedAgents,limitOf,pauseMessage,rejection,waitText} from './exhaustion.js'
 import {createRestart} from './restart.js'
@@ -745,6 +745,16 @@ function supports(mode,job={}){
 // AIs signed in and allowed to take part in a Talk. A used-up limit does not end a subscription.
 const talkers=scope=>candidates(providers.filter(p=>p.installed&&settings.enabled[p.name]!==false&&(p.ready||usedUp(p.name))).map(p=>p.name),settings.routing,scope)
 const isTalkOpinions=job=>isTalk(job)&&(job.talkStyle??'opinions')==='opinions'
+function talkSteerBlock(job){
+  if(!isTalk(job))return null
+  if(!isTalkOpinions(job))return {error:'talk_steer_unavailable',reason:'적대적 검토에는 중간에 의견을 보탤 수 없습니다.'}
+  if(['대기열',pending].includes(job.status))return {error:'talk_steer_unavailable',reason:'토의가 시작된 뒤에만 의견을 보탤 수 있습니다.'}
+  if(job.status!=='실행 중'||job.stoppedByUser||controllers.get(job.id)?.signal.aborted)
+    return {error:'talk_steer_ended',reason:'이미 끝났거나 중단된 토의에는 의견을 보탤 수 없습니다.'}
+  if((job.steps||[]).some(s=>s.talkPart===SYNTHESIS))
+    return {error:'talk_steer_closing',reason:'합의 정리 단계에 들어가 의견을 보탤 수 없습니다.'}
+  return null
+}
 function talkQuotaMessage(excluded){
   const list=excluded.map(e=>`${e.name}(${e.detail})`).join(', ')
   return `토의 참여 기준을 충족하는 AI가 2개 미만이라 여러 의견을 받을 수 없습니다. 빠진 AI: ${list}. 적대적 검토(critique)를 사용하세요.`
@@ -1058,11 +1068,11 @@ function history(remote,includeChat=false,viewer={remote}){
     if(remote){
       // A reaction names the earlier task and tells what its requester thought of it.
       if(row.reaction&&!(ownsRemote(job,viewer)&&ownsRemote(own.find(j=>j.id===job.reaction.target),viewer)))delete row.reaction
-      const {dir,steps,parts,hold,ports,talkTarget,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,validation,...j}=row
+      const {dir,steps,parts,hold,ports,talkTarget,talkSteers,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,validation,...j}=row
       const remoteRouting=routing?{name:routing.name,reason:typeof routing.reason==='string'?routing.reason.replace(/^사용자 (?:우선순위 \d+ \/ 5|순서 \d+순위)/,'사용자 우선순위'):'',...(routing.resetsSoon?{resetsSoon:true}:{}),...(routing.level?{level:routing.level}:{})}:undefined
       // What the AIs said in a Talk is conversation, so its step texts stay on this computer and owner devices.
       return {...j,guidance:guide(job),...(job.status==='대기열'&&job.limitWait?{waiting:waiting(jobs,job),waitingText:waitText(job.limitWait)}:{}),...(validation?{validation:remoteValidation(validation)}:{}),...(remoteRouting?{routing:remoteRouting}:{}),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
-        steps:steps.map(({rating,handoff,stance,...s})=>({...s,...(handoff?{handoff:{from:handoff.from,reason:handoff.reason,...(handoff.repair?{repair:true}:{})}}:{}),text:s.status==='완료'&&!isTalk(job)?s.text?.replaceAll(homedir(),'~'):''}))}
+        steps:steps.map(({rating,handoff,stance,steerId,...s})=>({...s,...(handoff?{handoff:{from:handoff.from,reason:handoff.reason,...(handoff.repair?{repair:true}:{})}}:{}),text:s.status==='완료'&&!isTalk(job)?s.text?.replaceAll(homedir(),'~'):''}))}
     }
     if(job.status==='대기열')return {...row,guidance:null,waiting:waiting(jobs,job),...(job.limitWait?{waitingText:waitText(job.limitWait)}:{})}
     const owner=job.status===pending&&approvableSession(job)
@@ -1472,12 +1482,29 @@ async function start(job,controller,ticket){
     if(talking){
       // Conversation only: no code context, diff, verification, reaction or continuation rounds.
       job.rounds=1
+      const takeSteers=()=>{
+        if(!Array.isArray(job.talkSteers)||!job.talkSteers.length)return []
+        const applied=new Set(job.steps.map(s=>s.steerId).filter(Boolean))
+        const pending=[]
+        let changed=false
+        for(const entry of job.talkSteers){
+          if(entry?.status!=='pending')continue
+          entry.status='applied'
+          changed=true
+          if(applied.has(entry.id))continue
+          applied.add(entry.id)
+          if(String(entry.text??'').trim())pending.push({id:entry.id,text:entry.text,at:entry.at})
+        }
+        if(changed&&!pending.length)save()
+        return pending
+      }
       job.status=await runTalk(job,save,pool,call,health,{signal:controller.signal,context,over:()=>over(job),stats:learn(jobs),
         target:job.talkTarget&&jobs.find(j=>j.id===job.talkTarget.id),
         maxParticipants:depthPolicy.discussMax,
         maxRounds:depthPolicy.talkRounds,
         preferredSynthesizer:job.defaultLlm||settings.mainChat?.name,
-        exclusion:name=>exclusionFor(job,name)})
+        exclusion:name=>exclusionFor(job,name),
+        ...(isTalkOpinions(job)?{takeSteers}:{})})
       return
     }
     const recover=async()=>{
@@ -1690,25 +1717,26 @@ async function start(job,controller,ticket){
         // A completed Talk records only its "## 합의" summary, or a non-conclusion line when there is none.
         const reply=isTalk(job)?talkSummary(job):final?.text
         if(reply)sessionMemory.recordTurn({projectId:job.projectId,session:job.session,remote:memRemote,source:job.source||(job.remote?'remote':'web'),
-          prompt:job.prompt,reply,agents:[...new Set(done.map(s=>s.name))],mode:job.mode,
+          prompt:job.prompt,reply,agents:[...new Set(done.map(s=>s.name).filter(Boolean))],mode:job.mode,
           openIssues:verdicts.filter(v=>v.status==='미충족').map(v=>v.item||v.reason),resolved:verdicts.filter(v=>v.status==='충족').map(v=>v.item||v.reason)})
       }catch{console.error('세션 기억 저장 실패')}
     }
-    if(job.steps.length)job.meter={reason:job.resuming?'재개·추가 지시':ticket!==measurement?'동시 실행':'조회 대기'}
+    const aiSteps=job.steps.filter(s=>s.name)
+    if(aiSteps.length)job.meter={reason:job.resuming?'재개·추가 지시':ticket!==measurement?'동시 실행':'조회 대기'}
     save()
     if(claudeTask&&!shuttingDown)claudeProjects.add(job.projectId)
     const claudeAfter=shuttingDown?undefined:claudeTask?.finish()
-    if(before&&ticket===measurement&&!shuttingDown&&job.steps.length){
-      const names=job.trial?measuredProviders:[...new Set(job.steps.map(s=>s.name))]
+    if(before&&ticket===measurement&&!shuttingDown&&aiSteps.length){
+      const names=job.trial?measuredProviders:[...new Set(aiSteps.map(s=>s.name))]
       const started=job.started
       const finish=Promise.all([measure(names.filter(name=>name!=='Claude')),claudeAfter]).then(([after,freshClaude])=>{
         if(shuttingDown&&!scheduledStop||job.started!==started)return
         if(ticket!==measurement){job.meter={reason:'동시 실행'};save();return}
         Object.assign(quota,after)
         if(freshClaude)after.Claude=freshClaude
-        job.meter=observe(job,before,after)
-        job.quotaUsed=quotaChange(before,after,job.steps)
-        job.weekUsed=quotaChange(before,after,job.steps,'week')
+        job.meter=observe({...job,steps:aiSteps},before,after)
+        job.quotaUsed=quotaChange(before,after,aiSteps)
+        job.weekUsed=quotaChange(before,after,aiSteps,'week')
         save()
       }).catch(()=>{if(job.started===started)job.meter={reason:'조회 실패'};try{save()}catch{/* the reading is optional */}})
       measured=Promise.allSettled([measured,finish]).then(()=>{})
@@ -2446,7 +2474,7 @@ function handler(external){
     if(!remote && req.url==='/rating'){
       const job=scoped().find(j=>j.id===body.id)
       const step=job?.steps[body.index]
-      if(!Number.isInteger(body.index)||!step||job.status==='실행 중'||step.status!=='완료'||step.role==='계획'||![-1,0,1].includes(body.rating))return reply(400)
+      if(!Number.isInteger(body.index)||!step||job.status==='실행 중'||step.status!=='완료'||step.role==='계획'||step.role==='user'||![-1,0,1].includes(body.rating))return reply(400)
       step.rating=body.rating
       save()
       return reply(200)
@@ -2525,6 +2553,17 @@ function handler(external){
       const job=scoped().find(j=>j.id===body.id)
       if(!job)return reply(404)
       if(porting.has(job.id))return reply(409,integrationBusy)
+      if(body.action==='steer'&&isTalk(job)){
+        const refused=talkSteerBlock(job)
+        if(refused)return reply(409,refused)
+        if(typeof body.text!=='string'||!body.text.trim())return reply(400,{error:'invalid_steer',reason:'토의에 보탤 내용을 입력하세요.'})
+        if(body.text.length>1500)return reply(400,{error:'invalid_steer',reason:'토의 의견은 1500자 이내로 입력하세요.'})
+        if(body.mode&&!permittedFor(job,body.mode)||body.effort&&!efforts.includes(body.effort))return reply(400)
+        const entry={id:randomUUID(),text:body.text.trim(),at:Date.now(),status:'pending'}
+        ;(job.talkSteers??=[]).push(entry)
+        save()
+        return reply(202,{steer:entry})
+      }
       if(body.action==='steer'&&job.status==='실행 중'&&!job.chat&&!isTalk(job)){
         if(typeof body.text!=='string'||!body.text.trim()||body.text.length>1500||body.mode&&!permittedFor(job,body.mode)||body.effort&&!efforts.includes(body.effort)||job.instruction)return reply(400)
         job.instruction={text:body.text.trim(),mode:body.mode,effort:body.effort}

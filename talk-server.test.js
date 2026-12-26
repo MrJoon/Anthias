@@ -284,13 +284,15 @@ test('중단·실패한 토의는 폴더를 지우고 마지막 발언을 세션
   const {id}=await s.post({session:'멈춤'})
   await s.until(async()=>(await s.find(id)).steps.find(x=>x.name==='Codex')?.status==='완료','첫 발언 없음')
   assert.equal(s.leftovers().length,1)
-  // A running Talk takes no extra instructions.
-  await s.request('/control',{id,action:'steer',text:'더 해 줘'},409)
+  // A running opinions Talk accepts user steers as pending, and stopping before round 2 keeps them unapplied.
+  const steered=await s.request('/control',{id,action:'steer',text:'더 해 줘'},202)
+  assert.equal(steered.steer.status,'pending')
   await s.request('/control',{id,action:'stop'})
   const stopped=await s.settled(id)
   assert.equal(stopped.status,'중단')
   assert.equal(stopped.stoppedByUser,true)
   assert.deepEqual(stopped.steps.map(x=>[x.name,x.status]).sort(),[['Codex','완료'],['Grok','중단']])
+  assert.equal((await s.request('/control',{id,action:'steer',text:'늦은 말'},409)).error,'talk_steer_ended')
   assert.deepEqual((await s.memory('멈춤')).turns,[])
   assert.deepEqual(s.leftovers(),[])
   s.clear('grok.hold')
