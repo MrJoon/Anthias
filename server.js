@@ -533,7 +533,6 @@ function approvableSession(job){
 const pending='승인 대기'
 // Modes that choose their own AIs, unlike a mode that names one.
 const AUTO_MODES=['Auto','Review','Parallel','Discuss','Talk']
-const talkRefused={error:'talk_local_only',reason:'토의는 이 컴퓨터나 소유자 기기에서만 시작할 수 있습니다.'}
 const validRequestId=id=>typeof id==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)
 function requestStatus(job){
   switch(job.status){
@@ -736,8 +735,7 @@ function route(job,project=current(),learned=learnedRouting()){
 }
 function supports(mode,job={}){
   if(Object.hasOwn(agents,mode))return permitted(job,false).includes(mode)
-  // Also covers approvals, the queue and retries, so no other way in can start one for a remote request.
-  if(!AUTO_MODES.includes(mode)||mode==='Talk'&&job.remote)return false
+  if(!AUTO_MODES.includes(mode))return false
   const project=job.projectId===undefined?current():config.items.find(p=>p.id===job.projectId)
   if(!project)return false
   return route({prompt:'',remote:job.remote,when:job.when,id:job.id,ignoreReserve:job.ignoreReserve},project).length>=(mode==='Review'?2:1)
@@ -754,6 +752,18 @@ function talkSteerBlock(job){
   if((job.steps||[]).some(s=>s.talkPart===SYNTHESIS))
     return {error:'talk_steer_closing',reason:'합의 정리 단계에 들어가 의견을 보탤 수 없습니다.'}
   return null
+}
+// Takes in what the user adds to a Talk -> [status, answer]. Whether the sender may do so is checked before.
+function steerTalk(job,body){
+  const refused=talkSteerBlock(job)
+  if(refused)return [409,refused]
+  if(typeof body.text!=='string'||!body.text.trim())return [400,{error:'invalid_steer',reason:'토의에 보탤 내용을 입력하세요.'}]
+  if(body.text.length>1500)return [400,{error:'invalid_steer',reason:'토의 의견은 1500자 이내로 입력하세요.'}]
+  if(body.mode&&!permittedFor(job,body.mode)||body.effort&&!efforts.includes(body.effort))return [400]
+  const entry={id:randomUUID(),text:body.text.trim(),at:Date.now(),status:'pending'}
+  ;(job.talkSteers??=[]).push(entry)
+  save()
+  return [202,{steer:entry}]
 }
 function talkQuotaMessage(excluded){
   const list=excluded.map(e=>`${e.name}(${e.detail})`).join(', ')
@@ -790,10 +800,10 @@ function evaluateTalkOpinions(job,scope,{source=quota,now=Date.now(),ranked}={})
   return {eligible,talkExcluded,excluded,blocked}
 }
 // Who would take part if this Talk started now, from the balances already known. Creates and calls nothing.
-function talkPreview(request){
-  const job={...request,mode:'Talk',remote:false,projectId:viewId(),strategy:settings.routing.strategy}
+function talkPreview(request,remote){
+  const job={...request,mode:'Talk',remote,projectId:viewId(),strategy:settings.routing.strategy}
   const {discussMax,talkRounds}=depthBehavior(job.depth),critique=job.talkStyle==='critique'
-  const scope={remote:false,projectId:job.projectId}
+  const scope={remote,projectId:job.projectId}
   const ranked=route({...scope,prompt:job.prompt,strategy:job.strategy},current()),pool=ranked.map(r=>r.name)
   const found=critique?critiqueTarget(jobs,job):undefined
   const {eligible,excluded}=critique?{eligible:[...new Set(critiquePair(pool,found?.agent))].filter(Boolean),excluded:[]}
@@ -1003,7 +1013,7 @@ function guidanceFor({remote,requester,access,owner}){
   const approval=remote&&!access?.direct&&access?.remaining===0
   const testing=remote||jobs.some(j=>j.status==='실행 중')?[]:providers.filter(testable).map(p=>p.name)
   function submit(job,mode){
-    if(shuttingDown||remote&&(!requester||restart.draining||job.chat||isTalk(job)||current().policy?.allowRemote===false))return false
+    if(shuttingDown||remote&&(!requester||restart.draining||job.chat||current().policy?.allowRemote===false))return false
     if(locked()&&!restart.draining||!job.prompt?.trim()||job.prompt.length>4000)return false
     if((job.useUploads||job.attachments)&&remote&&!access.direct)return false
     // Attachments are handed to the first work copy and cannot be sent twice.
@@ -1033,7 +1043,7 @@ function guidanceFor({remote,requester,access,owner}){
     const scope={...(queued?{when:0}:{remote}),projectId:viewId(),ignoreReserve}
     if(named?!permitted(scope,false).includes(mode):permitted(scope).length<(mode==='Review'?2:1))return false
     // A new request looks for the answer to review again, so an older target does not count.
-    if(mode==='Talk'&&talkBlock({talkStyle:job.talkStyle,talkTarget:critiqueTarget(jobs,{projectId:viewId(),session:job.session})},talkers(scope)))return false
+    if(mode==='Talk'&&talkBlock({talkStyle:job.talkStyle,talkTarget:critiqueTarget(jobs,{projectId:viewId(),session:job.session,remote})},talkers(scope)))return false
     if(mode==='Talk'&&!queued&&isTalkOpinions(job)&&evaluateTalkOpinions({...job,id:undefined,depth:undefined,projectId:scope.projectId,ignoreReserve:scope.ignoreReserve},scope).blocked)return false
     if(approval)return scoped().filter(j=>j.status===pending).length<5
     return queued||!(remote&&reason)&&usable(mode,scope)
@@ -1068,11 +1078,11 @@ function history(remote,includeChat=false,viewer={remote}){
     if(remote){
       // A reaction names the earlier task and tells what its requester thought of it.
       if(row.reaction&&!(ownsRemote(job,viewer)&&ownsRemote(own.find(j=>j.id===job.reaction.target),viewer)))delete row.reaction
-      const {dir,steps,parts,hold,ports,talkTarget,talkSteers,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,validation,...j}=row
+      const {dir,steps,parts,hold,ports,talkTarget,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,validation,...j}=row
       const remoteRouting=routing?{name:routing.name,reason:typeof routing.reason==='string'?routing.reason.replace(/^사용자 (?:우선순위 \d+ \/ 5|순서 \d+순위)/,'사용자 우선순위'):'',...(routing.resetsSoon?{resetsSoon:true}:{}),...(routing.level?{level:routing.level}:{})}:undefined
-      // What the AIs said in a Talk is conversation, so its step texts stay on this computer and owner devices.
-      return {...j,guidance:guide(job),...(job.status==='대기열'&&job.limitWait?{waiting:waiting(jobs,job),waitingText:waitText(job.limitWait)}:{}),...(validation?{validation:remoteValidation(validation)}:{}),...(remoteRouting?{routing:remoteRouting}:{}),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
-        steps:steps.map(({rating,handoff,stance,steerId,...s})=>({...s,...(handoff?{handoff:{from:handoff.from,reason:handoff.reason,...(handoff.repair?{repair:true}:{})}}:{}),text:s.status==='완료'&&!isTalk(job)?s.text?.replaceAll(homedir(),'~'):''}))}
+      const canSteer=isTalk(job)&&viewer.requester&&current().policy?.allowRemote!==false&&ownsRemote(job,viewer)
+      return {...j,guidance:guide(job),...(canSteer?{canSteer:true}:{}),...(job.status==='대기열'&&job.limitWait?{waiting:waiting(jobs,job),waitingText:waitText(job.limitWait)}:{}),...(validation?{validation:remoteValidation(validation)}:{}),...(remoteRouting?{routing:remoteRouting}:{}),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
+        steps:steps.map(({rating,handoff,...s})=>({...s,...(handoff?{handoff:{from:handoff.from,reason:handoff.reason,...(handoff.repair?{repair:true}:{})}}:{}),text:s.status==='완료'?s.text?.replaceAll(homedir(),'~'):''}))}
     }
     if(job.status==='대기열')return {...row,guidance:null,waiting:waiting(jobs,job),...(job.limitWait?{waitingText:waitText(job.limitWait)}:{})}
     const owner=job.status===pending&&approvableSession(job)
@@ -1504,6 +1514,8 @@ async function start(job,controller,ticket){
         maxRounds:depthPolicy.talkRounds,
         preferredSynthesizer:job.defaultLlm||settings.mainChat?.name,
         exclusion:name=>exclusionFor(job,name),
+        // Sent on the side: the next round starts at once, and only a shutdown waits for what is still on its way.
+        onRound:round=>{alerts=Promise.allSettled([alerts,jobNotifier(job).notifyTalk(job,round)]).then(()=>{})},
         ...(isTalkOpinions(job)?{takeSteers}:{})})
       return
     }
@@ -1743,7 +1755,7 @@ async function start(job,controller,ticket){
       if(job.trial)await finish
     }
     // A scheduled restart begins as its last job ends, so shutdown waits for these to be sent.
-    alerts=Promise.allSettled([alerts,mobile.notify(job),!isTalk(job)&&jobNotifier(job).notify(job)]).then(()=>{})
+    alerts=Promise.allSettled([alerts,mobile.notify(job),jobNotifier(job).notify(job)]).then(()=>{})
     restart.finished(job)
     if(!shuttingDown)queue.pump()
   }
@@ -2021,7 +2033,7 @@ function handler(external){
     const checkingRequests=req.url==='/request-status'
     if(remote&&!checkingRequests){
       if(req.url==='/jobs'&&(restart.draining||shuttingDown))return reply(503,restarting)
-      if(!requester || !['/jobs','/reaction','/switch-request','/project-create','/upload','/sessions/memory'].includes(req.url)&&!(req.url==='/design'&&remoteDesign())) return reply(403)
+      if(!requester || !['/jobs','/talk/preview','/control','/reaction','/switch-request','/project-create','/upload','/sessions/memory'].includes(req.url)&&!(req.url==='/design'&&remoteDesign())) return reply(403)
     }
 
     let body=''
@@ -2081,7 +2093,7 @@ function handler(external){
         if(refused)return reply(refused)
       }
     }
-    if(device&&!trusted&&!['/jobs','/reaction'].includes(req.url))return reply(403)
+    if(device&&!trusted&&!['/jobs','/talk/preview','/control','/reaction'].includes(req.url))return reply(403)
     if(trusted&&(req.url==='/enroll'||req.url==='/push')){
       try{
         if(req.url==='/push')return reply(200,await mobile.push(device.id,body))
@@ -2549,20 +2561,19 @@ function handler(external){
         return reply(200)
       }catch{return reply(400)}
     }
+    if(remote&&req.url==='/control'){
+      // Adding to a Talk is part of taking part in it, so its requester may do that and nothing else here.
+      // Someone else's task and a missing one get the same answer, so ids cannot be probed.
+      const job=scoped().find(j=>j.id===body.id)
+      if(current().policy?.allowRemote===false||body.action!=='steer'||!isTalk(job)||!ownsRemote(job,identity))return reply(403)
+      return reply(...steerTalk(job,body))
+    }
     if(!remote&&req.url==='/control'){
       const job=scoped().find(j=>j.id===body.id)
       if(!job)return reply(404)
       if(porting.has(job.id))return reply(409,integrationBusy)
       if(body.action==='steer'&&isTalk(job)){
-        const refused=talkSteerBlock(job)
-        if(refused)return reply(409,refused)
-        if(typeof body.text!=='string'||!body.text.trim())return reply(400,{error:'invalid_steer',reason:'토의에 보탤 내용을 입력하세요.'})
-        if(body.text.length>1500)return reply(400,{error:'invalid_steer',reason:'토의 의견은 1500자 이내로 입력하세요.'})
-        if(body.mode&&!permittedFor(job,body.mode)||body.effort&&!efforts.includes(body.effort))return reply(400)
-        const entry={id:randomUUID(),text:body.text.trim(),at:Date.now(),status:'pending'}
-        ;(job.talkSteers??=[]).push(entry)
-        save()
-        return reply(202,{steer:entry})
+        return reply(...steerTalk(job,body))
       }
       if(body.action==='steer'&&job.status==='실행 중'&&!job.chat&&!isTalk(job)){
         if(typeof body.text!=='string'||!body.text.trim()||body.text.length>1500||body.mode&&!permittedFor(job,body.mode)||body.effort&&!efforts.includes(body.effort)||job.instruction)return reply(400)
@@ -2696,13 +2707,14 @@ function handler(external){
       center.log(viewId(),device?.name||'PC',body.action,job.id)
       return reply(200)
     }
-    if(!remote&&req.url==='/talk/preview'){
+    if(req.url==='/talk/preview'){
+      if(remote&&current().policy?.allowRemote===false)return reply(403)
       const {prompt='',session='기본',depth=resolveDepth(settings)}=body
       const options=talkOptions({...body,mode:'Talk'})
       if(options.refused)return reply(400,options.refused)
       if(typeof prompt!=='string'||prompt.length>4000||typeof session!=='string'||!session.trim()||session.length>60||
         ![...DEPTHS,'custom'].includes(depth))return reply(400)
-      return reply(200,talkPreview({...options.fields,prompt:prompt.trim(),session:session.trim(),depth}))
+      return reply(200,talkPreview({...options.fields,prompt:prompt.trim(),session:session.trim(),depth},remote))
     }
     if(req.url!=='/jobs') return reply(404)
     // Recheck after reading the body in case the key was revoked during upload.
@@ -2712,8 +2724,6 @@ function handler(external){
     if(shuttingDown||remote&&restart.draining)return reply(503,restarting)
     if(locked()&&!restart.draining)return reply(409,integrationBusy)
     if(remote&&current().policy?.allowRemote===false)return reply(403)
-    // Checked before anything else can rewrite the mode or answer with an earlier request.
-    if(remote&&body.mode==='Talk')return reply(409,talkRefused)
     // A retry may carry a new bearer or a differently serialized body.
     if(body.requestId!==undefined){
       if(!validRequestId(body.requestId))return reply(400)

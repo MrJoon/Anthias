@@ -41,7 +41,6 @@ process.on('message',({url,body,secret,later})=>{
 process.send('ready')
 `
 const unix={skip:process.platform==='win32',timeout:60000}
-const REFUSED='토의는 이 컴퓨터나 소유자 기기에서만 시작할 수 있습니다.'
 const TOPIC='변수 이름 규칙을 어떻게 정할까'
 const ROLE='토의 의견'
 const hook=['https:','','hooks.slack.com','services','TEST','CHANNEL','FAKE'].join('/')
@@ -94,7 +93,7 @@ esac
   fs.mkdirSync(base,{recursive:true})
   fs.writeFileSync(file,JSON.stringify(rows))
   const issue=role=>devices(join(base,'devices.json')).issue({name:'Phone',role,days:1,pin:randomUUID()},'default')
-  const phones={member:issue('member'),owner:issue('owner')}
+  const phones={member:issue('member'),guest:issue('guest'),owner:issue('owner')}
   async function send(message){
     const answer=once(child,'message')
     child.send(message)
@@ -159,33 +158,133 @@ esac
   }
 }
 
-test('토의는 로컬과 소유자 기기만 시작하고 원격 기기·임시 키·Slack은 어떤 경로로도 409로 거절된다',unix,async t=>{
-  // As if a request had been waiting for approval already.
-  const waiting={id:randomUUID(),projectId:'default',session:'대기',mode:'Talk',prompt:TOPIC,remote:true,date:1,status:'승인 대기',steps:[]}
-  const s=await server(t,[waiting])
-  assert.equal((await s.work({session:'로컬'})).status,'완료')
-  const owned=await s.work({session:'소유자'},s.owner.secret)
+// A device of every kind, with what it gets for a new request.
+async function senders(s){
+  await s.request('/slack',{action:'save',url:hook,alerts:false,mode:'direct',language:'ko'})
+  return {
+    '이 컴퓨터':[undefined,'실행 중'],'소유자':[s.owner.secret,'실행 중'],
+    'Slack 바로 실행':[await s.slack(),'실행 중'],'임시 키':[await s.grant(),'실행 중'],'협업자':[s.member.secret,'승인 대기'],
+    '게스트':[s.guest.secret,403],'조회 키':[(await s.state()).key,403]
+  }
+}
+
+test('토의 시작과 시작 전 확인은 기기마다 다른 작업과 같은 권한을 따른다',unix,async t=>{
+  const s=await server(t),kinds=await senders(s)
+  for(const [kind,[secret,expected]] of Object.entries(kinds))for(const mode of ['Talk','Discuss','Codex']){
+    const label=kind+' · '+mode
+    await s.request('/talk/preview',{prompt:TOPIC},expected===403?403:200,secret)
+    if(expected===403){await s.post({mode},403,secret);continue}
+    const {id,status}=await s.post({mode,session:label},202,secret)
+    assert.equal(status,expected,label)
+    assert.equal((await s.find(id)).remote,!['이 컴퓨터','소유자'].includes(kind),label)
+    if(expected==='승인 대기')await s.request('/decision',{id,action:'approve'})
+    assert.equal((await s.settled(id)).status,'완료',label)
+  }
+  // A temporary key without runs left needs approval too, whatever the mode.
+  const [key]=kinds['임시 키']
+  for(const mode of ['Talk','Codex']){
+    const {id,status}=await s.post({mode,session:'남은 횟수 없음 '+mode},202,key)
+    assert.equal(status,'승인 대기')
+    await s.request('/decision',{id,action:'reject'})
+    assert.equal((await s.find(id)).status,'거절')
+  }
+  // An AI kept out of remote work stays out of a remote Talk, and only there.
+  const routing=remoteExcluded=>s.request('/routing',{auto:true,fallback:true,excluded:[],remoteExcluded,queueExcluded:[]})
+  await routing(['Grok'])
+  assert.deepEqual((await s.request('/talk/preview',{prompt:TOPIC},200,s.member.secret)).participants,['Codex'])
+  assert.equal((await s.request('/talk/preview',{prompt:TOPIC})).participants.length,2)
+  assert.equal((await s.post({},409,s.member.secret)).error,'talk_single_ai')
+  await routing([])
+  // A project closed to remote requests refuses all of them alike.
+  await s.request('/manage',{projectId:'default',id:'default',action:'policy',policy:{allowRemote:false}})
+  for(const [secret,expected] of Object.values(kinds)){
+    if(expected===403||[undefined,s.owner.secret].includes(secret))continue
+    for(const mode of ['Talk','Codex'])await s.post({mode},403,secret)
+    await s.request('/talk/preview',{prompt:TOPIC},403,secret)
+  }
+})
+
+test('승인을 기다린 토의는 요청한 방식·수준·AI별 지정·깊이 그대로 시작한다',unix,async t=>{
+  const s=await server(t),options={talkStyle:'opinions',talkLevel:'light',talkPicks:{Codex:{model:models.Codex[1],effort:'high'}},defaultLlm:'Grok'}
+  await s.request('/routing',{depth:'lean'})
+  const {id,status}=await s.post(options,202,s.member.secret)
+  assert.equal(status,'승인 대기')
+  // The setting changes before the approval, but the request keeps the depth it was made with.
+  await s.request('/routing',{depth:'standard'})
+  s.calls()
+  await s.request('/decision',{id,action:'approve'})
+  const job=await s.settled(id)
+  assert.equal(job.status,'완료',JSON.stringify(job))
+  assert.equal(job.mode,'Talk')
+  assert.equal(job.depth,'lean')
+  for(const [key,value] of Object.entries(options))assert.deepEqual(job[key],value,key)
+  assert.deepEqual([...new Set(job.steps.map(x=>x.name))].sort(),['Codex','Grok'])
+  assert.equal(Math.max(...job.steps.map(x=>x.round??0)),2)
+  // The default AI writes the summary.
+  assert.deepEqual([job.steps.at(-1).talkPart,job.steps.at(-1).name],['합의 정리','Grok'])
+  const codex=s.calls().filter(c=>c.name==='codex')
+  assert.equal(codex.length,2)
+  for(const call of codex)assert.deepEqual([modelOf(call),effortOf(call)],[models.Codex[1],'high'])
+
+  // A stopped or failed Talk can be sent again from there, like any other task.
+  s.flag('codex.fail');s.flag('grok.fail')
+  for(const mode of ['Talk','Discuss']){
+    const {id}=await s.post({mode,session:'실패 '+mode},202,s.member.secret)
+    await s.request('/decision',{id,action:'approve'})
+    await s.settled(id)
+    assert.ok((await s.find(id,s.member.secret)).guidance.actions.includes('retry'),mode)
+    assert.ok(!(await s.find(id,s.guest.secret)).guidance.actions.includes('retry'),mode)
+  }
+})
+
+test('원격 토의도 빈 폴더에서 원격 세션 기억만 받고 이 컴퓨터의 답을 검토하지 않는다',unix,async t=>{
+  const s=await server(t),CRITIQUE={talkStyle:'critique',prompt:'이 답변을 비판해 줘'}
+  const approved=async body=>{
+    const {id}=await s.post(body,202,s.member.secret)
+    await s.request('/decision',{id,action:'approve'})
+    return s.settled(id)
+  }
+  await s.request('/sessions/memory',{action:'save',session:'기본',goal:'LOCAL-GOAL'})
+  await s.request('/sessions/memory',{action:'save',session:'기본',goal:'REMOTE-GOAL'},200,await s.grant())
+  const local=await s.work({prompt:'LOCAL-TOPIC 이름 규칙'})
+  assert.equal(local.status,'완료')
+
+  // The answers on this computer are nothing a remote request may send to an AI.
+  assert.equal((await s.post(CRITIQUE,409,s.member.secret)).error,'talk_no_answer')
+  assert.equal((await s.request('/talk/preview',CRITIQUE,200,s.member.secret)).target,null)
+  assert.equal((await s.request('/talk/preview',CRITIQUE,200,s.owner.secret)).target.id,local.id)
+
+  s.calls()
+  const remote=await approved({prompt:'REMOTE-TOPIC 이름 규칙'})
+  assert.equal(remote.status,'완료',JSON.stringify(remote))
+  const calls=s.calls()
+  assert.ok(calls.length>=5)
+  for(const {cwd,files,prompt} of calls){
+    assert.match(cwd,/\/anthias-talk-\w+$/)
+    assert.equal(files,'')
+    assert.match(prompt,/REMOTE-GOAL/)
+    assert.doesNotMatch(prompt,/LOCAL-/)
+  }
+  assert.deepEqual(s.leftovers(),[])
+  assert.deepEqual((await s.memory('기본',s.member.secret)).turns.map(x=>x.prompt),['REMOTE-TOPIC 이름 규칙'])
+  assert.deepEqual((await s.memory('기본')).turns.map(x=>x.prompt),['LOCAL-TOPIC 이름 규칙'])
+
+  // Each side reviews its own latest answer.
+  assert.equal((await approved(CRITIQUE)).talkTarget.id,remote.id)
+  assert.equal((await s.work(CRITIQUE)).talkTarget.id,local.id)
+})
+
+test('토의는 앞 변경·첨부·통합 동작을 받지 않는다',unix,async t=>{
+  const s=await server(t),owned=await s.work({session:'소유자'},s.owner.secret)
   assert.equal(owned.status,'완료')
   assert.equal(owned.remote,false)
-
-  await s.request('/slack',{action:'save',url:hook,alerts:false,mode:'direct',language:'ko'})
-  const secrets=[s.member.secret,await s.grant(),await s.slack()],count=s.saved().length
-  for(const secret of secrets){
-    for(const extra of [{},{chat:true},{continueFrom:owned.id},{resolve:true},{queue:true},{requestId:randomUUID()},
-      {talkStyle:'critique'},{talkLevel:'deep',talkPicks:{Codex:{effort:'high'}}},{talkStyle:'debate'}])
-      assert.equal((await s.post(extra,409,secret)).reason,REFUSED)
-    // The task row offers no way to run it again either.
-    assert.deepEqual((await s.find(waiting.id,secret))?.guidance?.actions??[],[])
+  // It cannot take over a change, carry files, or be resumed and integrated like development.
+  for(const secret of [undefined,s.member.secret]){
+    await s.post({continueFrom:owned.id},400,secret)
+    await s.post({prompt:'@uploads 자료를 보고 말해 줘'},400,secret)
+    await s.post({attachments:['x']},400,secret)
+    await s.post({designId:'x'},400,secret)
   }
-  assert.equal(s.saved().length,count)
-  await s.request('/decision',{id:waiting.id,action:'approve'},409)
-  assert.equal((await s.find(waiting.id)).status,'승인 대기')
-
-  // It cannot take over a change, carry files, or be resumed, steered and integrated like development.
-  await s.post({continueFrom:owned.id},400)
-  await s.post({prompt:'@uploads 자료를 보고 말해 줘'},400)
-  await s.post({attachments:['x']},400)
-  await s.post({designId:'x'},400)
   await s.post({mode:'Auto',continueFrom:owned.id,session:'소유자'},409)
   for(const action of ['resume','apply','commit','publish','port','undo'])await s.request('/control',{id:owned.id,action,prompt:''},409)
   await s.request('/diff/'+owned.id,undefined,409)
@@ -237,10 +336,10 @@ test('토의는 빈 폴더에서 세션 기억만 받아 말하고 폴더를 지
   assert.doesNotMatch(call.args,/skip-git-repo-check/)
 })
 
-test('토의는 학습·반응·Slack 알림·프로젝트 공통 기억에서 빠지고 세션 기억에는 한 줄만 남긴다',unix,async t=>{
+test('토의는 학습·반응·일반 작업 알림·프로젝트 공통 기억에서 빠지고 세션 기억에는 한 줄만 남긴다',unix,async t=>{
   const s=await server(t)
   await s.request('/slack',{action:'save',url:hook,alerts:false,mode:'view',language:'ko'})
-  await s.request('/slack',{action:'notifications',projectId:'default',enabled:true,events:{complete:true,failed:true,approval:true,quota:false,server:false}})
+  await s.request('/slack',{action:'notifications',projectId:'default',enabled:true,events:{complete:true,failed:true,approval:true,quota:false,server:false,'talk-round':false,'talk-done':false}})
   const dev=await s.work({mode:'Codex',prompt:'app.js 코드를 수정해 줘'})
   await s.until(async()=>(await s.sent()).some(text=>text.includes('Codex')),'개발 알림 없음')
   const notices=(await s.sent()).length,before=JSON.stringify(learn(s.saved()))
@@ -311,45 +410,46 @@ test('중단·실패한 토의는 폴더를 지우고 마지막 발언을 세션
   assert.deepEqual(failed.guidance.actions.filter(a=>a!=='check-connection'),['retry'])
 })
 
-test('토의 발언은 원격 기기의 어떤 응답에도 나오지 않고 로컬과 소유자 기기에는 보인다',unix,async t=>{
-  const s=await server(t)
-  await s.request('/slack',{action:'save',url:hook,alerts:false,mode:'direct',language:'ko'})
-  const requestId=randomUUID(),job=await s.work({requestId})
+test('토의 발언은 다른 작업 결과처럼 모든 기기에서 볼 수 있다',unix,async t=>{
+  const s=await server(t),kinds=await senders(s)
+  const job=await s.work({session:'토의'}),discuss=await s.work({mode:'Discuss',session:'논의'})
   assert.equal(job.status,'완료')
+  assert.equal(discuss.status,'완료',JSON.stringify(discuss))
+  const running={}
   s.flag('grok.hold')
-  const {id:running}=await s.post({session:'진행'})
-  await s.until(async()=>(await s.find(running)).steps.find(x=>x.name==='Codex')?.status==='완료','첫 발언 없음')
-
-  for(const secret of [s.member.secret,await s.grant(),await s.slack()]){
-    const state=await s.state(secret)
-    // Finished and running ones alike: the task is listed, but nothing that was said.
-    for(const id of [job.id,running]){
-      const row=state.jobs.find(j=>j.id===id)
-      assert.equal(row.mode,'Talk')
-      assert.ok(row.steps.length>=2)
-      // Whether an AI agreed is part of what it said.
-      assert.ok(row.steps.every(x=>x.text===''&&x.role===ROLE&&!('stance' in x)))
-    }
-    assert.doesNotMatch(JSON.stringify(state),/SAYS|규칙 확정/)
-    const others=[await s.request('/request-status',{requestIds:[requestId]},200,secret),await s.request('/sessions/memory?session='+encodeURIComponent('기본'),undefined,200,secret)]
-    assert.doesNotMatch(JSON.stringify(others),/SAYS|규칙 확정/)
-    await s.request('/diff/'+job.id,undefined,403,secret)
-    await s.request('/jobs/project/'+job.id,undefined,403,secret)
+  for(const mode of ['Talk','Discuss']){
+    running[mode]=(await s.post({mode,session:'진행 '+mode})).id
+    await s.until(async()=>(await s.find(running[mode])).steps.find(x=>x.name==='Codex')?.status==='완료','첫 발언 없음')
   }
-  // A remote task in the same session is not told about it either.
+  const texts=row=>row.steps.map(x=>[x.name,x.status,x.text??''])
+  for(const [kind,[secret]] of Object.entries(kinds)){
+    const {jobs}=await s.state(secret),row=id=>jobs.find(j=>j.id===id)
+    for(const done of [job,discuss])assert.deepEqual(texts(row(done.id)),texts(done),kind)
+    assert.match(JSON.stringify(row(job.id)),/CODEX-SAYS[\s\S]*GROK-SAYS|GROK-SAYS[\s\S]*CODEX-SAYS/)
+    assert.deepEqual(row(job.id).steps.map(x=>x.stance),job.steps.map(x=>x.stance),kind)
+    // While it runs, what has been said so far is there as well.
+    for(const id of Object.values(running)){
+      assert.match(row(id).steps.find(x=>x.name==='Codex').text,/CODEX-SAYS/)
+      assert.equal(row(id).steps.find(x=>x.name==='Grok').text??'','')
+    }
+  }
+  // The session memory of this computer stays apart, and so do diffs and project ids.
+  for(const kind of ['협업자','임시 키','Slack 바로 실행','게스트','조회 키']){
+    const [secret]=kinds[kind]
+    assert.doesNotMatch(JSON.stringify(await s.request('/sessions/memory?session='+encodeURIComponent('토의'),undefined,200,secret)),/SAYS/)
+    for(const {id} of [job,discuss]){
+      await s.request('/diff/'+id,undefined,403,secret)
+      await s.request('/jobs/project/'+id,undefined,403,secret)
+    }
+  }
   s.clear('grok.hold')
-  await s.settled(running)
+  for(const id of Object.values(running))await s.settled(id)
+  // A remote task in the same session is not told what was said here.
   s.calls()
-  const asked=await s.post({mode:'Codex',prompt:'app.js 코드를 수정해 줘'},202,s.member.secret)
+  const asked=await s.post({mode:'Codex',session:'토의',prompt:'app.js 코드를 수정해 줘'},202,s.member.secret)
   await s.request('/decision',{id:asked.id,action:'approve'})
   await s.settled(asked.id)
   assert.doesNotMatch(JSON.stringify(s.calls()),/SAYS/)
-
-  for(const secret of [undefined,s.owner.secret]){
-    const texts=(await s.find(job.id,secret)).steps.map(x=>x.text).join('\n')
-    assert.match(texts,/CODEX-SAYS/)
-    assert.match(texts,/GROK-SAYS/)
-  }
 })
 
 const CRITIQUE={talkStyle:'critique',prompt:'이 답변을 비판해 줘'}
@@ -390,16 +490,15 @@ test('적대적 검토는 마지막 대화 답을 다른 AI가 비판하고 원�
   assert.deepEqual([modelOf(codex),effortOf(codex)],[models.Codex[2],'high'])
   assert.deepEqual(s.leftovers(),[])
 
-  // Same limits as any other Talk: no learning, one line of memory, nothing said to remote devices.
+  // Same limits as any other Talk: no learning and one line of memory.
   assert.equal(JSON.stringify(learn(s.saved())),learned)
   const turn=(await s.memory('기본')).turns.at(-1)
   assert.match(turn.reply,/^적대적 검토\(합의 아님\) Grok 비판: GROK-SAYS.* \/ Codex 수정 답변: CODEX-SAYS/)
   assert.doesNotMatch(turn.reply,/규칙 확정/)
-  assert.equal((await s.post(CRITIQUE,409,s.member.secret)).reason,REFUSED)
   const row=await s.find(job.id,s.member.secret)
-  assert.ok(row.steps.every(x=>x.text===''))
+  assert.deepEqual(row.steps.map(x=>x.text),job.steps.map(x=>x.text))
+  // Its id can belong to a chat, which remote devices are not shown.
   assert.equal('talkTarget' in row,false)
-  // The guide lists what a remote device still sees.
   assert.deepEqual([row.talkStyle,row.talkLevel],['critique','deep'])
   assert.deepEqual(row.steps.map(x=>[x.talkPart,x.model??'',x.effort]),job.steps.map(x=>[x.talkPart,x.model??'',x.effort]))
   // An owner device may start one, like the host computer.
@@ -510,7 +609,8 @@ test('시작 전 확인은 작업을 만들거나 AI를 부르지 않고 참여�
 
   for(const body of [{talkStyle:'debate'},{talkLevel:'max'}])assert.equal((await preview(body,400)).error,'invalid_talk')
   for(const body of [{depth:'deep'},{depth:null},{session:''},{prompt:1}])await preview(body,400)
-  for(const secret of [s.member.secret,await s.grant()])await preview({},403,secret)
+  for(const secret of [s.member.secret,await s.grant()])assert.equal((await preview({},200,secret)).participants.length,2)
+  for(const secret of [s.guest.secret,(await s.state()).key])await preview({},403,secret)
   assert.equal(s.saved().length,count)
   assert.deepEqual(s.calls(),[])
 })

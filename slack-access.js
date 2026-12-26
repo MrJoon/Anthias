@@ -1,9 +1,10 @@
-import {endpoint,deliver} from './webhooks.js'
+import {endpoint,deliver,defaultWebhookEvents as defaults,webhookEvents,notifyTalkWebhook} from './webhooks.js'
 import {createHash,randomBytes,randomInt,timingSafeEqual} from 'node:crypto'
 import fs from 'node:fs'
 import {statusLabel} from './public/allocation.js'
 import {agents} from './providers/index.js'
 import {noticeReason} from './failure-guidance.js'
+import {isTalk} from './talk.js'
 import {detectConversationLanguage,messagesFor,normalizeLanguage,resolveNotifyLanguage} from './notify-language.js'
 
 const minute=60000
@@ -16,10 +17,6 @@ function quotaWindow(reading,now){
     .sort((a,b)=>a.value-b.value||(b.at||0)-(a.at||0))[0]
 }
 const blockDuration=24*60*minute
-const defaults=Object.freeze({complete:true,failed:true,approval:true,quota:false,server:false})
-const validEvents=value=>!!value&&typeof value==='object'&&!Array.isArray(value)&&
-  Object.keys(value).length===Object.keys(defaults).length&&
-  Object.keys(defaults).every(key=>typeof value[key]==='boolean')
 const ipKey=ip=>createHash('sha256').update(ip).digest('hex')
 const token=()=>randomBytes(24).toString('base64url')
 const match=(a,b)=>typeof a==='string'&&/^\d{8}$/.test(a)&&timingSafeEqual(Buffer.from(a),Buffer.from(b))
@@ -104,7 +101,7 @@ export class SlackAccess{
         // Never silently reroute events to the OTP URL if a saved split
         // channel becomes invalid. Require a fresh save before opting in.
         this.notifications=s.notifications===true&&(!s.notifyUrl||this.separate)
-        if(validEvents(s.events))this.events=Object.freeze(s.events)
+        this.events=webhookEvents(s.events)??defaults
         this.showProjectSession=s.showProjectSession===true
         if(validAlias(s.projectAlias))this.projectAlias=s.projectAlias.trim()
         this.mode=['view','request','away','direct'].includes(s.mode)?s.mode:'off'
@@ -188,14 +185,15 @@ export class SlackAccess{
       return 200
     }
     if(action==='notifications'){
-      if(typeof enabled!=='boolean'||!this.#url||!validEvents(events)||typeof showProjectSession!=='boolean'||!validAlias(projectAlias))return 400
+      const chosen=webhookEvents(events,this.events)
+      if(typeof enabled!=='boolean'||!this.#url||!chosen||typeof showProjectSession!=='boolean'||!validAlias(projectAlias))return 400
       const alias=projectAlias.trim()
       this.#applyLanguage(language)
-      this.#persist({url:this.#url,alerts:this.alerts,mode:this.mode,notifications:enabled,events,showProjectSession,projectAlias:alias})
-      this.events=Object.freeze({...events})
+      this.#persist({url:this.#url,alerts:this.alerts,mode:this.mode,notifications:enabled,events:chosen,showProjectSession,projectAlias:alias})
+      this.events=chosen
       this.showProjectSession=showProjectSession
       this.projectAlias=alias
-      if(!enabled||!events.quota)this.#quotaAlerts.clear()
+      if(!enabled||!chosen.quota)this.#quotaAlerts.clear()
       this.notifications=enabled
       return 200
     }
@@ -313,9 +311,21 @@ export class SlackAccess{
     if(!cleaned||cleaned==='기본')return copy.defaultSession
     return cleaned
   }
+  // Reports a finished round of a running Talk or, without a round, how the Talk ended.
+  async notifyTalk(job,round){
+    if(!this.#url)return false
+    const language=this.#lang()
+    return notifyTalkWebhook(job,{
+      round,language,notifications:this.notifications,events:this.events,showProjectSession:this.showProjectSession,
+      labels:()=>[this.#projectLabel(job),this.#sessionLabel(job,messagesFor(language))],
+      send:text=>this.#sendEvent(text)
+    })
+  }
   async notify(job){
     if(!this.notifications||!this.#url||!job||typeof job!=='object')return false
     const pending=job.status==='승인 대기'
+    // A Talk asks for approval like any other task, but has its own switch and wording for how it ended.
+    if(isTalk(job)&&!pending)return this.notifyTalk(job)
     if(!this.events[pending?'approval':job.status==='완료'?'complete':'failed'])return false
     if(pending&&job.remote===false)return false
     const copy=this.#text()

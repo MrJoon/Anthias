@@ -320,8 +320,8 @@ test('합의 정리가 시작된 뒤 남은 의견은 반영 예정이라고 하
   assert.deepEqual(bubbles(ui),[['늦은 말','토의에 반영되지 않음']])
 })
 
-test('소유자 기기는 의견을 보태고 중단할 수 있지만 일반 원격은 둘 다 할 수 없다',async t=>{
-  const jobs=()=>[talk([turn('Codex'),said('s1','비밀 의견')],{talkSteers:[pending('s2','대기 의견')]})]
+test('소유자 기기는 의견을 보태고 중단하며 원격 기기는 자기 토의에 의견만 보탠다',async t=>{
+  const jobs=extra=>[talk([turn('Codex'),said('s1','앞선 의견')],{talkSteers:[pending('s2','대기 의견')],...extra})]
   await t.test('소유자 기기',async t=>{
     const ui=await page(t,{jobs:jobs(),device:{name:'폰',role:'owner',expires:Date.now()+1e6}})
     assert.equal(ui.input.placeholder,HINT)
@@ -330,16 +330,25 @@ test('소유자 기기는 의견을 보태고 중단할 수 있지만 일반 원
     await ui.until(()=>ui.controls.length)
     assert.deepEqual(ui.controls,[{action:'steer',id:'t1',text:'소유자 의견'}])
   })
-  for(const [label,grant] of [['요청 권한',{direct:true}],['승인 필요',{direct:false,remaining:0}],['조회 전용',null]])await t.test(label,async t=>{
+  for(const [label,grant] of [['바로 실행',{direct:true}],['승인 후 실행',{direct:false,remaining:0}]])await t.test('자기 토의 · '+label,async t=>{
+    const ui=await page(t,{jobs:jobs({remote:true,canSteer:true}),remote:true,grant})
+    assert.equal(ui.input.placeholder,HINT)
+    assert.equal(ui.el('#messages .stopTalk'),null)
+    ui.send('원격 의견')
+    await ui.until(()=>ui.controls.length)
+    assert.deepEqual(ui.controls,[{action:'steer',id:'t1',text:'원격 의견'}])
+    assert.deepEqual(ui.started,[])
+  })
+  for(const [label,grant] of [['요청 권한',{direct:true}],['조회 전용',null]])await t.test('남의 토의 · '+label,async t=>{
     const ui=await page(t,{jobs:jobs(),remote:true,grant})
     assert.notEqual(ui.input.placeholder,HINT)
     assert.equal(ui.el('#messages .stopTalk'),null)
     ui.send('원격 의견')
     await delay(30)
     assert.deepEqual(ui.controls,[])
-    // Even if the words arrived here, they would stay hidden like those of the AIs.
-    assert.doesNotMatch(ui.el('.talk-log').textContent,/비밀 의견|대기 의견/)
-    assert.equal(bubbles(ui).length,2)
+    // What was said is readable, like any other result.
+    assert.match(ui.el('.talk-log').textContent,/Codex 답/)
+    assert.deepEqual(bubbles(ui),[['앞선 의견',''],['대기 의견','다음 차례에 반영']])
   })
 })
 

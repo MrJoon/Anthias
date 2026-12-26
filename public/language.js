@@ -378,6 +378,8 @@ Object.assign(en,{
   '설정에서 꺼짐':'Turned off in Settings',
   '앞 작업 담당자 제외':'Previous developer excluded',
   '이유 확인되지 않음':'Reason not confirmed',
+  '토의 라운드별 요약':'Summary of each Talk round',
+  '토의 완료·중단(합의 요약 포함)':'Talk completed or stopped (with a short consensus summary)',
   'Slack에 프로젝트·세션 이름 표시':'Show project and session name in Slack',
   '켜면 프로젝트 별칭(없으면 폴더명)과 세션 이름이 외부 웹훅 서비스로 전송됩니다. 요청 본문은 전송하지 않습니다.':'When enabled, the project alias (or folder name) and session name are sent to the external webhook service. Request text is never sent.',
   '프로젝트 별칭 (선택)':'Project alias (optional)',
@@ -426,7 +428,6 @@ Object.assign(en,{
   '토의':'Talk',
   '토의 의견':'Talk opinion',
   '토의 의견 중':'Giving Talk opinion',
-  '토의는 이 컴퓨터나 소유자 기기에서만 시작할 수 있습니다.':'A Talk can only be started from the host computer or an owner device.',
   '적대적 검토':'Adversarial review',
   '비판':'Critique',
   '수정 답변':'Revised answer',
@@ -456,7 +457,6 @@ Object.assign(en,{
   '빈 답변':'Empty answer',
   '이후 토의에서 빠졌습니다.':'Left the rest of the Talk.',
   '덧붙인 말이 없습니다.':'Nothing further to add.',
-  '발언 내용은 이 컴퓨터나 소유자 기기에서만 볼 수 있습니다.':'Statements can only be read on the host computer or an owner device.',
   '토의 시작':'Start a Talk',
   '토의에 의견 보태기':'Add to the Talk',
   '의견 보내기':'Send to the Talk',
@@ -512,7 +512,8 @@ Object.assign(en,{
   '이 대화에 검토할 답변이 없습니다. 대화나 토의, 작업 답변을 받은 뒤 다시 시작하세요.':'This conversation has no answer to review. Get an answer from a chat, Talk or task first, then try again.',
   '지금 참여할 수 있는 AI가 없습니다.':'No AI can take part right now.',
   '참여할 AI가 2개보다 적어 자유 토의를 시작할 수 없습니다. 적대적 검토를 선택해 보세요.':'Fewer than two AIs can take part, so an open discussion cannot start. Try an adversarial review instead.',
-  '차례가 되면 시작하며, 참여할 AI는 그때 다시 확인합니다.':'It starts when its turn comes, and checks then which AIs can take part.'
+  '차례가 되면 시작하며, 참여할 AI는 그때 다시 확인합니다.':'It starts when its turn comes, and checks then which AIs can take part.',
+  '승인된 뒤에 시작하며, 참여할 AI는 그때 다시 확인합니다.':'It starts once approved, and checks then which AIs can take part.'
 })
 const contextDecisionEn={'주제 전환':'New topic','이어가기':'Continued','일반':'Standard'}
 const stepReasonEn={

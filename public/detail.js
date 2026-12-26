@@ -492,13 +492,12 @@ function statement(value){
   return text
 }
 const SPOKEN=['완료','실행 중']
-const HIDDEN_WORDS='발언 내용은 이 컴퓨터나 소유자 기기에서만 볼 수 있습니다.'
 // Shows a Talk as a group chat: one bubble per statement, a line where a round starts, and the closing
 // summary set apart. Returns null for a Talk in which nobody was asked yet and that is not running.
 // Tasks from before the rounds have neither `round` nor `stance`, so they show bubbles only.
 // What the user adds stands between the statements once it is taken in. Until then job.talkSteers holds it and
 // it waits below them.
-export function renderTalk(parent,job,{remote=false}={}){
+export function renderTalk(parent,job){
   const said=(job.steps||[]).filter(s=>s?.role===TALK_ROLE||isUserTurn(s)),running=job.status==='실행 중'
   const turns=said.filter(s=>!isUserTurn(s)),taken=new Set(said.map(s=>s.steerId).filter(Boolean))
   const waiting=(Array.isArray(job.talkSteers)?job.talkSteers:[]).filter(s=>s?.status==='pending'&&!taken.has(s.id))
@@ -522,8 +521,7 @@ export function renderTalk(parent,job,{remote=false}={}){
     const body=add(row,'div','talk-text prose')
     const text=step.status==='완료'?statement(step.text):''
     if(text)renderReply(body,text)
-    else add(body,'p','talk-empty',tr(step.status==='실행 중'?waiting:
-      remote?HIDDEN_WORDS:'덧붙인 말이 없습니다.'))
+    else add(body,'p','talk-empty',tr(step.status==='실행 중'?waiting:'덧붙인 말이 없습니다.'))
   }
   // The user's words are shown as typed, never as Markdown.
   const userSays=(id,text,note)=>{
@@ -532,10 +530,10 @@ export function renderTalk(parent,job,{remote=false}={}){
     add(who,'b','',tr('사용자'))
     if(note)add(who,'small','talk-wait',tr(note))
     if(note)row.classList.add('is-waiting')
-    const body=add(row,'div','talk-said',remote?tr(HIDDEN_WORDS):String(text??''))
+    const body=add(row,'div','talk-said',String(text??''))
     body.setAttribute('translate','no')
   }
-  const failed=step=>!SPOKEN.includes(step.status)||step.status==='완료'&&!remote&&!hasStance(step)&&!statement(step.text)
+  const failed=step=>!SPOKEN.includes(step.status)||step.status==='완료'&&!hasStance(step)&&!statement(step.text)
   const left=new Set()
   // A failed AI is not asked again. A stopped task ends for everyone, so nobody left it.
   const fail=(step,gone)=>{

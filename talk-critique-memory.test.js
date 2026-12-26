@@ -133,6 +133,15 @@ test('다른 세션·다른 프로젝트·미완료·중단·실패·원격·동
   assert.match(info.title,/\[비공개\]/)
 })
 
+test('원격 요청의 critique는 원격 답변만, 로컬 요청은 로컬 답변만 대상으로 고른다',()=>{
+  const jobs=[chatJob('local-chat','Codex',900),workJob('local-work','Codex',800),workJob('remote-work','Grok',700,{remote:true})]
+  const target=remote=>critiqueTarget(jobs,{...scope,remote})?.id
+  assert.equal(target(true),'remote-work')
+  assert.equal(target(false),'local-chat')
+  assert.equal(target(undefined),'local-chat')
+  assert.equal(critiqueTarget(jobs.slice(0,2),{...scope,remote:true}),undefined)
+})
+
 test('작업 최종 답변과 Talk 합의를 critique 대상으로 실행할 때 해당 본문과 작성자를 사용한다',async()=>{
   // Review job: final answer must be the 개발/수정 step, not the 검토/재검토 step.
   const reviewed=workJob('rev1','Codex',50,{

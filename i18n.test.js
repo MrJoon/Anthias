@@ -143,7 +143,6 @@ test('토의 문구는 영어로 바뀌고 기존 논의 문구는 그대로다'
   assert.equal(translate('토의 의견'),'Talk opinion')
   assert.equal(translate('Claude 토의 의견'),'Claude Talk opinion')
   assert.equal(translate('Codex 토의 의견 시작'),'Codex started Talk opinion')
-  assert.equal(translate('토의는 이 컴퓨터나 소유자 기기에서만 시작할 수 있습니다.'),'A Talk can only be started from the host computer or an owner device.')
   assert.equal(translate('사용 가능한 CLI가 없습니다. 인증 또는 사용량을 확인한 뒤 다시 요청하세요.'),'No AI CLI is available. Check sign-in and usage, then send the request again.')
   assert.equal(translate('Claude 의견'),'Claude Opinion')
   assert.equal(translate('Claude 의견 시작'),'Claude started opinion')

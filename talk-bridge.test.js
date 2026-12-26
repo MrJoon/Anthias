@@ -117,7 +117,6 @@ test('서버가 409를 반환하면 이유를 사용자에게 그대로 출력�
   const reasons=[
     {error:'talk_single_ai',reason:'토의에 참여할 수 있는 AI가 1개뿐이라 여러 의견을 받을 수 없습니다. 적대적 검토(critique)를 사용하세요.'},
     {error:'talk_no_answer',reason:'이 대화에 검토할 AI 답변이 없습니다. 먼저 대화로 답변을 받은 뒤 다시 요청하세요.'},
-    {error:'talk_refused',reason:'토의는 이 컴퓨터나 소유자 기기에서만 시작할 수 있습니다.'},
   ]
   for(const payload of reasons){
     for(const extra of [[],['--json']]){

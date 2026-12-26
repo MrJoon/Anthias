@@ -146,11 +146,12 @@ const targetAnswer=job=>{
 const targetKind=job=>job.chat?'chat':isTalk(job)?'talk':'job'
 const TARGET_PRIORITY={chat:0,talk:1,job:2}
 // The target of a critique in the same conversation: chat answer > Talk consensus > completed job answer.
-// Work recorded from a terminal is a report, and Talks without a closing summary are skipped.
-export function critiqueTarget(jobs,{projectId,session}){
+// Work recorded from a terminal is a report, and Talks without a closing summary are skipped. Remote and local
+// requests never review each other's answers, just as their session memory is kept apart.
+export function critiqueTarget(jobs,{projectId,session,remote=false}){
   let best,bestRank=Infinity,bestAnswer
   for(const j of jobs||[]){
-    if(!j||j.synced||j.remote||j.projectId!==projectId||j.session!==session||j.status!=='완료')continue
+    if(!j||j.synced||Boolean(j.remote)!==Boolean(remote)||j.projectId!==projectId||j.session!==session||j.status!=='완료')continue
     const answer=targetAnswer(j)
     if(!answer)continue
     const rank=TARGET_PRIORITY[targetKind(j)]
@@ -390,9 +391,12 @@ async function runCritique(job,save,pool,say,health,options){
 // options.takeSteers() hands over what the user said since the last time, as [{id,text,at}]. From round 2 it is
 // asked before every turn and at the end of every round. A round with such a message never ends the discussion,
 // and one in the last round adds a single round more.
+// options.onRound(round) hears of every round that was played to its end. What was said, by whom and with which
+// stance, the round before it and the user's messages are all in job.steps by then. It is never waited for.
 async function runOpinions(job,save,{names,pausedOut,say,health,options}){
   const rounds=Number.isInteger(options.maxRounds)&&options.maxRounds>0?options.maxRounds:DEPTH_PRESETS.standard.talkRounds
   const halted=()=>options.signal?.aborted?'중단':options.over?.()?'예산 도달':null
+  const ended=round=>{try{options.onRound?.(round)}catch{/* a listener has no say in the discussion */}}
   const statements=[],steers=[],failed=[]
   let present=names
 
@@ -467,6 +471,7 @@ async function runOpinions(job,save,{names,pausedOut,say,health,options}){
   if(options.signal?.aborted)return '중단'
   first.forEach(settle)
   save()
+  if(present.length)ended(1)
   if(present.length<names.length&&options.over?.())return '예산 도달'
   if(!present.length)return '중단'
   if(present.length===1){
@@ -501,9 +506,13 @@ async function runOpinions(job,save,{names,pausedOut,say,health,options}){
       }
     }
     const stop=halted()
-    if(stop)return stop
+    if(stop){
+      if(stop!=='중단')ended(round)
+      return stop
+    }
     // After the added round only the closing summary is left to take a message into account.
     const late=hear(round>rounds?round:round+1)
+    ended(round)
     if(!steered&&!late&&turns.length&&turns.every(t=>t.stance==='agree'))break
     if((steered||late)&&round===rounds)last=rounds+1
     steered=late

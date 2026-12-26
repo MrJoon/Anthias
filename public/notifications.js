@@ -5,9 +5,11 @@ const eventNames={
   failed:['작업 실패 및 검토 필요','Failed jobs and review required'],
   approval:['원격 승인 요청','Remote approvals'],
   quota:['한도 경고(잔여 10% 이하)·도달','Low quota (10% or less) and limit reached'],
-  server:['서버 시작 및 종료','Server start and shutdown']
+  server:['서버 시작 및 종료','Server start and shutdown'],
+  'talk-round':['토의 라운드별 요약','Summary of each Talk round'],
+  'talk-done':['토의 완료·중단(합의 요약 포함)','Talk completed or stopped (with a short consensus summary)']
 }
-const defaults={complete:true,failed:true,approval:true,quota:false,server:false}
+const defaults={complete:true,failed:true,approval:true,quota:false,server:false,'talk-round':true,'talk-done':true}
 const ALIAS_MAX=60
 const validAlias=value=>typeof value==='string'&&value.length<=ALIAS_MAX*2&&
   !/[\x00-\x1f\x7f]/.test(value)&&!/https?:\/\//i.test(value)&&value.trim().length<=ALIAS_MAX
@@ -282,7 +284,7 @@ export function mountNotifications(state){
   ctrl.projectId=projectId
   ctrl.registered=registered
   ctrl.enabled=Boolean(state.notifications)
-  ctrl.events=state.webhooks?.events||defaults
+  ctrl.events={...defaults,...state.webhooks?.events}
   ctrl.showProjectSession=state.webhooks?.showProjectSession===true
   ctrl.projectAlias=typeof state.webhooks?.projectAlias==='string'?state.webhooks.projectAlias:''
   ctrl.projectFolder=typeof state.webhooks?.projectFolder==='string'?state.webhooks.projectFolder:''

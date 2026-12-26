@@ -1,3 +1,4 @@
+import {defaultWebhookEvents,webhookEvents,notifyTalkWebhook} from './webhooks.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
@@ -49,7 +50,8 @@ test('이벤트 선택을 저장하고 작업 알림을 그 선택으로 거른�
   assert.equal(await s.configure({action:'notifications',enabled:true,events}),200)
   const saved=JSON.parse(readFileSync(file,'utf8'))
   assert.equal(saved.notifications,true)
-  assert.deepEqual(saved.events,events)
+  // A client that knows only the original switches leaves the Talk ones on.
+  assert.deepEqual(saved.events,{...events,'talk-round':true,'talk-done':true})
   const next=new SlackAccess(file,send,now,undefined,undefined,{systemLanguage:'ko'})
   const job=(status,id)=>({id,status,remote:true,date:'day',started:now(),finished:now()+5000,mode:'codex'})
   sent.length=0
@@ -340,4 +342,114 @@ test('서버는 메모리의 최근 작업에서 사용자가 쓴 요청만 최�
   assert.match(source,/quotaAlerts\.get\(id\),\{\s*recentPrompts,\s*projectFolder:\(\)=>projectFolderFor\(id\)\s*\}\)/)
   assert.ok(source.indexOf('let requestLog=[]')<source.indexOf('const mobile=phone('))
   assert.match(source,/^requestLog=jobs$/m)
+})
+
+test('기존 이벤트 설정을 유지하고 토의 알림은 명시적으로 끌 때까지 켠다',()=>{
+  assert.equal(defaultWebhookEvents['talk-round'],true)
+  assert.equal(defaultWebhookEvents['talk-done'],true)
+  const loaded=webhookEvents(events)
+  assert.deepEqual(loaded,{...events,'talk-round':true,'talk-done':true})
+  for(const key of ['talk-round','talk-done']){
+    const changed=webhookEvents({...loaded,[key]:false})
+    const saved=JSON.parse(JSON.stringify(changed))
+    assert.deepEqual(webhookEvents(saved),changed)
+    assert.deepEqual(webhookEvents(events,changed),changed)
+    assert.equal(webhookEvents({...saved,[key]:true})[key],true)
+    assert.equal(webhookEvents({...saved,[key]:0}),null)
+  }
+  for(const wrong of [null,[],{}, {...events,bogus:false},{...events,quota:'yes'}])assert.equal(webhookEvents(wrong),null)
+})
+
+const talkJob=()=>({mode:'Talk',started:10,status:'완료',prompt:'PRIVATE',session:'Sample',steps:[
+  {role:'토의 의견',round:1,name:'Claude',status:'완료',text:'PRIVATE'},
+  {role:'토의 의견',round:2,name:'Claude',status:'완료',text:'PRIVATE',stance:'agree'},
+  {role:'토의 의견',status:'완료',talkPart:'합의 정리',text:'## 합의\n결정\n## 남은 이견\n없음'}
+]})
+
+test('토의 라운드와 종료는 각각 끌 수 있고 전체 알림 설정을 따른다',async()=>{
+  const sent=[],job=talkJob()
+  const options={notifications:true,events,language:'ko',send:async message=>{sent.push(message);return true}}
+  assert.equal(await notifyTalkWebhook(job,{...options,round:1,notifications:false}),false)
+  assert.equal(await notifyTalkWebhook(job,{...options,notifications:false}),false)
+  assert.equal(await notifyTalkWebhook(job,{...options,round:1,events:{...events,'talk-round':false}}),false)
+  assert.equal(await notifyTalkWebhook(job,{...options,events:{...events,'talk-done':false}}),false)
+  assert.equal(await notifyTalkWebhook(job,{...options,round:1,events:{...events,'talk-done':false}}),true)
+  assert.equal(await notifyTalkWebhook(job,{...options,events:{...events,'talk-round':false}}),true)
+  assert.deepEqual(sent,['1라운드 · 동의 0/이견 0','토의 완료 · 남은 이견 0개\n결정'])
+})
+
+test('프로젝트·세션 표시를 켠 경우에만 기존 경로의 표시 이름을 붙인다',async()=>{
+  for(const showProjectSession of [undefined,false,'true',true]){
+    const sent=[],job=talkJob()
+    let reads=0
+    const options={notifications:true,events,language:'ko',showProjectSession,
+      labels:()=>{reads++;return ['Demo',job.session]},send:async message=>{sent.push(message);return true}}
+    await notifyTalkWebhook(job,{...options,round:2})
+    await notifyTalkWebhook(job,options)
+    const names=showProjectSession===true?' · Demo · Sample':''
+    assert.equal(reads,showProjectSession===true?2:0)
+    assert.deepEqual(sent,['2라운드 · 동의 1/이견 0'+names,'토의 완료 · 남은 이견 0개'+names+'\n결정'])
+  }
+})
+
+test('동시 호출도 라운드당 한 번만 보내며 실패한 전송은 재시도할 수 있다',async()=>{
+  const job=talkJob(),sent=[]
+  const options={notifications:true,events,language:'ko',round:1,send:async message=>{sent.push(message);return true}}
+  const before=structuredClone(job)
+  for(const send of [async()=>false,async()=>{throw Error('offline')}]){
+    assert.equal(await notifyTalkWebhook(job,{...options,send}),false)
+  }
+  assert.deepEqual(await Promise.all([notifyTalkWebhook(job,options),notifyTalkWebhook(job,{...options})]),[true,false])
+  assert.equal(await notifyTalkWebhook(job,{...options,round:2}),true)
+  assert.equal(await notifyTalkWebhook(job,{...options,round:1}),false)
+  assert.equal(await notifyTalkWebhook(job,{...options,round:undefined}),true)
+  assert.equal(await notifyTalkWebhook(job,{...options,round:undefined}),false)
+  assert.deepEqual(job,before)
+  job.started++
+  assert.equal(await notifyTalkWebhook(job,options),true)
+  assert.equal(sent.length,4)
+})
+
+test('토의 종료는 작업 알림 대신 토의 알림으로 한 번만 가고 승인 요청과 일반 작업 알림은 그대로다',async t=>{
+  const {s,sent,file,send,now}=await setup(t)
+  // The switches of ordinary tasks do not decide about a Talk.
+  assert.equal(await s.configure({action:'notifications',enabled:true,events:{...events,complete:false,failed:false,approval:true}}),200)
+  sent.length=0
+  const job={...talkJob(),id:'talk-001',remote:true,finished:5010}
+  assert.equal(await s.notify({...job,status:'승인 대기',date:'day'}),true)
+  assert.match(sent.pop().message,/^원격 승인 요청/)
+
+  assert.equal(await s.notifyTalk(job,1),true)
+  assert.equal(await s.notifyTalk(job,2),true)
+  assert.equal(await s.notify(job),true)
+  // A background project gets a new notifier every time, and saving the task again changes nothing either.
+  const next=new SlackAccess(file,send,now,undefined,undefined,{systemLanguage:'ko'})
+  for(const notifier of [s,next]){
+    assert.equal(await notifier.notifyTalk(job,1),false)
+    assert.equal(await notifier.notifyTalk(job,2),false)
+    assert.equal(await notifier.notify(job),false)
+  }
+  assert.deepEqual(sent.map(m=>m.message),['1라운드 · 동의 0/이견 0','2라운드 · 동의 1/이견 0','토의 완료 · 남은 이견 0개\n결정'])
+  assert.ok(sent.every(m=>m.target===notify))
+  assert.equal(await s.notify({id:'done-001',status:'완료',mode:'Codex'}),false)
+})
+
+test('토의 이벤트 설정은 다시 읽어도 유지되고 예전 화면이 저장해도 꺼진 채로 남는다',async t=>{
+  const {s,sent,file,send,now}=await setup(t)
+  const off={...events,'talk-round':false,'talk-done':true}
+  assert.equal(await s.configure({action:'notifications',enabled:true,events:off}),200)
+  assert.equal(await s.configure({action:'notifications',enabled:true,events}),200)
+  const next=new SlackAccess(file,send,now,undefined,undefined,{systemLanguage:'ko'})
+  assert.deepEqual(next.events,off)
+  assert.equal(await next.configure({action:'notifications',enabled:true,events:{...off,'talk-done':'no'}}),400)
+  sent.length=0
+  const job=talkJob()
+  assert.equal(await next.notifyTalk(job,1),false)
+  assert.equal(await next.notify(job),true)
+  assert.equal(await next.configure({action:'notifications',enabled:false}),200)
+  assert.equal(await next.notify(talkJob()),false)
+  assert.equal(await next.configure({action:'remove'}),200)
+  assert.equal(next.events['talk-round'],true)
+  assert.equal(await next.notifyTalk(talkJob(),1),false)
+  assert.equal(sent.length,1)
 })

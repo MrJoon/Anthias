@@ -299,9 +299,9 @@ function updateContinuation(mode){
   paintChoice(!!freshThreads.get(key))
 }
 // The open discussion running in this conversation, which takes what is typed until it ends. An adversarial
-// review has no rounds to add to, and other remote devices may not take part.
+// review has no rounds to add to, and other remote devices can only add to a Talk they asked for.
 function runningTalk(){
-  return data.remote?undefined:data.jobs.find(j=>session(j)===(thread||'기본')&&j.status==='실행 중'&&
+  return data.jobs.find(j=>session(j)===(thread||'기본')&&j.status==='실행 중'&&(!data.remote||j.canSteer)&&
     j.mode==='Talk'&&(j.talkStyle??'opinions')==='opinions')
 }
 let steerPlace='',steering=false
@@ -311,7 +311,7 @@ function updateMode(){
   // Without this, words meant for the Talk would quietly start a new task.
   if(!talk&&steerPlace===place&&$('#compose textarea').value.trim())talkHint('토의가 끝났습니다. 지금 보내면 새 요청으로 시작합니다.')
   steerPlace=talk?place:''
-  $('#talkStart').hidden=!!data.remote
+  $('#talkStart').hidden=!canSubmitJobs(data)
   $('#dock').dataset.policy=!data.remote?'':!data.grant?'조회 전용':!(data.grant.direct||data.grant.remaining)?'승인 후 실행':'바로 실행'
   const allowed=!data.remote&&!!data.mainChat?.name&&(data.available.includes(data.mainChat.name)||exhaustedAgents(data).includes(data.mainChat.name))
   if(!allowed)asChat=false
@@ -409,8 +409,7 @@ function talkHint(text=''){
 function runTalkCommand(){
   const command=talkCommand($('#compose textarea').value)
   if(!command)return false
-  if(data.remote)talkHint('토의는 이 컴퓨터나 소유자 기기에서만 시작할 수 있습니다.')
-  else if(command.style==='opinions'&&!command.topic)talkHint('토의할 주제를 함께 적어 주세요. 예: /토의 새 기능 이름을 어떻게 정할까')
+  if(command.style==='opinions'&&!command.topic)talkHint('토의할 주제를 함께 적어 주세요. 예: /토의 새 기능 이름을 어떻게 정할까')
   else openTalk(command)
   return true
 }
@@ -471,7 +470,7 @@ function stopButton(parent,job){
 }
 // Asks for the style and level, and shows who would take part before anything starts.
 function openTalk({style='opinions',topic=''}={}){
-  if(!data||data.remote||$('#talkDialog')?.open)return
+  if(!canSubmitJobs(data)||$('#talkDialog')?.open)return
   options(false)
   talkHint()
   const scope={projectId:data.projectId,session:thread||'기본'},typed=$('#compose textarea').value
@@ -518,13 +517,15 @@ function openTalk({style='opinions',topic=''}={}){
   let checked=null,failed=false,asked=0,sending=false,shown
   const picked=()=>({talkStyle:form.elements.talkStyle.value,talkLevel:form.elements.talkLevel.value})
   const prompt=()=>field.value.trim()||(picked().talkStyle==='critique'?tr(CRITIQUE_PROMPT):'')
-  const queued=()=>Boolean(data.restart)||work&&!!$('#queue')?.checked||!!slotBlockReason(data,{session:scope.session})
-  // A queued Talk picks its AIs when it starts, so who could join right now does not stop it.
+  // Other remote devices have no queue, but a request that needs approval starts later as well.
+  const approval=()=>!!data.remote&&!data.grant?.direct&&!data.grant?.remaining
+  const queued=()=>!data.remote&&(Boolean(data.restart)||work&&!!$('#queue')?.checked||!!slotBlockReason(data,{session:scope.session}))
+  // Such a Talk picks its AIs when it starts, so who could join right now does not stop it.
   const attached=()=>Boolean($('#attachTray')?.children.length)
   const obstacle=()=>{
     const critique=picked().talkStyle==='critique'
     if(critique&&!checked.target)return '이 대화에 검토할 답변이 없습니다. 대화나 토의, 작업 답변을 받은 뒤 다시 시작하세요.'
-    if(queued())return ''
+    if(queued()||approval())return ''
     const count=checked.participants.length
     if(critique)return count?'':'지금 참여할 수 있는 AI가 없습니다.'
     return count<2?'참여할 AI가 2개보다 적어 자유 토의를 시작할 수 없습니다. 적대적 검토를 선택해 보세요.':''
@@ -532,11 +533,11 @@ function openTalk({style='opinions',topic=''}={}){
   const paintCheck=()=>{
     const {talkStyle}=picked(),critique=talkStyle==='critique',blocked=checked?obstacle():''
     start.disabled=sending||!checked||Boolean(blocked)
-    start.textContent=tr(queued()?'대기열에 추가':'시작')
+    start.textContent=tr(queued()?'대기열에 추가':approval()?'승인 요청 보내기':'시작')
     topicName.textContent=tr(critique?'집중해서 볼 점 (선택)':'주제')
     field.placeholder=tr(critique?CRITIQUE_PROMPT:'예: 새 기능 이름을 어떻게 정할까')
     // Refreshing the same facts must not make a screen reader read them again.
-    const key=JSON.stringify([talkStyle,checked,failed,blocked,queued(),attached()])
+    const key=JSON.stringify([talkStyle,checked,failed,blocked,queued(),approval(),attached()])
     if(shown===key)return
     shown=key
     check.replaceChildren()
@@ -583,6 +584,7 @@ function openTalk({style='opinions',topic=''}={}){
     if(attached())add(check,'p','talk-quiet',tr('첨부한 파일은 토의에 전달되지 않고 입력창에 남습니다.'))
     if(blocked)add(check,'p','talk-blocked',tr(blocked))
     else if(queued())add(check,'p','talk-quiet',tr('차례가 되면 시작하며, 참여할 AI는 그때 다시 확인합니다.'))
+    else if(approval())add(check,'p','talk-quiet',tr('승인된 뒤에 시작하며, 참여할 AI는 그때 다시 확인합니다.'))
   }
   const ask=async()=>{
     const id=++asked,current=()=>id===asked&&dialog.open&&form.isConnected
@@ -641,7 +643,7 @@ function openTalk({style='opinions',topic=''}={}){
     }
   }
   dialog.recheck=()=>{
-    if(data.remote||data.projectId!==scope.projectId)dialog.close()
+    if(!canSubmitJobs(data)||data.projectId!==scope.projectId)dialog.close()
     else if(!sending)void ask()
   }
   if(dialog.showModal)dialog.showModal()
@@ -720,7 +722,7 @@ function timeline(rows){
     const guidance=normalizeGuidance(j)
     const running=j.steps.filter(s=>s.status==='실행 중').map(s=>s.role?s.name+' · '+tr(s.role):s.name)
     const body=add(reply,'div','prose')
-    const talk=j.mode==='Talk'&&j.status!=='대기열'&&renderTalk(reply,j,{remote:data.remote})
+    const talk=j.mode==='Talk'&&j.status!=='대기열'&&renderTalk(reply,j)
     if(j.status==='대기열'){
       const whenNote=j.when&&j.when>Date.now()?(english()?` · Scheduled ${new Date(j.when).toLocaleString('en')}`:` · 예약 ${new Date(j.when).toLocaleString('ko')}`):''
       if(j.waiting==='limit'){

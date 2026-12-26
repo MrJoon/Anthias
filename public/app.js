@@ -1861,8 +1861,8 @@ async function rerunWithoutReserve(job){
 }
 // Starts a Talk from the conversation screen. With `work` the task options of the message box apply too.
 function startTalk({prompt,session,projectId,talkStyle,talkLevel,work},{accepted,refused}){
-  if(!context||context.remote||context.projectId!==projectId)return refused({})
-  const queue=work&&!!$('#queue')?.checked
+  if(!canSubmitJobs(context)||context.projectId!==projectId)return refused({})
+  const queue=work&&!context.remote&&!!$('#queue')?.checked
   return post('/jobs',{prompt,mode:'Talk',talkStyle,talkLevel,projectId,session,
     ...(queue?{queue,when:Date.parse($('#when')?.value)||0}:{}),
     ...(work?{tokens:Number($('#tokens').value),usd:Number($('#usd').value)}:{})},refused,false,{accepted(){
@@ -1875,7 +1875,7 @@ function startTalk({prompt,session,projectId,talkStyle,talkLevel,work},{accepted
 }
 // Adds the user's message to a running Talk or stops it. `refused` gets the reason, if there is one.
 function controlTalk(payload,{accepted,refused}){
-  if(!context||context.remote)return refused({})
+  if(!canSubmitJobs(context))return refused({})
   // post() drops a request made while another one is on its way.
   if(sending)return refused({reason:'다른 요청을 처리하고 있습니다. 잠시 후 다시 시도하세요.'})
   return post('/control',payload,refused,false,{accepted(){accepted();preview()}})

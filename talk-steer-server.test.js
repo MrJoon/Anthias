@@ -128,7 +128,7 @@ esac
   fs.mkdirSync(base,{recursive:true})
   fs.writeFileSync(file,'[]')
   const issue=role=>devices(join(base,'devices.json')).issue({name:'Phone',role,days:1,pin:randomUUID()},'default')
-  const phones={member:issue('member'),guest:issue('guest'),owner:issue('owner')}
+  const phones={member:issue('member'),other:issue('member'),guest:issue('guest'),owner:issue('owner')}
 
   child=spawn(process.execPath,['--input-type=module','-e',serve,new URL('./server.js',import.meta.url).href],{
     cwd:root,stdio:['ignore','ignore','inherit','ipc'],
@@ -436,10 +436,10 @@ test('중단 시 그때까지의 AI·사용자 발언을 보존하고 정리 호
   assert.equal((await s.request('/control',{id,action:'steer',text:'중단 후 개입'},409)).error,'talk_steer_ended')
 })
 
-test('로컬과 소유자 기기만 토의에 개입·중단할 수 있고 일반 원격은 거부되며 개입 내용이 노출되지 않는다',unix,async t=>{
+test('이 컴퓨터와 소유자 기기는 모든 토의에 개입·중단하고 원격 기기는 남의 토의에 개입하지 못한다',unix,async t=>{
   const s=await server(t)
   await s.request('/slack',{action:'save',url:HOOK,alerts:false,mode:'direct',language:'ko'})
-  const remotes=[s.member.secret,s.guest.secret,await s.grant(),await s.slack()]
+  const remotes=[s.member.secret,s.guest.secret,await s.grant(),await s.slack(),(await s.state()).key]
 
   s.flag('codex.agree')
   s.flag('grok.agree')
@@ -447,48 +447,29 @@ test('로컬과 소유자 기기만 토의에 개입·중단할 수 있고 일�
   const {id}=await s.post({session:'원격권한'},202,s.owner.secret)
   await s.until(()=>s.started('grok.r1'),'1라운드 Grok 시작 대기')
 
-  // Non-owner remotes cannot steer or stop.
   for(const secret of remotes){
-    await s.request('/control',{id,action:'steer',text:'원격 개입 시도'},403,secret)
+    for(const target of [id,'없는 작업'])await s.request('/control',{id:target,action:'steer',text:'원격 개입 시도'},403,secret)
     await s.request('/control',{id,action:'stop'},403,secret)
+    assert.equal('canSteer' in await s.find(id,secret),false)
   }
   assert.equal((await s.find(id)).talkSteers,undefined)
 
-  // Owner device and host computer can both steer.
   const fromOwner=await s.request('/control',{id,action:'steer',text:'소유자 기기 개입'},202,s.owner.secret)
   const fromLocal=await s.request('/control',{id,action:'steer',text:'로컬 PC 개입'},202)
   assert.equal(fromOwner.steer.status,'pending')
   assert.equal(fromLocal.steer.status,'pending')
-
-  // While running, remote state hides talkSteers and user steer texts.
-  for(const secret of remotes){
-    const remoteState=await s.state(secret)
-    const row=remoteState.jobs.find(j=>j.id===id)
-    assert.equal('talkSteers' in row,false)
-    assert.doesNotMatch(JSON.stringify(remoteState),/소유자 기기 개입|로컬 PC 개입/)
-  }
-
   s.release('grok.r1')
-  const done=await s.settled(id)
-  assert.equal(done.status,'완료')
+  assert.equal((await s.settled(id)).status,'완료')
 
-  // Both local and owner device see talkSteers and user steps in full.
-  for(const secret of [undefined,s.owner.secret]){
+  // Everyone who may see the task reads the same discussion, and the page can match a message to its step.
+  for(const secret of [undefined,s.owner.secret,...remotes]){
     const view=await s.find(id,secret)
     assert.deepEqual(view.talkSteers.map(x=>[x.text,x.status]),[
       ['소유자 기기 개입','applied'],
       ['로컬 PC 개입','applied']
     ])
-    assert.deepEqual(view.steps.filter(x=>x.role===USER_ROLE).map(x=>x.text),['소유자 기기 개입','로컬 PC 개입'])
-  }
-
-  // After completion, remote state still hides talkSteers, steerId, and all Talk speech texts.
-  for(const secret of remotes){
-    const remoteState=await s.state(secret)
-    const row=remoteState.jobs.find(j=>j.id===id)
-    assert.equal('talkSteers' in row,false)
-    assert.ok(row.steps.every(x=>x.text===''&&!('steerId' in x)))
-    assert.doesNotMatch(JSON.stringify(remoteState),/소유자 기기 개입|로컬 PC 개입|CODEX-|GROK-/)
+    assert.deepEqual(view.steps.filter(x=>x.role===USER_ROLE).map(x=>[x.text,x.steerId]),view.talkSteers.map(x=>[x.text,x.id]))
+    assert.match(JSON.stringify(view.steps),/CODEX-r1[\s\S]*GROK-r2/)
   }
 
   // Owner device can also stop a running Talk.
@@ -500,6 +481,70 @@ test('로컬과 소유자 기기만 토의에 개입·중단할 수 있고 일�
   s.release('grok.r1')
   assert.equal(ownerStopped.status,'중단')
   assert.equal(ownerStopped.stoppedByUser,true)
+})
+
+test('협업자는 승인된 자기 토의에만 의견을 보태고 다른 제어는 다른 작업처럼 거절된다',unix,async t=>{
+  const s=await server(t),mine=s.member.secret
+  const steer=(id,expected,secret=mine,text='협업자 의견')=>s.request('/control',{id,action:'steer',text},expected,secret)
+  s.hold('grok.r1')
+  const {id,status}=await s.post({session:'협업자'},202,mine)
+  assert.equal(status,'승인 대기')
+  assert.equal((await steer(id,409)).error,'talk_steer_unavailable')
+  await steer(id,403,s.other.secret)
+  assert.equal((await s.find(id)).talkSteers,undefined)
+
+  await s.request('/decision',{id,action:'approve'})
+  await s.until(()=>s.started('grok.r1'),'1라운드 Grok 시작 대기')
+  assert.equal((await s.find(id,mine)).canSteer,true)
+  for(const secret of [s.other.secret,s.guest.secret,(await s.state()).key]){
+    await steer(id,403,secret)
+    assert.equal('canSteer' in await s.find(id,secret),false)
+  }
+  assert.equal((await steer(id,400,mine,' ')).error,'invalid_steer')
+  assert.equal((await steer(id,400,mine,'가'.repeat(1501))).error,'invalid_steer')
+  const {steer:sent}=await steer(id,202)
+  // Everything else is decided on the host computer or an owner device.
+  for(const action of ['stop','resume','apply','commit','publish','undo','port'])await s.request('/control',{id,action,prompt:''},403,mine)
+  const policy=allowRemote=>s.request('/manage',{projectId:'default',id:'default',action:'policy',policy:{allowRemote}})
+  s.release('grok.r1')
+  const done=await s.settled(id)
+  assert.equal(done.status,'완료')
+  assert.deepEqual(done.steps.filter(x=>x.role===USER_ROLE).map(x=>[x.steerId,x.text,x.round]),[[sent.id,'협업자 의견',2]])
+  assert.ok(s.calls().filter(c=>c.stage==='r2').every(c=>c.prompt.includes('협업자 의견')))
+  assert.equal((await steer(id,409)).error,'talk_steer_ended')
+  // A project closed to remote requests refuses it before looking at the Talk.
+  await policy(false)
+  await steer(id,403)
+  assert.equal('canSteer' in await s.find(id,mine),false)
+  await policy(true)
+
+  // Development keeps its rule: its requester adds nothing to it from a remote device.
+  s.hold('codex.dev')
+  const dev=await s.request('/jobs',{mode:'Codex',session:'협업자 개발',prompt:'app.js 코드를 수정해 줘'},202,mine)
+  await s.request('/decision',{id:dev.id,action:'approve'})
+  await s.until(()=>s.started('codex.dev'),'개발 작업 시작 대기')
+  await steer(dev.id,403)
+  await s.request('/control',{id:dev.id,action:'stop'},403,mine)
+  assert.equal('canSteer' in await s.find(dev.id,mine),false)
+  s.release('codex.dev')
+  assert.equal((await s.settled(dev.id)).status,'완료')
+})
+
+test('임시 키와 Slack 세션도 자기가 요청한 토의에만 의견을 보탠다',unix,async t=>{
+  const s=await server(t)
+  await s.request('/slack',{action:'save',url:HOOK,alerts:false,mode:'direct',language:'ko'})
+  const key=await s.grant(),slack=await s.slack(),one=[key,slack],other=[slack,key]
+  for(const [i,secret] of one.entries()){
+    s.hold('grok.r1')
+    const {id,status}=await s.post({session:'원격 '+i},202,secret)
+    assert.equal(status,'실행 중')
+    await s.until(()=>s.started('grok.r1'),'1라운드 Grok 시작 대기')
+    await s.request('/control',{id,action:'steer',text:'내 의견'},202,secret)
+    await s.request('/control',{id,action:'steer',text:'남의 의견'},403,other[i])
+    s.release('grok.r1')
+    const done=await s.settled(id)
+    assert.deepEqual(done.steps.filter(x=>x.role===USER_ROLE).map(x=>x.text),['내 의견'])
+  }
 })
 
 test('다른 모드(개발·대화)의 기존 steer 동작은 바뀌지 않는다',unix,async t=>{

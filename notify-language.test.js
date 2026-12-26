@@ -1,3 +1,4 @@
+import {notifyTalkWebhook} from './webhooks.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import childProcess from 'node:child_process'
@@ -454,4 +455,31 @@ test('최근 요청 함수가 없거나 예외를 던지면 시스템 언어로 
     saved:'en',
     recentPrompts:()=>{throw Error('should not run')}
   }),'en')
+})
+
+test('토의 요약은 저장 언어 또는 최근 요청 언어를 따르고 사용자 발언은 다시 쓰지 않는다',async()=>{
+  const job={mode:'Talk',status:'완료',steps:[
+    {role:'user',status:'완료',round:2,text:'PRIVATE_INPUT'},
+    {role:'토의 의견',name:'Gemini',status:'완료',round:1,text:'I prefer hiking. PRIVATE'},
+    {role:'토의 의견',name:'Gemini',status:'완료',round:2,text:'I prefer reading. PRIVATE',stance:'agree'},
+    {role:'토의 의견',status:'완료',talkPart:'합의 정리',text:'## 합의\n없음\n## 남은 이견\n- PRIVATE'}
+  ]}
+  const recentPrompts=()=>['Please use my recent conversation language.']
+  const summaries=async saved=>{
+    const sent=[]
+    const options={language:resolveNotifyLanguage({saved,recentPrompts}),notifications:true,events,
+      send:async message=>{sent.push(message);return true}}
+    const current={...job}
+    await notifyTalkWebhook(current,{...options,round:2})
+    await notifyTalkWebhook(current,options)
+    return sent
+  }
+  assert.deepEqual(await summaries('ko-KR'),[
+    '2라운드 · 동의 1/이견 0 · 사용자 의견 반영 · 입장을 바꾼 AI: Gemini(hiking→reading)',
+    '토의 완료 · 남은 이견 1개\n합의 내용 없음'
+  ])
+  assert.deepEqual(await summaries(),[
+    'Round 2 · Agree 1/Disagree 0 · User input included · Changed positions: Gemini(hiking→reading)',
+    'Talk completed · Remaining disagreements: 1\nNo consensus recorded'
+  ])
 })

@@ -231,13 +231,10 @@ test('라운드가 없던 예전 토의와 critique 결과도 말풍선으로 �
     assert.equal(ui.el('.talk-log'),null)
     assert.match(ui.el('.reply .prose').textContent,/사용 가능한 CLI가 없습니다/)
   })
-  await t.test('본문을 받지 못하는 외부 기기',async t=>{
-    const ui=await page(t,{jobs:[talk([turn('Codex',{round:1,text:''})])],remote:true,grant:{direct:true}})
-    assert.equal(ui.el('.talk-text').textContent,'발언 내용은 이 컴퓨터나 소유자 기기에서만 볼 수 있습니다.')
-    assert.equal(ui.el('#talkStart').hidden,true)
-    ui.send('/토의 이름')
-    assert.match(ui.el('#talkHint').textContent,/소유자 기기에서만/)
-    assert.deepEqual([ui.sent,ui.previews],[[],[]])
+  await t.test('외부 기기',async t=>{
+    const ui=await page(t,{jobs:[talk([turn('Codex',{round:1}),turn('Codex',{round:2,stance:'agree'})])],remote:true,grant:null})
+    assert.match(ui.el('.talk-text').textContent,/Codex 답/)
+    assert.equal(ui.el('.talk-stance').textContent,'동의')
   })
 })
 
@@ -374,6 +371,41 @@ test('참여 문턱으로 빠지는 AI와 이유를 미리 알리고 2개 미만
     ui.choose('talkStyle','critique')
     await ui.until(()=>!ui.el('#talkSubmit').disabled)
     if(lang==='en')assert.doesNotMatch(ui.el('#talkDialog').textContent,HANGUL)
+  })
+})
+
+test('원격 기기도 다른 요청처럼 토의를 시작하고 조회 전용이면 시작할 수 없다',async t=>{
+  await t.test('바로 실행',async t=>{
+    const ui=await page(t,{remote:true,grant:{direct:true}})
+    // Set on this device before it was used remotely. Remote requests have no queue.
+    ui.el('#queue').checked=true
+    assert.equal(ui.el('#talkStart').hidden,false)
+    ui.send('/토의 이름')
+    await ui.checked()
+    assert.equal(ui.el('#talkSubmit').textContent,'시작')
+    ui.el('#talkSubmit').click()
+    await ui.until(()=>ui.sent.length)
+    const {mode,talkStyle,prompt,queue}=ui.sent[0]
+    assert.deepEqual([mode,talkStyle,prompt,queue],['Talk','opinions','이름',undefined])
+  })
+  for(const lang of ['ko','en'])await t.test('승인 후 실행 · '+lang,async t=>{
+    // Who can join is checked again after the approval, so too few of them now is no obstacle.
+    const ui=await page(t,{lang,remote:true,grant:{direct:false,remaining:0},preview:()=>({...PREVIEW,participants:['Codex']})})
+    ui.send('/토의 name')
+    await ui.checked()
+    assert.equal(ui.el('#talkSubmit').textContent,lang==='en'?translate('승인 요청 보내기'):'승인 요청 보내기')
+    assert.match(ui.el('.talk-check').textContent,lang==='en'?/starts once approved/:/승인된 뒤에 시작/)
+    if(lang==='en')assert.doesNotMatch(ui.el('#talkDialog').textContent,HANGUL)
+    ui.el('#talkSubmit').click()
+    await ui.until(()=>ui.sent.length)
+  })
+  for(const [label,extra] of [['조회 전용',{grant:null}],['원격 요청 차단',{grant:{direct:true},requestsBlocked:true}]])await t.test(label,async t=>{
+    const ui=await page(t,{remote:true,...extra})
+    assert.equal(ui.el('#talkStart').hidden,true)
+    ui.send('/토의 이름')
+    await delay(30)
+    assert.notEqual(ui.el('#talkDialog')?.open,true)
+    assert.deepEqual([ui.sent,ui.previews],[[],[]])
   })
 })
 

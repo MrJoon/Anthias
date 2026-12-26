@@ -111,7 +111,7 @@ test('웹훅 테스트, 설정 및 이벤트 전송은 PC와 현재 프로젝트
   const events={complete:false,failed:true,approval:true,quota:false,server:false}
   await request(false,'/slack',{action:'notifications',enabled:true,events,projectId},200)
   const local=await request(false,'/state',null,200)
-  assert.deepEqual(local.webhooks.events,events)
+  assert.deepEqual(local.webhooks.events,{...events,'talk-round':true,'talk-done':true})
   assert(!JSON.stringify(local).includes(url))
   const remote=await request(true,'/state',null,200,local.key)
   assert.equal(remote.webhooks,undefined)

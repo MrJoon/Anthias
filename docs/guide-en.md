@@ -57,7 +57,7 @@ Select **EN** at the top of the screen to use English. Some messages from checks
 |---|---|
 | New chat | Start a conversation. Enter sends a request. Shift+Enter adds a line. |
 | Chat / Task | Chat with your selected AI or ask an agent to work on files. |
-| Talk | Start a multi-round open discussion or adversarial review from the **Talk** button next to the message box, or by typing `/토의 <topic>` or `/검토`. Works on the host computer and owner devices even without a default chat AI. [Details](#talk) |
+| Talk | Start a multi-round open discussion or adversarial review from the **Talk** button next to the message box, or by typing `/토의 <topic>` or `/검토`. Works on any device that can request tasks, even without a default chat AI. [Details](#talk) |
 | Details | See the outcome, final answer, review verdicts and checks first. Steps, logs and technical details are folded below. |
 | Recent chats | Select a conversation. Use Ctrl+K or Command+K to search. |
 | Projects → Create project | Create a project by name. On remote devices, the host controls whether creation is blocked, requires approval or runs immediately. Temporary request keys require host approval to switch. Owner keys can switch directly. |
@@ -356,6 +356,25 @@ While an open discussion runs, the message box of that conversation reads **Add 
 
 To send a request directly, post `{"action": "steer", "id": "<task ID>", "text": "…"}` to `POST /control`. It returns 202 when accepted, 409 with the reason when the Talk cannot take a message now, and 400 with the reason when the text is empty or longer than 1,500 characters. To stop, send `{"action": "stop", "id": "<task ID>"}`. `bridge.mjs` has no command for either; `status` and the results of `ask` and `wait` show your messages as `사용자` (you).
 
+#### Progress alerts by webhook
+
+With [job alerts](#mobile-access-and-notifications) on, Slack and other webhooks get short updates on a Talk. They need no extra AI calls.
+
+| When | Example |
+|---|---|
+| Each round ends | `Round 2 · Agree 1/Disagree 1 · User input included · Changed positions: Gemini(hiking→reading)` |
+| Completed | `Talk completed · Remaining disagreements: 1`<br>`Read a book this weekend.` |
+| Stopped | `Talk stopped · Stopped by the user.` |
+| Needs review | `Talk needs review · Fewer than two AIs could participate.` |
+
+- **Round summary** — Round 1 collects independent opinions, so both counts are 0. **User input included** means that a [message you added](#adding-to-a-running-talk-and-stopping-it) went into that round. A round cut short by a stop sends nothing.
+- **Changed positions are a rough guide** — Fixed rules compare the first sentence each AI wrote in this round with the one it wrote in the round before. A change appears only when both state a clear choice, such as “I recommend reading”, so changes can be missed or wrong. Read the conversation for what was actually said.
+- **Final summary** — Sends up to two lines from the `## 합의` section and the number of remaining disagreements, or “No consensus recorded” if there is none. An adversarial review has no rounds, so it sends only its status, once, when it ends.
+- **What leaves your computer** — Full statements, your request and the text of messages you added are not sent. The two consensus lines and the changed choices are taken from what the AIs wrote, so turn these alerts off if people in the channel should not see them.
+- **Turning them off** — **Summary of each Talk round** (`talk-round`) and **Talk completed or stopped (with a short consensus summary)** (`talk-done`) have separate switches in the webhook job alert settings. Both are on by default, also if you already used job alerts. When a Talk ends, this alert replaces the ordinary completion or failure alert.
+- **Language and names** — They follow the [notification language](#mobile-access-and-notifications); the consensus lines are not translated. Names are added to the first line only if you turned on [project and session names](#project-and-session-names-in-alerts).
+- **Failed delivery** — Each round and each ending is sent once. The Talk does not wait for a slow or failing webhook, and a failed alert is not sent again.
+
 #### Mid-Talk quota dropouts and Needs review
 
 - **Hitting a limit mid-Talk** — If an AI hits a usage limit or fails the per-call reserve or Talk quota check mid-discussion, Anthias records the reason in `job.excluded` and drops it from later rounds. An AI paused by a limit in another task is also dropped before its next turn. An AI that fails for another error is likewise not called again.
@@ -364,13 +383,13 @@ To send a request directly, post `{"action": "steer", "id": "<task ID>", "text":
 
 #### Adversarial review
 
-It picks the most recent completed local result in the same project and conversation (excluding remote tasks and terminal `sync` records) in this priority order:
+It picks the most recent completed result in the same project and conversation (excluding terminal `sync` records) in this priority order:
 
 1. **Chat answer** (`chat`)
 2. **Talk consensus** (the completed `합의 정리` closing summary of an open-discussion Talk)
 3. **Completed task final answer** (excluding plan, review and re-review steps; for Discuss, preferring the consensus step)
 
-An adversarial review works **even on installs with no default chat AI configured**, as long as a Talk consensus or completed task answer exists in that conversation. Tasks in other conversations, unfinished, stopped, failed or Needs-review tasks, and Talks without a closing summary (including earlier adversarial reviews) are skipped. The target is fixed when you send the request, so a newer answer arriving while it waits in the queue does not replace it. Without an eligible target, the pre-start dialog blocks submission and a direct request is refused with a 409.
+An adversarial review works **even on installs with no default chat AI configured**, as long as a Talk consensus or completed task answer exists in that conversation. Requests from the host computer and owner devices review only results started there, and other remote requests review only results requested remotely. Tasks in other conversations, unfinished, stopped, failed or Needs-review tasks, and Talks without a closing summary (including earlier adversarial reviews) are skipped. The target is fixed when you send the request, so a newer answer arriving while it waits in the queue does not replace it. Without an eligible target, the pre-start dialog blocks submission and a direct request is refused with a 409.
 
 It makes at most two AI calls.
 
@@ -472,9 +491,9 @@ node bridge.mjs status <task ID>
 
 - **Quota reserves** — An AI held back by its [quota reserve](#quota-reserves) is left out, as in any other task. Open discussions also need [enough quota to take part](#quota-needed-to-take-part).
 - **Session memory** — When an open-discussion Talk finishes as **Done** with real content under `## 합의`, Anthias records 1–2 lines from that section (`합의: …`) into session memory and decisions (remaining disagreements and individual positions are never saved as decisions, and secret-like patterns are masked). When `## 합의` is empty or `없음`, or for an adversarial review, only a single non-decision summary line starting with “토의 의견(합의 아님)” or “적대적 검토(합의 아님)” is saved. Talks that end as **Stopped**, **Needs review**, **Budget reached** or **Failed** record nothing.
-- **Where it is left out** — Routing records, [reaction reading](#reading-reactions-from-conversation), task alerts through Slack and other webhooks, and shared project memory. Phone push, which carries only the status, and alerts that an AI reached its limit are still sent.
+- **Where it is left out** — Routing records, [reaction reading](#reading-reactions-from-conversation) and shared project memory. Webhooks get [Talk progress alerts](#progress-alerts-by-webhook) instead of the ordinary completion alert. Phone push, which carries only the status, remote approval requests and alerts that an AI reached its limit work as for other tasks.
 - **What it cannot be combined with** — It takes no attachments, uploaded files (`@uploads`) or designs. You cannot continue from an earlier result or apply anything from it. You can [add to a running open discussion](#adding-to-a-running-talk-and-stopping-it), but not switch its AIs or effort as with a follow-up to a development task.
-- **Who can start or join in** — Only the host computer and owner devices can start a Talk, add to it or stop it. See [Talk on remote devices](#talk-on-remote-devices).
+- **Remote permissions** — The same as for other tasks. Owner devices work like the host computer, collaborators can add to their own Talk once it is approved and running, and guests and view-only keys can only read. See [Talk on remote devices](#talk-on-remote-devices).
 
 ## Running several conversations at once
 
@@ -930,7 +949,7 @@ Select a tool, click **Save default**, then use **Check connection** after each 
 
 In **Settings → Phone access & alerts**, start the Cloudflare tunnel and copy its HTTPS address. Open it on your phone and authenticate using a private webhook code, a key or a registered device. Keep the local control port private. A stopped temporary tunnel loses its address. See [channel types](#webhook-addresses).
 
-Use the host to choose the authentication channel. **Test** sends a harmless message without changing your settings. **Test and save** verifies both channels and revokes existing webhook sessions. Choose a separate job channel before sharing notifications. Enable completion, failure or review, approval, quota alerts, or server start and shutdown independently. Authentication codes and block alerts always go to the private channel.
+Use the host to choose the authentication channel. **Test** sends a harmless message without changing your settings. **Test and save** verifies both channels and revokes existing webhook sessions. Choose a separate job channel before sharing notifications. Enable completion, failure or review, approval, quota alerts, server start and shutdown, Talk round summaries, or Talk completed or stopped independently. The two [Talk alerts](#progress-alerts-by-webhook) are on by default. Authentication codes and block alerts always go to the private channel.
 
 Webhook notifications are sent in Korean or English. The language is chosen in this order: the language saved from the web screen, the main language of your recent requests (about 20), then the server computer’s system language. Saving a webhook, or opening the web screen on this computer once one is registered, saves the screen language for the project. Changing the screen language applies right away. If no language is saved, mostly Korean requests get Korean notifications even when the system is in English. Code blocks, file paths and URLs in requests are not counted, and the system language is used when there is too little text to tell. Phone push notifications follow the same order, using the screen language stored for each device when push was turned on as the saved language.
 
@@ -980,20 +999,22 @@ A remote device sees a [reaction](#check-and-correct-a-reaction) and its correct
 
 ### Talk on remote devices
 
-[Talk](#talk) permissions and screen behavior differ between owner devices and other remote sessions, and apply equally to open discussions and adversarial reviews.
+A [Talk](#talk) follows the same device permissions as any other task. They apply equally to open discussions and adversarial reviews, and there is no separate project setting for Talk.
 
-| Access | Start button, `/토의`·`/검토` and preview | Adding to a running Talk and stopping it | What the AIs and you said |
-|---|---|---|---|
-| Host computer and owner devices | Available (button, commands and pre-start preview) | Available | Shown (bubbles, badges and consensus summary) |
-| Collaborator devices, temporary keys, and webhook sign-ins such as Slack | Hidden / refused (403 on `/talk/preview`, 409 on `/jobs`) | Hidden / refused (403 on `/control`) | Hidden (placeholder text) |
+| Access | Start and pre-start preview | Add to a running Talk | Stop | Read what was said |
+|---|---|---|---|---|
+| Host computer, owner devices | Yes | Any open discussion | Yes | Yes |
+| Collaborator devices, request keys, webhook sign-ins that need approval for each request | After approval | Only their own, once approved and running | No | Yes |
+| Pre-approved keys with runs left, webhook sign-ins that run right away | Right away | Only their own, while running | No | Yes |
+| Guests, view-only keys, view-only webhook sign-ins | No | No | No | Yes |
 
-- **Owner devices** — Work like the host computer: you see the **Talk** button next to the message box, can use `/토의 <topic>` and `/검토`, preview participants and excluded AIs before starting (`POST /talk/preview`), view the group-chat bubbles, **Agrees** / **Disagrees** badges and consensus summary, and share Talk session memory.
-- **Other remote sessions** — The **Talk** button is hidden. Typing `/토의` or `/검토` shows **A Talk can only be started from the host computer or an owner device.** without sending a request. Calling `POST /talk/preview` returns 403, and sending `mode: "Talk"` directly or via remote `ask --mode Talk` is refused with a 409 (and is never filed as an approval request). The server checks this before reading `talkStyle`, `talkLevel` or `talkPicks`.
-- **Adding to and stopping a Talk** — Only the host computer and owner devices can [add to a running open discussion or stop a Talk](#adding-to-a-running-talk-and-stopping-it). On other remote sessions the message box does not change to **Add to the Talk** and there is no **Stop the Talk** button. Sending `steer` or `stop` to `POST /control` directly is refused with a 403, and nothing is saved.
-- **When quota is short** — If fewer than two AIs have the [quota needed to take part](#quota-needed-to-take-part), the pre-start dialog warns you and disables **Start**, and a direct request from an owner device is refused with a 409 listing who was left out and suggesting an adversarial review. `ask` on a remote address prints the same reason to stderr and ends with exit code `1`.
-- **AIs left out of a Talk** — Any device that can see the task also sees who was left out and the reason, such as **Left out of the Talk · An estimated 8 pp for this Talk would take it below its quota reserve**.
-- **What is hidden** — The text of opinions, critiques, revised answers and consensus summaries (whether running or finished), the text of messages added to the Talk and the list of those still waiting (`talkSteers`), each turn's `[동의]` / `[이견]` stance (`stance`), and which earlier task an adversarial review looked at (`talkTarget`). Completed bubbles on non-owner remote screens show **Statements can only be read on the host computer or an owner device.** instead of the text. The request, participating AIs, rounds and roles, status, Talk style, chosen level and per-AI picks, model and effort of each turn, excluded AIs, and the **Single-AI review (split roles)** mark remain visible.
-- **Session memory** — Both the 1–2 line consensus summary and the non-decision summary go only into the memory seen by the host computer and owner devices.
+- **Starting** — Devices that can request tasks see the **Talk** button and can use `/토의`, `/검토` and `ask --mode Talk` in a terminal. If approval is needed, the start button reads **Send approval request**, and who can take part is checked again after the approval. AIs excluded from remote work stay out of remote Talks too. View-only devices have no button, and a direct request is refused with a 403.
+- **Adding to a Talk** — Collaborators and other requesters can [add only to open discussions](#adding-to-a-running-talk-and-stopping-it) requested by the [same owner](#who-owns-a-remote-task). With a shared temporary key, it must also be the browser that sent the request. A message is refused with a 409 before approval and with a 403 for someone else's Talk.
+- **Stopping** — As with other tasks, only the host computer and owner devices can stop a Talk. Other devices have no **Stop the Talk** button, and a direct request is refused with a 403.
+- **Reading** — Any device that can see task results also sees the speech bubbles, **Agrees** / **Disagrees** badges, messages added by users and the consensus summary. This includes Talks started on the host computer and Talks from before the update, as long as they are in the recent task list. Do not hold a Talk on a topic outsiders must not see in a project for which you have handed out view-only or guest keys. Which task an adversarial review looked at (`talkTarget`) is not sent.
+- **Projects closed to remote requests** — If the project does not allow remote requests, remote devices other than an owner's cannot start a Talk or add to one either.
+- **When quota is short** — If fewer than two AIs have the [quota needed to take part](#quota-needed-to-take-part), an open discussion that would start right away is refused with a 409 and the reason. A request that needs approval is accepted and checked when it starts. Every device that can see the task sees which AIs were left out and why.
+- **Separate memory** — The rules for remote memory are unchanged. A Talk started on a remote device other than an owner's runs in an empty temporary folder, receives only session memory built up from remote requests, and leaves its result only there. Session memory on the host computer is not passed to it, and an adversarial review picks only answers to remotely requested tasks.
 
 ### Check results and test logs on remote devices
 
@@ -1076,7 +1097,7 @@ With the completion and failure alerts on, webhook alerts for a stopped task add
 
 ### Project and session names in alerts
 
-With several projects, a job number alone may not tell you which work an approval request is for. In the webhook job alert settings on the host, turn on **Show project and session names in Slack** to add names to completion, failure or review, and approval alerts. It applies to every webhook type, not only Slack.
+With several projects, a job number alone may not tell you which work an approval request is for. In the webhook job alert settings on the host, turn on **Show project and session names in Slack** to add names to completion, failure or review, approval and Talk alerts. It applies to every webhook type, not only Slack.
 
 | Setting | Start of an approval alert |
 |---|---|

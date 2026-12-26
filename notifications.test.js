@@ -278,7 +278,7 @@ test('개별 이벤트 변경은 프로젝트 ID를 포함하고 기기 소유�
   quota.checked=true
   quota.dispatchEvent(new window.Event('change'))
   await new Promise(resolve=>setImmediate(resolve))
-  assert.deepEqual(calls,[{action:'notifications',projectId:'demo',enabled:true,language:'ko',events:{...events,quota:true}}])
+  assert.deepEqual(calls,[{action:'notifications',projectId:'demo',enabled:true,language:'ko',events:{...events,quota:true,'talk-round':true,'talk-done':true}}])
   document.documentElement.lang='en'
   quota.checked=true
   quota.dispatchEvent(new window.Event('change'))
@@ -366,6 +366,31 @@ test('이름 표시 설정 문구는 화면 언어를 따르고 영어 번역 �
   document.documentElement.lang='en'
   mountNotifications(state())
   const english=copy()
+  for(const text of english)assert.doesNotMatch(text,/[가-힣]/)
+  assert.deepEqual(korean.map(translate),english)
+})
+
+test('토의 알림 두 가지는 기본으로 켜져 있고 따로 끌 수 있으며 화면 언어를 따른다',async t=>{
+  const {el,act,state,calls,document}=nameSettings(t)
+  const {mountNotifications}=await import(`./public/notifications.js?case=${++seq}`)
+  const {translate}=await import('./public/language.js')
+  const korean=['talk-round','talk-done'].map(key=>{
+    mountNotifications(state())
+    assert.equal(el('#notify-'+key).checked,true,key)
+    return el('#notify-'+key).parentElement.textContent.trim()
+  })
+  el('#notify-talk-round').checked=false
+  await act('#notify-talk-round','change')
+  assert.deepEqual(calls.at(-1).events,{complete:true,failed:true,approval:true,quota:false,server:false,'talk-round':false,'talk-done':true})
+  mountNotifications(state({events:calls.at(-1).events}))
+  assert.equal(el('#notify-talk-round').checked,false)
+  assert.equal(el('#notify-talk-done').checked,true)
+
+  // The labels are made with the panel.
+  el('#slackJobNotifications').remove()
+  document.documentElement.lang='en'
+  mountNotifications(state())
+  const english=['talk-round','talk-done'].map(key=>el('#notify-'+key).parentElement.textContent.trim())
   for(const text of english)assert.doesNotMatch(text,/[가-힣]/)
   assert.deepEqual(korean.map(translate),english)
 })
