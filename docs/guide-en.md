@@ -286,6 +286,25 @@ Topic words are compared with the conversation goal, the last three turns and op
 
 Task details show the characters actually sent and the decision, such as **Context sent: 1,840 characters · Continued**. The count covers session memory and the recent messages sent with it, not your request, project rules or repository information. For a task that calls an AI several times, it is the largest amount sent in one call. Greetings are sent without context and show 0, and tasks from before the update show nothing. Remote devices see [only the number](#context-length-on-remote-devices).
 
+### Talk — in progress
+
+Talk is a new mode for hearing several AIs' opinions on a conversation topic rather than on development work. **It is an internal stage that you cannot start from the screen yet**, and `ask` in a terminal does not accept it either. The screens come in the next stage. **Multi-LLM Discuss** works as before.
+
+| | Multi-LLM Discuss | Talk |
+|---|---|---|
+| Purpose | Development discussion backed by code | Opinions on a conversation topic |
+| Rounds | Opinions, rebuttals, consensus | For now, each AI gives one opinion and the task ends |
+| Where it runs | A copy of the project, which the AIs read and search | An empty temporary folder, removed when the Talk ends or stops |
+| Sent with your request | Session memory, project rules, shared project memory and repository information | Session memory only |
+| Routing records | Ratings between participants have a small effect | None |
+
+- **Participants** — As in Discuss, up to two in Lean and up to four in Standard and Thorough. They do not see each other's opinions, and [quota reserves](#quota-reserves) apply in the same way.
+- **How it ends** — With two or more opinions it ends as **Done**. If only one comes back because other AIs were missing, it ends as **Needs review** and lists the missing AIs and their reasons. With none, it ends as **Stopped**.
+- **Session memory** — Only a Talk that ends as **Done** leaves a one-line summary, which starts with “토의 의견(합의 아님)” (opinions, not a consensus). One that was stopped or ended as **Needs review** leaves nothing, and opinions are never saved as decisions.
+- **Where it is left out** — Routing records, [reaction reading](#reading-reactions-from-conversation), task alerts through Slack and other webhooks, and shared project memory. Phone push, which carries only the status, and alerts that an AI reached its limit are still sent.
+- **What it cannot be combined with** — It takes no attachments, uploaded files or designs. You cannot continue from an earlier result, add instructions while it runs or apply anything from it.
+- **Who can start one** — Only the host computer and owner devices. See [Talk on remote devices](#talk-on-remote-devices).
+
 ## Running several conversations at once
 
 Give each conversation its own job and they run together: **one per conversation**, **two per project** and **three across the server**. Extra requests queue and start in order. Each AI handles up to **two calls** at a time across all projects. Light chat does not count toward the project limit.
@@ -785,6 +804,19 @@ A remote device sees a [reaction](#check-and-correct-a-reaction) and its correct
 - **Shared temporary keys** — Reactions belong to the browser that sent the request, so another person using the same key cannot correct them.
 - **When remote requests are off** — If the project does not allow remote requests, only the host computer and owner devices can correct reactions.
 - **Ratings stay restricted** — **Helpful** and **Needs work** are still available only on the host computer and owner devices, and outside checks only on the host computer.
+
+### Talk on remote devices
+
+[Talk](#talk--in-progress) is an internal stage that you cannot start from the screen yet. The server already applies these permissions.
+
+| Access | Start a Talk | What the AIs said |
+|---|---|---|
+| Host computer and owner devices | Yes | Shown |
+| Collaborator devices, temporary keys, and webhook sign-ins such as Slack | Refused with a 409 | Hidden |
+
+- **When it is refused** — The message is **A Talk can only be started from the host computer or an owner device.** It is not filed as an approval request either.
+- **What is hidden** — Only the text of the opinions, whether the Talk is running or finished. The request, the participating AIs and the status appear in the task list like any other task.
+- **Session memory** — The one-line summary a Talk leaves goes only into the memory that the host computer and owner devices see.
 
 ### Check results and test logs on remote devices
 

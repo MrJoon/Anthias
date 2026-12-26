@@ -785,6 +785,47 @@ test('논의는 실적이 아닌 상호 평가로만 반영하고 참여만으�
   assert.deepEqual(learn([council({Claude:{Claude:5,Gemini:1}})]),{})
 })
 
+test('토의 의견은 실적·등급·모델 배정 점수에 반영하지 않는다',()=>{
+  const now=Date.now()
+  const work=['Codex','Claude'].flatMap(name=>Array.from({length:10},(_,i)=>({id:name+i,prompt:'버그 수정',date:now-9*3600000,
+    steps:[{name,role:'개발',model:'m-'+name,status:'완료',finished:now-9*3600000}]})))
+  const turn=(status,extra)=>({name:'Codex',role:'토의 의견',model:'m-Codex',status,text:'의견',finished:now-60000,usage:{input:90000,output:9000,usd:2},...extra})
+  const talk=(id,steps,extra)=>({id,mode:'Talk',prompt:'버그 수정',category:'debug',status:'완료',date:now-60000,steps,...extra})
+  const talks=[
+    ...Array.from({length:12},(_,i)=>talk('ok'+i,[turn('완료',{rating:1})])),
+    ...Array.from({length:12},(_,i)=>talk('bad'+i,[turn('실패',{text:'답변을 만들지 못했습니다.',rating:-1}),turn('완료',{scores:{Claude:5,Gemini:1}})],{validation:{ok:false},grade:{result:'fail'}}))
+  ]
+  assert.deepEqual(learn(talks),{})
+  const base=learn(work),mixed=learn([...talks,...work])
+  assert.deepEqual(mixed,base)
+  assert.deepEqual(devTiers(mixed),devTiers(base))
+  const job={prompt:'버그 수정',category:'debug'},quota={Codex:{five:80,week:80},Claude:{five:80,week:80}}
+  const pool=['Codex','Claude']
+  const ranked=(stats,jobs)=>balance(recommend(pool,stats,quota,job),job,quota,null,jobs,devTiers(stats)).map(r=>[r.name,r.score,r.load])
+  assert.deepEqual(ranked(mixed,[...talks,...work]),ranked(base,work))
+  // The Discuss role keeps its own handling: no record, but recent turns still count as load.
+  const opinion=[{id:'d',mode:'Discuss',prompt:'버그 수정',steps:[turn('완료',{role:'의견'})]}]
+  assert.deepEqual(learn(opinion),{})
+  assert.notDeepEqual(ranked(base,[...opinion,...work]),ranked(base,work))
+  // While a Talk turn runs, its AI is busy.
+  assert.notDeepEqual(ranked(base,[talk('live',[turn('실행 중')],{status:'실행 중'}),...work]),ranked(base,work))
+})
+
+test('토의에서 한 말은 앞선 작업에 대한 반응으로 세지 않는다',()=>{
+  const now=Date.now()
+  const work={id:'w',prompt:'버그 수정',status:'완료',date:now-7200000,finished:now-3600000,steps:[{name:'Codex',role:'개발',status:'완료'}]}
+  const reply=extra=>({id:'t',mode:'Talk',prompt:'버튼이 안 된다',status:'완료',date:now,steps:[{name:'Claude',role:'토의 의견',status:'완료'}],...extra})
+  assert.equal(reactionTarget(reply(),[work]),null)
+  assert.equal(reactionTarget(reply({continueFrom:'w'}),[work]),null)
+  assert.equal(reactionTarget(reply({mode:'Auto'}),[work])?.id,'w')
+  const base=learn([work])
+  for(const extra of [{continueFrom:'w'},{parentId:'w'},{reaction:{target:'w',kind:'negative',source:'ai'}},{reaction:{target:'w',kind:'positive',source:'user'}}]){
+    assert.deepEqual(learn([reply(extra),work]),base)
+    assert.notDeepEqual(learn([reply({...extra,mode:'Auto',steps:[{name:'Claude',role:'의견',status:'완료'}]}),work]),base)
+  }
+  assert.equal(reactionView(work,[reply({reaction:{target:'w',kind:'negative',source:'ai'}}),work]).received,null)
+})
+
 test('상호 평가 줄을 읽어 본문에서 제거하고 잘못된 점수는 남긴다',()=>{
   const r=peerScores('반박 내용\n[평가] gemini: 4\n- **[평가]** Claude: 5/5\n[평가] Grok: 9\n[평가] 없는이름: 3',['Claude','Gemini','Grok'],'Claude')
   assert.deepEqual(r.scores,{Gemini:4})

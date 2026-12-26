@@ -8,7 +8,7 @@ export const adapters=Object.freeze({Codex,Claude,Grok,Gemini})
 export function invocation(name,options={}){
   if(!Object.hasOwn(adapters,name))throw Error('알 수 없는 CLI')
   const adapter=adapters[name]
-  return [adapter.cmd,...adapter.args(Boolean(options.chat||options.explain))]
+  return [adapter.cmd,...adapter.args(Boolean(options.chat||options.explain)),...(options.outsideRepo&&adapter.outsideRepoArgs||[])]
 }
 export const agents=Object.fromEntries(Object.keys(adapters).map(name=>[name,invocation(name)]))
 

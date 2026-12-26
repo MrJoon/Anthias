@@ -147,7 +147,7 @@ export function failureGuidance(job,{resume=false,submit=()=>false,available=[],
   const last=failed||steps.findLast(s=>['개발','수정'].includes(s.role))||steps.at(-1)
   const tried=[last?.name,job.mode]
   // A discussion is read-only and chat always uses the main AI; one named AI cannot stand in for either.
-  if(!job.chat&&!job.boardTasks&&job.mode!=='Discuss'&&available.some(name=>!tried.includes(name)&&submit(name)))found.add('switch-agent')
+  if(!job.chat&&!job.boardTasks&&!['Discuss','Talk'].includes(job.mode)&&available.some(name=>!tried.includes(name)&&submit(name)))found.add('switch-agent')
   const nobody=failed?.status==='보류'||!steps.length&&NO_CLI.includes(job.note)
   const suspects=nobody?isAgent(job.mode)?[job.mode]:testable:failed?[failed.name]:[]
   if(suspects.some(name=>testable.includes(name)))found.add('check-connection')

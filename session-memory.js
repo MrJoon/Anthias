@@ -33,7 +33,7 @@ const SECRET_FIELD=/\b(password|passwd|secret|token|api[_-]?key)(\s*[:=]\s*)\S+/
 const maskHome=text=>homedir().length>1?text.replaceAll(homedir(),'~'):text
 const redact=text=>SECRET.reduce((s,re)=>s.replace(re,'[비공개]'),maskHome(text)).replace(SECRET_FIELD,'$1$2[비공개]')
 const flat=v=>redact(String(v??'')).replace(/\s+/g,' ').trim()
-function clip(v,n){
+export function clip(v,n){
   const s=flat(v)
   return s.length>n?s.slice(0,Math.max(0,n-1))+'…':s
 }

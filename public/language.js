@@ -419,7 +419,11 @@ Object.assign(en,{
   '반응을 무관으로 정정':'Set reaction to Unrelated',
   '연결이 끊어졌습니다. 최근 작업을 확인해 주세요.':'Connection lost. Check recent tasks.',
   '리셋 시각 경과 · 사용량 재확인 필요':'Reset time passed · usage needs rechecking',
-  '재확인 필요':'recheck needed'
+  '재확인 필요':'recheck needed',
+  '사용 가능한 CLI가 없습니다. 인증 또는 사용량을 확인한 뒤 다시 요청하세요.':'No AI CLI is available. Check sign-in and usage, then send the request again.',
+  '토의':'Talk',
+  '토의 의견':'Talk opinion',
+  '토의는 이 컴퓨터나 소유자 기기에서만 시작할 수 있습니다.':'A Talk can only be started from the host computer or an owner device.'
 })
 const contextDecisionEn={'주제 전환':'New topic','이어가기':'Continued','일반':'Standard'}
 const stepReasonEn={
@@ -445,6 +449,7 @@ const stepReasonEn={
   '대화 시작':'started chat',
   '설명 시작':'started explanation',
   '의견 시작':'started opinion',
+  '토의 의견 시작':'started Talk opinion',
   '반박·보완 시작':'started critique',
   '합의 시작':'started consensus'
 }
@@ -616,7 +621,7 @@ export function translate(value){
   if((m=/^테스트 미실행·미확인만 지적한 미충족 (\d+)건을 미확인으로 변경 · 근거: 서버 npm test 통과$/.exec(value)))return `Changed ${m[1]} unmet ${m[1]==='1'?'item':'items'} citing untested checks to unverified · Basis: server npm test passed`
   if((m=/^(Claude|Codex|Gemini|Grok) (.+)$/.exec(value))){
     if(Object.hasOwn(stepReasonEn,m[2]))return `${m[1]} ${stepReasonEn[m[2]]}`
-    if(/^(개발|검토|수정|재검토|계획|대화|설명|의견|반박·보완|합의)$/.test(m[2]))return `${m[1]} ${translate(m[2])}`
+    if(/^(개발|검토|수정|재검토|계획|대화|설명|의견|토의 의견|반박·보완|합의)$/.test(m[2]))return `${m[1]} ${translate(m[2])}`
     if(/권한 거부$/.test(m[2]))return `${m[1]} permission denied`
   }
   if(value.includes(' · ')){

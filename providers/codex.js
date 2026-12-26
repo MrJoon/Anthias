@@ -1,6 +1,8 @@
 export default {
   cmd:'codex',
   args:readOnly=>['exec','--ephemeral','--sandbox',readOnly?'read-only':'workspace-write'],
+  // Codex refuses to start outside a Git repository unless it is told that this is intended.
+  outsideRepoArgs:['--skip-git-repo-check'],
   flagIndex:1,
   flags:({model,effort})=>['--json','--model',model,'-c','model_reasoning_effort="'+effort+'"'],
   statusArgs:['login','status'],

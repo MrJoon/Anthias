@@ -17,7 +17,8 @@ export const environmentFailure=step=>Boolean(step?.denied)||
   step?.status==='실패'&&ENVIRONMENT.test(String(step.text||'').trim().slice(0,400))
 
 // Discussion turns are opinions, not finished work, so they never count as successes.
-const COUNCIL=new Set(['의견','반박·보완','합의'])
+const TALK_ROLE='토의 의견'
+const COUNCIL=new Set(['의견','반박·보완','합의',TALK_ROLE])
 const PEER=/^\s*(?:[-*]\s*)?\**\[평가\]\**\s*([\p{L}\p{N} ._-]{1,40}?)\s*[:：]\s*([1-5])(?:\s*\/\s*5)?(?![\d.]|\s*\/).*$/u
 // Reads "[평가] 이름: 1~5" lines and removes them from the visible text. Self-ratings are dropped.
 export function peerScores(text,names,self){
@@ -63,7 +64,8 @@ export const REACTION_KINDS=new Set(Object.values(REACTIONS))
 // a reported defect outranks praise. "none" says nothing, so it never replaces another verdict.
 const reactionRank=({kind,source})=>kind==='none'?Number(source==='user')/2:(kind==='negative'?2:1)+(source==='user'?2:0)
 // Synced work was reported from a terminal, and declined or cancelled requests never ran.
-const ignored=job=>!job||Boolean(job.synced)||['거절','취소됨'].includes(job.status)
+// A Talk is conversation, so nothing said in it judges earlier work.
+const ignored=job=>!job||Boolean(job.synced)||job.mode==='Talk'||['거절','취소됨'].includes(job.status)
 const timeOf=value=>typeof value==='string'?Date.parse(value):Number.isFinite(value)?value:NaN
 const developed=job=>job.status==='완료'&&Array.isArray(job.steps)&&
   job.steps.some(s=>s?.status==='완료'&&['개발','수정'].includes(s.role))
@@ -415,7 +417,8 @@ function providerLoads(jobs,now){
       if(s.status==='실행 중'||s.status==='대기열'||s.status==='보류'){
         entry.active+=s.status==='실행 중'?1:.5
         countedActive=true
-      }else{
+      // A running Talk turn occupies its AI, but a finished one must not steer later development.
+      }else if(s.role!==TALK_ROLE){
         const ts=Number.isFinite(s.finished)?s.finished:Number.isFinite(s.started)?s.started:typeof j.date==='string'?Date.parse(j.date):Number.isFinite(j.date)?j.date:NaN
         if(Number.isFinite(ts)){
           const ageMin=Math.max(0,(now-ts)/60000)

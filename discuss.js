@@ -1,5 +1,6 @@
-import {plan} from './public/planner.js'
+import {councilCall,excerpt,missingOpinions} from './council-call.js'
 import {peerScores,reactionInstruction,parseReaction,resolveReaction} from './public/routing.js'
+export {excerpt,missingOpinions}
 
 // Multi-LLM discussion: independent opinions, one rebuttal round, then a single
 // synthesis. Every call is read-only (chat:true) and bounded in size.
@@ -12,32 +13,6 @@ const ROUND_CAP=2400
 // instead of guesses. File tools come first: Gemini's read-only mode refuses shell commands and stops
 // without an answer. Codex has no file tools and reads through shell commands, so those stay allowed.
 const READ_ONLY='현재 디렉터리는 이 프로젝트 저장소의 복사본입니다. 근거가 필요하면 파일을 읽고 검색하세요. 파일 읽기·검색 도구가 있으면 그것을 쓰고, 없을 때만 cat·rg 같은 읽기 명령을 쓰세요. 파일 수정, 패키지 설치, 네트워크 접근, 테스트·빌드·서버 실행은 하지 마세요. 필요한 파일만 골라 읽고, 코드에 근거한 주장에는 파일:행을 적으세요. 요청과 같은 언어로 답하세요(기본 한국어).'
-
-const excerpt=(text,n)=>{
-  const s=String(text||'').trim().replace(/<\/(round-[12])/gi,'<\\/$1')
-  if(s.length<=n)return s
-  // Final positions usually come last, so keep both ends and state what is missing.
-  const head=Math.floor(n*.5),tail=Math.floor(n*.4)
-  return s.slice(0,head)+`\n[중간 ${s.length-head-tail}자 생략]\n`+s.slice(-tail)
-}
-
-// Short fixed labels only: raw CLI output and saved setting values never reach the note.
-const EXCLUDED_LABEL={auth:'인증 필요',exhausted:'한도 도달',paused:'한도 도달',reserve:'보존 한도',denied:'권한 거부'}
-const FAILED='실패'
-const failedLabel=step=>['한도 도달','인증 필요'].includes(step.status)?step.status:step.reason==='응답 시간 초과'?'시간 초과':FAILED
-// AIs that were meant to take part but gave no opinion -> Map of name to a short reason.
-// One the user switched off or kept out of assignment was never asked, so it is not missing.
-function missingOpinions(job,paused,failedSteps,answered){
-  const excluded=(Array.isArray(job.excluded)?job.excluded:[]).filter(e=>e?.name&&!['disabled','policy'].includes(e.reason))
-  const missing=new Map()
-  for(const {name,reason} of excluded)missing.set(name,Object.hasOwn(EXCLUDED_LABEL,reason)?EXCLUDED_LABEL[reason]:FAILED)
-  for(const [name,reason] of paused)if(!missing.has(name))missing.set(name,reason==='인증 필요'?reason:'한도 도달')
-  // The failed call is the latest news, but a call refused by the reserve only reports a reached limit.
-  for(const step of failedSteps)
-    if(missing.get(step.name)!==EXCLUDED_LABEL.reserve)missing.set(step.name,failedLabel(step))
-  missing.delete(answered)
-  return missing
-}
 
 export async function runDiscussion(job,save,pool,call,health,options={}){
   const paused=health?.snapshot?.()||{}
@@ -54,43 +29,31 @@ export async function runDiscussion(job,save,pool,call,health,options={}){
   const reactNote=reactTarget?reactionInstruction(reactTarget):''
   const halted=()=>options.signal?.aborted?'중단':options.over?.()?'예산 도달':null
 
-  async function ask(name,role,instruction,reviewer,captureReaction=false){
-    const selection=plan(job,name,reviewer,{stats:options.stats})
-    const step={...selection,name,role,category:job.category,started:Date.now(),status:'실행 중'}
-    job.steps.push(step)
-    save()
-    const log=message=>{step.events=[...(step.events||[]).slice(-14),{at:Date.now(),message}];save()}
-    log(name+' '+role+' 시작')
-    let result
-    try{
-      result=await call(name,instruction+'\n요청\n'+job.prompt,job.dir,selection,{signal:options.signal,log,chat:true})
-    }catch{
-      result={ok:false,text:'CLI 실행 실패'}
+  const ask=(name,role,instruction,reviewer,captureReaction=false)=>councilCall({
+    job,
+    save,
+    call,
+    health,
+    name,
+    role,
+    dir:job.dir,
+    prompt:instruction+'\n요청\n'+job.prompt,
+    reviewer,
+    stats:options.stats,
+    signal:options.signal,
+    onSuccess(step,result){
+      if(captureReaction){
+        const parsed=parseReaction(result.text)
+        step.text=parsed.text
+        if(!job.reaction)job.reaction=resolveReaction(reactTarget,job.prompt,parsed.kind)
+      }
+      if(role==='반박·보완'){
+        const rated=peerScores(result.text,names,name)
+        if(Object.keys(rated.scores).length)step.scores=rated.scores
+        step.text=rated.text||result.text
+      }
     }
-    result||={ok:false,text:'응답 없음'}
-    step.finished=Date.now()
-    if(result.model)step.model=result.model
-    if(result.usage)step.usage=result.usage
-    if(options.signal?.aborted){step.status='중단';save();return {name,ok:false,text:''}}
-    health?.record?.(name,result)
-    step.status=result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'
-    step.text=result.text
-    if(captureReaction&&result.ok){
-      const parsed=parseReaction(result.text)
-      step.text=parsed.text
-      if(!job.reaction)job.reaction=resolveReaction(reactTarget,job.prompt,parsed.kind)
-    }
-    if(role==='반박·보완'&&result.ok){
-      const rated=peerScores(result.text,names,name)
-      if(Object.keys(rated.scores).length)step.scores=rated.scores
-      step.text=rated.text||result.text
-    }
-    if(!result.ok)step.reason=result.policy?result.text:result.auth?'인증 필요':result.limited?'사용 한도 도달':
-      /시간 초과|timed? ?out/i.test(result.text||'')?'응답 시간 초과':'CLI 실행 실패'
-    log(name+' '+step.status+(step.reason?' · '+step.reason:''))
-    save()
-    return {name,ok:!!result.ok,text:String(step.text||'')}
-  }
+  })
 
   const stop=halted()
   if(stop)return stop

@@ -293,6 +293,19 @@ test('이번 작업 예상 사용량을 빼면 기준선 이하인 AI는 호출�
   assert.equal('held' in free,false)
 })
 
+test('토의의 AI 호출도 보존 검사를 거쳐 기준선 이하인 AI는 부르지 않는다',unix,async t=>{
+  const s=await start(t)
+  await s.provider({action:'reserve',name:'Codex',percent:30})
+  // 26% clears the ranking, so only the check right before the call can refuse it.
+  s.codexQuota(26,6*DAY)
+  await s.provider({action:'refresh'})
+  const job=await s.work({mode:'Talk',prompt:'이름을 어떻게 지을까'})
+  assert.deepEqual(job.steps.map(x=>[x.name,x.role,x.status]).sort(),[['Codex','토의 의견','한도 도달'],['Grok','토의 의견','완료']])
+  assert.deepEqual(job.held,[estimated(26,1)])
+  assert.equal(job.status,'검토 필요')
+  assert.match(job.note,/Grok 1개만 모여.*Codex\(보존 한도\)/)
+})
+
 test('서버는 저장된 기록이 3건이면 그 P75로, 2건이면 기본값으로 판단한다',unix,async t=>{
   for(const [deltas,held,allowed,estimate] of [[[4,1,2],29,30,4],[[4,4],26,27,1]])await t.test(deltas.length+'건',async t=>{
     const s=await start(t,weekHistory(...deltas))
