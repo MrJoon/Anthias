@@ -48,10 +48,11 @@ export async function councilCall({
   signal,
   chat=true,
   selection,
+  extra,
   onSuccess
 }){
   const picked=selection||plan(job,name,reviewer,{stats})
-  const step={...picked,name,role,category:job.category,started:Date.now(),status:'실행 중'}
+  const step={...picked,...extra,name,role,category:job.category,started:Date.now(),status:'실행 중'}
   job.steps.push(step)
   save?.()
   const log=message=>{step.events=[...(step.events||[]).slice(-14),{at:Date.now(),message}];save?.()}

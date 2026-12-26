@@ -36,7 +36,7 @@ import {applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,normalize
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
-import {isTalk,runTalk,talkSummary} from './talk.js'
+import {critiqueTarget,isTalk,runTalk,talkBlock,talkOptions,talkSummary} from './talk.js'
 import {createQueue,waiting} from './queue.js'
 import {RETRY_MS,alternativesFor,limitFor,limitedAgents,limitOf,pauseMessage,rejection,waitText} from './exhaustion.js'
 import {createRestart} from './restart.js'
@@ -728,6 +728,8 @@ function supports(mode,job={}){
   if(!project)return false
   return route({prompt:'',remote:job.remote,when:job.when,id:job.id,ignoreReserve:job.ignoreReserve},project).length>=(mode==='Review'?2:1)
 }
+// AIs signed in and allowed to take part in a Talk. A used-up limit does not end a subscription.
+const talkers=scope=>candidates(providers.filter(p=>p.installed&&settings.enabled[p.name]!==false&&(p.ready||usedUp(p.name))).map(p=>p.name),settings.routing,scope)
 const installedEnabled=()=>providers.filter(p=>p.installed&&settings.enabled[p.name]!==false)
 function limitScope(job,scope={}){
   return {remote:job.remote,when:scope.when??job.when,projectId:job.projectId??scope.projectId,ignoreReserve:job.ignoreReserve??scope.ignoreReserve}
@@ -951,6 +953,8 @@ function guidanceFor({remote,requester,access,owner}){
     const queued=!remote&&(restart.draining||!!reason)
     const scope={...(queued?{when:0}:{remote}),projectId:viewId(),ignoreReserve}
     if(named?!permitted(scope,false).includes(mode):permitted(scope).length<(mode==='Review'?2:1))return false
+    // A new request looks for the answer to review again, so an older target does not count.
+    if(mode==='Talk'&&talkBlock({talkStyle:job.talkStyle,talkTarget:critiqueTarget(jobs,{projectId:viewId(),session:job.session})},talkers(scope)))return false
     if(approval)return scoped().filter(j=>j.status===pending).length<5
     return queued||!(remote&&reason)&&usable(mode,scope)
   }
@@ -984,7 +988,7 @@ function history(remote,includeChat=false,viewer={remote}){
     if(remote){
       // A reaction names the earlier task and tells what its requester thought of it.
       if(row.reaction&&!(ownsRemote(job,viewer)&&ownsRemote(own.find(j=>j.id===job.reaction.target),viewer)))delete row.reaction
-      const {dir,steps,parts,hold,ports,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,validation,...j}=row
+      const {dir,steps,parts,hold,ports,talkTarget,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,validation,...j}=row
       const remoteRouting=routing?{name:routing.name,reason:typeof routing.reason==='string'?routing.reason.replace(/^사용자 (?:우선순위 \d+ \/ 5|순서 \d+순위)/,'사용자 우선순위'):'',...(routing.resetsSoon?{resetsSoon:true}:{}),...(routing.level?{level:routing.level}:{})}:undefined
       // What the AIs said in a Talk is conversation, so its step texts stay on this computer and owner devices.
       return {...j,guidance:guide(job),...(job.status==='대기열'&&job.limitWait?{waiting:waiting(jobs,job),waitingText:waitText(job.limitWait)}:{}),...(validation?{validation:remoteValidation(validation)}:{}),...(remoteRouting?{routing:remoteRouting}:{}),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
@@ -1369,6 +1373,7 @@ async function start(job,controller,ticket){
       // Conversation only: no code context, diff, verification, reaction or continuation rounds.
       job.rounds=1
       job.status=await runTalk(job,save,pool,call,health,{signal:controller.signal,context,over:()=>over(job),stats:learn(jobs),
+        target:job.talkTarget&&jobs.find(j=>j.id===job.talkTarget.id),
         maxParticipants:depthPolicy.discussMax})
       return
     }
@@ -2615,8 +2620,12 @@ function handler(external){
     // A Talk runs in an empty folder, so it cannot take files or a design along.
     const talking=mode==='Talk'
     if(talking&&(body.attachments?.length||body.designId!==undefined||/^\s*@uploads(?:\s|$)/i.test(prompt)))return reply(400)
+    const talkRequest=talkOptions(body)
+    if(talkRequest.refused)return reply(400,talkRequest.refused)
     const expected=parseExpected(body.expected)
-    const job={chat,recover:!remote&&!talking&&body.recover===true,repair:!remote&&!talking&&body.repair===true,id:randomUUID(),projectId:viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),remote,owner:identity.owner,date:Date.now(),steps:[],status:pending}
+    const job={chat,recover:!remote&&!talking&&body.recover===true,repair:!remote&&!talking&&body.repair===true,id:randomUUID(),projectId:viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),...talkRequest.fields,remote,owner:identity.owner,date:Date.now(),steps:[],status:pending}
+    // Fixed now, so a queued critique still looks at the answer the user was reading.
+    if(job.talkStyle==='critique')job.talkTarget=critiqueTarget(jobs,job)
     if(body.continueFrom){
       job.continueFrom=body.continueFrom
       if(body.resolve)job.resolve=true
@@ -2627,6 +2636,8 @@ function handler(external){
     const queued=localOrOwner&&(restart.draining||body.queue===true||!!reason)
     const when=body.queue===true?body.when||0:0
     const scope={...(queued?{when}:{remote}),projectId:job.projectId,ignoreReserve}
+    const blockedTalk=talking&&talkBlock(job,talkers(scope))
+    if(blockedTalk)return reply(409,blockedTalk)
     const wait=remote&&!access.direct&&access.remaining===0
     const allowed=namedMode?permitted(scope,false).includes(mode):permitted(scope).length>=(mode==='Review'?2:1)
     // Queued requests and those awaiting approval start later, so today's quota does not refuse them.

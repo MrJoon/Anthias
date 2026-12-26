@@ -108,6 +108,27 @@ export function plan(job,name,reviewer=false,options={}){
   const model=job?.model && models[name]?.includes(job.model)?job.model:models[name]?.[tier]
   return {model,effort}
 }
+// How much each AI spends in a Talk. Every level after auto is one step of `models` and `effortLevels`.
+export const talkLevels=['auto','light','balanced','deep']
+// A pick for one AI comes before the level. Grok has no model or effort option, so both are ignored for it.
+export function talkPlan(job,name,options={}){
+  const base=plan(job,name,false,options)
+  if(name==='Grok')return base
+  const tier=talkLevels.indexOf(job?.talkLevel)-1,pick=job?.talkPicks?.[name]
+  const chosen=tier<0?base:{model:models[name]?.[tier],effort:effortLevels[tier]}
+  return {model:pick?.model||chosen.model,effort:pick?.effort&&pick.effort!=='auto'?pick.effort:chosen.effort}
+}
+// The model an AI uses to question its own answer: the chosen one if it differs from the model that
+// answered, else the next step up, else a step down. Without another step it stays the same model.
+export function rivalModel(name,chosen,answered){
+  // A reported id can carry a newer version than the list, so only the family and step are compared.
+  const step=id=>String(id||'').toLowerCase().replace(/\d+(?:\.\d+)*/,'').replace(/-(?:low|medium|high|xhigh)$/,'')
+  const list=models[name]||[]
+  const known=list.some(id=>step(id)===step(answered))?answered:chosen
+  if(step(chosen)!==step(known))return chosen
+  const at=list.findIndex(id=>step(id)===step(known)),other=id=>step(id)!==step(known)
+  return list.slice(at+1).find(other)??list.slice(0,Math.max(0,at)).findLast(other)??chosen
+}
 const RISKY=/보안|인증(?!서)|결제|마이그레이션|security|migration|payments?\b|billing|\b(?:auth|authentication|authorization|oauth2?|jwt)\b/i
 const SENSITIVE=/로그인|로그아웃|비밀번호|패스워드|암호화|권한|환불|개인정보|passwords?\b|permissions?\b|\b(?:sso|log-?in|sign-?in)\b/i
 // Fixing the words on a sign-in screen is not a security change.

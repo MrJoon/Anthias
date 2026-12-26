@@ -9,7 +9,9 @@ import {reactionView} from './routing.js'
 
 // The task detail page reads conclusion first, then evidence, then technical data.
 const EVIDENCE=['계획','검토','재검토']
-const MODES={Review:'개발 + 검토',Parallel:'병렬 개발',Discuss:'다중 논의'}
+const MODES={Review:'개발 + 검토',Parallel:'병렬 개발',Discuss:'다중 논의',Talk:'토의'}
+// Labels the server writes on Talk turns (talk.js).
+const TALK_ROLE='토의 의견',REVISER='수정 답변'
 const expanded=new Set()
 function add(parent,tag,cls,text){
   const n=document.createElement(tag)
@@ -21,10 +23,23 @@ function add(parent,tag,cls,text){
 
 export function finalStep(job){
   const steps=job.steps||[]
+  // A failed revision only holds an error, so the critique that was received is shown instead.
+  const said=job.mode==='Talk'&&steps.findLast(s=>s.status==='완료'&&s.text)
+  if(said)return said
   return steps.findLast(s=>s.role==='합의'&&s.text)||steps.findLast(s=>s.text&&!EVIDENCE.includes(s.role))||steps.findLast(s=>s.text)
 }
 
-export const modeLabel=job=>job.chat?tr('대화'):MODES[job.mode]?tr(MODES[job.mode]):job.mode==='Auto'?'Auto':job.mode
+export const modeLabel=job=>job.chat?tr('대화'):job.mode==='Talk'&&job.talkStyle==='critique'?tr('토의 · 적대적 검토'):MODES[job.mode]?tr(MODES[job.mode]):job.mode==='Auto'?'Auto':job.mode
+
+// The model and effort a step really used. Older steps may have neither, and Grok's CLI takes no effort.
+export function specification(step){
+  const effort=step?.effort||(step?.name==='Grok'&&step.role===TALK_ROLE?'CLI 기본값':'')
+  return [step?.model,effort].filter(v=>typeof v==='string'&&v).map(tr).join(' · ')
+}
+// Both turns of a critique share one role, so the part each one played is named instead.
+export const stepTitle=(job,step)=>job.mode==='Discuss'?step.name:tr(step.talkPart||step.role)+' · '+step.name
+// Opinions and a critique left without a revision are not a final answer.
+export const isFinalAnswer=step=>step?.role!==TALK_ROLE||step.talkPart===REVISER
 
 export function elapsed(ms){
   const s=Math.max(0,Math.round(ms/1000)),m=Math.floor(s/60)
@@ -310,7 +325,7 @@ export function renderAnswer(card,job){
   const step=finalStep(job)
   if(!step||job.status==='실행 중')return
   const box=add(card,'section','detail-answer')
-  add(box,'h2','',tr(step.role==='합의'?'합의 결과':'최종 답변')+' · '+step.name)
+  add(box,'h2','',tr(step.role==='합의'?'합의 결과':step.role===TALK_ROLE?step.talkPart||TALK_ROLE:'최종 답변')+' · '+step.name)
   const body=add(box,'div','prose')
   renderReply(body,step.text)
   fold(box,job.id+':a',body,step.text.length>600||step.text.split('\n').length>12)
@@ -490,6 +505,8 @@ export function retryJobPayload(state,job,{ignoreReserve,includeAttachments=true
     ...(reserveList.length?{ignoreReserve:reserveList}:{})
   }
   if(job?.depth)payload.depth=job.depth
+  // Without these a retried adversarial review would start as a round of opinions.
+  if(mode==='Talk')for(const key of ['talkStyle','talkLevel','talkPicks'])if(job[key]!==undefined)payload[key]=job[key]
   if(chat)payload.chat=true
   if(job?.defaultLlm&&state?.available?.includes(job.defaultLlm))payload.defaultLlm=job.defaultLlm
   if(Number.isSafeInteger(job?.tokens)&&job.tokens>0)payload.tokens=job.tokens

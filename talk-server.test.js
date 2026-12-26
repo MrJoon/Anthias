@@ -10,6 +10,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {devices} from './devices.js'
 import {git} from './workspace.js'
 import {learn} from './public/routing.js'
+import {models} from './public/planner.js'
 
 // Real server and authentication with mock CLIs and in-memory HTTP transport, like remote-owner.test.js.
 const serve=`
@@ -55,7 +56,7 @@ const mock=(home,name,answer)=>`
   case "$last" in *"코드나 파일을 읽지 마세요"*) ;; *) echo '// edit' >> app.js;; esac
   ${answer}`
 
-async function server(t,rows=[]){
+async function server(t,rows=[],clis=['codex','grok']){
   const home=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'anthias-talk-server-')))
   let child
   async function stop(){
@@ -79,7 +80,7 @@ exec) ${mock(home,'codex',`echo '{"type":"item.completed","item":{"type":"agent_
 *) exit 1;;
 esac
 `,{mode:0o700})
-  fs.writeFileSync(join(home,'grok'),`#!/bin/sh
+  if(clis.includes('grok'))fs.writeFileSync(join(home,'grok'),`#!/bin/sh
 case "$*" in
 *"usage --json"*) echo '${quota}';;
 *stream-json*) ${mock(home,'grok',`echo '{"type":"result","subtype":"success","is_error":false,"result":"GROK-SAYS 길게 쓰자"}'`)};;
@@ -115,7 +116,7 @@ esac
     }
     assert.fail(label)
   }
-  await until(async()=>(await state()).available.length===2,'서버 준비 실패')
+  await until(async()=>(await state()).available.length===clis.length,'서버 준비 실패')
   const find=async(id,secret)=>(await state(secret)).jobs.find(j=>j.id===id)
   const settled=id=>until(async()=>{
     const job=await find(id)
@@ -167,7 +168,8 @@ test('토의는 로컬과 소유자 기기만 시작하고 원격 기기·임시
   await s.request('/slack',{action:'save',url:hook,alerts:false,mode:'direct',language:'ko'})
   const secrets=[s.member.secret,await s.grant(),await s.slack()],count=s.saved().length
   for(const secret of secrets){
-    for(const extra of [{},{chat:true},{continueFrom:owned.id},{resolve:true},{queue:true},{requestId:randomUUID()}])
+    for(const extra of [{},{chat:true},{continueFrom:owned.id},{resolve:true},{queue:true},{requestId:randomUUID()},
+      {talkStyle:'critique'},{talkLevel:'deep',talkPicks:{Codex:{effort:'high'}}},{talkStyle:'debate'}])
       assert.equal((await s.post(extra,409,secret)).reason,REFUSED)
     // The task row offers no way to run it again either.
     assert.deepEqual((await s.find(waiting.id,secret))?.guidance?.actions??[],[])
@@ -336,4 +338,114 @@ test('토의 발언은 원격 기기의 어떤 응답에도 나오지 않고 로
     assert.match(texts,/CODEX-SAYS/)
     assert.match(texts,/GROK-SAYS/)
   }
+})
+
+const CRITIQUE={talkStyle:'critique',prompt:'이 답변을 비판해 줘'}
+const modelOf=call=>/--model (\S+)/.exec(call.args)?.[1]
+const effortOf=call=>/model_reasoning_effort="(\w+)"/.exec(call.args)?.[1]
+
+test('적대적 검토는 마지막 대화 답을 다른 AI가 비판하고 원래 AI가 고쳐 두 번만 호출한다',unix,async t=>{
+  const s=await server(t)
+  assert.equal((await s.post(CRITIQUE,409)).error,'talk_no_answer')
+  await s.request('/main-chat',{name:'Codex',model:'',effort:'auto'})
+  const chat=await s.work({chat:true,mode:'Auto',prompt:'변수 이름은 왜 중요한가'})
+  assert.equal(chat.status,'완료',JSON.stringify(chat))
+  // An answer in another conversation is not a target, and development after the chat does not replace it.
+  assert.equal((await s.post({...CRITIQUE,session:'다른 대화'},409)).error,'talk_no_answer')
+  await s.work({mode:'Grok',prompt:'app.js 코드를 수정해 줘'})
+  const learned=JSON.stringify(learn(s.saved()))
+  s.calls()
+
+  const job=await s.work({...CRITIQUE,talkLevel:'deep',talkPicks:{Grok:{model:'ignored',effort:'max'}}})
+  assert.equal(job.status,'완료',JSON.stringify(job))
+  assert.deepEqual(job.talkTarget,{id:chat.id,agent:'Codex'})
+  assert.equal(job.talkLevel,'deep')
+  assert.equal('talkPicks' in job,false)
+  assert.deepEqual(job.steps.map(x=>[x.name,x.role,x.talkPart]),[['Grok',ROLE,'비판'],['Codex',ROLE,'수정 답변']])
+  assert.deepEqual(job.steps.map(x=>x.effort),['CLI 기본값','high'])
+  assert.equal(job.steps[1].model,models.Codex[2])
+  assert.equal(job.note,undefined)
+  const calls=s.calls(),[codex,grok]=calls
+  assert.deepEqual(calls.map(c=>c.name),['codex','grok'])
+  for(const {cwd,files,prompt} of calls){
+    assert.match(cwd,/\/anthias-talk-\w+$/)
+    assert.equal(files,'')
+    assert.match(prompt,/<question>\n변수 이름은 왜 중요한가\n<\/question>\n<answer>\nCODEX-SAYS/)
+    assert.doesNotMatch(prompt,/코딩 에이전트 컨텍스트|저장소 개요/)
+  }
+  assert.match(codex.prompt,/<critique>\nGROK-SAYS/)
+  assert.doesNotMatch(grok.args,/ignored|max/)
+  assert.deepEqual([modelOf(codex),effortOf(codex)],[models.Codex[2],'high'])
+  assert.deepEqual(s.leftovers(),[])
+
+  // Same limits as any other Talk: no learning, one line of memory, nothing said to remote devices.
+  assert.equal(JSON.stringify(learn(s.saved())),learned)
+  const turn=(await s.memory('기본')).turns.at(-1)
+  assert.match(turn.reply,/^적대적 검토\(합의 아님\) Grok 비판: GROK-SAYS.* \/ Codex 수정 답변: CODEX-SAYS/)
+  assert.doesNotMatch(turn.reply,/규칙 확정/)
+  assert.equal((await s.post(CRITIQUE,409,s.member.secret)).reason,REFUSED)
+  const row=await s.find(job.id,s.member.secret)
+  assert.ok(row.steps.every(x=>x.text===''))
+  assert.equal('talkTarget' in row,false)
+  // The guide lists what a remote device still sees.
+  assert.deepEqual([row.talkStyle,row.talkLevel],['critique','deep'])
+  assert.deepEqual(row.steps.map(x=>[x.talkPart,x.model??'',x.effort]),job.steps.map(x=>[x.talkPart,x.model??'',x.effort]))
+  // An owner device may start one, like the host computer.
+  const owned=await s.work(CRITIQUE,s.owner.secret)
+  assert.equal(owned.status,'완료',JSON.stringify(owned))
+  assert.deepEqual(owned.steps.map(x=>x.talkPart),['비판','수정 답변'])
+})
+
+test('토의 수준과 AI별 지정은 실제 CLI 인자로 전달되고 잘못된 값은 400과 이유로 거절된다',unix,async t=>{
+  const s=await server(t),count=s.saved().length
+  for(const extra of [{talkStyle:'debate'},{talkLevel:'max'},{talkPicks:[]},{talkPicks:{Codex:{model:'gpt-0'}}},{talkPicks:{Codex:{effort:'max'}}},{talkPicks:{Nobody:{}}},{mode:'Auto',talkLevel:'deep'}]){
+    const refused=await s.post(extra,400)
+    assert.equal(refused.error,'invalid_talk',JSON.stringify(extra))
+    assert.ok(refused.reason)
+  }
+  assert.equal(s.saved().length,count)
+  for(const [extra,model,effort] of [
+    [{talkLevel:'light'},models.Codex[0],'low'],
+    [{talkLevel:'balanced'},models.Codex[1],'medium'],
+    [{talkLevel:'light',talkPicks:{Codex:{model:models.Codex[2],effort:'xhigh'}}},models.Codex[2],'xhigh']
+  ]){
+    s.calls()
+    const job=await s.work(extra),codex=s.calls().find(c=>c.name==='codex'),step=job.steps.find(x=>x.name==='Codex')
+    assert.equal(job.talkStyle,'opinions')
+    assert.deepEqual([modelOf(codex),effortOf(codex)],[model,effort])
+    assert.deepEqual([step.model,step.effort],[model,effort])
+    assert.equal(job.steps.find(x=>x.name==='Grok').effort,'CLI 기본값')
+  }
+})
+
+test('AI가 하나면 여러 의견은 409로 거절하고 적대적 검토는 다른 모델로 비판한다',unix,async t=>{
+  const s=await server(t,[],['codex'])
+  for(const extra of [{},{talkStyle:'opinions'},{queue:true}]){
+    const refused=await s.post(extra,409)
+    assert.equal(refused.error,'talk_single_ai')
+    assert.match(refused.reason,/1개뿐/)
+  }
+  assert.equal(s.saved().length,0)
+  await s.request('/main-chat',{name:'Codex',model:models.Codex[1],effort:'auto'})
+  assert.equal((await s.work({chat:true,mode:'Auto',prompt:'변수 이름은 왜 중요한가'})).status,'완료')
+  s.calls()
+  const job=await s.work({...CRITIQUE,talkLevel:'balanced'})
+  assert.equal(job.status,'완료',JSON.stringify(job))
+  assert.equal(job.note,'단일 AI 검토(역할 분담)')
+  assert.deepEqual(job.steps.map(x=>[x.name,x.talkPart,x.model]),[['Codex','비판',models.Codex[2]],['Codex','수정 답변',models.Codex[1]]])
+  assert.deepEqual(s.calls().map(modelOf).sort(),[models.Codex[1],models.Codex[2]].sort())
+})
+
+test('AI 하나가 한도를 다 써도 구독이 둘이면 여러 의견을 단일 AI로 거절하지 않는다',unix,async t=>{
+  const s=await server(t)
+  const grok=join(s.home,'grok')
+  fs.writeFileSync(grok,fs.readFileSync(grok,'utf8').replace('"usedPercent":10','"usedPercent":100'),{mode:0o700})
+  await s.request('/providers',{action:'refresh'})
+  assert.deepEqual((await s.state()).available,['Codex'])
+  const job=await s.work({})
+  assert.deepEqual(job.steps.map(x=>[x.name,x.status]),[['Codex','완료']])
+  assert.match(job.note,/Codex 1개만 모여.*Grok\(한도 도달\)/)
+  // Switching it off in Settings does leave a single AI.
+  await s.request('/providers',{action:'toggle',name:'Grok',enabled:false})
+  assert.equal((await s.post({},409)).error,'talk_single_ai')
 })

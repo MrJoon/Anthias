@@ -5,7 +5,8 @@ import {dirname,resolve} from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
 import {localLink,openBrowser,readLocalKey} from './local-auth.js'
-import {canContinue,readOnlyRequest} from './public/planner.js'
+import {canContinue,readOnlyRequest,talkLevels} from './public/planner.js'
+import {talkStyles} from './talk.js'
 import {statusLabel} from './public/allocation.js'
 import {heldLine} from './public/detail.js'
 import {evaluateQuality} from './verify.js'
@@ -14,14 +15,17 @@ import {failureGuidance} from './failure-guidance.js'
 import {limitLabel,pauseLabel,waitText} from './exhaustion.js'
 
 const AI_NAMES=Object.keys(agents)
-const MODES=['Discuss','Auto','Review','Parallel','Chat']
+const MODES=['Discuss','Auto','Review','Parallel','Chat','Talk']
 const USAGE=`사용법: node bridge.mjs <명령> [옵션]
   pull   [--url <주소>] [--session <이름>] [--json]
   sync   [--url <주소>] [--session <이름>] [--agent <이름>] [--prompt <텍스트>] [--reply <텍스트|->] [--goal <텍스트>]
          [--work <유형> --result pass|fail [--model <모델>]] (직접 한 작업의 결과를 배정 학습에 기록)
          [--decision <텍스트>]... [--issue <텍스트>]... [--resolve <#ID|텍스트>]... [--no-timeline] [--json]
   ask    [--url <주소>] [--session <이름>] [--mode ${MODES.join('|')}] [--timeout <초>] [--continue [ID]]
+         [--talk-style ${talkStyles.join('|')}] [--talk-level ${talkLevels.join('|')}]
          [--repair] [--recover] [--quiet-dirty] [--ignore-reserve [이름,...]] [--reserve-on-limit] [--json] <요청...>
+         --talk-style: --mode Talk 전용. opinions(기본, 여러 AI 독립 의견) 또는 critique(직전 대화 답변 적대적 검토).
+         --talk-level: --mode Talk 전용. auto(기본), light, balanced, deep 중 모델·추론 수준 선택.
          --repair: 신뢰하는 프로젝트에서 npm test를 실행하고 실패 시 한 번 수정 후 재검사합니다(꼼꼼은 최대 두 번).
          --recover: 서버 재시작 시 복구 가능한 작업을 복구 대기 상태로 두고 한 번 자동 재개합니다.
          두 옵션은 기본 꺼짐이며 --continue에도 적용됩니다. 새 개발 작업은 --mode Auto, Review 또는 Parallel을 지정하세요.
@@ -51,7 +55,7 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
 프로젝트 옵션: --project <이름|ID|경로> (로컬에서는 현재 폴더로 자동 선택)
 환경 변수: ANTHIAS_URL (원격 HTTPS 또는 로컬), ANTHIAS_KEY (원격 Bearer 키), ANTHIAS_PORT 또는 PORT (기본 4317)`
 
-const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project','lane','note','wait'])
+const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project','lane','note','wait','talk-style','talk-level'])
 const MULTI_FLAGS=new Set(['decision','issue','resolve'])
 const LOCAL_ASK_FLAGS=['repair','recover']
 const ASK_FLAGS=[...LOCAL_ASK_FLAGS,'quiet-dirty','reserve-on-limit']
@@ -109,7 +113,7 @@ export function parseArgs(argv){
 export function dirtyWarning({mode,chat,prompt},sourceDirty,quiet=false){
   const count=sourceDirty?.count
   if(quiet||!Number.isSafeInteger(count)||count<=0)return ''
-  if(chat||mode==='Chat'||mode==='Discuss'||!prompt?.trim()||readOnlyRequest(prompt))return ''
+  if(chat||mode==='Chat'||mode==='Discuss'||mode==='Talk'||!prompt?.trim()||readOnlyRequest(prompt))return ''
   return `경고: 원본에 커밋하지 않은 변경 ${count}개가 있습니다. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다.`
 }
 
@@ -218,12 +222,35 @@ const actionLabels=new Map([
   ['switch-agent','다른 AI로 실행'],['check-connection','연결 검사']
 ])
 
+const stepModel=step=>typeof step?.model==='string'&&step.model.trim()?step.model.trim():''
+const stepEffort=step=>step?.name==='Grok'?'CLI 기본값':typeof step?.effort==='string'&&step.effort.trim()?step.effort.trim():''
+const stepPart=step=>typeof step?.talkPart==='string'&&step.talkPart.trim()?step.talkPart.trim():''
+// Only Talk turns carry these. The steps of every other mode keep their three fields.
+const talkFields=step=>{
+  const model=stepModel(step),effort=stepEffort(step),talkPart=stepPart(step)
+  return {...(talkPart?{talkPart}:{}),...(model?{model}:{}),...(effort?{effort}:{})}
+}
+// Prints a step of jobStatus().
+const stepLine=({name,role,talkPart,status,model,effort})=>{
+  const spec=[model,effort].filter(Boolean).join(' · ')
+  return `- ${[name||'-',role||'-',...(talkPart?[talkPart]:[]),status||'-'].join(' · ')}${spec?` (${spec})`:''}`
+}
+
 function retryCommand(job){
   const mode=job.chat?'Chat':job.mode
   // Keep retries on the web when ask would lose the source context or spending limits.
   if(!MODES.includes(mode)||job.continueFrom||job.attachments||job.designId||job.boardTasks)return
   if(job.tokens||job.usd||job.floor||job.ignoreReserve?.length)return
+  if(mode==='Talk'){
+    if(job.talkPicks)return
+    if(job.talkStyle&&!talkStyles.includes(job.talkStyle))return
+    if(job.talkLevel&&!talkLevels.includes(job.talkLevel))return
+  }
   const args=['node bridge.mjs ask --mode',mode]
+  if(mode==='Talk'){
+    if(job.talkStyle&&job.talkStyle!=='opinions')args.push('--talk-style',job.talkStyle)
+    if(job.talkLevel&&job.talkLevel!=='auto')args.push('--talk-level',job.talkLevel)
+  }
   for(const [flag,value] of [['--project',job.projectId],['--session',job.session]]){
     if(!value)continue
     // Do not interpolate shell syntax from a project or conversation name.
@@ -236,12 +263,13 @@ function retryCommand(job){
 }
 
 function jobStatus(job,worker,now=Date.now()){
-  const steps=(job.steps||[]).filter(s=>s.status==='실행 중')
-  if(!steps.length&&job.steps?.length)steps.push(job.steps.at(-1))
+  const allSteps=(job.steps||[]).filter(Boolean)
+  const steps=job.mode==='Talk'?allSteps:allSteps.filter(s=>s.status==='실행 중')
+  if(!steps.length&&allSteps.length)steps.push(allSteps.at(-1))
   const waiting=waitingReason(job,now)
   const waitingText=waiting==='limit'?waitingTextOf(job,waiting,now):undefined
   const status={id:job.id,projectId:job.projectId,session:job.session||'기본',status:job.status,label:statusLabel(job),mode:job.mode,
-    steps:steps.map(({name,role,status})=>({name,role,status})),waiting,
+    steps:steps.map(step=>({name:step.name,role:step.role,status:step.status,...(job.mode==='Talk'?talkFields(step):{})})),waiting,
     ...(waitingText?{waitingText}:{}),...(job.limitWait?{limitWait:job.limitWait}:{}),
     unmet:unmetCount(job)}
   for(const key of ['excluded','held'])if(listed(job[key]).length)status[key]=job[key]
@@ -316,7 +344,7 @@ function sessionList(state,now=Date.now()){
   for(const session of Object.keys(state.sessionMemory||{}))if(!groups.has(session))groups.set(session,[])
   return [...groups].map(([session,jobs])=>{
     const result=jobs.find(job=>!job.supersededBy&&!job.applied&&!job.undone&&!job.archived&&!job.chat&&!job.synced&&
-      job.mode!=='Discuss'&&job.status==='완료'&&job.changed===true)
+      job.mode!=='Discuss'&&job.mode!=='Talk'&&job.status==='완료'&&job.changed===true)
     const states=[]
     if(jobs.some(job=>job.status==='실행 중'))states.push('실행 중')
     if(jobs.some(job=>['대기열','복구 대기'].includes(job.status)))states.push('대기')
@@ -375,7 +403,9 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     let data={}
     try{data=await res.json()}catch{}
     if(res.status===401&&data.local)throw Object.assign(Error('로컬 인증 키가 맞지 않습니다. 서버를 실행한 사용자 계정에서 다시 실행하세요.'),{status:401})
-    if(!res.ok)throw Object.assign(Error(typeof data?.reason==='string'&&data.reason?data.reason:'요청 실패 '+path+' ('+res.status+')'),{status:res.status,code:data?.error,data})
+    const reason=typeof data?.reason==='string'&&data.reason.trim()?data.reason.trim()
+      :typeof data?.message==='string'&&data.message.trim()?data.message.trim():''
+    if(!res.ok)throw Object.assign(Error(reason||'요청 실패 '+path+' ('+res.status+')'),{status:res.status,code:data?.error,data})
     return data
   }
 
@@ -443,14 +473,14 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       job=undefined
       await sleep(Math.min(pollMs,Math.max(0,deadline-now())))
     }
-    if(args.json){print(JSON.stringify({...compactJob(job),steps:(job.steps||[]).map(({name,role,status,text,model})=>({name,role,status,model,text}))},null,2))}
+    if(args.json){print(JSON.stringify({...compactJob(job),steps:(job.steps||[]).map(step=>({name:step.name,role:step.role,status:step.status,model:step.model,...(job.mode==='Talk'?talkFields(step):{}),text:step.text}))},null,2))}
     else{
       const agents=[...new Set((job.steps||[]).map(s=>s.name).filter(Boolean))]
       print(`[${job.status}] ${job.mode} · ${agents.join(', ')||'-'} · ${id}`)
       if(job.note)print('참고: '+job.note)
       const final=finalStep(job)
-      for(const s of job.steps||[])if(s!==final)print(`- ${s.name} ${s.role||''} · ${s.status}${s.status==='완료'&&s.text?' · '+clip(s.text.replace(/\s+/g,' '),160):''}`)
-      if(final)print(`\n--- ${final.role||'결과'} (${final.name}) ---\n${final.text.trim()}`)
+      for(const s of job.steps||[])if(s!==final)print(`- ${s.name} ${stepPart(s)||s.role||''} · ${s.status}${s.status==='완료'&&s.text?' · '+clip(s.text.replace(/\s+/g,' '),160):''}`)
+      if(final)print(`\n--- ${stepPart(final)||final.role||'결과'} (${final.name}) ---\n${final.text.trim()}`)
     }
     return job.status==='완료'?0:1
   }
@@ -528,10 +558,18 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   if(!['pull','sync','diff','apply','status','wait','cancel','grade','sessions','ask','memory','open','restart'].includes(command))return fail('알 수 없는 명령: '+command+'\n'+USAGE,2)
   const prompt=rest.join(' ').trim()
   const mode=args.mode||(args.continue?'Auto':'Discuss')
+  if(command==='ask'&&!MODES.includes(mode))return fail('--mode는 '+MODES.join('|')+' 중 하나여야 합니다.',2)
+  if(args['talk-style']!==undefined){
+    if(command!=='ask'||mode!=='Talk')return fail('--talk-style은 ask --mode Talk에서만 사용할 수 있습니다.',2)
+    if(!talkStyles.includes(args['talk-style']))return fail('--talk-style은 '+talkStyles.join('|')+' 중 하나여야 합니다.',2)
+  }
+  if(args['talk-level']!==undefined){
+    if(command!=='ask'||mode!=='Talk')return fail('--talk-level은 ask --mode Talk에서만 사용할 수 있습니다.',2)
+    if(!talkLevels.includes(args['talk-level']))return fail('--talk-level은 '+talkLevels.join('|')+' 중 하나여야 합니다.',2)
+  }
   if(command==='ask'){
     if(!prompt)return fail('요청 내용이 필요합니다.\n'+USAGE,2)
-    if(!MODES.includes(mode))return fail('--mode는 '+MODES.join('|')+' 중 하나여야 합니다.',2)
-    if(args.continue&&['Chat','Discuss'].includes(mode))return fail('--continue는 개발 작업에서 사용하세요.',2)
+    if(args.continue&&['Chat','Discuss','Talk'].includes(mode))return fail('--continue는 개발 작업에서 사용하세요.',2)
   }
 
   try{
@@ -626,7 +664,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
         if(args.json)print(JSON.stringify(isHeld(job)?{...status,note:job.note||'',hold}:status,null,2))
         else{
           print(`[${status.label}] ${status.session} · ${status.mode||'-'} · ${id} · 미충족 ${status.unmet}건`)
-          for(const step of status.steps)print(`- ${step.name||'-'} · ${step.role||'-'} · ${step.status}`)
+          for(const step of status.steps)print(stepLine(step))
           if(status.waiting)print('대기 이유 · '+waitingTextOf(job,status.waiting,at))
           for(const line of excludedLines(job,at))print(line)
           // Guidance and held tasks already explain themselves below.
@@ -669,7 +707,9 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     }
 
     if(command==='ask'){
-      const body={prompt,session,projectId:state.projectId,requestId:randomUUID(),source:'orca',...(mode==='Chat'?{chat:true}:{mode})}
+      const body={prompt,session,projectId:state.projectId,requestId:randomUUID(),source:'orca',
+        ...(mode==='Chat'?{chat:true}:{mode}),
+        ...(mode==='Talk'?{talkStyle:args['talk-style']??'opinions',talkLevel:args['talk-level']??'auto'}:{})}
       if(args.continue){
         const target={projectId:state.projectId,session,remote:state.remote}
         const candidates=(state.jobs||[]).filter(job=>canContinue(job,target)&&job.steps?.some(s=>s.role==='개발'&&s.status==='완료'))

@@ -7,7 +7,7 @@ import {previewAssignment,renderAssignmentMismatch} from './assignment.js'
 import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch,renderFirstRunGuide} from './conversation.js'
-import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction} from './detail.js'
+import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction,isFinalAnswer,specification,stepTitle} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart,waitReasonText,exhaustedAgents,limitRefusal,limitReservation,limitRetryBody} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
@@ -261,7 +261,6 @@ function showAssignment(parent,job){
 const money=n=>n==null?'비용 미제공':'≈ $'+n.toFixed(4)
 const count=n=>Number.isFinite(n)?n.toLocaleString('ko'):'—'
 const selection=()=>({mode:$('#mode').value,model:$('#model').value,effort:$('#effort').value})
-const specification=s=>[s.model,s.effort].filter(Boolean).join(' · ')
 let context
 function preview(){
   if(!context)return
@@ -1344,8 +1343,8 @@ function draw(data){
       const summary=element(row,'summary','')
       badge(summary,s.name)
       const title=element(summary,'span','')
-      element(title,'b',j.mode==='Discuss'?s.name:uiLabel(s.role)+' · '+s.name)
-      if(s===final)element(title,'i',uiLabel('최종'))
+      element(title,'b',stepTitle(j,s))
+      if(s===final&&isFinalAnswer(s))element(title,'i',uiLabel('최종'))
       if(specification(s))element(title,'small',specification(s))
       const state=element(summary,'em',uiLabel(s.status)+(s.finished?' · '+elapsed(s.finished-s.started):''))
       if(!['완료','실행 중'].includes(s.status))state.className='is-bad'

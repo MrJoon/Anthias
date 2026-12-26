@@ -288,19 +288,103 @@ Task details show the characters actually sent and the decision, such as **Conte
 
 ### Talk — in progress
 
-Talk is a new mode for hearing several AIs' opinions on a conversation topic rather than on development work. **It is an internal stage that you cannot start from the screen yet**, and `ask` in a terminal does not accept it either. The screens come in the next stage. **Multi-LLM Discuss** works as before.
+Talk is a mode for hearing several AIs' opinions on a conversation topic rather than on development work, or for having another AI challenge the answer you just got. **There is no button to start one from the screen yet; it is planned for stage 4.** For now, start one with `ask --mode Talk` in a terminal or with `POST /jobs`. The result also appears in task details on the web. **Multi-LLM Discuss** works as before.
 
 | | Multi-LLM Discuss | Talk |
 |---|---|---|
-| Purpose | Development discussion backed by code | Opinions on a conversation topic |
-| Rounds | Opinions, rebuttals, consensus | For now, each AI gives one opinion and the task ends |
+| Purpose | Development discussion backed by code | Opinions on a conversation topic, or a review of an answer |
+| Rounds | Opinions, rebuttals, consensus | Several opinions: one from each AI. Adversarial review: one critique and one revised answer |
 | Where it runs | A copy of the project, which the AIs read and search | An empty temporary folder, removed when the Talk ends or stops |
-| Sent with your request | Session memory, project rules, shared project memory and repository information | Session memory only |
+| Sent with your request | Session memory, project rules, shared project memory and repository information | Session memory. An adversarial review also gets the original question and answer |
 | Routing records | Ratings between participants have a small effect | None |
 
-- **Participants** — As in Discuss, up to two in Lean and up to four in Standard and Thorough. They do not see each other's opinions, and [quota reserves](#quota-reserves) apply in the same way.
-- **How it ends** — With two or more opinions it ends as **Done**. If only one comes back because other AIs were missing, it ends as **Needs review** and lists the missing AIs and their reasons. With none, it ends as **Stopped**.
-- **Session memory** — Only a Talk that ends as **Done** leaves a one-line summary, which starts with “토의 의견(합의 아님)” (opinions, not a consensus). One that was stopped or ended as **Needs review** leaves nothing, and opinions are never saved as decisions.
+There are two styles.
+
+- **Several opinions (`opinions`, the default)** — Each AI answers once without seeing the others. As in Discuss, up to two take part in Lean and up to four in Standard and Thorough.
+- **Adversarial review (`critique`)** — One AI points out gaps, counterexamples and missing considerations in the original answer, and the AI that wrote it answers again with those points in mind.
+
+#### Adversarial review
+
+It reviews the answer of the last completed **chat** task in the same project and conversation. Development tasks, other Talks and records saved from a terminal with `sync` are not reviewed. The answer is chosen when you send the request, so a newer answer that arrives while the request is queued does not replace it. If there is no answer to review, the request is refused with a 409 that tells you to get an answer in chat first.
+
+It makes at most two AI calls.
+
+1. **Critique** — The critic is chosen in this order.
+   1. An AI other than the one that wrote the answer
+   2. If only the author is available, another of its models. If the chosen level already gives a different model from the one that answered, that model is used; otherwise the next step up, or a step down if there is none.
+   3. If there is no other model to choose, the same model in the critic's role. This applies to Claude and Grok, which have no model list, and to an AI whose model you set in `talkPicks`.
+2. **Revised answer** — The author writes it. If the author is unavailable, another AI that did not write the critique does, and if there is none, the critic does.
+
+When one AI makes both calls, the result is marked **Single-AI review (split roles)**. It means that one AI looked again in two roles, not that different AIs checked each other.
+
+A failed call is not retried with another AI. If the critique fails, the Talk ends as **Stopped**. If the critique arrives but the revised answer fails, it ends as **Needs review** and keeps only the critique.
+
+#### With only one AI
+
+If only one AI can take part, you can only run an adversarial review. A request for several opinions is refused with a 409 and the reason. The count covers AIs that are signed in, turned on in Settings and allowed by the routing policy. An AI that has used up its limit still counts, because the subscription exists, but it does not take part in that Talk.
+
+#### Models and reasoning effort
+
+`talkLevel` sets the level for every AI in the Talk.
+
+| Value | Model | Reasoning effort |
+|---|---|---|
+| `auto` (default) | The usual automatic choice, based on [Work depth](#work-depth) and the difficulty of the request | Automatic |
+| `light` | Lower model | low |
+| `balanced` | Middle model | medium |
+| `deep` | Upper model | high |
+
+The model steps are Terra, Sol and Astra for Codex, and Hydrogen, Neon and Neon for Gemini. Gemini's middle and upper steps are the same model, so only the effort differs. Claude has no model list, so only the effort applies and its CLI picks the model. Grok's CLI takes neither setting, so both are ignored and it runs with its **CLI default**.
+
+To set each AI separately, add `talkPicks` to `POST /jobs`. A pick comes before `talkLevel`, and anything you leave out follows `talkLevel`. `ask` in a terminal has no option for it.
+
+```json
+{
+  "mode": "Talk",
+  "prompt": "How should we name variables?",
+  "talkStyle": "opinions",
+  "talkLevel": "balanced",
+  "talkPicks": {
+    "Codex": {"model": "gpt-6.3-astra", "effort": "high"},
+    "Claude": {"effort": "low"}
+  }
+}
+```
+
+- `model` must be in that AI's model list. Leaving it out or sending an empty string means no pick. You cannot pick a model for Claude.
+- `effort` is `auto`, `low`, `medium`, `high` or `xhigh`. Leaving it out or sending `auto` means no pick.
+- An unknown AI name, a value that is not in the list, or any key other than `model` and `effort` is refused with a 400 and the reason. Only a pick for Grok is dropped without being checked.
+- `talkStyle`, `talkLevel` and `talkPicks` are also refused with a 400 on a request that is not a Talk.
+
+Task details, next to each turn's title, and `bridge.mjs status` show in small text the model and effort each turn ran with. The model is the one its CLI reported, or the one requested if the CLI does not report it. Older tasks without these values show nothing, except that Grok always shows **CLI default**.
+
+#### Start one from a terminal
+
+```bash
+# Ask several AIs for their own opinion
+node bridge.mjs ask --mode Talk "How should we name variables?"
+
+# Challenge the last answer of this conversation with the upper models
+node bridge.mjs ask --mode Talk --talk-style critique --talk-level deep --session "Naming" "Did it miss a counterexample?"
+
+# See the model and effort of each turn
+node bridge.mjs status <task ID>
+```
+
+`--talk-style` accepts `opinions` (default) and `critique`, and `--talk-level` accepts `auto` (default), `light`, `balanced` and `deep`. Both work only with `--mode Talk`; otherwise the command ends with exit code `2` without sending a request. Without `--session`, the default conversation (`기본`) is used, so name the conversation whose answer you want reviewed. `ask` prints only the last turn in full and the start of the earlier ones. Use `--json` or task details to read every turn in full.
+
+`status` lists the turns like this, in Korean. `비판` is the critique, `수정 답변` the revised answer and `CLI 기본값` the CLI default:
+
+```text
+- Grok · 토의 의견 · 비판 · 완료 (CLI 기본값)
+- Codex · 토의 의견 · 수정 답변 · 완료 (gpt-6.3-astra · high)
+```
+
+#### Rules for both styles
+
+- **Quota reserves** — An AI held back by its [quota reserve](#quota-reserves) is left out, as in any other task.
+- **How several opinions end** — With two or more opinions it ends as **Done**. If only one comes back because other AIs were missing, it ends as **Needs review** and lists the missing AIs and their reasons. With none, it ends as **Stopped**.
+- **Session memory** — Only a Talk that ends as **Done** leaves a one-line summary, which starts with “토의 의견(합의 아님)” (opinions, not a consensus) or “적대적 검토(합의 아님)” (adversarial review, not a consensus). One that was stopped or ended as **Needs review** leaves nothing, and what was said is never saved as a decision.
 - **Where it is left out** — Routing records, [reaction reading](#reading-reactions-from-conversation), task alerts through Slack and other webhooks, and shared project memory. Phone push, which carries only the status, and alerts that an AI reached its limit are still sent.
 - **What it cannot be combined with** — It takes no attachments, uploaded files or designs. You cannot continue from an earlier result, add instructions while it runs or apply anything from it.
 - **Who can start one** — Only the host computer and owner devices. See [Talk on remote devices](#talk-on-remote-devices).
@@ -350,7 +434,8 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 | Command | Purpose |
 |---|---|
 | `node bridge.mjs open` | Open this computer's browser already signed in. |
-| `node bridge.mjs ask --mode Auto "request"` | Run a task in the current folder's project and wait for the result. Also accepts `Review`, `Discuss` and `Chat`. It waits 180 seconds by default; add `--timeout 1800` for long tasks. |
+| `node bridge.mjs ask --mode Auto "request"` | Run a task in the current folder's project and wait for the result. Also accepts `Review`, `Discuss`, `Chat` and `Talk`. It waits 180 seconds by default; add `--timeout 1800` for long tasks. |
+| `node bridge.mjs ask --mode Talk [--talk-style opinions\|critique] [--talk-level auto\|light\|balanced\|deep] "topic"` | Hear several AIs' opinions, or have the last chat answer challenged. [Details](#start-one-from-a-terminal) |
 | `node bridge.mjs ask --continue "request"` | Continue from the last result in the same conversation. |
 | `node bridge.mjs ask --ignore-reserve [name,...] "request"` | Ignore the [quota reserves](#quota-reserves) of the named AIs for this task only. Without names, it covers every available AI. |
 | `node bridge.mjs ask --reserve-on-limit "request"` | If quota keeps the request from starting, schedule this one request after the reset instead of refusing it. It applies whatever **When quota runs out** is set to. [Details](#when-quota-runs-out) |
@@ -807,15 +892,15 @@ A remote device sees a [reaction](#check-and-correct-a-reaction) and its correct
 
 ### Talk on remote devices
 
-[Talk](#talk--in-progress) is an internal stage that you cannot start from the screen yet. The server already applies these permissions.
+[Talk](#talk--in-progress) has no start button on the screen yet; it is planned for stage 4. The server already applies the permissions below, and they are the same for several opinions and for an adversarial review.
 
 | Access | Start a Talk | What the AIs said |
 |---|---|---|
 | Host computer and owner devices | Yes | Shown |
 | Collaborator devices, temporary keys, and webhook sign-ins such as Slack | Refused with a 409 | Hidden |
 
-- **When it is refused** — The message is **A Talk can only be started from the host computer or an owner device.** It is not filed as an approval request either.
-- **What is hidden** — Only the text of the opinions, whether the Talk is running or finished. The request, the participating AIs and the status appear in the task list like any other task.
+- **When it is refused** — The message is **A Talk can only be started from the host computer or an owner device.** It is not filed as an approval request either. The server checks this before it reads `talkStyle`, `talkLevel` or `talkPicks`, so no choice of style or model gets around it. `ask --mode Talk` on a remote address is refused in the same way unless it uses an owner device's key.
+- **What is hidden** — The text of opinions, critiques and revised answers, whether the Talk is running or finished, and which earlier task an adversarial review looked at. The request, the participating AIs, the status, the Talk style, the chosen level and per-AI picks, the model and effort of each turn, and the **Single-AI review (split roles)** mark appear as in any other task.
 - **Session memory** — The one-line summary a Talk leaves goes only into the memory that the host computer and owner devices see.
 
 ### Check results and test logs on remote devices

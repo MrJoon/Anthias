@@ -423,7 +423,22 @@ Object.assign(en,{
   '사용 가능한 CLI가 없습니다. 인증 또는 사용량을 확인한 뒤 다시 요청하세요.':'No AI CLI is available. Check sign-in and usage, then send the request again.',
   '토의':'Talk',
   '토의 의견':'Talk opinion',
-  '토의는 이 컴퓨터나 소유자 기기에서만 시작할 수 있습니다.':'A Talk can only be started from the host computer or an owner device.'
+  '토의 의견 중':'Giving Talk opinion',
+  '토의는 이 컴퓨터나 소유자 기기에서만 시작할 수 있습니다.':'A Talk can only be started from the host computer or an owner device.',
+  '적대적 검토':'Adversarial review',
+  '비판':'Critique',
+  '수정 답변':'Revised answer',
+  'CLI 기본값':'CLI default',
+  '단일 AI 검토(역할 분담)':'Single-AI review (split roles)',
+  '수정 답변을 받지 못해 비판만 남았습니다.':'No revised answer was received, so only the critique is available.',
+  '검토할 원래 답변을 찾을 수 없습니다.':'The original answer to review could not be found.',
+  '이 대화에 검토할 AI 답변이 없습니다. 먼저 대화로 답변을 받은 뒤 다시 요청하세요.':'This conversation has no AI answer to review. Get an answer in chat first, then try again.',
+  '토의에 참여할 수 있는 AI가 1개뿐이라 여러 의견을 받을 수 없습니다. 적대적 검토(critique)를 사용하세요.':'Only one AI can join the Talk, so it cannot collect several opinions. Use an adversarial review (critique) instead.',
+  '토의 방식과 모델 선택은 토의에서만 쓸 수 있습니다.':'Talk style and model choices can only be used in a Talk.',
+  '토의 방식은 opinions 또는 critique여야 합니다.':'The Talk style must be opinions or critique.',
+  '토의 수준은 auto, light, balanced, deep 중 하나여야 합니다.':'The Talk level must be auto, light, balanced or deep.',
+  'AI별 지정은 {AI 이름: {model, effort}} 형식이어야 합니다.':'Per-AI choices must use the form {AI name: {model, effort}}.',
+  'AI별 지정에 알 수 없는 AI가 있습니다.':'The per-AI choices include an unknown AI.'
 })
 const contextDecisionEn={'주제 전환':'New topic','이어가기':'Continued','일반':'Standard'}
 const stepReasonEn={
@@ -513,6 +528,7 @@ export function translate(value){
     return (m[1]?translate(m[1])+' · ':'')+`Only ${m[2]} gave an opinion, so this is a single opinion.`+
       (missing?` Missing ${missing.includes('), ')?'AIs':'AI'}: ${missing}`:'')
   }
+  if((m=/^(\S+)에서 고를 수 없는 (모델|추론 강도)입니다\.$/.exec(value)))return `This ${m[2]==='모델'?'model':'effort level'} is not available for ${m[1]}.`
   if((m=/^레인 (\d+)$/.exec(value)))return 'Lane '+m[1]
   if((m=/^변경 파일 (\d+)개$/.exec(value)))return m[1]==='1'?'1 changed file':m[1]+' changed files'
   if((m=/^웹훅 등록됨 · 웹훅 인증 연결 (\d+)개$/.exec(value)))return 'Webhook configured · '+m[1]+' authenticated sessions'
