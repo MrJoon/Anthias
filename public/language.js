@@ -518,6 +518,7 @@ export function translate(value){
   if((m=/^보존 (\d+)%$/.exec(value)))return 'Reserve '+m[1]+'%'
   if((m=/^초기화 (\d{2}:\d{2})$/.exec(value)))return 'Resets '+m[1]
   if((m=/^해제 (\d{2}:\d{2})$/.exec(value)))return 'Resumes '+m[1]
+  if((m=/^보존 한도 적용 중 \(설정 (\d+(?:\.\d+)?)%, 지금 기준 (\d+(?:\.\d+)?)%, 남은 (\d+(?:\.\d+)?)%, 이번 작업 예상 (\d+(?:\.\d+)?)%p 포함\)$/.exec(value)))return `Quota reserve active (set to ${m[1]}%, now ${m[2]}%, ${m[3]}% left, allowing for an estimated ${m[4]} pp for this task)`
   if((m=/^(.+)[은는] 보존 한도\((\d+(?:\.\d+)?)%, 지금 기준 (\d+(?:\.\d+)?)%, 남은 (\d+(?:\.\d+)?)%\)로 이번 작업에서 빠졌습니다\.$/.exec(value)))return `${m[1]} was skipped for this task due to its quota reserve (${m[2]}%, now ${m[3]}%, ${m[4]}% left).`
   if((m=/^자동 전환 불가 · 보존 한도 적용 중 \((.+)\)$/.exec(value)))return 'Auto failover unavailable · Quota reserve active ('+m[1].replaceAll('지금 기준 ','now ')+')'
   if((m=/^승인 대기 (\d+)건$/.exec(value)))return m[1]+' awaiting approval'

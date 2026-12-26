@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parseArgs,runBridge} from './bridge.mjs'
+import {estimatedHold} from './usage-estimate.js'
 
 const id='11111111-2222-4333-8444-555555555555'
 const parentId='66666666-7777-4888-8999-000000000000'
@@ -247,6 +248,16 @@ test('status는 held와 excluded에 같이 있는 AI를 한 번만 보여 주고
     assert.deepEqual(excludedOf(out),lines)
     const json=JSON.parse((await status(job,'--json')).out)
     assert.deepEqual([json.held,json.excluded],[job.held,job.excluded])
+  }
+})
+
+test('status는 이번 작업 예상 때문에 빠진 AI에 예상 사용량을 보여 준다',async()=>{
+  const held=estimatedHold([],'Codex',{week:26},25,0)
+  const line='빠진 AI · Codex · 보존 한도 적용 중 (설정 25%, 지금 기준 25%, 남은 26%, 이번 작업 예상 1%p 포함)'
+  for(const job of [{held:[held]},{held:[held],excluded:[{name:'Codex',reason:'reserve',detail:held.detail}]}]){
+    const {code,out,err}=await status(job)
+    assert.equal(code,0,err)
+    assert.deepEqual(excludedOf(out),[line])
   }
 })
 

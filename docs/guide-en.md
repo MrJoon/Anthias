@@ -488,15 +488,16 @@ With 60% and 20% quota left, two AIs have targets of 75% and 25%. If the first A
 | Weekly | 7 days | About 2% with 12 hours left, about 26% with 6 days left |
 | Grok plan | 7 days (treated as weekly) | Same as weekly |
 
-For example, an AI with 24% of its weekly limit left can be used 12 hours before the reset but not 6 days before it.
+For example, with 24% of the weekly quota left and an estimated 1 percentage point for this call, the projected balance is 23%. That clears the weekly reserve 12 hours before the reset but falls short 6 days before it.
 
-- **Each limit separately** — Every known limit must have more left than its own current reserve. An AI with plenty of five-hour quota is still skipped if its weekly limit is at or below the reserve, and so is an AI with no known limits. The comparison uses the balance after subtracting the [estimated use](#running-several-conversations-at-once) of running and queued jobs.
+- **Each limit separately** — Anthias subtracts the [estimated use](#running-several-conversations-at-once) of other running and queued jobs, then deducts the estimate for the upcoming call once, just before the call. The projected balance must exceed the current reserve in every known window. Anthias skips the AI if any projected balance is at or below its reserve or if no balance is known.
+- **Estimate for this call** — For each past record for the same AI and quota window, Anthias divides the drop in remaining quota by the number of calls to that AI. It uses the 75th percentile (P75) of those per-call drops. With fewer than three valid records for a window, it uses 2 percentage points for the five-hour window and 1 for weekly and plan windows. If actual use exceeds the estimate, the balance can fall below the reserve during the task.
 - **Unknown reset time** — If the reset time is missing or already past, the full setting applies.
 - **Fallback** — **Fallback reserve on failure** is calculated the same way.
 - **Per-task minimum** — The **Minimum quota (%)** you set for an autonomous task applies exactly as entered, whatever time is left. If the AI also has a reserve, both conditions must be met.
 - **Display** — `Reserve 30% · now 2%` on the dashboard and `Codex 30%(now 2%)` in the task details notice for a task that could not switch AIs give the reserve for the limit with the smallest margin, rounded to a whole number.
 
-Choosing an AI yourself ignores its reserve. The new-task form says so below the mode options.
+Anthias skips the reserve check for an AI if its reserve is zero, you ignore its reserve or you choose it directly. The new-task form explains the exception for direct selection below the mode options.
 
 #### Skipped AIs and rerunning without the reserve
 
@@ -508,9 +509,15 @@ When a reserve keeps an AI out of automatic routing, Discuss or a fallback after
 |---|---|
 | Quota reserve 30% | The value in your settings |
 | Now 26% | The reserve actually applied, reduced for the time left until the reset. It belongs to the limit with the smallest margin. |
-| 24% left | The lowest balance among the known limits, after subtracting the estimated use of other running and queued jobs |
+| 24% left | The balance in that same window after subtracting the estimated use of other running and queued jobs |
 
-These are the values when the AI was skipped, rounded to whole numbers. Each limit has its own current reserve, so the last two numbers can come from different limits. An AI held back by a reserve with an unknown balance appears as `Codex · Quota reserve active (quota unknown)`. AIs skipped for expired sign-in, exhausted quota, pauses, recent permission denials, being turned off or routing policy exclusions also appear in the same notice with one line per AI; see [Reasons an AI was skipped](#reasons-an-ai-was-skipped) below.
+The figures above are rounded to whole numbers at the time the AI was skipped. When the estimate for the upcoming call brings the balance to or below the reserve, the notice also shows the estimate.
+
+> Codex · Quota reserve active (set to 30%, now 30%, 32% left, allowing for an estimated 2 pp for this task)
+
+Here, 32% is the balance before the call. Subtracting 2 percentage points (pp) leaves 30%, exactly the current reserve, so Anthias skips Codex.
+
+An AI held back by a reserve with an unknown balance appears as `Codex · Quota reserve active (quota unknown)`. AIs skipped for expired sign-in, exhausted quota, pauses, recent permission denials, being turned off or routing policy exclusions also appear in the same notice with one line per AI; see [Reasons an AI was skipped](#reasons-an-ai-was-skipped) below.
 
 **Rerun ignoring reserve** sends the same request as a new task, in the same conversation and mode, and makes the reserve-skipped AIs candidates again.
 
@@ -530,7 +537,7 @@ When an installed AI is left out of automatic routing, Multi-LLM Discuss or a fa
 
 | Reason | Example | Meaning and what to do |
 |---|---|---|
-| **Quota reserve** | `Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).` (or `Codex · Quota reserve active (quota unknown)` when the balance is unknown) | Remaining quota is at or below the current reserve, or unknown. Use **Rerun ignoring reserve** or `ask --ignore-reserve` to ignore it for that task only. |
+| **Quota reserve** | `Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).` (or `Codex · Quota reserve active (quota unknown)` when the balance is unknown) | The current or projected balance is at or below the current reserve, or the balance is unknown. Use **Rerun ignoring reserve** or `ask --ignore-reserve` to ignore it for that task only. |
 | **Sign-in expired** | `Claude · Sign-in expired · Test connection in Settings → AI tools` (on the web, includes `Resumes HH:MM` when paused after a sign-in failure) | Sign-in expired, connection needs verification or the AI is paused after a sign-in failure. Sign in to that CLI again on the host computer, then run **Test connection** in **Settings → AI tools**. Codex has no connection test, so click **Check again**. [Details](#use-an-ai-again-after-signing-in) |
 | **Exhausted** | `Codex · Exhausted · Weekly limit · until Dec 27, 07:01` or `Codex · Exhausted · Resets 09:05` (reset time omitted when unknown) | Five-hour, weekly or plan quota is 0%, or reaches 0% after subtracting estimated use of running tasks. It becomes eligible again once every exhausted window resets and a fresh reading confirms recovery. If usage could not be read after the reset, you may first need to [recover it with a connection test](#when-a-reset-has-passed-but-usage-was-not-read); until then this notice shows **Sign-in expired**. |
 | **Paused** | `Codex · Paused · Weekly limit · until Dec 27, 07:01`, `Gemini · Paused · 5-hour limit · recheck needed` (or `Grok · Paused · Resumes 14:30` when the cause window is unknown) | Paused after a rate-limit response during a run. When an immediate recheck finds a window at 0%, the pause lasts until that window resets and lifts only when a fresh reading confirms recovery. Otherwise (check failed, unsupported, no reset time, or remaining quota above 0%), it stays at 15 minutes and ends automatically. Passing a connection test does not end it early. [Details](#when-an-ai-is-paused-after-a-usage-limit) |

@@ -280,7 +280,9 @@ function excludedLines(job,now){
     if(!entries.has(entry.name))entries.set(entry.name,entry)
   return [...entries.values()].map(entry=>{
     const {name,reason,until,detail}=entry
-    const line=reason==='reserve'&&heldLine(held.get(name))
+    const hold=reason==='reserve'?held.get(name):undefined
+    // A hold caused by this call's estimate explains itself in its own detail.
+    const line=Number.isFinite(hold?.estimate)&&typeof hold.detail==='string'&&hold.detail.trim()?`${name} · ${hold.detail.trim()}`:heldLine(hold)
     if(line)return '빠진 AI · '+line
     if(['paused','exhausted'].includes(reason)){
       const pauseText=(typeof entry.message==='string'&&entry.message.trim())||pauseLabel(entry,now)

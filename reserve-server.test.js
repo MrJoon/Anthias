@@ -20,7 +20,8 @@ async function start(t,saved){
   const git=(...args)=>execFileSync('git',args,{cwd})
   git('init','-q')
   git('-c','user.name=Test','-c','user.email=test@localhost','-c','commit.gpgsign=false','commit','--allow-empty','-qm','test')
-  // A pending ".next" file replaces the quota after one more reading.
+  // A pending ".next" file replaces the quota after one more reading. "codex.wait" keeps the next call
+  // running until "codex.waiting" is removed.
   writeFileSync(cwd+'/codex',`#!/bin/sh
 case "$1" in
 login) echo "Logged in using ChatGPT";;
@@ -30,6 +31,7 @@ echo "$Q";;
 exec) [ -f "${cwd}/codex.limit" ] && { echo "usage limit" >&2; exit 1; }
 [ -f "${cwd}/codex.auth" ] && { echo "not logged in" >&2; exit 1; }
 [ -f "${cwd}/codex.fail" ] && exit 1
+[ -f "${cwd}/codex.wait" ] && { mv "${cwd}/codex.wait" "${cwd}/codex.waiting"; while [ -f "${cwd}/codex.waiting" ]; do sleep 0.05; done; }
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"codex done"}}';;
 *) exit 1;;
 esac
@@ -250,6 +252,85 @@ test('소진·일시정지·배정 제외는 held가 아니며 ignoreReserve로�
     assert.deepEqual([...new Set(names(job))],['Grok'])
     assert.equal('held' in job,false)
   }
+})
+
+// Six days left of a week turn the 30% reserve into 25.7%, far enough from whole numbers that the
+// seconds a test takes never change a result.
+const estimated=(remaining,estimate)=>({name:'Codex',reserve:30,window:'week',floor:26,remainingBefore:remaining,estimate,
+  detail:`보존 한도 적용 중 (설정 30%, 지금 기준 26%, 남은 ${remaining}%, 이번 작업 예상 ${estimate}%p 포함)`})
+const weekHistory=(...deltas)=>deltas.map((delta,i)=>({id:'past'+i,projectId:'default',session:'기록',prompt:'예전 요청',mode:'Auto',status:'완료',
+  date:Date.UTC(2026,0,1),steps:[{name:'Codex',status:'완료',text:'done'}],meter:{used:['Codex'],rows:{Codex:{week:{start:90,end:90-delta,delta}}}}}))
+
+test('이번 작업 예상 사용량을 빼면 기준선 이하인 AI는 호출하지 않고 안내에 예상을 적는다',unix,async t=>{
+  const s=await start(t)
+  await s.provider({action:'reserve',name:'Codex',percent:30})
+  await s.provider({action:'toggle',name:'Grok',enabled:false})
+  const at=async week=>{s.codexQuota(week,6*DAY);await s.provider({action:'refresh'})}
+  // 27% - 1%p is still above 25.7%. Counting this task a second time as a running one would hold it.
+  await at(27)
+  const allowed=await s.work()
+  assert.equal(allowed.steps[0].status,'완료')
+  assert.equal('held' in allowed,false)
+
+  await at(26)
+  // 26% alone clears the floor, so the AI is still offered and only the call itself is refused.
+  assert.deepEqual((await s.state()).order,['Codex'])
+  const held=await s.work()
+  assert.deepEqual(held.steps.map(x=>[x.name,x.status]),[['Codex','한도 도달']])
+  assert.deepEqual(held.held,[estimated(26,1)])
+  assert.deepEqual(held.excluded.filter(e=>e.name==='Codex'),[{name:'Codex',reason:'reserve',detail:estimated(26,1).detail}])
+  assert.deepEqual(s.saved(held.id).held,held.held)
+
+  // Ignoring the reserve, naming the AI, or saving no reserve skips the check as before.
+  for(const body of [{ignoreReserve:['Codex']},{mode:'Codex'}]){
+    const job=await s.work(body)
+    assert.equal(job.steps[0].status,'완료')
+    assert.equal('held' in job,false)
+  }
+  await s.provider({action:'reserve',name:'Codex',percent:0})
+  const free=await s.work()
+  assert.equal(free.steps[0].status,'완료')
+  assert.equal('held' in free,false)
+})
+
+test('서버는 저장된 기록이 3건이면 그 P75로, 2건이면 기본값으로 판단한다',unix,async t=>{
+  for(const [deltas,held,allowed,estimate] of [[[4,1,2],29,30,4],[[4,4],26,27,1]])await t.test(deltas.length+'건',async t=>{
+    const s=await start(t,weekHistory(...deltas))
+    await s.provider({action:'reserve',name:'Codex',percent:30})
+    await s.provider({action:'toggle',name:'Grok',enabled:false})
+    for(const week of [held,allowed]){
+      s.codexQuota(week,6*DAY)
+      await s.provider({action:'refresh'})
+      const job=await s.work()
+      assert.equal(job.steps[0].status,week===held?'한도 도달':'완료')
+      assert.deepEqual(job.held,week===held?[estimated(held,estimate)]:undefined)
+    }
+  })
+})
+
+test('실행 중인 다른 작업의 몫과 이번 호출의 예상은 한 번씩만 뺀다',unix,async t=>{
+  const s=await start(t)
+  await s.provider({action:'reserve',name:'Codex',percent:30})
+  await s.provider({action:'toggle',name:'Grok',enabled:false})
+  s.flag('codex.wait')
+  const other=await s.post('/jobs',{prompt:'app.js 값을 고쳐 줘',mode:'Codex',session:'other'},202)
+  const running=async()=>(await s.state()).jobs.find(j=>j.id===other.id)?.steps[0]?.status==='실행 중'
+  for(let i=0;i<200&&!await running();i++)await delay(40)
+  assert.equal(await running(),true)
+
+  // 28% - 1 for the other task - 1 for this call = 26%, still above 25.7%.
+  // Each task reads the usage as it starts. A manual refresh is refused while another one runs.
+  s.codexQuota(28,6*DAY)
+  const allowed=await s.work({session:'mine'})
+  assert.equal(allowed.steps[0].status,'완료')
+  s.codexQuota(27,6*DAY)
+  const held=await s.work({session:'mine'})
+  assert.equal(await running(),true)
+  assert.equal(held.steps[0].status,'한도 도달')
+  assert.deepEqual(held.held,[estimated(26,1)])
+
+  s.clear('codex.waiting')
+  assert.equal((await s.settled(other.id)).steps[0].status,'완료')
 })
 
 const NOW=Date.UTC(2026,0,1),MIN=60000

@@ -13,6 +13,7 @@ import {devices,ownerAction,needsPin} from './devices.js'
 import {basename,dirname} from 'node:path'
 import * as manage from './management.js'
 import {createClaudeReader,readQuota,quotaChange,quotaState} from './quota.js'
+import {estimatedHold} from './usage-estimate.js'
 import {balance,devTiers,recoveryCandidates,reserveAllows,effectiveReserve} from './public/routing.js'
 import {devAction,stopAllPreviews} from './devtools.js'
 import {discoverCatalog,adapt} from './catalog.js'
@@ -665,7 +666,7 @@ function addExcluded(job,entries){
 const exclude=(job,ran,deferred=[])=>
   addExcluded(job,providers.filter(p=>!ran.has(p.name)).map(({name})=>exclusionFor(job,name,{denied:deferred.includes(name)})))
 function addHeld(job,entries){
-  addExcluded(job,entries.map(({name})=>({name,reason:'reserve',detail:RESERVE_DETAIL})))
+  addExcluded(job,entries.map(({name,detail=RESERVE_DETAIL})=>({name,reason:'reserve',detail})))
   const fresh=entries.filter(e=>!job.held?.some(h=>h.name===e.name))
   if(fresh.length)job.held=[...(job.held||[]),...fresh]
 }
@@ -1303,13 +1304,21 @@ async function start(job,controller,ticket){
       const reserve=selectedManually||job.ignoreReserve?.includes(name)?0:(name===reserveFallback?settings.recoveryFloor?.[name]:settings.reserve[name])||0
       if(job.floor||reserve){
         const measured=await measure([name])
-        const effective=allowance(measured,jobs,job.id)
-        const spendable=canSpend(effective[name],job.floor)
-        if(!spendable||!reserveAllows(effective[name],reserve)){
-          const entry=spendable&&heldEntry(name,effective[name],reserve)
+        // Exclude this job's running step before charging this call once, for the reserve only.
+        const effective=allowance(measured,jobs,job.id)[name],now=Date.now()
+        const spendable=canSpend(effective,job.floor)
+        if(!spendable||!reserveAllows(effective,reserve,now)){
+          const entry=spendable&&heldEntry(name,effective,reserve,now)
           if(entry)addHeld(job,[entry])
           else if(!ran.has(name))addExcluded(job,[exclusionFor(job,name,{source:measured,reserve})])
           return {ok:false,policy:true,limited:true,text:'보존 한도 도달 또는 잔여량 미확인'}
+        }
+        const forecast=estimatedHold(jobs,name,effective,reserve,now)
+        if(forecast){
+          // A recovery attempt can replace an earlier hold at the normal reserve.
+          dropHeld(job,name)
+          addHeld(job,[forecast])
+          return {ok:false,policy:true,limited:true,text:forecast.detail}
         }
         if(controller.signal.aborted||over(job))return {ok:false,policy:true,text:'작업 중단 또는 예산 도달'}
       }
