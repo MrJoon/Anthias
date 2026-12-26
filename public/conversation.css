@@ -691,6 +691,7 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 :root[data-theme=dark] #jobs .detail-step em.is-bad{color:#ff9d90}
 #jobs .detail-step[open]{padding-bottom:12px}
 #jobs .detail-note,#jobs .detail-events p{font-size:13px;margin:8px 0;color:var(--quiet)}
+#jobs .detail-context{overflow-wrap:anywhere;word-break:keep-all}
 #jobs .detail-raw pre{white-space:pre-wrap;font-size:13px}
 #jobs .detail-verdicts{margin-top:16px}
 #jobs .detail-verdicts>summary .verdict{margin-left:8px}

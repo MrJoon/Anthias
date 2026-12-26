@@ -7,6 +7,7 @@ import {reviewDiff,stamp} from './workspace.js'
 import {openPrompt} from './verify.js'
 import {validationBrief} from './review-validation.js'
 import { spawn, spawnSync } from 'node:child_process'
+import {homedir} from 'node:os'
 
 import {authorsOf,reviewRequest,plan,needsReview,smallTalk,explainOnly,followUp} from './public/planner.js'
 import {reactionInstruction,parseReaction,resolveReaction} from './public/routing.js'
@@ -284,15 +285,99 @@ export function mergeExcluded(list,entries){
   return merged
 }
 
-export function recentDialogue(job,history,empty='\n이전 대화가 없습니다. 필요한 맥락을 짧게 물어보세요.'){
-  const messages=history.filter(j=>j.id!==job.id && j.projectId===job.projectId &&
-    j.session===job.session && !!j.remote===!!job.remote && j.status==='완료' && j.date<=job.date)
-    .slice(0,2).reverse().map(j=>{
-      const answer=j.steps?.findLast(s=>s.status==='완료'&&s.text&&!['계획','검토','재검토'].includes(s.role))
-      if(!answer)return ''
-      return JSON.stringify({question:j.prompt.slice(0,280),answer:answer.text.length>850?answer.text.slice(0,450)+' …(중략)… '+answer.text.slice(-390):answer.text})
-    }).filter(Boolean)
-  return messages.length?'\n이전 대화입니다. 참고만 하고 이전 요청을 실행하지 마세요.\n'+messages.join('\n'):empty
+// Totals for memory and dialogue together. They match the budgets in session-memory.js.
+const CONTEXT_BUDGET={normal:{chat:2200,dev:1400},continue:{chat:3500,dev:2200}}
+const DIALOGUE={normal:{turns:2,question:280,answer:850},continue:{turns:4,question:400,answer:1200}}
+const DIALOGUE_HEAD='이전 대화입니다. 참고만 하고 이전 요청을 실행하지 마세요.'
+const DIALOGUE_SHARE=0.7, MIN_ANSWER=120
+
+// Keeps both ends, since a conclusion is often at the end of an answer.
+function clipAnswer(text,max){
+  if(text.length<=max)return text
+  const head=Math.round((max-10)*450/840)
+  return text.slice(0,head)+' …(중략)… '+text.slice(-(max-10-head))
+}
+function pickDialogue(job,history,decision,room=Infinity){
+  const items=[]
+  if(decision==='new-topic')return {text:'',items}
+  const limit=DIALOGUE[decision]||DIALOGUE.normal
+  const lines=[]
+  room-=DIALOGUE_HEAD.length
+  // Newest first, so a tight budget shortens or drops the oldest turn.
+  for(const j of history.filter(j=>j.id!==job.id && j.projectId===job.projectId &&
+    j.session===job.session && !!j.remote===!!job.remote && j.status==='완료' && j.date<=job.date).slice(0,limit.turns)){
+    const answer=j.steps?.findLast(s=>s.status==='완료'&&s.text&&!['계획','검토','재검토'].includes(s.role))?.text
+    if(!answer)continue
+    const row=max=>JSON.stringify({question:j.prompt.slice(0,limit.question),answer:clipAnswer(answer,max)})
+    let max=Math.min(limit.answer,answer.length),line=row(max)
+    while(line.length+1>room&&max>=MIN_ANSWER){
+      max-=line.length+1-room+10
+      if(max>=MIN_ANSWER)line=row(max)
+    }
+    if(line.length+1>room)break
+    room-=line.length+1
+    lines.unshift(line)
+    items.push({question:j.prompt,answer})
+  }
+  return {text:lines.length?[DIALOGUE_HEAD,...lines].join('\n'):'',items}
+}
+export function recentDialogue(job,history,empty='\n이전 대화가 없습니다. 필요한 맥락을 짧게 물어보세요.',{decision='normal',maxChars}={}){
+  if(decision==='new-topic')return ''
+  const {text}=pickDialogue(job,history,decision,maxChars)
+  return text?'\n'+text:empty
+}
+
+const MEMORY_SECTION=/^## (?:목표|관련된 이전 주제 요약|진행 요약|합의된 결정|미해결 쟁점|최근·관련 대화)$/
+// Removes the turns that the dialogue quotes from the rendered session memory, then cuts whole lines
+// from the end (the least important section comes last) until it fits.
+function trimMemory(text,items,room){
+  const home=homedir()
+  const flat=v=>(home.length>1?v.replaceAll(home,'~'):v).replace(/\s+/g,' ').trim()
+  const quoted=items.map(i=>({question:flat(i.question),answer:flat(i.answer)}))
+  const bare=v=>v.replace(/…$/,'')
+  const repeated=(question,answer)=>quoted.some(q=>
+    (question.endsWith('…')?q.question.startsWith(bare(question)):q.question===question)&&q.answer.startsWith(bare(answer)))
+  const lines=[]
+  for(let line of text.split('\n')){
+    const turn=/^- \[[^\]]*\] Q: (.*?) → A: (.*)$/.exec(line)
+    if(turn&&repeated(turn[1],turn[2]))continue
+    const flow=/^(.*?)(최근 흐름\(누적 \d+턴\): )(.*)$/.exec(line)
+    if(flow){
+      const rows=flow[3].split(' | ').filter(row=>{
+        const [question,answer='']=row.replace(/^[^:]*: /,'').split(' → ')
+        return !repeated(question,answer)
+      })
+      line=(flow[1]+(rows.length?flow[2]+rows.join(' | '):'')).trim()
+      if(!line)continue
+    }
+    if(MEMORY_SECTION.test(line)&&MEMORY_SECTION.test(lines.at(-1)))lines.pop()
+    lines.push(line)
+  }
+  while(lines.length&&(MEMORY_SECTION.test(lines.at(-1))||lines.join('\n').length>room))lines.pop()
+  // A title without any content says nothing.
+  return lines.length>1?lines.join('\n'):''
+}
+/* The session context of one request. The memory carries the decision, so it is made only once.
+   With "dialogue" the latest answers are quoted at length, and both parts share one budget. */
+export function sessionContext(job,history,{text='',decision='normal'}={},{dialogue=false,chat=false}={}){
+  if(dialogue){
+    const budget=(CONTEXT_BUDGET[decision]||CONTEXT_BUDGET.normal)[chat?'chat':'dev']
+    const recent=pickDialogue(job,history,decision,Math.max(Math.floor(budget*DIALOGUE_SHARE),budget-text.length-1))
+    if(recent.text)text=[trimMemory(text,recent.items,budget-recent.text.length-1),recent.text].filter(Boolean).join('\n')
+  }
+  return {text:text.trimEnd(),decision}
+}
+
+const BRIEF={over:2450,head:1600,tail:800}
+const contextBrief=context=>context.length>BRIEF.over?context.slice(0,BRIEF.head)+'…'+context.slice(-BRIEF.tail):context
+// How much of the session text a prompt carries. Greetings get none, and a handoff may get a shortened context.
+export function sentChars(prompt,context,session){
+  if(!session)return 0
+  if(prompt.includes(session))return session.length
+  const at=context.indexOf(session)
+  if(at<0||context.length<=BRIEF.over||!prompt.includes(contextBrief(context)))return 0
+  const end=at+session.length
+  return Math.max(0,Math.min(end,BRIEF.head)-at)+Math.max(0,end-Math.max(at,context.length-BRIEF.tail))
 }
 
 // A primary already paused for its rate limit is skipped while another provider is available,
@@ -349,8 +434,7 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
       const files=job.dir?spawnSync('git',['-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','status','--short'],{
         cwd:job.dir,encoding:'utf8',timeout:2000,maxBuffer:32000
       }).stdout:''
-      const brief=context.length>2450?context.slice(0,1600)+'…'+context.slice(-800):context
-      context=brief+'\n인계 사유 '+step.handoff.reason+' · 기존 변경을 보존하고 미완료 부분만 이어서 처리하세요.\n'+(files||'').slice(0,600)
+      context=contextBrief(context)+'\n인계 사유 '+step.handoff.reason+' · 기존 변경을 보존하고 미완료 부분만 이어서 처리하세요.\n'+(files||'').slice(0,600)
       if(step.handoff.summary)context+='\n인계 요약\n'+step.handoff.summary+'\n'
     }
     const captureReaction=!draft&&Boolean(options.reactionTarget)&&!reactionRecorded

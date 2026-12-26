@@ -421,6 +421,7 @@ Object.assign(en,{
   '리셋 시각 경과 · 사용량 재확인 필요':'Reset time passed · usage needs rechecking',
   '재확인 필요':'recheck needed'
 })
+const contextDecisionEn={'주제 전환':'New topic','이어가기':'Continued','일반':'Standard'}
 const stepReasonEn={
   '사용 한도 도달':'usage limit reached',
   '인증 필요':'sign-in required',
@@ -572,6 +573,7 @@ export function translate(value){
   if((m=/^외 (\d+)개$/.exec(value)))return 'and '+m[1]+' more'
   if((m=/^원본에 커밋하지 않은 변경 (\d+)개가 있습니다\. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다\.$/.exec(value)))return `The original repository has ${m[1]} uncommitted ${m[1]==='1'?'change':'changes'}. AI works from the last commit, and you will need to clean up before applying.`
   if((m=/^사용량 리셋을 기다린 뒤 시작했습니다\. 5분 뒤로 미룬 횟수 (\d+)번\.$/.exec(value)))return `Started after waiting for a quota reset. Postponed by 5 minutes ${m[1]==='1'?'once':m[1]+' times'}.`
+  if((m=/^전달한 맥락 ([\d,]+)자(?: · (주제 전환|이어가기|일반))?$/.exec(value)))return `Context sent: ${m[1]} ${m[1]==='1'?'character':'characters'}${m[2]?' · '+contextDecisionEn[m[2]]:''}`
   if((m=/^원본에 커밋하지 않은 변경 (\d+)개가 있는 상태로 시작했습니다\.$/.exec(value)))return `Started with ${m[1]} uncommitted ${m[1]==='1'?'change':'changes'} in the original repository.`
   if((m=/^(\d+)분 전 측정$/.exec(value)))return 'Checked '+m[1]+'m ago'
   if((m=/^(\d+)시간 전 측정$/.exec(value)))return 'Checked '+m[1]+'h ago'

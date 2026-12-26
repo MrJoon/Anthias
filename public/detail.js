@@ -116,6 +116,21 @@ export function limitStartLine(job){
   return checks>0?`사용량 리셋을 기다린 뒤 시작했습니다. 5분 뒤로 미룬 횟수 ${checks}번.`:'사용량 리셋을 기다린 뒤 시작했습니다.'
 }
 
+export const CONTEXT_DECISION_LABELS=Object.freeze({
+  'new-topic':'주제 전환',
+  continue:'이어가기',
+  normal:'일반'
+})
+
+// Remote screens may receive the length without a decision; older tasks have no contextInfo.
+export function contextInfoLine(job){
+  const chars=job?.contextInfo?.chars
+  if(!Number.isFinite(chars)||chars<0)return ''
+  const {decision}=job.contextInfo
+  const text=`전달한 맥락 ${Math.round(chars).toLocaleString('en')}자`
+  return Object.hasOwn(CONTEXT_DECISION_LABELS,decision)?`${text} · ${CONTEXT_DECISION_LABELS[decision]}`:text
+}
+
 const VALIDATION_REASONS=Object.freeze({
   passed:'테스트 통과',
   failed:'테스트 실패',
@@ -217,6 +232,8 @@ export function renderSummary(card,job,{tokens}={}){
   for(const f of facts)add(head,'span','',f)
   renderDirtyAtStart(card,job)
   if(limitStartLine(job))add(card,'p','detail-note',tr(limitStartLine(job)))
+  const contextLine=contextInfoLine(job)
+  if(contextLine)add(card,'p','detail-note detail-context',tr(contextLine))
 
   const guidance=normalizeGuidance(job)
   const note=typeof job.note==='string'&&job.note&&!(guidance&&job.note.trim()===guidance.reason)?job.note:''

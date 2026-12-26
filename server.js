@@ -29,7 +29,7 @@ import {prepare,prepareContinuation,readPatch,lanePatch,holdReport,stamp,settle,
 import {metrics,isSynced} from './metrics.js'
 import {discover,providerStatus,verify} from './providers.js'
 import {categories,learn,recommend,classify,reactionTarget,REACTION_KINDS} from './public/routing.js'
-import {AUTH_PAUSED,AgentHealth,agents,run,exclusion,mergeExcluded,recentDialogue,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
+import {AUTH_PAUSED,AgentHealth,agents,run,exclusion,mergeExcluded,recentDialogue,sessionContext,sentChars,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
 import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock,autoReview,nonEditJob,readOnlyRequest,workLevel} from './public/planner.js'
 import {applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from './public/depth.js'
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
@@ -816,6 +816,7 @@ function launch(job){
   delete job.outcome
   delete job.routing
   delete job.quality
+  delete job.contextInfo
   delete job.undone
   // A grade belongs to the result it checked.
   delete job.grade
@@ -957,6 +958,8 @@ function remoteValidation({ok,unverified,checked,syntaxOk,repaired,retested,repo
   const {ran,skipped,ok:passed,reason,code,timedOut,durationMs}=tests||{}
   return {ok,unverified,checked,syntaxOk,repaired,retested,reported,...(tests?{tests:{ran,skipped,ok:passed,reason,code,timedOut,durationMs}}:{})}
 }
+// How much session context a task received. The decision hints at what was asked, so it stays on this computer.
+const remoteContextInfo=info=>Number.isFinite(info?.chars)?{contextInfo:{chars:info.chars}}:{}
 const shareDirectChat=process.env.ANTHIAS_SHARE_DIRECT_CHAT==='1'
 function history(remote,includeChat=false,viewer={remote}){
   const guide=guidanceFor(viewer)
@@ -967,6 +970,10 @@ function history(remote,includeChat=false,viewer={remote}){
   return recent.map(job=>{
     const {owner:jobOwner,requestBrowser,receipt,...row}=job
     if(viewer.external&&!ownsRequest(job,viewer))delete row.requestId
+    if(remote||viewer.external){
+      delete row.contextInfo
+      Object.assign(row,remoteContextInfo(job.contextInfo))
+    }
     if(remote){
       // A reaction names the earlier task and tells what its requester thought of it.
       if(row.reaction&&!(ownsRemote(job,viewer)&&ownsRemote(own.find(j=>j.id===job.reaction.target),viewer)))delete row.reaction
@@ -1133,16 +1140,25 @@ async function start(job,controller,ticket){
     jobNotifier(job).observeQuota(otherQuota)
     return readings
   }
+  let context='',sessionText=''
+  // Counted when the CLI starts, so a call that never ran is not reported as delivered context.
+  const countContext=prompt=>{
+    const chars=sentChars(prompt,context,sessionText)
+    if(!job.contextInfo||chars<=job.contextInfo.chars)return
+    job.contextInfo.chars=chars
+    save()
+  }
   const invoke=async(name,prompt,dir,selection,options)=>{
     const result=await invokeAgent(name,prompt,dir,selection,name==='Claude'?{
       ...options,
       onStart(){
+        countContext(prompt)
         claudeTask??=claudeQuota.task()
         claudeProjects.add(job.projectId)
         claudeTask.report(0,true)
       },
       reportTokens:(count,running)=>claudeTask?.report(count,running)
-    }:options)
+    }:{...options,onStart:()=>countContext(prompt)})
     if(result.limited&&!result.policy){
       if(name==='Claude'&&claudeTask&&!shuttingDown){
         claudeProjects.add(job.projectId)
@@ -1219,9 +1235,15 @@ async function start(job,controller,ticket){
     }
     // Remote and local sessions are stored under separate keys unless opt-in direct sharing is enabled.
     const memRemote=!!job.remote&&!(shareDirectChat&&job.directRequest)
-    const sessMem=sessionMemory.renderContext(project.id,job.session,job.prompt,{remote:memRemote,maxChars:job.chat||job.mode==='Discuss'?2200:1400})
-    const sessBlock=sessMem?'\n'+sessMem+'\n':''
-    const context=designContext+(project.policy?.rules?'\n프로젝트 작업 규칙\n'+project.policy.rules+'\n':'')+(memory&&!skipIndex?'\n프로젝트 공통 기억\n'+memory+'\n':'')+(skipIndex?sessBlock+recentDialogue(job,prior,sessBlock?'':undefined):sessBlock+(contextFor(job.dir,job.prompt,prior,{remote:!!job.remote,session:job.session,baseCommit:job.baseCommit,projectRoot:project.root,storeDir:base+'/memory'})||'')+resumeContext)
+    const chat=!!job.chat||skipIndex
+    const remembered=sessionMemory.buildContext(project.id,job.session,job.prompt,{remote:memRemote,chat,mode:job.mode})
+    const session=sessionContext(job,prior,remembered,{dialogue:skipIndex,chat})
+    sessionText=session.text
+    job.contextInfo={chars:0,decision:session.decision}
+    const sessBlock=sessionText?'\n'+sessionText+'\n':''
+    // The repository context also summarizes recent tasks of this session, which a new topic leaves out.
+    const related=session.decision==='new-topic'?[]:prior
+    context=designContext+(project.policy?.rules?'\n프로젝트 작업 규칙\n'+project.policy.rules+'\n':'')+(memory&&!skipIndex?'\n프로젝트 공통 기억\n'+memory+'\n':'')+(skipIndex?sessBlock||recentDialogue(job,[]):sessBlock+(contextFor(job.dir,job.prompt,related,{remote:!!job.remote,session:job.session,baseCommit:job.baseCommit,projectRoot:project.root,storeDir:base+'/memory'})||'')+resumeContext)
     if(ticket===measurement){
       before=await measure(available)
       if(controller.signal.aborted){job.status='중단';return}

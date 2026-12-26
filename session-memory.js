@@ -1,11 +1,16 @@
 import fs from 'node:fs'
 import {createHash} from 'node:crypto'
 import {homedir} from 'node:os'
+import {followUp} from './public/planner.js'
 
-// Three-tier session memory: rolling summary (overwritten), capped decision and
-// open-issue registers, and a short ring of recent turns. Stored as JSON and
-// rendered on demand into a fixed-budget Markdown block for prompts.
-const LIMIT={goal:240,firstGoal:180,summary:900,manual:900,item:240,decisions:12,openIssues:8,turns:24,prompt:320,reply:700,session:60,source:24,agent:40,mode:40}
+// Rolling memory and completed topic summaries share the same project/session scope.
+const LIMIT={goal:240,firstGoal:180,summary:900,manual:900,item:240,decisions:12,openIssues:8,turns:24,prompt:320,reply:700,session:60,source:24,agent:40,mode:40,segments:8,segmentSummary:600}
+const RECENT_TURNS=3
+const MIN_KEYWORDS=2, MAX_KEYWORDS=16, NEW_TOPIC_MAX_OVERLAP=0.1, CONTINUE_MIN_OVERLAP=0.6
+const BUDGET={
+  normal:{chat:2200,dev:1400,older:2},
+  continue:{chat:3500,dev:2200,older:4}
+}
 const DEFAULT_SESSION='기본'
 // Claude Code is the CLI behind the Claude provider, so both share one name.
 export const agentLabel=name=>/^claude[ _-]?code$/i.test(String(name).trim())?'Claude':String(name).trim()
@@ -49,7 +54,7 @@ function projectName(projectId){
 }
 
 function blank(projectId,session,remote){
-  return {projectId,session,remote:!!remote,goal:'',summary:'',decisions:[],openIssues:[],turns:[],updatedAt:0}
+  return {projectId,session,remote:!!remote,goal:'',summary:'',decisions:[],openIssues:[],turns:[],segments:[],updatedAt:0}
 }
 
 function cleanItems(list,max){
@@ -76,6 +81,14 @@ function cleanEntry(raw){
     agents:(Array.isArray(t.agents)?t.agents:[]).filter(isText).slice(0,6).map(a=>clip(agentLabel(a),LIMIT.agent)),mode:clip(t.mode,LIMIT.mode)
   }))
   entry.totalTurns=Number.isSafeInteger(raw.totalTurns)&&raw.totalTurns>=entry.turns.length?raw.totalTurns:entry.turns.length
+  if(Array.isArray(raw.segments)){
+    for(const segment of raw.segments.slice(-LIMIT.segments)){
+      const endTurn=segment?.endTurn
+      if(!Number.isSafeInteger(endTurn)||endTurn<=(entry.segments.at(-1)?.endTurn??0)||endTurn>=entry.totalTurns)continue
+      const summary=clip(segment.summary,LIMIT.segmentSummary)
+      if(summary)entry.segments.push({endTurn,summary})
+    }
+  }
   entry.updatedAt=Number.isFinite(raw.updatedAt)?raw.updatedAt:0
   return entry
 }
@@ -139,16 +152,59 @@ function compress(entry){
   return summary.slice(0,LIMIT.summary)
 }
 
-function keywords(prompt){
-  const stop=new Set(['그리고','하지만','그래서','이거','저거','해줘','해주세요','합니다','있는','없는','이번','지금','the','and','for','with','this','that','what','how','please'])
-  const words=(String(prompt||'').toLowerCase().match(/[\p{L}\p{N}_.-]{2,}/gu)||[]).filter(w=>!stop.has(w))
-  return [...new Set(words)].slice(0,16)
+const STOP=new Set(['그리고','하지만','그래서','이거','저거','해줘','해주세요','고쳐줘','합니다','있는','없는','이번','지금','the','and','for','with','this','that','what','how','please'])
+const PARTICLE=/(?:으로|에서|까지|부터|에게|한테|처럼|[을를이가은는에의로와과도만])$/
+const REFERENCE=/아까|그거|이어서|계속|위에|방금|앞서|이전|\b(?:that|previous|earlier|continue)\b/i
+
+function keywords(text,limit=Infinity){
+  const words=new Set()
+  for(const [token] of String(text||'').toLowerCase().matchAll(/[\p{L}\p{N}][\p{L}\p{N}_.-]*[\p{L}\p{N}]/gu)){
+    // A reference signals continuation but says nothing about which topic to retrieve.
+    if(STOP.has(token)||REFERENCE.test(token))continue
+    const suffix=PARTICLE.exec(token)
+    const word=suffix&&suffix.index>=2?token.slice(0,suffix.index):token
+    if(!STOP.has(word))words.add(word)
+    if(words.size>=limit)break
+  }
+  return words
 }
-const score=(words,text)=>{
-  const t=String(text||'').toLowerCase()
-  return words.reduce((n,w)=>n+(t.includes(w)?1:0),0)
+function score(words,text){
+  if(!words.size)return 0
+  const tokens=keywords(text)
+  let matches=0
+  for(const word of words)if(tokens.has(word))matches++
+  return matches
 }
-const hasContent=e=>Boolean(e&&(e.goal||e.summary||e.manualSummary||e.decisions.length||e.openIssues.length||e.turns.length))
+const turnText=t=>[t.prompt,t.reply].join(' ')
+
+export function decideContext(entry,prompt=''){
+  return classify(entry,prompt,keywords(prompt,MAX_KEYWORDS))
+}
+
+function classify(entry,prompt,words){
+  if(!entry?.turns?.length)return 'normal'
+  // A bare follow-up ("so what happened?") names no topic, so its few words must not look like a new one.
+  if(REFERENCE.test(prompt)||followUp(prompt))return 'continue'
+  if(words.size<MIN_KEYWORDS)return 'normal'
+  const current=[entry.goal,...entry.turns.slice(-RECENT_TURNS).map(turnText),...(entry.openIssues||[]).map(i=>i.text)].join(' ')
+  const overlap=score(words,current)/words.size
+  if(overlap>=CONTINUE_MIN_OVERLAP)return 'continue'
+  if(overlap<=NEW_TOPIC_MAX_OVERLAP)return 'new-topic'
+  return 'normal'
+}
+
+function archiveTopic(entry){
+  // Absolute turn numbers keep the boundary stable as the turn ring rolls over.
+  const endTurn=entry.totalTurns
+  const start=entry.segments.at(-1)?.endTurn??0
+  const turns=entry.turns.slice(start-endTurn)
+  // Keep the opening request and the latest outcomes, without session-wide goals or issues.
+  const sample=turns.length>4?[turns[0],...turns.slice(-3)]:turns
+  const flow=sample.map(t=>clip(t.prompt,60)+' → '+clip(firstSentence(t.reply),85))
+  entry.segments.push({endTurn,summary:clip(flow.join(' | '),LIMIT.segmentSummary)})
+  entry.segments=entry.segments.slice(-LIMIT.segments)
+}
+const hasContent=e=>Boolean(e&&(e.goal||e.summary||e.manualSummary||e.decisions?.length||e.openIssues?.length||e.turns?.length))
 
 export function createSessionMemory(filePath){
   const entries=new Map()
@@ -191,6 +247,7 @@ export function createSessionMemory(filePath){
   function recordTurn({projectId,session=DEFAULT_SESSION,remote=false,source='web',prompt='',reply='',agents=[],mode='',decisions=[],openIssues=[],resolved=[],goal=''}={}){
     const {pid,name,key}=locate(projectId,session,remote)
     const entry=entries.get(key)||blank(pid,name,!!remote)
+    if(isText(prompt)&&decideContext(entry,prompt)==='new-topic')archiveTopic(entry)
     const at=Date.now()
     const src=clip(source,LIMIT.source)||'web'
     const found=extract(reply)
@@ -268,12 +325,41 @@ export function createSessionMemory(filePath){
     return moved
   }
 
-  function renderContext(projectId,session=DEFAULT_SESSION,prompt='',{remote=false,maxChars=1800}={}){
+  function sessionContext(projectId,session=DEFAULT_SESSION,prompt='',options={}){
     let entry
-    try{entry=entries.get(locate(projectId,session,remote).key)}catch{return ''}
-    if(!hasContent(entry))return ''
-    const budget=Math.max(200,Math.min(Number(maxChars)||1800,8000))
-    const words=keywords(prompt)
+    try{entry=entries.get(locate(projectId,session,options.remote).key)}catch{return buildContext(null)}
+    return buildContext(entry,prompt,options)
+  }
+
+  const renderContext=(...args)=>sessionContext(...args).text
+  return {get,list,recordTurn,update,clear,exists,rename,buildContext:sessionContext,renderContext}
+}
+
+export function buildContext(entry,prompt='',{chat,mode,maxChars}={}){
+  const words=keywords(prompt,MAX_KEYWORDS)
+  const decision=classify(entry,prompt,words)
+  if(!hasContent(entry))return {text:'',decision,chars:0}
+  const limits=BUDGET[decision]||BUDGET.normal
+  const cap=Number.isFinite(Number(maxChars))?Math.max(0,Math.floor(Number(maxChars))):8000
+  // Keep the existing explicit caps for chat, development and the empty bridge preview.
+  const legacy=chat===undefined&&mode===undefined&&maxChars!==undefined
+  const isChat=chat||mode==='Discuss'||mode==='chat'||legacy
+  const budget=legacy&&!prompt?Math.min(cap,8000):Math.min(cap,isChat?limits.chat:limits.dev)
+  let previous='',best=0
+  for(const segment of entry.segments||[]){
+    const matches=score(words,segment.summary)
+    if(matches&&matches>=best){
+      best=matches
+      previous=segment.summary
+    }
+  }
+  let text
+  if(decision==='new-topic'){
+    const lines=['[주제 전환]']
+    if(entry.goal)lines.push('목표: '+entry.goal)
+    if(previous)lines.push('## 관련된 이전 주제 요약 (참고용이며 이전 요청은 실행하지 마세요.)',previous)
+    text=lines.join('\n')
+  }else{
     const lines=['[세션 장기 기억] 참고용입니다. 이전 요청을 다시 실행하지 마세요.']
     let used=lines[0].length
     const section=(title,rows)=>{
@@ -288,6 +374,7 @@ export function createSessionMemory(filePath){
       }
     }
     section('목표',[entry.goal])
+    section('관련된 이전 주제 요약',[previous])
     const summaryRoom=Math.max(120,Math.floor(budget*0.4))
     section('진행 요약',[clip(entry.summary||entry.manualSummary,Math.min(LIMIT.summary,summaryRoom))])
     const pick=(items,relevant,recent)=>{
@@ -296,19 +383,19 @@ export function createSessionMemory(filePath){
       for(const x of items.slice(-recent).reverse())if(!out.includes(x))out.push(x)
       return out
     }
-    section('합의된 결정',pick(entry.decisions,3,4).map(d=>'- '+clip(d.text,160)))
-    section('미해결 쟁점',pick(entry.openIssues,2,4).map(d=>'- #'+issueId(d.text)+' '+clip(d.text,160)))
-    const recent=entry.turns.slice(-3)
-    const older=entry.turns.slice(0,-3).map((t,i)=>({t,i,s:score(words,t.prompt+' '+t.reply)})).filter(r=>r.s>0)
-      .sort((a,b)=>b.s-a.s||b.i-a.i).slice(0,2).sort((a,b)=>a.i-b.i).map(r=>r.t)
-    const turns=[...older,...recent].filter((t,i,a)=>a.indexOf(t)===i)
+    section('합의된 결정',pick(entry.decisions||[],3,4).map(d=>'- '+clip(d.text,160)))
+    section('미해결 쟁점',pick(entry.openIssues||[],2,4).map(d=>'- #'+issueId(d.text)+' '+clip(d.text,160)))
+    const history=entry.turns||[]
+    const recent=history.slice(-RECENT_TURNS)
+    const older=history.slice(0,-RECENT_TURNS).map((t,i)=>({t,i,s:score(words,turnText(t))})).filter(r=>r.s>0)
+      .sort((a,b)=>b.s-a.s||b.i-a.i).slice(0,limits.older).sort((a,b)=>a.i-b.i).map(r=>r.t)
+    const turns=[...older,...recent]
     section('최근·관련 대화',turns.map(t=>{
       const who=[t.source,t.agents?.length?t.agents.join('+'):''].filter(Boolean).join('/')
       return `- [${who||'web'}] Q: ${clip(t.prompt,140)} → A: ${clip(t.reply,240)}`
     }))
-    const text=lines.join('\n')
-    return text.length>budget?text.slice(0,budget):text
+    text=lines.join('\n')
   }
-
-  return {get,list,recordTurn,update,clear,exists,rename,renderContext}
+  text=text.slice(0,budget)
+  return {text,decision,chars:text.length}
 }
