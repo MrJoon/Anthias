@@ -65,6 +65,8 @@ const hook=['https:','','hooks.slack.com','services','TEST','CHANNEL','FAKE'].jo
 // ends its answer with the tag, and "<name>.limit" reports a used-up limit from round 2 on.
 const mock=(home,name,answer)=>`
   for last do :; done
+  # A request too long for one argument comes as a file in the working folder.
+  [ -f anthias-request.md ] && last=$(cat anthias-request.md)
   { echo "===${name}"; pwd -P; echo "files:$(ls -A | tr '\\n' ',')"; echo "args:$*"; printf '%s\\n' "$last"; } > "${home}/calls/${name}-$$"
   if [ "$2" = '--image' ]; then
     [ -s "$3" ] || exit 1

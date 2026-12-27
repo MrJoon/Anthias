@@ -196,8 +196,10 @@ test('응답이 끊긴 요청은 새 탭에서 승인 대기로 보이고 승인
   assert.ok(device.local[REQUESTS_KEY].includes(id))
 
   const tab=await open(t,s,device)
-  // A slow runner may not have drawn the banner yet.
-  await tab.until(()=>tab.el('#requestLogin').hidden===false,'요청 확인 로그인 안내 없음')
+  await tab.until(()=>!tab.el('#login').hidden,'로그인 화면 없음')
+  // The notice stays while the request is unconfirmed. Under load the new tab may confirm it before it asks
+  // to sign in, and then no notice is needed. A slow runner may not have drawn it yet.
+  await tab.until(()=>tab.el('#requestLogin').hidden===false||tab.stored().some(row=>row.id===id&&row.confirmed),'요청 확인 로그인 안내 없음')
   await tab.login(secret)
   await tab.shows(id,'승인 대기')
   assert.equal(tab.resend(id).hidden,true)
