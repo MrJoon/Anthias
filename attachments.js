@@ -125,7 +125,6 @@ export function readTalkAttachments(base,project,list,participants){
       const bytes=fs.readFileSync(path)
       if(image){
         if(!supportedImage(name))return refused('토의에는 PNG 또는 JPEG 이미지만 첨부할 수 있습니다.')
-        if(!participants.includes(imageProvider))return refused('토의에서 이미지를 받을 수 있는 Codex가 참여하지 않습니다. 이미지를 빼거나 참여 AI를 확인하세요.')
         const signature=/\.png$/i.test(name)?'89504e470d0a1a0a':'ffd8ff'
         if(bytes.subarray(0,signature.length/2).toString('hex')!==signature)return refused('첨부한 이미지를 읽을 수 없습니다. PNG 또는 JPEG 파일을 확인하세요.')
         images.push({name,image,bytes})
@@ -145,9 +144,10 @@ export function readTalkAttachments(base,project,list,participants){
   return {texts,images}
 }
 
-// Only the CLI receiving the images gets copies, inside its own disposable Talk folder.
-export function talkImagePaths(images,name,dir){
-  if(!images?.length||name!==imageProvider)return
+// Every participant gets copies inside its own disposable Talk folder and opens them with its file tools.
+// Codex also receives them as --image.
+export function talkImagePaths(images,dir){
+  if(!images?.length)return
   const dest=directory(fs.realpathSync(dir),true)
   for(const image of images)fs.writeFileSync(join(dest,image.name),image.bytes,{flag:'wx',mode:0o600})
   return imagePaths(images,dir)

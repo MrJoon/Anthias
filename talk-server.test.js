@@ -695,7 +695,7 @@ test('토의 첨부 텍스트 합계가 120,000자를 넘거나 파일을 읽을
   for(const {prompt} of s.calls())assert.ok(prompt.includes('a'.repeat(60000))&&prompt.includes('b'.repeat(60000)))
 })
 
-test('토의 이미지는 Codex 호출에만 넣고 원격 기록과 웹훅에 첨부 본문과 경로를 남기지 않는다',unix,async t=>{
+test('토의 이미지는 모든 참여 AI의 폴더에 넣고 Codex에는 --image로도 주며, 원격 기록과 웹훅에 첨부 본문과 경로를 남기지 않는다',unix,async t=>{
   const s=await server(t),kinds=await senders(s),[direct]=kinds['Slack 바로 실행']
   await s.request('/slack',{action:'notifications',projectId:'default',enabled:true,events:{complete:true,failed:true,approval:true,quota:false,server:false,'talk-round':true,'talk-done':true}})
   const attachments=[await s.attach('정보.txt','PRIVATE-BODY',direct),await s.attach('사진.png',png,direct)]
@@ -714,13 +714,10 @@ test('토의 이미지는 Codex 호출에만 넣고 원격 기록과 웹훅에 �
   const calls=s.calls()
   assert.equal(calls.length,7)
   for(const {name,files,args,prompt} of calls){
-    if(name==='codex'){
-      assert.match(args,/--image .*anthias-talk-\w+\/anthias-uploads\/사진\.png/)
-      assert.equal(files,'anthias-uploads,')
-    }else{
-      assert.doesNotMatch(args,/--image/)
-      assert.equal(files,'')
-    }
+    assert.equal(files,'anthias-uploads,')
+    assert.match(prompt,/첨부 이미지 · 아래 파일만 파일 읽기 도구로 열어 보고[\s\S]*anthias-talk-\w+\/anthias-uploads\/사진\.png/)
+    if(name==='codex')assert.match(args,/--image .*anthias-talk-\w+\/anthias-uploads\/사진\.png/)
+    else assert.doesNotMatch(args,/--image/)
     assert.match(prompt,/PRIVATE-BODY/)
   }
   assert.deepEqual(s.leftovers(),[])
@@ -742,9 +739,10 @@ test('토의 이미지는 Codex 호출에만 넣고 원격 기록과 웹훅에 �
   assert.equal(owner.remote,false)
   assert.ok(s.calls().every(c=>c.prompt.includes('OWNER-NOTES')))
   await s.request('/routing',{auto:true,fallback:true,excluded:['Codex'],remoteExcluded:[],queueExcluded:[]})
-  const refused=await s.post({session:'소유자',talkStyle:'critique',attachments:[await s.attach('이미지.png',png)]},409)
-  assert.equal(refused.error,'talk_attachment')
-  assert.match(refused.reason,/Codex/)
-  assert.doesNotMatch(translate(refused.reason),/[가-힣]/)
-  assert.deepEqual(s.calls(),[])
+  // Without Codex the image still reaches the others as a file in their folder.
+  s.calls()
+  const other=await s.work({session:'소유자',talkStyle:'critique',attachments:[await s.attach('이미지.png',png,s.owner.secret)]},s.owner.secret)
+  assert.equal(other.status,'완료',JSON.stringify(other))
+  const seen=s.calls()
+  assert.ok(seen.length>0&&seen.every(c=>c.name!=='codex'&&c.files==='anthias-uploads,'&&!/--image/.test(c.args)&&/이미지\.png/.test(c.prompt)))
 })

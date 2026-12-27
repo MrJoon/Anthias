@@ -322,7 +322,7 @@ The **Talk** button next to the message box switches Talk on, and pressing it ag
 [Files attached](#attach-files-and-photos-to-a-message) in the message box go to the Talk. Long pasted text becomes a file, so you can paste content from elsewhere and type only a short topic. Adversarial reviews work the same way.
 
 - **Text** — The content of UTF-8 text files reaches every participating AI in full, in every round and in the consensus summary. The limit is 10 files and **120,000 characters** in total. Anything over the limit is refused with the reason, not cut short.
-- **Images** — Only PNG and JPEG, and **only Codex** receives them. The other AIs are told just the image's name. A Talk without Codex cannot take images.
+- **Images** — Only PNG and JPEG. Each participant gets a copy in its own temporary folder and opens it with its file tools; Codex also receives it as an image option. The copies are deleted when the Talk ends.
 - **Not accepted** — PDF, Word, Excel, PowerPoint, Hangul documents, archives, GIF, WebP and similar files are refused with the reason. Topics starting with `@uploads` and designs cannot be sent either.
 - **Instructions inside the material** — The AIs are told not to follow them.
 - **What is kept** — Task records, session memory and the screens of other devices show only file names, and the original content is not saved. If an AI repeats a whole line of an attachment word for word, it is replaced with `[첨부 자료]` (attached material). Partial quotes and what an AI says in its own words stay in its statement, and other devices that can see task results see them too. The stored copies are deleted once the Talk starts, so attach the files again for another Talk.

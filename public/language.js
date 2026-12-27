@@ -499,7 +499,6 @@ Object.assign(en,{
   '디자인 시안은 토의에 보낼 수 없습니다. 시안을 빼고 다시 보내세요.':'A design cannot be sent to a Talk. Remove the design and send again.',
   '토의에 첨부한 텍스트는 합계 120,000자까지 보낼 수 있습니다. 분량을 줄여 다시 요청하세요.':'Text attached to a Talk can have up to 120,000 characters in total. Shorten it and try again.',
   '토의에는 PNG 또는 JPEG 이미지만 첨부할 수 있습니다.':'Only PNG or JPEG images can be attached to a Talk.',
-  '토의에서 이미지를 받을 수 있는 Codex가 참여하지 않습니다. 이미지를 빼거나 참여 AI를 확인하세요.':'Codex, the only AI that can receive images in a Talk, is not taking part. Remove the images or check the participants.',
   '첨부한 이미지를 읽을 수 없습니다. PNG 또는 JPEG 파일을 확인하세요.':'The attached image could not be read. Check that it is a PNG or JPEG file.',
   '토의에서 읽을 수 없는 첨부입니다. UTF-8 텍스트 또는 PNG·JPEG 이미지를 첨부하세요.':'A Talk cannot read this attachment. Attach UTF-8 text or a PNG or JPEG image.',
   '첨부한 텍스트를 읽을 수 없습니다. 내용이 있는 UTF-8 텍스트 파일을 첨부하세요.':'The attached text could not be read. Attach a UTF-8 text file that is not empty.',
