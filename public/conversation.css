@@ -106,6 +106,18 @@ header b img{width:28px;height:28px}
 #dock #compose:has(#talkStart:not([hidden])){padding-left:108px}
 #dock footer #talkStart{position:absolute;left:52px;bottom:max(21px,calc(var(--bottom) + 1px));display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--glass);box-shadow:var(--rim);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
 #talkStart span{display:none}
+#talkTools{display:contents}
+#dock footer #talkStart[aria-pressed=true]{background:var(--bubble);color:#fff}
+#dock footer #talkLevelPick{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:auto;max-width:104px;height:46px;padding:0 24px 0 12px;border-radius:999px;color:var(--ink);background:linear-gradient(45deg,transparent 50%,var(--quiet) 50%) right 14px center/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,var(--quiet) 50%) right 9px center/5px 5px no-repeat,var(--mist);font-size:14px;text-overflow:ellipsis}
+.talk-info{margin:0 0 6px 56px;max-height:4.4em;overflow:auto;overscroll-behavior:contain;font-size:13px;line-height:1.45;color:var(--quiet);overflow-wrap:anywhere}
+.talk-info b{font-size:inherit;font-weight:600;letter-spacing:0;color:var(--ink)}
+.talk-info .talk-blocked{color:var(--warn-text)}
+.talk-info button{min-height:44px;margin-left:6px;padding:4px 10px;background:none;color:var(--brand);font-size:13px}
+@media(min-width:761px){
+ #dock footer #talkLevelPick{position:absolute;left:104px;bottom:max(21px,calc(var(--bottom) + 1px));width:94px}
+ #dock #compose:has(#talkLevelPick:not([hidden])){padding-left:206px}
+ #dock #compose:has(#talkLevelPick:not([hidden])) textarea{padding-right:108px}
+}
 #dock footer :is(#startWork,#cd-chat-submit){grid-area:1/2;position:relative;width:34px;height:34px;margin:7px;border-radius:50%;font-size:0;min-width:34px;display:grid;place-items:center;background:var(--bubble);color:white}
 #dock footer :is(#startWork,#cd-chat-submit)::before{content:"↑";font:600 21px/1 system-ui}
 #sheetShade{position:fixed;inset:0;width:100%;height:100%;background:#0004;border-radius:0;z-index:39}
@@ -261,9 +273,13 @@ body:has(#login:not([hidden])) header{visibility:hidden}
  #dock footer #attachFile{width:44px;height:44px;bottom:calc(var(--bottom) + 1px)}
  #dock footer #activeModel{display:inline-block;grid-area:1/1/2/3;justify-self:start;margin:0;min-height:44px;padding:3px 10px;border-radius:999px;background:var(--mist);font-size:12px;max-width:100%}
  #dock #compose:has(#talkStart:not([hidden])){padding-left:52px}
- #dock footer #talkStart{position:static;grid-area:1/1/2/3;justify-self:end;display:inline-flex;align-items:center;gap:6px;width:auto;height:auto;min-height:44px;padding:3px 12px;border-radius:999px;background:var(--mist);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-size:12px}
+ #talkTools{grid-area:1/1/2/3;justify-self:end;display:flex;align-items:center;gap:6px;min-width:0;max-width:calc(100% - 50px)}
+ #dock footer #talkStart{position:static;flex:none;display:inline-flex;align-items:center;gap:6px;width:auto;height:auto;min-height:44px;padding:3px 12px;border-radius:999px;background:var(--mist);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-size:12px}
  #talkStart span{display:inline}
  #dock #compose:has(#talkStart:not([hidden])) #activeModel{max-width:calc(100% - 96px)}
+ #dock #compose:has(#talkLevelPick:not([hidden])) #activeModel{max-width:max(44px,calc(100% - 192px))}
+ #dock footer #talkLevelPick{order:-1;flex:0 1 auto;min-width:0;height:44px;font-size:16px}
+ .talk-info{margin-left:0}
  #quickOptions{position:fixed;bottom:0;left:0;width:100%;max-height:80%;padding:0 18px var(--bottom);border-radius:28px 28px 0 0}
  #quickOptions .option-title{touch-action:none;user-select:none;height:66px;padding-top:9px}
  .option-title::before{content:"";width:36px;height:5px;background:var(--line);border-radius:5px;position:absolute;top:6px;left:calc(50% - 18px)}
@@ -296,7 +312,7 @@ body:has(#login:not([hidden])) header{visibility:hidden}
 #quickOptions .x-tool-btn{color:var(--brand);background:var(--mist);border:0}
 #quickOptions .x-meter{accent-color:var(--brand)}
 @media(max-width:760px){
- #compose:has(#quickOptions:not([hidden])) :is(#attachFile,#activeModel,#talkStart){visibility:hidden}
+ #compose:has(#quickOptions:not([hidden])) :is(#attachFile,#activeModel,#talkTools){visibility:hidden}
  #quickOptions .x-meta-row{justify-content:flex-end}
  #rail .thread{min-height:66px}
 }
@@ -947,11 +963,9 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 .talk-choices{display:flex;flex-wrap:wrap;gap:8px;min-width:0;margin:0;padding:0;border:0}
 .talk-choices legend,.talk-topic>span{padding:0;margin-bottom:6px;font-size:13px;font-weight:600;color:var(--quiet)}
 .talk-choices label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:2px 8px;flex:1 1 90px;min-height:44px;box-sizing:border-box;padding:8px 12px;border:1px solid var(--line);border-radius:12px;font-size:15px;color:var(--ink);cursor:pointer}
-.talk-choices[data-choice=talkStyle] label{flex-basis:190px;align-content:start}
 .talk-choices label:has(input:checked){border-color:var(--brand);background:var(--pill)}
 .talk-choices label:focus-within{outline:2px solid var(--brand);outline-offset:1px}
 .talk-choices input{width:16px;height:16px;margin:0;accent-color:var(--brand)}
-.talk-choices small{grid-column:2;font-size:12px;line-height:1.45;letter-spacing:0;text-transform:none;color:var(--quiet)}
 .talk-topic{display:grid}
 .talk-topic textarea{height:auto;min-height:76px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-size:16px;background:var(--mist);color:var(--ink)}
 .talk-dialog :is(.talk-level-note,.talk-quiet){font-size:12px;line-height:1.5;color:var(--quiet)}

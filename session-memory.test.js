@@ -150,3 +150,40 @@ test('구간 필드 없는 저장 파일은 조회만으로 바뀌지 않으며 
   mem.recordTurn({...scope,prompt:'메뉴 디자인',reply:'도안'})
   assert.match(createSessionMemory(file).get('p','s').segments[0].summary,/쿠키 삭제/)
 })
+
+const AGREED='합의: 포트폴리오를 먼저 정리한다.\n합의: 지원 회사는 다섯 곳으로 좁힌다.'
+
+test('토의 바로 다음 요청은 낱말이 겹치지 않아도 합의를 이어받고, 다음 토의와 그 뒤 대화는 기존 규칙으로 판정한다',t=>{
+  const {mem}=fixture(t),next='이력서 문구를 다듬어 줘'
+  mem.recordTurn({...scope,prompt:'취업',reply:AGREED,agents:['Codex','Grok'],mode:'Talk'})
+  for(const options of [{chat:true,mode:'Codex'},{chat:false,mode:'Auto'}]){
+    const {text,decision}=mem.buildContext('p','s',next,options)
+    assert.equal(decision,'normal')
+    assert.match(text,/포트폴리오를 먼저 정리한다/)
+    assert.match(text,/지원 회사는 다섯 곳으로 좁힌다/)
+  }
+  assert.equal(mem.buildContext('p','s',next,{chat:true,mode:'Talk'}).decision,'new-topic')
+  for(const prompt of ['방금 결론을 다시 따져 보자','포트폴리오 순서를 정하자'])
+    assert.match(mem.buildContext('p','s',prompt,{chat:true,mode:'Talk'}).text,/지원 회사는 다섯 곳으로 좁힌다/,prompt)
+  // Another session, project or remote scope gets nothing.
+  for(const [project,session,remote] of [['p','다른 대화',false],['다른 프로젝트','s',false],['p','s',true]])
+    assert.equal(mem.buildContext(project,session,next,{chat:true,mode:'Codex',remote}).text,'')
+  // Recording judges the same way, so the topic stays open. Once a chat turn follows, a new topic is one again.
+  assert.deepEqual(mem.recordTurn({...scope,prompt:next,reply:'네',mode:'Codex'}).segments,[])
+  assert.equal(mem.buildContext('p','s','주말 여행',{chat:true,mode:'Codex'}).decision,'new-topic')
+})
+
+test('첨부는 이름만 대화 차례에 남아 재시작 뒤에도 보이고 목표와 주제 판정에는 쓰이지 않는다',t=>{
+  const {mem,file}=fixture(t)
+  mem.recordTurn({...scope,prompt:'취업',reply:AGREED,mode:'Talk',attachments:['이력서 초안.txt',{name:'본문'},'','가'.repeat(200)+'.txt']})
+  const plain=mem.recordTurn({...scope,prompt:'취업 준비',reply:'네',mode:'Codex'})
+  assert.equal(plain.goal,'취업')
+  assert.equal('attachments' in plain.turns[1],false)
+  const reloaded=createSessionMemory(file),[turn]=reloaded.get('p','s').turns
+  assert.equal(turn.prompt,'취업')
+  assert.equal(turn.attachments.length,2)
+  assert.equal(turn.attachments[0],'이력서 초안.txt')
+  assert.equal(turn.attachments[1].length,80)
+  assert.match(reloaded.renderContext('p','s','취업',{chat:true}),/Q: 취업 \(첨부: 이력서 초안\.txt, 가+…\) → A: 합의: 포트폴리오/)
+  assert.equal(reloaded.buildContext('p','s','초안 검토',{chat:true}).decision,'new-topic')
+})

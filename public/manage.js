@@ -281,6 +281,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
       const update=async(action,value,name)=>{
         await send('thread',{thread:{session,action,value,name}})
         box.close()
+        if(['rename','delete'].includes(action))window.dispatchEvent(new window.CustomEvent('anthias:thread-changed',{detail:{from:session,to:name}}))
         if($('#session').value===session&&['rename','delete','archived'].includes(action)){
           $('#session').value=name||'새 대화 · '+Date.now()
           $('#session').dispatchEvent(new window.Event('change'))

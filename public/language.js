@@ -477,9 +477,6 @@ Object.assign(en,{
   '합의 정리 단계에 들어가 의견을 보탤 수 없습니다.':'The consensus summary has started, so you can no longer add to this Talk.',
   '토의에 보탤 내용을 입력하세요.':'Enter what you want to add to the Talk.',
   '토의 의견은 1500자 이내로 입력하세요.':'Keep a message to the Talk within 1,500 characters.',
-  '방식':'Style',
-  '자유 토의':'Open discussion',
-  '여러 AI가 의견을 주고받은 뒤 합의를 정리합니다.':'Several AIs exchange views, then one sums up the consensus.',
   '이 대화의 앞 답변을 비판하고 고쳐 씁니다.':'Challenges the previous answer in this conversation and revises it.',
   '수준':'Level',
   '가볍게':'Light',
@@ -487,12 +484,26 @@ Object.assign(en,{
   '수준이 높을수록 상위 모델과 강한 추론을 쓰고 사용량이 늘어납니다.':'Higher levels use stronger models and more reasoning, and more of your quota.',
   '주제':'Topic',
   '집중해서 볼 점 (선택)':'What to focus on (optional)',
-  '예: 새 기능 이름을 어떻게 정할까':'Example: What should we call the new feature?',
   '앞 답변의 허점과 빠진 고려를 검토해 줘.':'Review the previous answer for weak points and anything it missed.',
   '주제를 입력하세요.':'Enter a topic.',
   '토의할 주제를 함께 적어 주세요. 예: /토의 새 기능 이름을 어떻게 정할까':'Add a topic after the command. Example: /토의 What should we call the new feature?',
-  '토의에서는 @uploads를 쓸 수 없습니다. 내용을 직접 적어 주세요.':'A Talk cannot use @uploads. Write out the content instead.',
-  '첨부한 파일은 토의에 전달되지 않고 입력창에 남습니다.':'Attached files are not sent to the Talk and stay in the message box.',
+  '토의에서는 @uploads를 쓸 수 없습니다. 내용을 직접 적거나 파일로 첨부해 주세요.':'A Talk cannot use @uploads. Write out the content or attach it as a file instead.',
+  '첨부한 파일도 함께 보냅니다.':'The attached files are sent along.',
+  '켜 두면 보내는 글로 여러 AI가 토의합니다':'While this is on, several AIs discuss what you send',
+  '토의 수준':'Talk level',
+  '토의할 내용':'What to discuss',
+  '토의가 끝났습니다. 지금 보내면 새 토의를 시작합니다.':'The Talk has ended. Sending this now starts a new Talk.',
+  '진행 중인 토의가 끝난 뒤부터 일반 대화로 보냅니다.':'Messages go to the normal chat again once the running Talk ends.',
+  '진행 중인 토의에는 파일을 보탤 수 없습니다. 파일을 빼고 보내거나 토의가 끝난 뒤 보내세요.':'Files cannot be added to a running Talk. Remove them, or send them after the Talk ends.',
+  '보내지 않았습니다. 입력한 글과 첨부는 그대로 있습니다.':'Nothing was sent. Your text and files are still here.',
+  '디자인 시안은 토의에 보낼 수 없습니다. 시안을 빼고 다시 보내세요.':'A design cannot be sent to a Talk. Remove the design and send again.',
+  '토의에 첨부한 텍스트는 합계 120,000자까지 보낼 수 있습니다. 분량을 줄여 다시 요청하세요.':'Text attached to a Talk can have up to 120,000 characters in total. Shorten it and try again.',
+  '토의에는 PNG 또는 JPEG 이미지만 첨부할 수 있습니다.':'Only PNG or JPEG images can be attached to a Talk.',
+  '토의에서 이미지를 받을 수 있는 Codex가 참여하지 않습니다. 이미지를 빼거나 참여 AI를 확인하세요.':'Codex, the only AI that can receive images in a Talk, is not taking part. Remove the images or check the participants.',
+  '첨부한 이미지를 읽을 수 없습니다. PNG 또는 JPEG 파일을 확인하세요.':'The attached image could not be read. Check that it is a PNG or JPEG file.',
+  '토의에서 읽을 수 없는 첨부입니다. UTF-8 텍스트 또는 PNG·JPEG 이미지를 첨부하세요.':'A Talk cannot read this attachment. Attach UTF-8 text or a PNG or JPEG image.',
+  '첨부한 텍스트를 읽을 수 없습니다. 내용이 있는 UTF-8 텍스트 파일을 첨부하세요.':'The attached text could not be read. Attach a UTF-8 text file that is not empty.',
+  '토의 자료를 읽을 수 없습니다. 파일을 다시 첨부하세요.':'The material for the Talk could not be read. Attach the files again.',
   '참여할 AI를 확인하고 있습니다…':'Checking which AIs can take part…',
   '참여할 AI를 확인하지 못했습니다.':'Could not check which AIs can take part.',
   '참여 AI':'Participants',
@@ -511,7 +522,7 @@ Object.assign(en,{
   'AI가 1개라 비판과 수정 답변을 모두 맡습니다.':'With only one AI, it writes both the critique and the revised answer.',
   '이 대화에 검토할 답변이 없습니다. 대화나 토의, 작업 답변을 받은 뒤 다시 시작하세요.':'This conversation has no answer to review. Get an answer from a chat, Talk or task first, then try again.',
   '지금 참여할 수 있는 AI가 없습니다.':'No AI can take part right now.',
-  '참여할 AI가 2개보다 적어 자유 토의를 시작할 수 없습니다. 적대적 검토를 선택해 보세요.':'Fewer than two AIs can take part, so an open discussion cannot start. Try an adversarial review instead.',
+  '참여할 AI가 2개보다 적어 토의를 시작할 수 없습니다. 토의를 끄고 보내거나 /검토를 써 보세요.':'Fewer than two AIs can take part, so the Talk cannot start. Turn Talk off to send this, or try /검토 for an adversarial review.',
   '차례가 되면 시작하며, 참여할 AI는 그때 다시 확인합니다.':'It starts when its turn comes, and checks then which AIs can take part.',
   '승인된 뒤에 시작하며, 참여할 AI는 그때 다시 확인합니다.':'It starts once approved, and checks then which AIs can take part.'
 })
@@ -621,8 +632,6 @@ export function translate(value){
   if((m=/^(?:([\s\S]+) · )?토의 도중 (?:(\S+) 1개만 남아|모든 AI가 빠져) 합의를 정리하지 않았습니다\.(?: 빠진 AI: ([^(),]+\([^()]*\)(?:, [^(),]+\([^()]*\))*))?$/.exec(value)))
     return (m[1]?translate(m[1])+' · ':'')+(m[2]?`Only ${m[2]} was left during the Talk`:'Every AI left during the Talk')+', so no consensus was summed up.'+missingAIs(m[3])
   if((m=/^(\d+)라운드$/.exec(value)))return 'Round '+m[1]
-  if((m=/^최대 (\d+)라운드까지 이야기하고, 모두 동의하면 일찍 끝냅니다\.$/.exec(value)))return `Runs up to ${m[1]} ${m[1]==='1'?'round':'rounds'} and ends early once everyone agrees.`
-  if((m=/^AI마다 최대 (\d+)번 호출합니다\.$/.exec(value)))return `Calls each AI up to ${m[1]} ${m[1]==='1'?'time':'times'}.`
   if((m=/^(\S+)에서 고를 수 없는 (모델|추론 강도)입니다\.$/.exec(value)))return `This ${m[2]==='모델'?'model':'effort level'} is not available for ${m[1]}.`
   if((m=/^레인 (\d+)$/.exec(value)))return 'Lane '+m[1]
   if((m=/^변경 파일 (\d+)개$/.exec(value)))return m[1]==='1'?'1 changed file':m[1]+' changed files'

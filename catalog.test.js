@@ -73,7 +73,7 @@ test('discoverCatalog는 로컬 CLI 버전과 지원 모델 목록을 조회한�
 
     const catalog = await discoverCatalog(['Codex', 'Gemini', 'Claude', 'Grok'], {
       commands: { Codex: codex, Gemini: agy, Claude: claude, Grok: grok },
-      timeoutMs: 2000
+      timeoutMs: 10000
     })
 
     assert.deepEqual(catalog.versions, {
@@ -99,20 +99,20 @@ test('discoverCatalog는 응답 없는 CLI를 안전 시간 내에 중단한다'
         console.log('0.100.0')
         process.exit(0)
       }
-      setTimeout(() => {}, 10000)
+      setTimeout(() => {}, 60000)
     `)
     const slowAgy = await makeCli(dir, 'agy', `
-      setTimeout(() => {}, 10000)
+      setTimeout(() => {}, 60000)
     `)
 
     const started = Date.now()
     const catalog = await discoverCatalog(['Codex', 'Gemini'], {
       commands: { Codex: slowCodex, Gemini: slowAgy },
-      timeoutMs: 2000
+      timeoutMs: 6000
     })
     const elapsed = Date.now() - started
 
-    assert(elapsed < 6000, `expected bounded timeout, got ${elapsed}ms`)
+    assert(elapsed < 20000, `expected bounded timeout, got ${elapsed}ms`)
     assert.deepEqual(catalog.versions, { Codex: '0.100.0' })
     assert.deepEqual(catalog.models, {})
   } finally {

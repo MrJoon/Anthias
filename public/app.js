@@ -1794,8 +1794,8 @@ async function post(path,body,onError,resend=false,{accepted,lost}={}){
         }
         const refusal=body.mode==='Talk'&&talkRefusal(answer)
         if(refusal){
-          setLimitNotice({...refusal,projectId:original.projectId||context?.projectId,prompt:original.prompt,body:original})
-          onError?.(answer)
+          if(onError)onError(answer)
+          else setLimitNotice({...refusal,projectId:original.projectId||context?.projectId,prompt:original.prompt,body:original})
           return false
         }
       }
@@ -1859,19 +1859,30 @@ async function rerunWithoutReserve(job){
   if(!context||context.projectId!==targetProject||!canSubmitJobs(context)||isRerunBlocked(context,job))return false
   return post('/jobs',rerunWithoutReservePayload(context,job))
 }
-// Starts a Talk from the conversation screen. With `work` the task options of the message box apply too.
-function startTalk({prompt,session,projectId,talkStyle,talkLevel,work},{accepted,refused}){
-  if(!canSubmitJobs(context)||context.projectId!==projectId)return refused({})
+// Starts a Talk from the conversation screen with the attached files. With `work` the task options of the
+// message box apply too. `refused` gets the reason, if there is one.
+async function startTalk({prompt,session,projectId,talkStyle,talkLevel,work},{accepted,refused}){
+  const ready=()=>canSubmitJobs(context)&&context.projectId===projectId
+  if(!ready())return refused({})
+  if(attached(projectId))return refused({reason:'디자인 시안은 토의에 보낼 수 없습니다. 시안을 빼고 다시 보내세요.'})
+  const attachments=await attachmentIds(session)
+  // A file that could not be attached is named next to it.
+  if(!attachments||!ready())return refused({})
+  // post() drops a request made while another one is on its way.
+  if(sending)return refused({reason:'다른 요청을 처리하고 있습니다. 잠시 후 다시 시도하세요.'})
   const queue=work&&!context.remote&&!!$('#queue')?.checked
-  return post('/jobs',{prompt,mode:'Talk',talkStyle,talkLevel,projectId,session,
+  const sent=await post('/jobs',{prompt,mode:'Talk',talkStyle,talkLevel,projectId,session,
+    ...(attachments.length?{attachments}:{}),
     ...(queue?{queue,when:Date.parse($('#when')?.value)||0}:{}),
     ...(work?{tokens:Number($('#tokens').value),usd:Number($('#usd').value)}:{})},refused,false,{accepted(){
     accepted()
     if(queue&&$('#when'))$('#when').value=''
-    // Attached files stay for the next message, as a Talk cannot take them.
-    $('#compose').dispatchEvent(new window.CustomEvent('anthias:submitted',{detail:{session,projectId,prompt,attachments:[]}}))
+    $('#compose').dispatchEvent(new window.CustomEvent('anthias:submitted',{detail:{session,projectId,prompt,attachments}}))
     preview()
   }})
+  // The next message joins this Talk only once the page knows that it runs.
+  if(sent)await refresh(true)
+  return sent
 }
 // Adds the user's message to a running Talk or stops it. `refused` gets the reason, if there is one.
 function controlTalk(payload,{accepted,refused}){

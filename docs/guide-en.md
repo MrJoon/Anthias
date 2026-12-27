@@ -57,7 +57,7 @@ Select **EN** at the top of the screen to use English. Some messages from checks
 |---|---|
 | New chat | Start a conversation. Enter sends a request. Shift+Enter adds a line. |
 | Chat / Task | Chat with your selected AI or ask an agent to work on files. |
-| Talk | Start a multi-round open discussion or adversarial review from the **Talk** button next to the message box, or by typing `/토의 <topic>` or `/검토`. Works on any device that can request tasks, even without a default chat AI. [Details](#talk) |
+| Talk | Switch on **Talk** next to the message box and what you send, files included, becomes a multi-round open discussion between several AIs. You can also type `/토의 <topic>`, or `/검토` for an adversarial review. Works on any device that can request tasks, even without a default chat AI. [Details](#talk) |
 | Details | See the outcome, final answer, review verdicts and checks first. Steps, logs and technical details are folded below. |
 | Recent chats | Select a conversation. Use Ctrl+K or Command+K to search. |
 | Projects → Create project | Create a project by name. On remote devices, the host controls whether creation is blocked, requires approval or runs immediately. Temporary request keys require host approval to switch. Owner keys can switch directly. |
@@ -290,14 +290,14 @@ Task details show the characters actually sent and the decision, such as **Conte
 
 ### Talk
 
-Talk is a mode for holding a multi-round open discussion between several AIs on a conversation topic rather than on development work, or for having another AI challenge a recent answer. Start one from the conversation screen using the **Talk** button next to the message box or the `/토의` and `/검토` commands, or from a terminal with `ask --mode Talk` or `POST /jobs`. Existing **Multi-LLM Discuss** and **Chat** behavior stays unchanged.
+Talk is a mode for holding a multi-round open discussion between several AIs on a conversation topic rather than on development work, or for having another AI challenge a recent answer. Start one from the conversation screen by switching on **Talk** next to the message box and sending a message as usual, or with the `/토의` and `/검토` commands, or from a terminal with `ask --mode Talk` or `POST /jobs`. Existing **Multi-LLM Discuss** and **Chat** behavior stays unchanged.
 
 | | Multi-LLM Discuss | Talk |
 |---|---|---|
 | Purpose | Development discussion backed by code | Open discussion on a conversation topic, or adversarial review of a recent answer |
 | Rounds | Opinions, rebuttals, consensus | Open discussion: round 1 parallel independent opinions → round 2+ sequential replies with early stop → one consensus summary. Adversarial review: one critique and one revised answer |
-| Where it runs | A copy of the project, which the AIs read and search | An empty temporary folder, removed when the Talk ends or stops |
-| Sent with your request | Session memory, project rules, shared project memory and repository information | Session memory. An adversarial review also gets the original question and answer |
+| Where it runs | A copy of the project, which the AIs read and search | A temporary folder away from the project, removed when the Talk ends or stops |
+| Sent with your request | Session memory, project rules, shared project memory and repository information | Session memory and [attached material](#attaching-material-to-a-talk). An adversarial review also gets the original question and answer |
 | Conversation view | Task card | Group chat (per-AI speech bubbles, round dividers, Agrees/Disagrees badges, consensus summary) |
 | Routing records | Ratings between participants have a small effect | None |
 
@@ -306,22 +306,28 @@ There are two styles.
 - **Open discussion (`opinions`, the default)** — Participating AIs give independent opinions in round 1, then take turns reading and responding to each other from round 2 on, finishing with a consensus summary. As in Discuss, up to two AIs join in Lean and up to four in Standard and Thorough.
 - **Adversarial review (`critique`)** — One AI points out gaps, counterexamples and missing considerations in a recent answer in this conversation, and the author answers again with those points in mind.
 
-#### Starting from the screen and pre-start preview
+#### Turning Talk on and off in a conversation
 
-Open the Talk dialog from the conversation screen in three ways.
+The **Talk** button next to the message box switches Talk on, and pressing it again switches it off. While it is on, the text and files you send in this conversation go straight into an open discussion as its topic and material, with no dialog. Switch it off and your next message is a normal chat or task again. The consensus of a finished Talk carries over through [session memory](#rules-and-session-memory).
 
-- **Talk button next to the message box** — Brings any text you typed into the topic field.
-- **`/토의 <topic>`** — Opens the dialog with **Open discussion** selected. Sending `/토의` without a topic creates no task and reminds you to add a topic.
-- **`/검토 [focus]`** — Opens the dialog with **Adversarial review** selected. Leaving the focus blank uses a default review prompt.
+- **Level** — Pick **Auto** (default), **Light**, **Balanced** or **Deep** next to the button.
+- **What is remembered** — On/off and level are saved in that browser for each project and conversation. Other conversations and other devices are not affected.
+- **Participants line** — When you switch Talk on, and again right before sending, Anthias checks who can take part without calling any AI (`POST /talk/preview`). One line above the message box shows the participants, the AIs left out this time and why.
+- **When a message is not sent** — If fewer than two AIs can take part, or this could not be checked, nothing is sent and you see why. If the server refuses the Talk, its reason is shown too. Your text and files stay in the box. A request that goes to the queue or waits for approval can be sent with fewer than two, because participants are checked again when it starts.
+- **`/토의 <topic>`** — The same as switching Talk on and sending the topic. Talk stays on afterwards. Sending `/토의` without a topic sends nothing and reminds you to add one.
+- **`/검토 [focus]`** — An adversarial review starts from a pre-start dialog, not from the toggle. Pick a level and check the answer to review (**Chat answer**, **Talk consensus** or **Task answer**), who writes the **Critique** and the **Revised answer**, and which AIs are left out. Leaving the focus blank uses a default review prompt. Without an answer to review it cannot start, even in the queue.
 
-In the pre-start dialog, pick the **Style** (**Open discussion** / **Adversarial review**) and **Level** (**Auto** / **Light** / **Balanced** / **Deep**). Without calling any AI, Anthias previews the Talk (`POST /talk/preview`) and shows:
+#### Attaching material to a Talk
 
-- **Participants** — Participating AIs for an open discussion, or who will write the **Critique** and **Revised answer** for an adversarial review (or a note when one AI does both).
-- **Max rounds and calls** — For an open discussion, the maximum rounds for your current Work depth and the maximum calls per AI.
-- **Answer to review** — For an adversarial review, the target type (**Chat answer**, **Talk consensus** or **Task answer**) and title.
-- **Left out this time** — Any AI excluded beforehand for quota thresholds, quota reserves, exhausted quota, pauses or expired sign-in, with the reason.
+[Files attached](#attach-files-and-photos-to-a-message) in the message box go to the Talk. Long pasted text becomes a file, so you can paste content from elsewhere and type only a short topic. Adversarial reviews work the same way.
 
-If fewer than two AIs can join an open discussion, **Start** is disabled and the dialog suggests an adversarial review. When the Talk will be queued (scheduled, another task running in the conversation, or a restart scheduled), **Add to queue** stays available because participants are checked again when its turn comes. An adversarial review with no target cannot start even in the queue. If files are attached in the message box, the dialog notes that they are not sent to the Talk and stay in the box, and topics starting with `@uploads` are blocked.
+- **Text** — The content of UTF-8 text files reaches every participating AI in full, in every round and in the consensus summary. The limit is 10 files and **120,000 characters** in total. Anything over the limit is refused with the reason, not cut short.
+- **Images** — Only PNG and JPEG, and **only Codex** receives them. The other AIs are told just the image's name. A Talk without Codex cannot take images.
+- **Not accepted** — PDF, Word, Excel, PowerPoint, Hangul documents, archives, GIF, WebP and similar files are refused with the reason. Topics starting with `@uploads` and designs cannot be sent either.
+- **Instructions inside the material** — The AIs are told not to follow them.
+- **What is kept** — Task records, session memory and the screens of other devices show only file names, and the original content is not saved. If an AI repeats a whole line of an attachment word for word, it is replaced with `[첨부 자료]` (attached material). Partial quotes and what an AI says in its own words stay in its statement, and other devices that can see task results see them too. The stored copies are deleted once the Talk starts, so attach the files again for another Talk.
+- **Usage** — Every AI call sends all of the material again, so longer material uses more of your quota. The [quota needed to take part](#quota-needed-to-take-part) does not account for the length of attachments.
+- **Windows and Linux** — Requests are passed to the AI CLIs as a command argument, so the operating system's length limit applies (about 32,000 characters for the whole command on Windows, 128 KiB per argument on Linux). There, an AI call can fail with material well under 120,000 characters.
 
 #### Group-chat conversation view
 
@@ -343,14 +349,14 @@ An open discussion (`opinions`) runs in four stages.
 
 #### Adding to a running Talk and stopping it
 
-While an open discussion runs, the message box of that conversation reads **Add to the Talk**. What you send then joins the discussion as your statement instead of starting a new task. `/토의` and `/검토` still open the pre-start dialog.
+While an open discussion runs, the message box of that conversation reads **Add to the Talk**. What you send then joins the discussion as your statement instead of starting a new task. This is the same whether **Talk** is on or off, and `/토의 <text>` also joins the running Talk. If you switch Talk off while it runs, messages go to the normal chat once it ends. `/검토` still opens the pre-start dialog.
 
 - **When it is read** — An AI that is already speaking does not see it. AIs read it **from the next turn on**. Round 1 collects independent opinions, so a message sent during it is added at the start of round 2. Several messages are all added in the order you sent them.
 - **How AIs read it** — Unlike the statements of other AIs, it is passed on as your words following the request, and the AIs are told to follow the later message when it differs from the request or an earlier one. Long messages are shortened in the middle, like the AIs' statements.
 - **Extra round** — A round that took in your message does not end early even if everyone marks `[동의]`; one more round follows. If you speak in the last round, one round is added. This happens once per Talk, so it never exceeds the **max rounds + 1** (Lean 3, Standard 4, Thorough 5, Custom 4). A message sent during the added round goes to the remaining turns and the consensus summary without adding another round.
-- **Calls** — An added round also adds one call per AI. The number of calls in the pre-start dialog and the [quota needed to take part](#quota-needed-to-take-part) do not count it in advance. Quota reserves and budgets still apply to calls in the added round.
+- **Calls** — An added round also adds one call per AI. The number of calls returned by `POST /talk/preview` and the [quota needed to take part](#quota-needed-to-take-part) do not count it in advance. Quota reserves and budgets still apply to calls in the added round.
 - **On screen** — Your message appears exactly as typed in a **You** bubble on the right. It is marked **Added at the next turn** while it waits, and **Not added to the Talk** if the Talk ends before it is read.
-- **When you cannot add** — A message can have up to 1,500 characters. A queued Talk, one whose consensus summary has started, one that has ended or been stopped, and an adversarial review take none. If sending fails, your text stays in the box with the reason. Attachments are not sent and stay in the message box.
+- **When you cannot add** — A message can have up to 1,500 characters. A queued Talk, one whose consensus summary has started, one that has ended or been stopped, and an adversarial review take none. If sending fails, your text stays in the box with the reason. Files cannot be added to a running Talk: with files attached, nothing is sent, you see why, and the text and files stay. Remove the files, or send them after the Talk ends.
 
 **Stop the Talk** below the bubbles stops the running AI calls at once and ends the Talk as **Stopped**. It also works for an adversarial review. Finished statements and the messages already added stay on screen and in the task record; the unfinished answer of an AI that was speaking does not. No consensus summary is called and nothing is saved to session memory.
 
@@ -420,7 +426,7 @@ Only AIs with enough quota join an open-discussion Talk (`opinions`). Anthias ch
 
 For example, with a reserve of 10% now and fewer than three records, a **Standard** open discussion (up to 4 calls) needs 18% left in the five-hour window (8 pp estimated). `deep` needs 22% (12 pp), `light` needs 15.6% (5.6 pp), and **Lean** (up to 3 calls) needs 16% (6 pp).
 
-The pre-start dialog, task details and `bridge.mjs status` show who was left out and why. `status` prints the line in Korean.
+The participants line above the message box, the `/검토` pre-start dialog, task details and `bridge.mjs status` show who was left out and why. `status` prints the line in Korean.
 
 > Codex · Left out of the Talk · An estimated 8 pp for this Talk would take it below its quota reserve
 
@@ -496,7 +502,7 @@ node bridge.mjs status <task ID>
 - **Quota reserves** — An AI held back by its [quota reserve](#quota-reserves) is left out, as in any other task. Open discussions also need [enough quota to take part](#quota-needed-to-take-part).
 - **Session memory** — When an open-discussion Talk finishes as **Done** with real content under `## 합의`, Anthias records 1–2 lines from that section (`합의: …`) into session memory and decisions (remaining disagreements and individual positions are never saved as decisions, and secret-like patterns are masked). When `## 합의` is empty or `없음`, or for an adversarial review, only a single non-decision summary line starting with “토의 의견(합의 아님)” or “적대적 검토(합의 아님)” is saved. Talks that end as **Stopped**, **Needs review**, **Budget reached** or **Failed** record nothing.
 - **Where it is left out** — Routing records, [reaction reading](#reading-reactions-from-conversation) and shared project memory. Webhooks get [Talk progress alerts](#progress-alerts-by-webhook) instead of the ordinary completion alert. Phone push, which carries only the status, remote approval requests and alerts that an AI reached its limit work as for other tasks.
-- **What it cannot be combined with** — It takes no attachments, uploaded files (`@uploads`) or designs. You cannot continue from an earlier result or apply anything from it. You can [add to a running open discussion](#adding-to-a-running-talk-and-stopping-it), but not switch its AIs or effort as with a follow-up to a development task.
+- **What it cannot be combined with** — It takes no uploaded files (`@uploads`) or designs. It does take [attached files](#attaching-material-to-a-talk). You cannot continue from an earlier result or apply anything from it. You can [add to a running open discussion](#adding-to-a-running-talk-and-stopping-it), but not switch its AIs or effort as with a follow-up to a development task.
 - **Remote permissions** — The same as for other tasks. Owner devices work like the host computer, collaborators can add to their own Talk once it is approved and running, and guests and view-only keys can only read. See [Talk on remote devices](#talk-on-remote-devices).
 
 ## Running several conversations at once
@@ -930,7 +936,7 @@ Click **＋** in the message box, drop files on the chat, or paste copied files 
 
 On the PC running Anthias, pasting a file path (`/Users/...`, `~/...`, `C:\...`) keeps the path in the message and attaches that file. Browsers do not reveal the original path of a dropped file, so a drop attaches only its content.
 
-You can attach 10 files of up to 10 MiB each, with any AI or automatic selection. Attachments go only into that task's workspace and stay out of Git changes. Unsent files older than a day are removed the next time you attach something. Files starting with a dot, such as `.env`, are refused. The selected AI service may receive the content, so check sensitive material first. Ordinary request keys cannot attach files.
+You can attach 10 files of up to 10 MiB each, with any AI or automatic selection. Attachments go only into that task's workspace and stay out of Git changes. A Talk takes only [text up to 120,000 characters in total, and PNG or JPEG images](#attaching-material-to-a-talk). Unsent files older than a day are removed the next time you attach something. Files starting with a dot, such as `.env`, are refused. The selected AI service may receive the content, so check sensitive material first. Ordinary request keys cannot attach files.
 
 ## Project uploads and login protection
 
@@ -1012,13 +1018,13 @@ A [Talk](#talk) follows the same device permissions as any other task. They appl
 | Pre-approved keys with runs left, webhook sign-ins that run right away | Right away | Only their own, while running | No | Yes |
 | Guests, view-only keys, view-only webhook sign-ins | No | No | No | Yes |
 
-- **Starting** — Devices that can request tasks see the **Talk** button and can use `/토의`, `/검토` and `ask --mode Talk` in a terminal. If approval is needed, the start button reads **Send approval request**, and who can take part is checked again after the approval. AIs excluded from remote work stay out of remote Talks too. View-only devices have no button, and a direct request is refused with a 403.
+- **Starting** — Devices that can request tasks see the **Talk** button and can use `/토의`, `/검토` and `ask --mode Talk` in a terminal. If approval is needed, the start button reads **Send approval request**, and who can take part is checked again after the approval. As with other tasks, only devices whose requests run right away can attach files. AIs excluded from remote work stay out of remote Talks too. View-only devices have no button, and a direct request is refused with a 403.
 - **Adding to a Talk** — Collaborators and other requesters can [add only to open discussions](#adding-to-a-running-talk-and-stopping-it) requested by the [same owner](#who-owns-a-remote-task). With a shared temporary key, it must also be the browser that sent the request. A message is refused with a 409 before approval and with a 403 for someone else's Talk.
 - **Stopping** — As with other tasks, only the host computer and owner devices can stop a Talk. Other devices have no **Stop the Talk** button, and a direct request is refused with a 403.
 - **Reading** — Any device that can see task results also sees the speech bubbles, **Agrees** / **Disagrees** badges, messages added by users and the consensus summary. This includes Talks started on the host computer and Talks from before the update, as long as they are in the recent task list. Do not hold a Talk on a topic outsiders must not see in a project for which you have handed out view-only or guest keys. Which task an adversarial review looked at (`talkTarget`) is not sent.
 - **Projects closed to remote requests** — If the project does not allow remote requests, remote devices other than an owner's cannot start a Talk or add to one either.
 - **When quota is short** — If fewer than two AIs have the [quota needed to take part](#quota-needed-to-take-part), an open discussion that would start right away is refused with a 409 and the reason. A request that needs approval is accepted and checked when it starts. Every device that can see the task sees which AIs were left out and why.
-- **Separate memory** — The rules for remote memory are unchanged. A Talk started on a remote device other than an owner's runs in an empty temporary folder, receives only session memory built up from remote requests, and leaves its result only there. Session memory on the host computer is not passed to it, and an adversarial review picks only answers to remotely requested tasks.
+- **Separate memory** — The rules for remote memory are unchanged. A Talk started on a remote device other than an owner's runs in a temporary folder away from the project, receives only the files attached to it and session memory built up from remote requests, and leaves its result only there. Session memory on the host computer is not passed to it, and an adversarial review picks only answers to remotely requested tasks.
 
 ### Check results and test logs on remote devices
 

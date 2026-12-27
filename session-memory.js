@@ -4,7 +4,7 @@ import {homedir} from 'node:os'
 import {followUp} from './public/planner.js'
 
 // Rolling memory and completed topic summaries share the same project/session scope.
-const LIMIT={goal:240,firstGoal:180,summary:900,manual:900,item:240,decisions:12,openIssues:8,turns:24,prompt:320,reply:700,session:60,source:24,agent:40,mode:40,segments:8,segmentSummary:600}
+const LIMIT={goal:240,firstGoal:180,summary:900,manual:900,item:240,decisions:12,openIssues:8,turns:24,prompt:320,reply:700,session:60,source:24,agent:40,mode:40,segments:8,segmentSummary:600,attachments:10,attachment:80,attachmentLine:160}
 const RECENT_TURNS=3
 const MIN_KEYWORDS=2, MAX_KEYWORDS=16, NEW_TOPIC_MAX_OVERLAP=0.1, CONTINUE_MIN_OVERLAP=0.6
 const BUDGET={
@@ -68,6 +68,12 @@ function cleanItems(list,max){
   return merge([],out,max)
 }
 
+// Names only. What the files say never enters the memory.
+const attachmentNames=list=>{
+  const names=(Array.isArray(list)?list:[]).filter(isText).slice(0,LIMIT.attachments).map(name=>clip(name,LIMIT.attachment)).filter(Boolean)
+  return names.length?{attachments:names}:{}
+}
+
 function cleanEntry(raw){
   if(!raw||typeof raw!=='object'||!isText(raw.projectId)||!isText(raw.session))return null
   const entry=blank(raw.projectId,raw.session,raw.remote===true)
@@ -78,7 +84,7 @@ function cleanEntry(raw){
   entry.openIssues=cleanItems(raw.openIssues,LIMIT.openIssues)
   entry.turns=(Array.isArray(raw.turns)?raw.turns:[]).filter(t=>t&&typeof t==='object').slice(-LIMIT.turns).map(t=>({
     at:Number.isFinite(t.at)?t.at:0,source:clip(t.source,LIMIT.source),prompt:clip(t.prompt,LIMIT.prompt),reply:clip(t.reply,LIMIT.reply),
-    agents:(Array.isArray(t.agents)?t.agents:[]).filter(isText).slice(0,6).map(a=>clip(agentLabel(a),LIMIT.agent)),mode:clip(t.mode,LIMIT.mode)
+    agents:(Array.isArray(t.agents)?t.agents:[]).filter(isText).slice(0,6).map(a=>clip(agentLabel(a),LIMIT.agent)),mode:clip(t.mode,LIMIT.mode),...attachmentNames(t.attachments)
   }))
   entry.totalTurns=Number.isSafeInteger(raw.totalTurns)&&raw.totalTurns>=entry.turns.length?raw.totalTurns:entry.turns.length
   if(Array.isArray(raw.segments)){
@@ -177,11 +183,11 @@ function score(words,text){
 }
 const turnText=t=>[t.prompt,t.reply].join(' ')
 
-export function decideContext(entry,prompt=''){
-  return classify(entry,prompt,keywords(prompt,MAX_KEYWORDS))
+export function decideContext(entry,prompt='',mode){
+  return classify(entry,prompt,keywords(prompt,MAX_KEYWORDS),mode)
 }
 
-function classify(entry,prompt,words){
+function classify(entry,prompt,words,mode){
   if(!entry?.turns?.length)return 'normal'
   // A bare follow-up ("so what happened?") names no topic, so its few words must not look like a new one.
   if(REFERENCE.test(prompt)||followUp(prompt))return 'continue'
@@ -189,7 +195,9 @@ function classify(entry,prompt,words){
   const current=[entry.goal,...entry.turns.slice(-RECENT_TURNS).map(turnText),...(entry.openIssues||[]).map(i=>i.text)].join(' ')
   const overlap=score(words,current)/words.size
   if(overlap>=CONTINUE_MIN_OVERLAP)return 'continue'
-  if(overlap<=NEW_TOPIC_MAX_OVERLAP)return 'new-topic'
+  // A Talk leaves only its topic and one or two agreed lines, too few words to tell that what is said
+  // right after it is unrelated. Another Talk is judged like any other request.
+  if(overlap<=NEW_TOPIC_MAX_OVERLAP)return mode!=='Talk'&&entry.turns.at(-1).mode==='Talk'?'normal':'new-topic'
   return 'normal'
 }
 
@@ -244,10 +252,10 @@ export function createSessionMemory(filePath){
     return out
   }
 
-  function recordTurn({projectId,session=DEFAULT_SESSION,remote=false,source='web',prompt='',reply='',agents=[],mode='',decisions=[],openIssues=[],resolved=[],goal=''}={}){
+  function recordTurn({projectId,session=DEFAULT_SESSION,remote=false,source='web',prompt='',reply='',agents=[],mode='',attachments=[],decisions=[],openIssues=[],resolved=[],goal=''}={}){
     const {pid,name,key}=locate(projectId,session,remote)
     const entry=entries.get(key)||blank(pid,name,!!remote)
-    if(isText(prompt)&&decideContext(entry,prompt)==='new-topic')archiveTopic(entry)
+    if(isText(prompt)&&decideContext(entry,prompt,mode)==='new-topic')archiveTopic(entry)
     const at=Date.now()
     const src=clip(source,LIMIT.source)||'web'
     const found=extract(reply)
@@ -264,7 +272,7 @@ export function createSessionMemory(filePath){
     else if(!entry.goal&&isText(prompt)&&prompt.trim())entry.goal=clip(prompt,LIMIT.firstGoal)
     if((isText(prompt)&&prompt.trim())||(isText(reply)&&reply.trim())){
       entry.turns.push({at,source:src,prompt:clip(prompt,LIMIT.prompt),reply:clip(reply,LIMIT.reply),
-        agents:[...new Set((Array.isArray(agents)?agents:[]).filter(a=>isText(a)&&a.trim()).map(agentLabel))].slice(0,6).map(a=>clip(a,LIMIT.agent)),mode:clip(mode,LIMIT.mode)})
+        agents:[...new Set((Array.isArray(agents)?agents:[]).filter(a=>isText(a)&&a.trim()).map(agentLabel))].slice(0,6).map(a=>clip(a,LIMIT.agent)),mode:clip(mode,LIMIT.mode),...attachmentNames(attachments)})
       entry.turns=entry.turns.slice(-LIMIT.turns)
       entry.totalTurns=(entry.totalTurns||0)+1
     }
@@ -337,7 +345,7 @@ export function createSessionMemory(filePath){
 
 export function buildContext(entry,prompt='',{chat,mode,maxChars}={}){
   const words=keywords(prompt,MAX_KEYWORDS)
-  const decision=classify(entry,prompt,words)
+  const decision=classify(entry,prompt,words,mode)
   if(!hasContent(entry))return {text:'',decision,chars:0}
   const limits=BUDGET[decision]||BUDGET.normal
   const cap=Number.isFinite(Number(maxChars))?Math.max(0,Math.floor(Number(maxChars))):8000
@@ -392,7 +400,8 @@ export function buildContext(entry,prompt='',{chat,mode,maxChars}={}){
     const turns=[...older,...recent]
     section('최근·관련 대화',turns.map(t=>{
       const who=[t.source,t.agents?.length?t.agents.join('+'):''].filter(Boolean).join('/')
-      return `- [${who||'web'}] Q: ${clip(t.prompt,140)} → A: ${clip(t.reply,240)}`
+      const files=t.attachments?.length?` (첨부: ${clip(t.attachments.join(', '),LIMIT.attachmentLine)})`:''
+      return `- [${who||'web'}] Q: ${clip(t.prompt,140)}${files} → A: ${clip(t.reply,240)}`
     }))
     text=lines.join('\n')
   }

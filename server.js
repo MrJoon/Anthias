@@ -17,7 +17,7 @@ import {estimatedHold} from './usage-estimate.js'
 import {balance,devTiers,recoveryCandidates,reserveAllows,effectiveReserve} from './public/routing.js'
 import {devAction,stopAllPreviews} from './devtools.js'
 import {discoverCatalog,adapt} from './catalog.js'
-import {stage,discard,resolveAttachments,deliver,share,attachmentPrompt,imagePaths} from './attachments.js'
+import {stage,discard,resolveAttachments,deliver,share,attachmentPrompt,imagePaths,readTalkAttachments} from './attachments.js'
 import {SlackAccess} from './slack-access.js'
 import {isIP} from 'node:net'
 import http from 'node:http'
@@ -799,24 +799,28 @@ function evaluateTalkOpinions(job,scope,{source=quota,now=Date.now(),ranked}={})
     :null
   return {eligible,talkExcluded,excluded,blocked}
 }
+function talkParticipants(job,pool){
+  return job.talkStyle==='critique'?[...new Set(critiquePair(pool,job.talkTarget?.agent))].filter(Boolean)
+    :pool.slice(0,talkSeats(depthBehavior(job.depth).discussMax))
+}
 // Who would take part if this Talk started now, from the balances already known. Creates and calls nothing.
 function talkPreview(request,remote){
   const job={...request,mode:'Talk',remote,projectId:viewId(),strategy:settings.routing.strategy}
-  const {discussMax,talkRounds}=depthBehavior(job.depth),critique=job.talkStyle==='critique'
+  const {talkRounds}=depthBehavior(job.depth),critique=job.talkStyle==='critique'
   const scope={remote,projectId:job.projectId}
   const ranked=route({...scope,prompt:job.prompt,strategy:job.strategy},current()),pool=ranked.map(r=>r.name)
-  const found=critique?critiqueTarget(jobs,job):undefined
-  const {eligible,excluded}=critique?{eligible:[...new Set(critiquePair(pool,found?.agent))].filter(Boolean),excluded:[]}
+  if(critique)job.talkTarget=critiqueTarget(jobs,job)
+  const {eligible,excluded}=critique?{eligible:pool,excluded:[]}
     :evaluateTalkOpinions(job,scope,{ranked})
   // An AI the user switched off or kept out of assignment is no news, unless that applies to all of them.
   const quiet=['disabled',...(settings.routing.auto?['policy']:[])]
   const others=providers.filter(p=>!pool.includes(p.name)).map(p=>exclusionFor(job,p.name)).filter(e=>e&&!quiet.includes(e.reason))
   return {
-    participants:critique?eligible:eligible.slice(0,talkSeats(discussMax)),
+    participants:talkParticipants(job,eligible),
     excluded:mergeJobExcluded(others,excluded).map(e=>({agent:e.name,reason:e.detail})),
     calls:talkCalls({talkStyle:job.talkStyle,rounds:talkRounds}),
     maxRounds:critique?1:talkRounds,
-    target:targetInfo(jobs,found)
+    target:targetInfo(jobs,job.talkTarget)
   }
 }
 const installedEnabled=()=>providers.filter(p=>p.installed&&settings.enabled[p.name]!==false)
@@ -1469,9 +1473,9 @@ async function start(job,controller,ticket){
       // One lane of a split task cannot tell whether the whole goal is met.
       if(job.rounds>1&&dir===job.dir&&!options?.chat)prompt+='\n요구사항을 모두 충족한 경우에만 마지막 줄에 [목표 완료]를 쓰세요. 자동 커밋·푸시·배포는 금지합니다.'
       if(job.resolve&&!options?.chat)prompt+='\n[충돌 파일] '+JSON.stringify(job.conflictFiles)+'\n양쪽 의도를 모두 살리고 충돌 표시를 남기지 마라. 해결한 내용을 파일에 직접 저장하세요. Git 명령은 필요 없으며 병합 완료 처리는 Anthias가 합니다.'
-      let images
+      let images=options?.images
       if(job.useUploads&&dir!==job.dir)share(null,job.dir,dir)
-      if(job.attachments){
+      if(job.attachments&&!talking){
         share(job.attachments,job.dir,dir)
         prompt+=attachmentPrompt(job.attachments,dir)
         images=imagePaths(job.attachments,dir)
@@ -1491,6 +1495,12 @@ async function start(job,controller,ticket){
     }
     if(talking){
       // Conversation only: no code context, diff, verification, reaction or continuation rounds.
+      let material
+      if(job.attachments){
+        material=readTalkAttachments(base,job.projectId,job.attachments,talkParticipants(job,pool))
+        if(material.refused){job.status='중단';job.note=material.refused.reason;return}
+        for(const {id} of job.attachments)discard(base,job.projectId,id)
+      }
       job.rounds=1
       const takeSteers=()=>{
         if(!Array.isArray(job.talkSteers)||!job.talkSteers.length)return []
@@ -1508,7 +1518,7 @@ async function start(job,controller,ticket){
         if(changed&&!pending.length)save()
         return pending
       }
-      job.status=await runTalk(job,save,pool,call,health,{signal:controller.signal,context,over:()=>over(job),stats:learn(jobs),
+      job.status=await runTalk(job,save,pool,call,health,{signal:controller.signal,context,material,over:()=>over(job),stats:learn(jobs),
         target:job.talkTarget&&jobs.find(j=>j.id===job.talkTarget.id),
         maxParticipants:depthPolicy.discussMax,
         maxRounds:depthPolicy.talkRounds,
@@ -1730,6 +1740,7 @@ async function start(job,controller,ticket){
         const reply=isTalk(job)?talkSummary(job):final?.text
         if(reply)sessionMemory.recordTurn({projectId:job.projectId,session:job.session,remote:memRemote,source:job.source||(job.remote?'remote':'web'),
           prompt:job.prompt,reply,agents:[...new Set(done.map(s=>s.name).filter(Boolean))],mode:job.mode,
+          ...(isTalk(job)?{attachments:job.attachments?.map(file=>file.name)}:{}),
           openIssues:verdicts.filter(v=>v.status==='미충족').map(v=>v.item||v.reason),resolved:verdicts.filter(v=>v.status==='충족').map(v=>v.item||v.reason)})
       }catch{console.error('세션 기억 저장 실패')}
     }
@@ -2777,9 +2788,10 @@ function handler(external){
       if(!available.includes(mode)&&!namedExhausted)return reply(400)
     }else if(!autoMode||!available.length&&!anyLimit)return reply(400)
     if(!available.includes(mode)&&!namedExhausted&&!settings.routing.auto)return reply(409)
-    // A Talk runs in an empty folder, so it cannot take files or a design along.
+    // A Talk accepts explicit staged attachments, never project uploads or designs.
     const talking=mode==='Talk'
-    if(talking&&(body.attachments?.length||body.designId!==undefined||/^\s*@uploads(?:\s|$)/i.test(prompt)))return reply(400)
+    if(talking&&(body.designId!==undefined||/^\s*@uploads(?:\s|$)/i.test(prompt)))return reply(400)
+    if(talking&&body.attachments!==undefined&&!Array.isArray(body.attachments))return reply(400)
     const talkRequest=talkOptions(body)
     if(talkRequest.refused)return reply(400,talkRequest.refused)
     const expected=parseExpected(body.expected)
@@ -2822,10 +2834,11 @@ function handler(external){
     if(!remote&&!chat){
       try{Object.assign(job,autonomyOptions({strategy:settings.routing.strategy,...body,tokens:job.tokens,usd:job.usd}))}catch{return reply(400)}
     }
-    let talkInitialExcluded=[]
+    let talkInitialExcluded=[],talkPool
     if(isTalkOpinions(job)&&!refusal&&startsNow){
       const check=evaluateTalkOpinions(job,scope)
       if(check.blocked)return reply(409,check.blocked)
+      talkPool=check.eligible
       talkInitialExcluded=check.talkExcluded
     }
     if(scoped().some(j=>j.session===job.session&&j.pinned))job.pinned=true
@@ -2854,6 +2867,11 @@ function handler(external){
       if(remote&&!access.direct)return reply(403)
       job.hasAttachment=true
       try{job.attachments=resolveAttachments(base,viewId(),body.attachments)}catch{return reply(400)}
+      if(talking){
+        talkPool??=route({...job,...scope}).map(row=>row.name)
+        const {refused}=readTalkAttachments(base,job.projectId,job.attachments,talkParticipants(job,talkPool))
+        if(refused)return reply(409,refused)
+      }
     }
     if(refusal){
       if(!queue.reserve(job,awaited,when))return reply(400)

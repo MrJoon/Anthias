@@ -48,6 +48,8 @@ export async function councilCall({
   stats,
   signal,
   chat=true,
+  images,
+  redact,
   selection,
   extra,
   onSuccess
@@ -56,15 +58,16 @@ export async function councilCall({
   const step={...picked,...extra,name,role,category:job.category,started:Date.now(),status:'실행 중'}
   job.steps.push(step)
   save?.()
-  const log=message=>{step.events=[...(step.events||[]).slice(-14),{at:Date.now(),message}];save?.()}
+  const log=message=>{step.events=[...(step.events||[]).slice(-14),{at:Date.now(),message:redact?redact(message):message}];save?.()}
   log(name+' '+role+' 시작')
   let result
   try{
-    result=await call(name,prompt,dir,picked,{signal,log,chat})
+    result=await call(name,prompt,dir,picked,{signal,log,chat,...(images?{images}:{})})
   }catch{
     result={ok:false,text:'CLI 실행 실패'}
   }
   result||={ok:false,text:'응답 없음'}
+  if(redact)result={...result,text:redact(result.text),model:redact(result.model)}
   step.finished=Date.now()
   if(result.model)step.model=result.model
   if(result.usage)step.usage=result.usage

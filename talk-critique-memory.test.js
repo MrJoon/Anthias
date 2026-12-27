@@ -568,3 +568,59 @@ test('서버는 완료 Talk의 ## 합의만 1~2줄로 세션 기억에 기록하
   assert.deepEqual(memDiscuss.decisions.map(d=>d.text),['Discuss 기존 합의 유지'])
   assert.deepEqual(memDiscuss.openIssues.map(i=>i.text),['Discuss 기존 쟁점'])
 })
+
+test('토의를 끈 뒤 같은 세션의 일반 대화는 합의와 첨부 이름만 이어받고 다른 세션·중단된 토의는 섞이지 않는다',unix,async t=>{
+  const s=await server(t)
+  await s.request('/main-chat',{name:'Codex',model:'',effort:'auto'})
+  s.flag('codex.agree')
+  s.flag('grok.agree')
+  s.setSynthesis('## 합의\n- 포트폴리오를 먼저 정리한다.\n- 지원 회사는 다섯 곳으로 좁힌다.\n\n## 남은 이견\n- [결정] 연봉 기준\n\n## 각자 최종 입장\n- Codex: 동의\n- Grok: 동의')
+  const attach=async(name,text)=>(await s.request('/upload',{projectId:'default',staged:true,name,data:Buffer.from(text).toString('base64')},201)).id
+  const chat=async(session,prompt)=>{
+    s.calls()
+    const job=await s.work({mode:'Auto',chat:true,session,prompt})
+    assert.equal(job.status,'완료',JSON.stringify(job))
+    const calls=s.calls()
+    assert.equal(calls.length,1)
+    return calls[0].prompt
+  }
+  const consensus=/포트폴리오를 먼저 정리한다[\s\S]*지원 회사는 다섯 곳으로 좁힌다|지원 회사는 다섯 곳으로 좁힌다[\s\S]*포트폴리오를 먼저 정리한다/
+  const file='붙여넣은 텍스트.txt',body='PRIVATE-MATERIAL '+'긴 자료 '.repeat(3000)
+
+  const talk=await s.work({mode:'Talk',session:'취업대화',prompt:'취업',attachments:[await attach(file,body)]})
+  assert.equal(talk.status,'완료',JSON.stringify(talk))
+  assert.ok(s.calls().every(c=>c.prompt.includes('PRIVATE-MATERIAL')))
+  const [turn]=(await s.memory('취업대화')).turns
+  assert.deepEqual([turn.mode,turn.prompt,turn.attachments],['Talk','취업',[file]])
+
+  // The first request shares no word with the Talk; the second one only refers to it.
+  for(const prompt of ['이력서 문구를 다듬어 줘','방금 토의 결론을 표로 정리해 줘']){
+    const sent=await chat('취업대화',prompt)
+    assert.match(sent,consensus,prompt)
+    assert.ok(sent.includes('Q: 취업 (첨부: '+file+')'),prompt)
+    assert.doesNotMatch(sent,/PRIVATE-MATERIAL|긴 자료|연봉 기준|개별 의견/,prompt)
+    assert.doesNotMatch(sent,/\[반응:/,prompt)
+  }
+  assert.doesNotMatch(await chat('다른대화','이력서 문구를 다듬어 줘'),/포트폴리오|지원 회사|붙여넣은/)
+
+  // The next Talk reads the same memory, without the material of the last one.
+  const again=await s.work({mode:'Talk',session:'취업대화',prompt:'포트폴리오 순서를 정하자'})
+  assert.equal(again.status,'완료',JSON.stringify(again))
+  for(const {prompt} of s.calls()){
+    assert.match(prompt,consensus)
+    assert.doesNotMatch(prompt,/PRIVATE-MATERIAL/)
+  }
+
+  // Stopped, or finished without its closing summary: later chat is told nothing about either.
+  s.flag('grok.hold')
+  const {id}=await s.post({mode:'Talk',session:'멈춘대화',prompt:'중단될 주제',attachments:[await attach(file,body)]})
+  await s.until(async()=>(await s.find(id)).steps.some(x=>x.name==='Codex'&&x.status==='완료'),'첫 발언 대기')
+  await s.request('/control',{id,action:'stop'})
+  assert.equal((await s.settled(id)).status,'중단')
+  s.clear('grok.hold')
+  s.setSynthesis('')
+  const unfinished=await s.work({mode:'Talk',session:'멈춘대화',prompt:'정리 못 한 주제'})
+  assert.equal(unfinished.status,'검토 필요',JSON.stringify(unfinished))
+  assert.deepEqual((await s.memory('멈춘대화')).turns,[])
+  assert.doesNotMatch(await chat('멈춘대화','방금 결론을 알려 줄래'),/합의|개별 의견|중단될 주제|정리 못 한 주제|붙여넣은/)
+})

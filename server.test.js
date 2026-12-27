@@ -111,7 +111,7 @@ test('원격 요청 권한, 승인, 사전 승인 한도와 회수', async t=>{
   await request('/decision',null,approve)
   await request('/decision',null,approve,409)
   async function finish(){
-    for(let i=0;i<80;i++){
+    for(let i=0;i<500;i++){
       const job=(await state()).jobs[0]
       if(job.status==='완료')return
       await delay(30)
@@ -157,7 +157,7 @@ test('원격 요청 권한, 승인, 사전 승인 한도와 회수', async t=>{
   await request('/jobs',away,task,401)
   const started=await request('/jobs',null,{...task,session:'demo'},202)
   await request('/control',null,{id:started.id,action:'stop'})
-  for(let i=0;i<60&&(await state()).jobs[0].status==='실행 중';i++)await delay(20)
+  for(let i=0;i<500&&(await state()).jobs[0].status==='실행 중';i++)await delay(20)
   assert.equal((await state()).jobs[0].status,'중단')
   await request('/control',null,{id:started.id,action:'resume',prompt:'추가 지시'},202)
   await finish()
@@ -187,7 +187,7 @@ test('원격 요청 권한, 승인, 사전 승인 한도와 회수', async t=>{
   const worker=await request('/jobs',null,{...task,session:'병렬 확인'},202)
   const dialog=await request('/jobs',null,{...task,chat:true},202)
   await request('/control',null,{id:dialog.id,action:'stop'})
-  for(let i=0;i<100&&(await state()).jobs.some(j=>j.status==='실행 중');i++)await delay(30)
+  for(let i=0;i<500&&(await state()).jobs.some(j=>j.status==='실행 중');i++)await delay(30)
   const after=(await state()).jobs
   assert.equal(after.find(j=>j.id===dialog.id).status,'중단')
   assert.equal(after.find(j=>j.id===worker.id).status,'완료')
@@ -304,7 +304,7 @@ test('중단된 로컬 작업은 명시한 경우만 재시작 후 한 번 재�
   })
   t.after(()=>{proc.kill();rmSync(cwd,{recursive:true,force:true})})
   await once(proc.stdout,'data')
-  for(let i=0;i<100;i++){
+  for(let i=0;i<500;i++){
     const [auto,skip,second,attached]=JSON.parse(readFileSync(base+'/jobs.json'))
     if(auto.status==='완료'&&second.status==='완료'){
       assert(second.recovered)

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
+import postcss from 'postcss'
+import {addFiles} from './public/attach.js'
 import {talkCommand,threadState} from './public/conversation.js'
 import {isFinalAnswer,shouldWarnDirtySource,stepTitle} from './public/detail.js'
 import {translate} from './public/language.js'
@@ -13,12 +15,14 @@ import {CRITIC,REVISER,SOLO_NOTE,SYNTHESIS,TALK_ROLE,runTalk,talkOptions} from '
 const HTML=readFileSync('public/index.html','utf8')
 const HANGUL=/[가-힣]/
 let bootSeq=0
+const translateFor=(lang,text)=>lang==='en'?translate(text):text
 const PREVIEW={participants:['Codex','Claude'],excluded:[],calls:4,maxRounds:3,target:null}
 
-async function page(t,{jobs=[],lang='ko',preview=()=>PREVIEW,onJob=()=>Response.json({id:'new',status:'실행 중'},{status:202}),...extra}={}){
+async function page(t,{jobs=[],lang='ko',preview=()=>PREVIEW,onJob=()=>Response.json({id:'new',status:'실행 중'},{status:202}),onUpload,onState,stored={},...extra}={}){
   const {window}=new JSDOM(HTML,{url:'http://localhost:4317/'})
   window.localStorage.setItem('anthias.intro.v1','done')
   window.localStorage.setItem('anthias.language',lang)
+  for(const [key,value] of Object.entries(stored))window.localStorage.setItem(key,value)
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
   window.HTMLDialogElement.prototype.close=function(){this.open=false}
   const state={
@@ -27,20 +31,26 @@ async function page(t,{jobs=[],lang='ko',preview=()=>PREVIEW,onJob=()=>Response.
     providers:['Codex','Claude'].map(name=>({name,installed:true,enabled:true,ready:true,status:'사용 가능',canTest:true})),
     jobs,...extra
   }
-  const sent=[],previews=[]
+  const sent=[],previews=[],controls=[]
+  let uploads=0
   const bindings={
     window,document:window.document,Option:window.Option,Node:window.Node,
     localStorage:window.localStorage,sessionStorage:window.sessionStorage,
     MutationObserver:window.MutationObserver,setInterval:()=>0,
     fetch:async(url,init={})=>{
-      if(init.method!=='POST')return Response.json(state)
+      if(init.method!=='POST'){
+        await onState?.()
+        return Response.json(state)
+      }
       const body=JSON.parse(init.body)
       if(url==='/talk/preview'){
         previews.push(body)
         const answer=await preview(body)
         return answer instanceof Response?answer:Response.json(answer)
       }
-      if(url==='/jobs'){sent.push(body);return onJob(body)}
+      if(url==='/jobs'){sent.push(body);return onJob(body,state)}
+      if(url==='/control'){controls.push(body);return new Response('',{status:202})}
+      if(url==='/upload'&&!body.discard)return onUpload?onUpload(body):Response.json({id:'file-'+(++uploads),name:body.name,size:5},{status:201})
       return Response.json({})
     }
   }
@@ -48,6 +58,8 @@ async function page(t,{jobs=[],lang='ko',preview=()=>PREVIEW,onJob=()=>Response.
   for(const [k,value] of Object.entries(bindings))Object.defineProperty(globalThis,k,{configurable:true,writable:true,value})
   t.after(async()=>{
     await delay(10)
+    // The page scripts are shared between the tests, and so are the files they still hold.
+    window.document.querySelector('#compose').dispatchEvent(new window.CustomEvent('anthias:submitted'))
     for(const [k,d] of old)d?Object.defineProperty(globalThis,k,d):delete globalThis[k]
     window.close()
   })
@@ -61,15 +73,28 @@ async function page(t,{jobs=[],lang='ko',preview=()=>PREVIEW,onJob=()=>Response.
   const input=el('#compose textarea')
   const type=text=>{input.value=text;input.dispatchEvent(new window.Event('input',{bubbles:true}))}
   return {
-    window,state,sent,previews,el,until,type,input,
+    window,state,sent,previews,controls,el,until,type,input,
+    // Attaches text files the way the file button does and waits for the upload.
+    async attach(...names){
+      addFiles(names.map(name=>new window.File(['내용'],name,{type:'text/plain'})))
+      await until(()=>![...window.document.querySelectorAll('#attachTray small')].some(n=>/올리는 중|Uploading/.test(n.textContent)),'첨부')
+    },
+    files:()=>[...window.document.querySelectorAll('#attachTray b')].map(n=>n.textContent),
+    on:()=>el('#talkStart').getAttribute('aria-pressed')==='true',
+    // Turns Talk on and waits until who can take part is known.
+    async turnOn(){
+      el('#talkStart').click()
+      await until(()=>el('#talkInfo').textContent&&!/확인하고 있습니다|Checking which/.test(el('#talkInfo').textContent),'참여 AI 확인')
+    },
+    open:name=>[...window.document.querySelectorAll('#threadList button')].find(b=>b.dataset.name===name).click(),
     all:(selector,root=window.document)=>[...root.querySelectorAll(selector)].map(n=>n.textContent),
     // Enter in the message box, as a user sends a message.
     send(text){
       type(text)
       input.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))
     },
-    choose(name,value){
-      const radio=el(`#talkDialog input[name=${name}][value=${value}]`)
+    choose(level){
+      const radio=el(`#talkDialog input[name=talkLevel][value=${level}]`)
       radio.checked=true
       radio.dispatchEvent(new window.Event('change',{bubbles:true}))
     },
@@ -259,85 +284,439 @@ test('명령은 줄 앞의 /토의와 /검토만 알아본다',()=>{
   for(const text of ['','토의 이름','/토의하자','그럼 /토의 이름','/tmp/a','/검토해 줘',undefined])assert.equal(talkCommand(text),null)
 })
 
-test('/토의는 방식을 미리 고르고 참여 정보를 보여준 뒤 고른 방식·수준으로 시작한다',async t=>{
-  const ui=await page(t)
-  ui.send('/토의 이름을 어떻게 지을까')
-  assert.equal(ui.sent.length,0)
-  assert.equal(ui.el('#talkSubmit').disabled,true)
-  await ui.checked()
-  assert.equal(ui.el('#talkDialog [name=talkStyle]:checked').value,'opinions')
-  assert.equal(ui.el('#talkDialog [name=talkLevel]:checked').value,'auto')
-  assert.equal(ui.el('#talkDialog textarea').value,'이름을 어떻게 지을까')
-  assert.deepEqual(ui.previews,[{talkStyle:'opinions',talkLevel:'auto',prompt:'이름을 어떻게 지을까',session:'기본'}])
-  assert.match(ui.el('.talk-check').textContent,/참여 AI Codex, Claude최대 3라운드까지.*AI마다 최대 4번/)
-  assert.equal(ui.el('.talk-out'),null)
-  ui.choose('talkLevel','deep')
-  await ui.until(()=>ui.previews.length===2)
-  assert.equal(ui.previews[1].talkLevel,'deep')
-  await ui.until(()=>!ui.el('#talkSubmit').disabled)
-  ui.el('#talkSubmit').click()
-  await ui.until(()=>!ui.el('#talkDialog').open)
-  assert.equal(ui.sent.length,1)
-  const {requestId,...body}=ui.sent[0]
-  assert.deepEqual(body,{prompt:'이름을 어떻게 지을까',mode:'Talk',talkStyle:'opinions',talkLevel:'deep',projectId:'p1',session:'기본',tokens:0,usd:0})
-  assert.deepEqual(talkOptions(body).fields,{talkStyle:'opinions',talkLevel:'deep'})
-  assert.equal(ui.input.value,'')
+const CHAT={mainChat:{name:'Codex',model:'',effort:'auto'}}
+const done=(session,extra)=>({id:'d-'+session,prompt:session+' 질문',mode:'Codex',chat:true,session,status:'완료',date:50,steps:[{name:'Codex',role:'대화',status:'완료',text:'답'}],...extra})
+const KEPT='보내지 않았습니다. 입력한 글과 첨부는 그대로 있습니다.'
+
+test('토의를 켜고 보내면 창 없이 입력한 글과 첨부가 그대로 토의로 가고 끄면 일반 대화로 돌아간다',async t=>{
+  for(const [label,extra,normal] of [['작업 모드',{},'작업 요청'],['대화 모드',CHAT,'메시지']])await t.test(label,async t=>{
+    const ui=await page(t,extra)
+    assert.deepEqual([ui.on(),ui.el('#talkLevelPick').hidden,ui.el('#talkInfo').hidden,ui.previews.length],[false,true,true,0])
+    await ui.turnOn()
+    assert.deepEqual([ui.on(),ui.el('#talkLevelPick').hidden,ui.el('#talkLevelPick').value],[true,false,'auto'])
+    assert.equal(ui.el('#talkInfo').textContent,'참여 AI Codex, Claude')
+    assert.equal(ui.input.placeholder,'토의할 내용')
+    assert.equal(ui.el('#startWork').getAttribute('aria-label'),'토의 시작')
+    await ui.attach('붙여넣은 텍스트.txt','이력서.md')
+    ui.send(' 취업 ')
+    await ui.until(()=>ui.sent.length&&!ui.input.value&&!ui.files().length)
+    const {requestId,...body}=ui.sent[0]
+    assert.deepEqual(body,{prompt:'취업',mode:'Talk',talkStyle:'opinions',talkLevel:'auto',projectId:'p1',session:'기본',
+      attachments:['file-1','file-2'],...(extra.mainChat?{}:{tokens:0,usd:0})})
+    assert.deepEqual(talkOptions(body).fields,{talkStyle:'opinions',talkLevel:'auto'})
+    // Checked when it was turned on and again right before sending, with what is being sent.
+    assert.deepEqual(ui.previews.at(-1),{talkStyle:'opinions',talkLevel:'auto',prompt:'취업',session:'기본'})
+    assert.ok(ui.previews.length>=2)
+    assert.equal(ui.el('#talkDialog'),null)
+    await ui.until(()=>!ui.el('#startWork').disabled)
+    assert.equal(ui.on(),true)
+    ui.el('#talkStart').click()
+    assert.deepEqual([ui.on(),ui.input.placeholder,ui.el('#talkLevelPick').hidden,ui.el('#talkInfo').hidden],[false,normal,true,true])
+    ui.send('다음 일')
+    await ui.until(()=>ui.sent.length===2)
+    assert.deepEqual([ui.sent[1].prompt,ui.sent[1].chat,ui.sent[1].talkStyle],['다음 일',Boolean(extra.mainChat),undefined])
+    assert.notEqual(ui.sent[1].mode,'Talk')
+  })
 })
 
-test('주제 없는 /토의는 작업을 만들지 않고 안내하며 빈 주제로는 시작하지 않는다',async t=>{
+test('토의가 시작되면 바로 다음 글부터 새 토의가 아니라 진행 중인 토의에 들어간다',async t=>{
+  const running=talk([],{id:'new',status:'실행 중'})
+  let arrive,held
+  const ui=await page(t,{...CHAT,onState:()=>held,onJob:(body,state)=>{
+    held=new Promise(done=>{arrive=done})
+    state.jobs=[{...running,prompt:body.prompt,attachments:[{name:'자료.txt'}]}]
+    return Response.json({id:'new',status:'실행 중'},{status:202})
+  }})
+  await ui.turnOn()
+  await ui.attach('자료.txt')
+  ui.send('이름 짓기')
+  // The page has not heard of the running Talk yet, so this must neither start a second one nor be lost.
+  await ui.until(()=>ui.sent.length&&!ui.input.value)
+  ui.send('짧은 이름만')
+  await delay(30)
+  assert.deepEqual([ui.sent.length,ui.controls.length,ui.el('#startWork').disabled],[1,0,true])
+  arrive()
+  await ui.until(()=>ui.input.placeholder==='토의에 의견 보태기'&&!ui.el('#startWork').disabled)
+  assert.equal(ui.input.value,'짧은 이름만')
+  // The message, its files and the Talk stand in the same conversation as every other answer.
+  assert.deepEqual(ui.all('#messages .request .sent-files li'),['자료.txt'])
+  assert.equal(ui.el('#messages .request .question').textContent,'이름 짓기')
+  assert.ok(ui.el('#messages .exchange .reply .talk-log'))
+  assert.deepEqual([ui.on(),ui.el('#talkInfo').hidden,ui.el('#talkLevelPick').hidden],[true,true,true])
+  ui.send('짧은 이름만')
+  await ui.until(()=>ui.controls.length&&!ui.input.value)
+  assert.deepEqual(ui.controls,[{action:'steer',id:'new',text:'짧은 이름만'}])
+  // The command means the same as sending with Talk on.
+  await ui.until(()=>!ui.el('#startWork').disabled)
+  ui.send('/토의 영어로도')
+  await ui.until(()=>ui.controls.length===2)
+  assert.equal(ui.controls[1].text,'영어로도')
+  assert.equal(ui.sent.length,1)
+})
+
+test('진행 중인 토의에는 첨부를 버리지 않고 이유를 알리며 입력을 남긴다',async t=>{
+  for(const lang of ['ko','en'])await t.test(lang,async t=>{
+    const ui=await page(t,{lang,jobs:[talk([turn('Codex',{round:1})],{status:'실행 중'})]})
+    await ui.attach('note.txt')
+    ui.send('이것도 봐 줘')
+    assert.equal(ui.el('#talkHint').textContent,translateFor(lang,'진행 중인 토의에는 파일을 보탤 수 없습니다. 파일을 빼고 보내거나 토의가 끝난 뒤 보내세요.'))
+    assert.deepEqual([ui.input.value,ui.files(),ui.controls,ui.sent],['이것도 봐 줘',['note.txt'],[],[]])
+    ui.el('#attachTray button').click()
+    ui.send('이것도 봐 줘')
+    await ui.until(()=>ui.controls.length)
+  })
+})
+
+test('토의를 켠 채 토의가 끝나면 참여 AI를 다시 확인하고 새 토의가 된다고 알린다',async t=>{
+  const job=talk([turn('Codex',{round:1})],{status:'실행 중'})
+  const ui=await page(t,{jobs:[job]})
+  ui.el('#talkStart').click()
+  assert.deepEqual([ui.on(),ui.previews.length],[true,0])
+  ui.type('쓰던 글')
+  job.status='완료'
+  ui.refresh()
+  await ui.until(()=>ui.el('#talkInfo').textContent==='참여 AI Codex, Claude')
+  assert.equal(ui.el('#talkHint').textContent,'토의가 끝났습니다. 지금 보내면 새 토의를 시작합니다.')
+  job.status='실행 중'
+  ui.refresh()
+  await ui.until(()=>ui.el('#talkInfo').hidden)
+  // Turned off during a Talk, the message box says when that takes effect.
+  ui.el('#talkStart').click()
+  assert.equal(ui.el('#talkHint').textContent,'진행 중인 토의가 끝난 뒤부터 일반 대화로 보냅니다.')
+})
+
+test('토의 켜짐과 수준은 대화마다 따로 기억하고 대화를 옮기거나 새로 열어도 되돌린다',async t=>{
+  const jobs=[done('가',{date:90}),done('나')]
+  let stored
+  await t.test('대화 이동',async t=>{
+    const ui=await page(t,{jobs})
+    assert.equal(ui.el('#session').value,'가')
+    await ui.turnOn()
+    const pick=ui.el('#talkLevelPick')
+    pick.value='deep'
+    pick.dispatchEvent(new ui.window.Event('change',{bubbles:true}))
+    await ui.until(()=>ui.previews.at(-1).talkLevel==='deep')
+    ui.open('나')
+    assert.deepEqual([ui.on(),ui.el('#talkInfo').hidden,ui.input.placeholder],[false,true,'작업 요청'])
+    ui.open('가')
+    assert.deepEqual([ui.on(),pick.value],[true,'deep'])
+    // Coming back asks again, as the quota may have changed.
+    await ui.until(()=>ui.el('#talkInfo').textContent==='참여 AI Codex, Claude')
+    assert.equal(ui.previews.at(-1).session,'가')
+    stored={'anthias.talk.v1':ui.window.localStorage.getItem('anthias.talk.v1')}
+  })
+  await t.test('새로 연 화면',async t=>{
+    const ui=await page(t,{jobs,stored})
+    assert.deepEqual([ui.on(),ui.el('#talkLevelPick').value],[true,'deep'])
+    ui.send('이어서')
+    await ui.until(()=>ui.sent.length)
+    assert.deepEqual([ui.sent[0].mode,ui.sent[0].talkLevel,ui.sent[0].session],['Talk','deep','가'])
+  })
+  await t.test('이름이 같은 다른 프로젝트',async t=>assert.equal((await page(t,{jobs,stored,projectId:'p2'})).on(),false))
+  await t.test('이름 변경과 삭제',async t=>{
+    const ui=await page(t,{jobs,stored})
+    const change=detail=>ui.window.dispatchEvent(new ui.window.CustomEvent('anthias:thread-changed',{detail}))
+    const saved=()=>JSON.parse(ui.window.localStorage.getItem('anthias.talk.v1'))
+    change({from:'가',to:'다'})
+    assert.deepEqual(saved(),{'["p1","다"]':{on:true,level:'deep'}})
+    change({from:'다'})
+    assert.deepEqual(saved(),{})
+  })
+  for(const [label,value] of [['깨진 값','{'],['다른 형식','[1]'],['모르는 수준','{"[\\"p1\\",\\"가\\"]":{"on":"yes","level":"max"}}']])
+    await t.test(label,async t=>{
+      const ui=await page(t,{jobs,stored:{'anthias.talk.v1':value}})
+      assert.equal(ui.on(),false)
+      await ui.turnOn()
+      assert.deepEqual([ui.on(),ui.el('#talkLevelPick').value],[true,'auto'])
+    })
+  await t.test('저장할 수 없는 브라우저',async t=>{
+    const ui=await page(t,{jobs})
+    ui.window.Storage.prototype.setItem=()=>{throw Error('full')}
+    await ui.turnOn()
+    ui.open('나')
+    assert.equal(ui.on(),false)
+    ui.open('가')
+    assert.equal(ui.on(),true)
+  })
+})
+
+test('새 대화에서 켠 토의는 첫 메시지로 대화가 생긴 뒤에도 이어진다',async t=>{
+  const ui=await page(t,{jobs:[done('가')],onJob:(body,state)=>{
+    state.jobs=[talk([turn('Codex',{round:1})],{id:'new',session:body.session,prompt:body.prompt,date:200}),...state.jobs]
+    return Response.json({id:'new',status:'실행 중'},{status:202})
+  }})
+  ui.el('#fresh').click()
+  const name=ui.el('#session').value
+  assert.match(name,/^새 대화 · \d+$/)
+  assert.equal(ui.on(),false)
+  await ui.turnOn()
+  ui.send('첫 주제')
+  await ui.until(()=>ui.el('#messages .talk-log'))
+  assert.equal(ui.sent[0].session,name)
+  assert.deepEqual([ui.on(),ui.el('#session').value],[true,name])
+  await ui.until(()=>!ui.el('#startWork').disabled)
+  ui.send('둘째 주제')
+  await ui.until(()=>ui.sent.length===2)
+  assert.deepEqual([ui.sent[1].mode,ui.sent[1].session],['Talk',name])
+})
+
+test('빠지는 AI와 이유를 입력창 위에 보여주고 참여할 AI가 2개보다 적으면 보내지 않는다',async t=>{
+  const excluded=[{agent:'Grok',reason:'토의 예상 사용량 4%p를 쓰면 보존 기준 아래로 내려감'},{agent:'<i>x</i>',reason:'사용 한도 소진'}]
+  for(const lang of ['ko','en'])await t.test(lang,async t=>{
+    let participants=['Codex','Claude']
+    const show=text=>translateFor(lang,text)
+    const ui=await page(t,{lang,preview:()=>({...PREVIEW,participants,excluded})})
+    await ui.turnOn()
+    const left=show('이번에 빠지는 AI')+' '+excluded.map(e=>e.agent+' ('+show(e.reason)+')').join(', ')
+    assert.equal(ui.el('#talkInfo').textContent,show('참여 AI')+' Codex, Claude · '+left)
+    assert.equal(ui.el('#talkInfo i'),null)
+    // Another task used up the quota since then. Only the check right before sending can tell.
+    participants=['Codex']
+    await ui.attach('note.txt')
+    ui.send('naming')
+    await ui.until(()=>!ui.el('#talkHint').hidden)
+    assert.equal(ui.el('#talkHint').textContent,show(KEPT))
+    assert.equal(ui.el('#talkInfo .talk-blocked').textContent,show('참여할 AI가 2개보다 적어 토의를 시작할 수 없습니다. 토의를 끄고 보내거나 /검토를 써 보세요.'))
+    assert.match(ui.el('#talkInfo').textContent,/Codex · /)
+    assert.deepEqual([ui.input.value,ui.files(),ui.sent],['naming',['note.txt'],[]])
+    if(lang==='en'){
+      const own=ui.el('#talkInfo').textContent.replace('/검토','')+ui.el('#talkTools').textContent+ui.input.placeholder+ui.el('#startWork').title+ui.el('#activeModel').textContent
+      assert.doesNotMatch(own,HANGUL)
+      for(const id of ['#talkStart','#talkLevelPick'])assert.doesNotMatch(ui.el(id).title+ui.el(id).getAttribute('aria-label'),HANGUL)
+    }
+    // Sending checks again, so the Talk starts once there is room for it.
+    participants=['Codex','Claude']
+    ui.send('naming')
+    await ui.until(()=>ui.sent.length)
+    assert.equal(ui.el('#talkHint').hidden,true)
+  })
+})
+
+test('참여 AI를 확인하지 못하면 보내지 않고 다시 확인할 수 있다',async t=>{
+  for(const fail of [()=>new Response('',{status:500}),()=>{throw Error('offline')},()=>Response.json({participants:'x'})])await t.test(String(fail),async t=>{
+    let broken=true
+    const ui=await page(t,{preview:()=>broken?fail():PREVIEW})
+    await ui.turnOn()
+    assert.match(ui.el('#talkInfo').textContent,/확인하지 못했습니다/)
+    ui.send('이름')
+    await ui.until(()=>!ui.el('#talkHint').hidden)
+    assert.equal(ui.el('#talkHint').textContent,KEPT+' 참여할 AI를 확인하지 못했습니다.')
+    assert.deepEqual([ui.input.value,ui.sent],['이름',[]])
+    broken=false
+    ui.el('#talkInfo button').click()
+    await ui.until(()=>ui.el('#talkInfo').textContent==='참여 AI Codex, Claude')
+  })
+})
+
+test('늦게 온 확인 결과는 옮겨 간 대화나 바뀐 수준에 보이지 않는다',async t=>{
+  const waiting=[]
+  const ui=await page(t,{jobs:[done('가',{date:90}),done('나')],stored:{'anthias.talk.v1':'{"[\\"p1\\",\\"나\\"]":{"on":true,"level":"auto"}}'},
+    preview:body=>new Promise(answer=>waiting.push({...body,answer}))})
+  const answer=(i,...participants)=>waiting[i].answer({...PREVIEW,participants})
+  ui.el('#talkStart').click()
+  await ui.until(()=>waiting.length===1)
+  ui.open('나')
+  await ui.until(()=>waiting.length===2)
+  assert.deepEqual(waiting.map(w=>w.session),['가','나'])
+  answer(0,'Old','Other')
+  await delay(20)
+  assert.match(ui.el('#talkInfo').textContent,/확인하고 있습니다/)
+  const pick=ui.el('#talkLevelPick')
+  pick.value='light'
+  pick.dispatchEvent(new ui.window.Event('change',{bubbles:true}))
+  await ui.until(()=>waiting.length===3)
+  answer(1,'Old','Other')
+  await delay(20)
+  assert.match(ui.el('#talkInfo').textContent,/확인하고 있습니다/)
+  answer(2,'Codex','Claude')
+  await ui.until(()=>ui.el('#talkInfo').textContent==='참여 AI Codex, Claude')
+  // Turned off meanwhile, nothing appears either.
+  ui.open('가')
+  await ui.until(()=>waiting.length===4)
+  ui.el('#talkStart').click()
+  answer(3,'Codex','Claude')
+  await delay(20)
+  assert.deepEqual([ui.el('#talkInfo').hidden,ui.el('#talkInfo').textContent],[true,''])
+})
+
+test('보내는 동안 대화를 옮기면 보낸 대화에서 시작하고 옮겨 간 대화의 입력은 건드리지 않는다',async t=>{
+  let answer,refuse=false
+  const reason='토의에 첨부한 텍스트는 합계 120,000자까지 보낼 수 있습니다. 분량을 줄여 다시 요청하세요.'
+  const ui=await page(t,{jobs:[done('가',{date:90}),done('나')],preview:()=>answer===undefined?PREVIEW:new Promise(done=>{answer=done}),
+    onJob:()=>refuse?Response.json({error:'talk_attachment',reason},{status:409}):Response.json({id:'new',status:'실행 중'},{status:202})})
+  await ui.turnOn()
+  for(const refused of [false,true]){
+    refuse=refused
+    answer=null
+    ui.send('가의 주제')
+    ui.input.dispatchEvent(new ui.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))
+    await ui.until(()=>answer)
+    ui.open('나')
+    ui.type('나의 글')
+    // The other conversation stays usable, but two requests cannot leave at once.
+    assert.equal(ui.el('#startWork').disabled,false)
+    answer(PREVIEW)
+    await ui.until(()=>ui.sent.length===(refused?2:1))
+    assert.equal(ui.sent.at(-1).session,'가')
+    await delay(30)
+    assert.deepEqual([ui.input.value,ui.el('#talkHint').hidden],['나의 글',true])
+    answer=undefined
+    ui.open('가')
+    // What was refused is said once its conversation is open again.
+    assert.equal(ui.input.value,refused?'가의 주제':'')
+    assert.equal(ui.el('#talkHint').textContent,refused?'토의를 시작하지 못했습니다. '+reason:'')
+  }
+})
+
+test('서버가 거절하면 이유를 보여주고 글과 첨부를 남긴다',async t=>{
+  const long='토의에 첨부한 텍스트는 합계 120,000자까지 보낼 수 있습니다. 분량을 줄여 다시 요청하세요.'
+  for(const [label,answer,shown] of [
+    ['첨부 상한 409',Response.json({error:'talk_attachment',reason:long},{status:409}),long],
+    ['첨부 상한 400',Response.json({error:'talk_attachment',reason:long},{status:400}),long],
+    ['문장에 없는 AI',Response.json({error:'talk_quota',reason:'시작할 수 없습니다.',excluded:[{name:'Grok',reason:'talk-quota'}]},{status:409}),
+      '시작할 수 없습니다. Grok · 토의에서 제외 · 토의에 쓸 한도가 부족함'],
+    ['이유 없음',new Response('',{status:500}),'']
+  ])await t.test(label,async t=>{
+    let refused=true
+    const ui=await page(t,{onJob:()=>refused?answer:Response.json({id:'new',status:'실행 중'},{status:202})})
+    await ui.turnOn()
+    await ui.attach('긴 글.txt')
+    ui.send('취업')
+    await ui.until(()=>!ui.el('#talkHint').hidden)
+    assert.equal(ui.el('#talkHint').textContent,'토의를 시작하지 못했습니다.'+(shown&&' '+shown))
+    assert.deepEqual([ui.input.value,ui.files(),ui.on()],['취업',['긴 글.txt'],true])
+    assert.equal(ui.el('#limitNotice').hidden,true)
+    await ui.until(()=>!ui.el('#startWork').disabled)
+    refused=false
+    ui.send('취업')
+    await ui.until(()=>ui.sent.length===2&&!ui.input.value)
+    assert.deepEqual(ui.sent[1].attachments,['file-1'])
+  })
+})
+
+test('한도 소진 거절은 페이지의 안내로 넘기되 한 AI로 바꿔 보내기는 권하지 않는다',async t=>{
+  const exhausted={error:'exhausted',exhausted:[{agent:'Codex',reason:'exhausted',windows:['five']}],alternatives:['Claude'],reservable:true}
+  let reserved
+  const ui=await page(t,{onJob:body=>{
+    if(!body.reserveOnLimit)return Response.json(exhausted,{status:409})
+    reserved=body
+    return Response.json({id:'new',status:'대기열'},{status:202})
+  }})
+  await ui.turnOn()
+  await ui.attach('자료.txt')
+  ui.send('이름')
+  await ui.until(()=>!ui.el('#limitNotice').hidden)
+  assert.deepEqual([ui.el('#limitSwitch').hidden,ui.el('#limitReserve').hidden],[true,false])
+  assert.deepEqual([ui.input.value,ui.files()],['이름',['자료.txt']])
+  await ui.until(()=>!ui.el('#startWork').disabled)
+  // Reserving it sends the same text and files, and only then clears them.
+  ui.el('#limitReserve').click()
+  await ui.until(()=>!ui.input.value&&!ui.files().length)
+  assert.deepEqual([reserved.mode,reserved.attachments],['Talk',['file-1']])
+})
+
+test('올리지 못한 첨부, @uploads, 빈 글은 보내지 않고 입력을 남긴다',async t=>{
+  const ui=await page(t,{onUpload:()=>new Response('',{status:413})})
+  await ui.turnOn()
+  for(const [text,hint] of [['@uploads 검토','토의에서는 @uploads를 쓸 수 없습니다. 내용을 직접 적거나 파일로 첨부해 주세요.'],['  ','주제를 입력하세요.']]){
+    ui.type(text)
+    ui.el('#startWork').click()
+    assert.equal(ui.el('#talkHint').textContent,hint)
+    assert.equal(ui.input.value,text)
+  }
+  await ui.attach('큰 파일.txt')
+  ui.send('주제')
+  await ui.until(()=>!ui.el('#attachStatus').hidden)
+  await ui.until(()=>ui.el('#talkHint').textContent==='토의를 시작하지 못했습니다.')
+  assert.match(ui.el('#attachStatus').textContent,/첨부하지 못한 파일을 제거/)
+  assert.deepEqual([ui.input.value,ui.files(),ui.sent],['주제',['큰 파일.txt'],[]])
+})
+
+test('/토의 <주제>는 토의를 켜고 창 없이 바로 보내며 일반 메시지는 그대로 대화로 간다',async t=>{
+  const ui=await page(t,CHAT)
+  ui.send('안녕')
+  await ui.until(()=>ui.sent.length&&!ui.input.value)
+  assert.deepEqual([ui.sent[0].chat,ui.sent[0].talkStyle],[true,undefined])
+  await ui.attach('자료.txt')
+  ui.send('/토의 이름을\n어떻게 지을까')
+  await ui.until(()=>ui.sent.length===2&&!ui.input.value)
+  const {mode,talkStyle,talkLevel,prompt,attachments}=ui.sent[1]
+  assert.deepEqual([mode,talkStyle,talkLevel,prompt,attachments],['Talk','opinions','auto','이름을\n어떻게 지을까',['file-1']])
+  assert.deepEqual([ui.on(),ui.el('#talkDialog')],[true,null])
+})
+
+test('주제 없는 /토의는 아무것도 보내지 않고 안내한다',async t=>{
   const ui=await page(t)
   ui.send('/토의')
   assert.match(ui.el('#talkHint').textContent,/주제를 함께 적어 주세요/)
-  assert.equal(ui.el('#talkHint').hidden,false)
-  assert.equal(ui.el('#talkDialog'),null)
+  assert.deepEqual([ui.on(),ui.sent,ui.input.value],[false,[],'/토의'])
   ui.type('/토의 이')
   assert.equal(ui.el('#talkHint').hidden,true)
-  ui.type('')
-  ui.el('#talkStart').click()
-  await ui.checked()
-  ui.el('#talkSubmit').click()
-  assert.equal(ui.el('.talk-error').textContent,'주제를 입력하세요.')
-  ui.el('#talkDialog textarea').value='주제'
-  ui.el('#talkDialog textarea').dispatchEvent(new ui.window.Event('input',{bubbles:true}))
-  assert.equal(ui.el('.talk-error').textContent,'')
-  assert.deepEqual(ui.sent,[])
 })
 
-test('메뉴는 입력한 글을 주제로 가져오고 적대적 검토로 바꿀 수 있다',async t=>{
-  const target={kind:'job',id:'j',title:'결제 <b>오류</b> 수정'}
-  const ui=await page(t,{preview:body=>({...PREVIEW,maxRounds:1,calls:2,target:body.talkStyle==='critique'?target:null})})
-  ui.type('이 구조가 맞을까')
-  ui.el('#talkStart').click()
-  await ui.checked()
-  assert.equal(ui.el('#talkDialog textarea').value,'이 구조가 맞을까')
-  ui.choose('talkStyle','critique')
-  ui.choose('talkLevel','light')
-  await ui.until(()=>ui.el('.talk-target'))
-  assert.equal(ui.el('.talk-target').textContent,'검토 대상 작업 답변 · 결제 <b>오류</b> 수정')
-  assert.match(ui.el('.talk-check').textContent,/비판 Codex수정 답변 Claude/)
-  ui.el('#talkSubmit').click()
+test('원격 기기도 다른 요청처럼 토의를 시작하고 조회 전용이면 켤 수 없다',async t=>{
+  await t.test('바로 실행',async t=>{
+    const ui=await page(t,{remote:true,grant:{direct:true}})
+    // Set on this device before it was used remotely. Remote requests have no queue.
+    ui.el('#queue').checked=true
+    await ui.turnOn()
+    await ui.attach('자료.txt')
+    ui.send('이름')
+    await ui.until(()=>ui.sent.length)
+    const {mode,talkStyle,prompt,queue,attachments}=ui.sent[0]
+    assert.deepEqual([mode,talkStyle,prompt,queue,attachments],['Talk','opinions','이름',undefined,['file-1']])
+  })
+  for(const lang of ['ko','en'])await t.test('승인 후 실행 · '+lang,async t=>{
+    // Who can join is checked again after the approval, so too few of them now is no obstacle.
+    const ui=await page(t,{lang,remote:true,grant:{direct:false,remaining:0},preview:()=>({...PREVIEW,participants:['Codex']})})
+    await ui.turnOn()
+    assert.equal(ui.el('#startWork').title,translateFor(lang,'승인 요청 보내기'))
+    assert.match(ui.el('#talkInfo').textContent,lang==='en'?/starts once approved/:/승인된 뒤에 시작/)
+    if(lang==='en')assert.doesNotMatch(ui.el('#talkInfo').textContent,HANGUL)
+    ui.send('name')
+    await ui.until(()=>ui.sent.length)
+  })
+  for(const [label,extra] of [['조회 전용',{grant:null}],['원격 요청 차단',{grant:{direct:true},requestsBlocked:true}]])await t.test(label,async t=>{
+    const ui=await page(t,{remote:true,...extra,stored:{'anthias.talk.v1':'{"[\\"p1\\",\\"기본\\"]":{"on":true,"level":"auto"}}'}})
+    assert.deepEqual([ui.el('#talkStart').hidden,ui.el('#talkLevelPick').hidden,ui.el('#talkInfo').hidden],[true,true,true])
+    ui.send('/토의 이름')
+    await delay(30)
+    assert.deepEqual([ui.sent,ui.previews,ui.el('#talkDialog')],[[],[],null])
+  })
+})
+
+test('대기열로 가면 지금 참여할 AI가 적어도 예약할 수 있고 작업 옵션을 함께 보낸다',async t=>{
+  const ui=await page(t,{preview:()=>({...PREVIEW,participants:['Codex'],excluded:[{agent:'Claude',reason:'사용 한도 소진'}]})})
+  await ui.turnOn()
+  assert.ok(ui.el('#talkInfo .talk-blocked'))
+  ui.el('#queue').checked=true
+  ui.el('#queue').dispatchEvent(new ui.window.Event('change',{bubbles:true}))
+  assert.match(ui.el('#talkInfo').textContent,/차례가 되면 시작/)
+  assert.equal(ui.el('#startWork').title,'대기열에 추가')
+  ui.el('#tokens').value='5000'
+  ui.send('이름')
   await ui.until(()=>ui.sent.length)
-  assert.deepEqual([ui.sent[0].talkStyle,ui.sent[0].talkLevel,ui.sent[0].prompt],['critique','light','이 구조가 맞을까'])
+  assert.deepEqual([ui.sent[0].queue,ui.sent[0].tokens],[true,5000])
 })
 
-test('/검토는 기본 채팅 AI나 chat 답변 없이도 대상이 있으면 시작하고 없으면 막는다',async t=>{
+test('/검토는 기본 채팅 AI나 chat 답변 없이도 대상이 있으면 창에서 시작하고 없으면 막는다',async t=>{
   for(const [kind,label] of [['chat','대화 답변'],['talk','토의 합의'],['job','작업 답변']])await t.test(kind,async t=>{
-    const ui=await page(t,{preview:()=>({...PREVIEW,participants:['Codex'],calls:2,maxRounds:1,target:{kind,id:'x',title:'제목'}})})
+    const ui=await page(t,{preview:()=>({...PREVIEW,participants:['Codex'],calls:2,maxRounds:1,target:{kind,id:'x',title:'결제 <b>오류</b>'}})})
     assert.equal(ui.state.mainChat,null)
     ui.send('/검토')
     await ui.checked()
-    assert.equal(ui.el('#talkDialog [name=talkStyle]:checked').value,'critique')
-    assert.equal(ui.el('.talk-target span').textContent,label+' · 제목')
+    assert.equal(ui.el('#talkDialog [name=talkStyle]'),null)
+    assert.equal(ui.el('.talk-target span').textContent,label+' · 결제 <b>오류</b>')
     assert.match(ui.el('.talk-check').textContent,/AI가 1개라 비판과 수정 답변을 모두 맡습니다/)
     ui.el('#talkSubmit').click()
     await ui.until(()=>ui.sent.length)
-    assert.equal(ui.sent[0].talkStyle,'critique')
-    assert.equal(ui.sent[0].prompt,'앞 답변의 허점과 빠진 고려를 검토해 줘.')
+    assert.deepEqual([ui.sent[0].talkStyle,ui.sent[0].prompt],['critique','앞 답변의 허점과 빠진 고려를 검토해 줘.'])
+    // A review is a single request, so it does not turn Talk on.
+    assert.equal(ui.on(),false)
   })
   // Neither an answer in the conversation nor a chat AI makes up for a missing target, even in the queue.
   await t.test('대상 없음',async t=>{
-    const chat={id:'c',prompt:'질문',chat:true,mode:'Codex',session:'기본',status:'완료',date:1,steps:[{name:'Codex',role:'대화',status:'완료',text:'답'}]}
-    const ui=await page(t,{jobs:[chat],mainChat:{name:'Codex',model:'',effort:'auto'},restart:{scheduledAt:1,jobs:1}})
+    const ui=await page(t,{jobs:[done('기본')],...CHAT,restart:{scheduledAt:1,jobs:1}})
     ui.send('/검토 보안')
     await ui.checked()
     assert.match(ui.el('.talk-blocked').textContent,/검토할 답변이 없습니다/)
@@ -347,86 +726,38 @@ test('/검토는 기본 채팅 AI나 chat 답변 없이도 대상이 있으면 �
   })
 })
 
-test('참여 문턱으로 빠지는 AI와 이유를 미리 알리고 2개 미만이면 자유 토의를 막는다',async t=>{
-  const excluded=[{agent:'Grok',reason:'토의 예상 사용량 4%p를 쓰면 보존 기준 아래로 내려감'},{agent:'<i>x</i>',reason:'사용 한도 소진'}]
+test('검토 창은 집중할 점, 수준, 첨부를 함께 보내고 늦게 온 다른 수준의 결과는 쓰지 않는다',async t=>{
+  const target={kind:'chat',id:'x',title:'title'},waiting={}
   for(const lang of ['ko','en'])await t.test(lang,async t=>{
-    let participants=['Codex','Claude']
-    const ui=await page(t,{lang,preview:body=>({...PREVIEW,participants,excluded,target:body.talkStyle==='critique'?{kind:'talk',id:'x',title:'title'}:null})})
-    const show=lang==='en'?translate:String
-    ui.send('/토의 naming')
-    await ui.checked()
-    assert.deepEqual(ui.all('.talk-out li'),excluded.map(e=>e.agent+' · '+show(e.reason)))
-    assert.equal(ui.el('#talkSubmit').disabled,false)
-    // Another task used up the quota meanwhile.
-    participants=['Codex']
-    ui.state.checkedAt=2
-    ui.refresh()
-    await ui.until(()=>ui.el('.talk-blocked'))
+    const ui=await page(t,{lang,preview:body=>new Promise(done=>{waiting[body.talkLevel]=done})})
+    await ui.attach('note.txt')
+    ui.send('/검토 security')
+    await ui.until(()=>waiting.auto)
+    assert.equal(ui.el('#talkDialog textarea').value,'security')
+    ui.choose('light')
+    await ui.until(()=>waiting.light)
+    waiting.auto({...PREVIEW,target})
+    await delay(20)
     assert.equal(ui.el('#talkSubmit').disabled,true)
-    if(lang==='en'){
-      assert.doesNotMatch(ui.el('#talkDialog').textContent,HANGUL)
-      assert.doesNotMatch(ui.el('#talkDialog textarea').placeholder,HANGUL)
-      assert.doesNotMatch(ui.el('#talkStart').textContent+ui.el('#talkStart').title+ui.el('#talkStart').getAttribute('aria-label'),HANGUL)
-    }
-    ui.choose('talkStyle','critique')
+    waiting.light({...PREVIEW,target,excluded:[{agent:'Grok',reason:'사용 한도 소진'}]})
     await ui.until(()=>!ui.el('#talkSubmit').disabled)
-    if(lang==='en')assert.doesNotMatch(ui.el('#talkDialog').textContent,HANGUL)
-  })
-})
-
-test('원격 기기도 다른 요청처럼 토의를 시작하고 조회 전용이면 시작할 수 없다',async t=>{
-  await t.test('바로 실행',async t=>{
-    const ui=await page(t,{remote:true,grant:{direct:true}})
-    // Set on this device before it was used remotely. Remote requests have no queue.
-    ui.el('#queue').checked=true
-    assert.equal(ui.el('#talkStart').hidden,false)
-    ui.send('/토의 이름')
-    await ui.checked()
-    assert.equal(ui.el('#talkSubmit').textContent,'시작')
+    assert.match(ui.el('.talk-check').textContent,lang==='en'?/Critique Codex.*Revised answer Claude/:/비판 Codex수정 답변 Claude/)
+    assert.deepEqual(ui.all('.talk-out li'),['Grok · '+translateFor(lang,'사용 한도 소진')])
+    assert.ok(ui.all('.talk-check p').includes(translateFor(lang,'첨부한 파일도 함께 보냅니다.')))
+    if(lang==='en')assert.doesNotMatch(ui.el('#talkDialog').textContent+ui.el('#talkDialog textarea').placeholder,HANGUL)
     ui.el('#talkSubmit').click()
-    await ui.until(()=>ui.sent.length)
-    const {mode,talkStyle,prompt,queue}=ui.sent[0]
-    assert.deepEqual([mode,talkStyle,prompt,queue],['Talk','opinions','이름',undefined])
-  })
-  for(const lang of ['ko','en'])await t.test('승인 후 실행 · '+lang,async t=>{
-    // Who can join is checked again after the approval, so too few of them now is no obstacle.
-    const ui=await page(t,{lang,remote:true,grant:{direct:false,remaining:0},preview:()=>({...PREVIEW,participants:['Codex']})})
-    ui.send('/토의 name')
-    await ui.checked()
-    assert.equal(ui.el('#talkSubmit').textContent,lang==='en'?translate('승인 요청 보내기'):'승인 요청 보내기')
-    assert.match(ui.el('.talk-check').textContent,lang==='en'?/starts once approved/:/승인된 뒤에 시작/)
-    if(lang==='en')assert.doesNotMatch(ui.el('#talkDialog').textContent,HANGUL)
-    ui.el('#talkSubmit').click()
-    await ui.until(()=>ui.sent.length)
-  })
-  for(const [label,extra] of [['조회 전용',{grant:null}],['원격 요청 차단',{grant:{direct:true},requestsBlocked:true}]])await t.test(label,async t=>{
-    const ui=await page(t,{remote:true,...extra})
-    assert.equal(ui.el('#talkStart').hidden,true)
-    ui.send('/토의 이름')
-    await delay(30)
-    assert.notEqual(ui.el('#talkDialog')?.open,true)
-    assert.deepEqual([ui.sent,ui.previews],[[],[]])
+    await ui.until(()=>ui.sent.length&&!ui.el('#talkDialog').open)
+    const {talkStyle,talkLevel,prompt,attachments}=ui.sent[0]
+    assert.deepEqual([talkStyle,talkLevel,prompt,attachments],['critique','light','security',['file-1']])
   })
 })
 
-test('대기열로 가면 지금 참여할 AI가 적어도 예약할 수 있고 작업 옵션을 함께 보낸다',async t=>{
-  const ui=await page(t,{preview:()=>({...PREVIEW,participants:['Codex'],excluded:[{agent:'Claude',reason:'사용 한도 소진'}]})})
-  ui.el('#queue').checked=true
-  ui.el('#tokens').value='5000'
-  ui.send('/토의 이름')
-  await ui.checked()
-  assert.equal(ui.el('#talkSubmit').textContent,'대기열에 추가')
-  assert.match(ui.el('.talk-check').textContent,/차례가 되면 시작/)
-  ui.el('#talkSubmit').click()
-  await ui.until(()=>ui.sent.length)
-  assert.deepEqual([ui.sent[0].queue,ui.sent[0].tokens],[true,5000])
-})
-
-test('서버가 거절하면 창과 입력을 남겨 이유를 보여주고 확인에 실패하면 다시 확인할 수 있다',async t=>{
-  const reason='토의에 참여할 수 있는 AI가 1개뿐이라 여러 의견을 받을 수 없습니다. 적대적 검토(critique)를 사용하세요.'
+test('검토를 거절하면 창과 입력을 남겨 이유를 보여주고 확인에 실패하면 다시 확인할 수 있다',async t=>{
+  const reason='이 대화에 검토할 AI 답변이 없습니다. 먼저 대화로 답변을 받은 뒤 다시 요청하세요.'
   let broken=true
-  const ui=await page(t,{preview:()=>broken?new Response('',{status:500}):PREVIEW,onJob:()=>Response.json({error:'talk_single_ai',reason},{status:409})})
-  ui.send('/토의 이름')
+  const ui=await page(t,{preview:()=>broken?new Response('',{status:500}):{...PREVIEW,target:{kind:'chat',id:'x',title:'질문'}},
+    onJob:()=>Response.json({error:'talk_no_target',reason},{status:409})})
+  ui.send('/검토')
   await ui.checked()
   assert.match(ui.el('.talk-check').textContent,/확인하지 못했습니다/)
   assert.equal(ui.el('#talkSubmit').disabled,true)
@@ -437,59 +768,36 @@ test('서버가 거절하면 창과 입력을 남겨 이유를 보여주고 확�
   await ui.until(()=>ui.el('.talk-error').textContent)
   assert.equal(ui.el('.talk-error').textContent,reason)
   assert.equal(ui.el('#talkDialog').open,true)
-  assert.equal(ui.input.value,'/토의 이름')
+  assert.equal(ui.input.value,'/검토')
   await ui.until(()=>!ui.el('#talkSubmit').disabled)
-  // Another AI alone would turn the Talk into a development task.
-  assert.equal(ui.el('#limitSwitch').hidden,true)
-})
-
-test('한도 소진 거절은 창을 닫고 페이지의 안내로 넘기되 한 AI로 바꿔 보내기는 권하지 않는다',async t=>{
-  const ui=await page(t,{onJob:()=>Response.json({error:'exhausted',exhausted:[{agent:'Codex',reason:'exhausted',windows:['five']}],alternatives:['Claude'],reservable:true},{status:409})})
-  ui.send('/토의 이름')
-  await ui.checked()
-  ui.el('#talkSubmit').click()
-  await ui.until(()=>!ui.el('#limitNotice').hidden)
-  await ui.until(()=>!ui.el('#talkDialog').open)
-  assert.deepEqual([ui.el('#limitSwitch').hidden,ui.el('#limitReserve').hidden],[true,false])
-  assert.equal(ui.input.value,'/토의 이름')
-})
-
-test('토의가 받을 수 없는 첨부는 미리 알리고 @uploads 주제는 보내지 않는다',async t=>{
-  const ui=await page(t)
-  ui.el('#attachTray').append(ui.window.document.createElement('li'))
-  ui.send('/토의 @uploads 검토')
-  await ui.checked()
-  assert.match(ui.el('.talk-check').textContent,/첨부한 파일은 토의에 전달되지 않고/)
+  ui.el('#talkDialog textarea').value='@uploads 검토'
   ui.el('#talkSubmit').click()
   assert.match(ui.el('.talk-error').textContent,/@uploads를 쓸 수 없습니다/)
-  assert.deepEqual(ui.sent,[])
+  assert.equal(ui.sent.length,1)
 })
 
-test('늦게 온 이전 방식의 확인 결과는 지금 고른 방식에 쓰지 않는다',async t=>{
-  const waiting={}
-  const ui=await page(t,{preview:body=>new Promise(done=>{waiting[body.talkStyle]=done})})
-  ui.send('/토의 이름')
-  await ui.until(()=>waiting.opinions)
-  ui.choose('talkStyle','critique')
-  await ui.until(()=>waiting.critique)
-  waiting.opinions(PREVIEW)
-  await delay(20)
-  assert.equal(ui.el('#talkSubmit').disabled,true)
-  waiting.critique({...PREVIEW,target:{kind:'chat',id:'x',title:'질문'}})
-  await ui.until(()=>!ui.el('#talkSubmit').disabled)
-  assert.equal(ui.el('.talk-target span').textContent,'대화 답변 · 질문')
+test('좁은 폭에서 토글과 수준 선택은 입력창과 다른 줄에 있고 넘치지 않는다',()=>{
+  const css=postcss.parse(readFileSync('public/conversation.css','utf8'))
+  const mobile=css.nodes.filter(n=>n.type==='atrule'&&n.params==='(max-width:760px)').flatMap(n=>n.nodes)
+  const style=(selector,scope)=>Object.fromEntries(scope.filter(n=>n.type==='rule'&&n.selectors.includes(selector))
+    .flatMap(n=>n.nodes.filter(d=>d.type==='decl').map(d=>[d.prop,d.value])))
+  const tools=style('#talkTools',mobile),pick=style('#dock footer #talkLevelPick',mobile)
+  assert.equal(tools['grid-area'],'1/1/2/3')
+  assert.equal(style('#dock textarea',mobile)['grid-area'],'2/1/3/3')
+  assert.match(tools['max-width'],/^calc\(100% - \d+px\)$/)
+  assert.deepEqual([tools['min-width'],pick['min-width'],pick.flex],['0','0','0 1 auto'])
+  // Smaller text makes iPhones zoom in when the list opens.
+  assert.deepEqual([pick.height,pick['font-size']],['44px','16px'])
+  const info=style('.talk-info',css.nodes)
+  assert.deepEqual([info['overflow-wrap'],info.overflow,Boolean(info['max-height'])],['anywhere','auto',true])
 })
 
-test('기본 채팅 모드에서도 명령은 토의를 열고 일반 메시지는 그대로 대화로 보낸다',async t=>{
-  const ui=await page(t,{mainChat:{name:'Codex',model:'',effort:'auto'}})
-  assert.equal(ui.el('#talkIntent').getAttribute('aria-pressed'),'true')
-  ui.send('/토의 이름')
-  await ui.checked()
-  assert.deepEqual(ui.sent,[])
-  ui.el('#talkDialog button.light').click()
-  assert.equal(ui.el('#talkDialog').open,false)
-  assert.equal(ui.input.value,'/토의 이름')
-  ui.send('안녕')
-  await ui.until(()=>ui.sent.length)
-  assert.deepEqual([ui.sent[0].chat,ui.sent[0].prompt,ui.sent[0].talkStyle],[true,'안녕',undefined])
+test('토의 화면이 쓰는 문구에는 모두 영어 번역이 있다',()=>{
+  const chat=readFileSync('public/conversation.js','utf8')
+  const parts=[chat.slice(chat.indexOf('const TALK_LEVELS='),chat.indexOf('const expanded=new Set()')),
+    /async function startTalk[\s\S]*?\n}\n/.exec(readFileSync('public/app.js','utf8'))[0]]
+  const texts=[...new Set(parts.flatMap(part=>[...part.matchAll(/'([^'\n]*[가-힣][^'\n]*)'/g)].map(m=>m[1])))]
+  assert.ok(texts.length>30)
+  // The commands themselves are Korean in every language.
+  for(const text of texts)if(text!=='기본')assert.doesNotMatch(translate(text).replace(/\/(토의|검토)/g,''),HANGUL,text)
 })

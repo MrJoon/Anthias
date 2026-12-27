@@ -307,11 +307,11 @@ function runningTalk(){
 let steerPlace='',steering=false
 function updateMode(){
   const chat=$('#cd-chat-submit')
-  const talk=runningTalk(),place=JSON.stringify([data.projectId,thread])
-  // Without this, words meant for the Talk would quietly start a new task.
-  if(!talk&&steerPlace===place&&$('#compose textarea').value.trim())talkHint('토의가 끝났습니다. 지금 보내면 새 요청으로 시작합니다.')
+  const talk=runningTalk(),place=talkPlace()
+  const on=talkSetting().on&&canSubmitJobs(data),toTalk=on||!!talk
+  // Without this, words meant for the Talk would quietly start something new.
+  if(!talk&&steerPlace===place&&$('#compose textarea').value.trim())talkHint(on?'토의가 끝났습니다. 지금 보내면 새 토의를 시작합니다.':'토의가 끝났습니다. 지금 보내면 새 요청으로 시작합니다.')
   steerPlace=talk?place:''
-  $('#talkStart').hidden=!canSubmitJobs(data)
   $('#dock').dataset.policy=!data.remote?'':!data.grant?'조회 전용':!(data.grant.direct||data.grant.remaining)?'승인 후 실행':'바로 실행'
   const allowed=!data.remote&&!!data.mainChat?.name&&(data.available.includes(data.mainChat.name)||exhaustedAgents(data).includes(data.mainChat.name))
   if(!allowed)asChat=false
@@ -319,9 +319,9 @@ function updateMode(){
   $('#intentSwitch').hidden=!allowed
   $('#talkIntent').setAttribute('aria-pressed',String(asChat))
   $('#workIntent').setAttribute('aria-pressed',String(!asChat))
-  const btn=asChat&&!talk?chat:$('#startWork')
-  if(chat)chat.hidden=!asChat||!!talk
-  $('#startWork').hidden=asChat&&!talk
+  const btn=asChat&&!toTalk?chat:$('#startWork')
+  if(chat)chat.hidden=!asChat||toTalk
+  $('#startWork').hidden=asChat&&!toTalk
   const def=activeDefaultLlm()
   const q=def?.name?quotaInfo(data.quota,def.name):null
   const defUnavail=Boolean(def?.name&&!data.available.includes(def.name))
@@ -331,7 +331,7 @@ function updateMode(){
   const name=asChat?data.mainChat.name:modeText
   $('#dock').classList.toggle('talking',asChat)
   const pendingApproval=data.remote&&!(data.grant?.direct||data.grant?.remaining)
-  const slotReason=slotBlockReason(data,{session:thread||'기본',chat:Boolean(asChat)})
+  const slotReason=slotBlockReason(data,{session:thread||'기본',chat:Boolean(asChat)&&!toTalk})
   const willQueue=!data.remote&&(Boolean(data.restart)||Boolean($('#queue')?.checked)||Boolean(slotReason))
   $('#compose textarea').placeholder=asChat?'메시지':pendingApproval?'작업 요청 · 승인 필요':$('#queue')?.checked?'예약할 작업':'작업 요청'
   $('#compose textarea').setAttribute('aria-label',asChat?'메시지':'작업 요청')
@@ -373,61 +373,220 @@ function updateMode(){
     +(!asChat&&modeVal==='Auto'&&def?.name?' · 기본 '+def.name:'')
     +(asChat&&q?.label?' · '+q.label:'')
     +(data.remote?((data.grant?.direct||data.grant?.remaining)?' · 즉시 실행':' · 승인 후 실행'):'')
-  if(talk){
-    // None of the options for a new task apply to a message that joins the Talk.
+  if(toTalk){
+    const text=talk?'토의에 의견 보태기':'토의할 내용',send=talk?'의견 보내기':willQueue?'대기열에 추가':pendingApproval?'승인 요청 보내기':'토의 시작'
     $('#continueChoice').hidden=$('#intentSwitch').hidden=true
-    $('#dock').classList.add('talking')
-    $('#compose textarea').placeholder='토의에 의견 보태기'
-    $('#compose textarea').setAttribute('aria-label','토의에 의견 보태기')
-    btn.setAttribute('aria-label','의견 보내기')
-    btn.title='의견 보내기'
-    btn.disabled=steering
-    if(hint)hint.hidden=true
-    $('#activeModel').textContent='토의'
+    $('#compose textarea').placeholder=text
+    $('#compose textarea').setAttribute('aria-label',text)
+    btn.setAttribute('aria-label',send)
+    btn.title=send
+    $('#activeModel').textContent=$('#modelInfo').textContent='토의'
     $('#activeModel').classList.remove('is-low')
   }
+  if(talk){
+    // None of the options for a new task apply to a message that joins the Talk.
+    $('#dock').classList.add('talking')
+    btn.disabled=steering
+    if(hint)hint.hidden=true
+  }else if(talkSending===place)btn.disabled=true
+  paintTalk()
   if(!savingDefault)syncQuickDefault()
 }
-// '/토의 <topic>' starts an open discussion and '/검토 [focus]' an adversarial review.
+// '/토의 <topic>' turns Talk on and sends the topic, '/검토 [focus]' opens the adversarial review.
 const TALK_COMMANDS={토의:'opinions',검토:'critique'}
 export function talkCommand(value){
   const m=/^\s*\/(토의|검토)(?:\s+([\s\S]*))?$/.exec(String(value??''))
   return m?{style:TALK_COMMANDS[m[1]],topic:(m[2]||'').trim()}:null
 }
-const TALK_STYLES=[
-  ['opinions','자유 토의','여러 AI가 의견을 주고받은 뒤 합의를 정리합니다.'],
-  ['critique','적대적 검토','이 대화의 앞 답변을 비판하고 고쳐 씁니다.']
-]
 const TALK_LEVELS=[['auto','자동'],['light','가볍게'],['balanced','균형'],['deep','깊게']]
 const TALK_TARGETS={chat:'대화 답변',talk:'토의 합의',job:'작업 답변'}
 const CRITIQUE_PROMPT='앞 답변의 허점과 빠진 고려를 검토해 줘.'
+const NO_UPLOADS='토의에서는 @uploads를 쓸 수 없습니다. 내용을 직접 적거나 파일로 첨부해 주세요.'
+const NEEDS_TWO='참여할 AI가 2개보다 적어 토의를 시작할 수 없습니다. 토의를 끄고 보내거나 /검토를 써 보세요.'
+const NOT_STARTED='토의를 시작하지 못했습니다.'
+const uploadsPrompt=text=>/^@uploads(?:\s|$)/i.test(text)
+const attachedFiles=()=>Boolean($('#attachTray')?.children.length)
 function talkHint(text=''){
   $('#talkHint').textContent=tr(text)
   $('#talkHint').hidden=!text
 }
-// Returns true when the message was a command, which is then never sent as a message.
-function runTalkCommand(){
-  const command=talkCommand($('#compose textarea').value)
-  if(!command)return false
-  if(command.style==='opinions'&&!command.topic)talkHint('토의할 주제를 함께 적어 주세요. 예: /토의 새 기능 이름을 어떻게 정할까')
-  else openTalk(command)
-  return true
+
+// Whether Talk is on and its level, remembered per project and conversation. The latest change is kept last.
+const TALK_KEY='anthias.talk.v1',TALK_KEPT=100
+let talkMemory=null
+const talkPlace=(name=thread||'기본')=>JSON.stringify([data.projectId,name])
+function talkSettings(){
+  // Only used when this browser cannot store anything.
+  if(talkMemory)return talkMemory
+  try{
+    const saved=JSON.parse(window.localStorage.getItem(TALK_KEY)||'{}')
+    return saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{}
+  }catch{return {}}
 }
+function talkSetting(place=talkPlace()){
+  const {on,level}=talkSettings()[place]??{}
+  return {on:on===true,level:TALK_LEVELS.some(([id])=>id===level)?level:'auto'}
+}
+function saveTalk(change,place=talkPlace()){
+  const all=talkSettings(),next={...talkSetting(place),...change}
+  delete all[place]
+  if(next.on||next.level!=='auto')all[place]=next
+  const kept=Object.fromEntries(Object.entries(all).slice(-TALK_KEPT))
+  try{window.localStorage.setItem(TALK_KEY,JSON.stringify(kept))}catch{talkMemory=kept}
+}
+
+// Asks who would take part right now. Returns null when that could not be checked.
+async function askTalk(body){
+  try{
+    const r=await authorized('/talk/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    const answer=r.ok?await r.json():null
+    if(Array.isArray(answer?.participants))return {...answer,excluded:Array.isArray(answer.excluded)?answer.excluded:[]}
+  }catch{}
+  return null
+}
+const needsApproval=()=>!!data.remote&&!data.grant?.direct&&!data.grant?.remaining
+const startsLater=name=>!data.remote&&(Boolean(data.restart)||!asChat&&!!$('#queue')?.checked||!!slotBlockReason(data,{session:name}))
+// A Talk that starts later picks its AIs then, so who could join right now does not stop it.
+const tooFew=(answer,name)=>answer.participants.length<2&&!startsLater(name)&&!needsApproval()
+
+// The check shown above the message box. An answer for another conversation or level is never shown.
+let talkCheck=null,talkShown
+const talkTopic=()=>{
+  const value=$('#compose textarea').value
+  return (talkCommand(value)?.topic??value.trim()).slice(0,4000)
+}
+async function checkTalk(prompt=talkTopic()){
+  const name=thread||'기본',{level}=talkSetting(),key=JSON.stringify([talkPlace(),level])
+  const check=talkCheck={key,answer:talkCheck?.key===key?talkCheck.answer:null,failed:false}
+  paintTalk()
+  const answer=await askTalk({talkStyle:'opinions',talkLevel:level,prompt,session:name})
+  check.answer=answer
+  check.failed=!answer
+  if(talkCheck===check)paintTalk()
+  return answer
+}
+function paintTalk(){
+  const button=$('#talkStart'),pick=$('#talkLevelPick'),box=$('#talkInfo')
+  const {on,level}=talkSetting(),allowed=canSubmitJobs(data),shown=allowed&&on&&!runningTalk()
+  button.hidden=!allowed
+  button.setAttribute('aria-pressed',String(on))
+  pick.hidden=!shown
+  pick.value=level
+  box.hidden=!shown
+  if(!shown){
+    talkCheck=null
+    talkShown=''
+    box.replaceChildren()
+    return
+  }
+  if(talkCheck?.key!==JSON.stringify([talkPlace(),level]))return void checkTalk()
+  const {answer,failed}=talkCheck,name=thread||'기본'
+  const few=answer&&tooFew(answer,name)
+  const note=!answer?'':few?NEEDS_TWO:startsLater(name)?'차례가 되면 시작하며, 참여할 AI는 그때 다시 확인합니다.':needsApproval()?'승인된 뒤에 시작하며, 참여할 AI는 그때 다시 확인합니다.':''
+  // Refreshing the same facts must not make a screen reader read them again.
+  const key=JSON.stringify([talkCheck.key,answer,failed,note])
+  if(talkShown===key)return
+  talkShown=key
+  box.replaceChildren()
+  if(!answer){
+    add(box,'span','',tr(failed?'참여할 AI를 확인하지 못했습니다.':'참여할 AI를 확인하고 있습니다…'))
+    if(failed){
+      const again=add(box,'button','light',tr('다시 확인'))
+      again.type='button'
+      again.onclick=()=>void checkTalk()
+    }
+    return
+  }
+  const facts=[]
+  const fact=(title,value)=>{
+    const row=document.createElement('span')
+    row.setAttribute('translate','no')
+    add(row,'b','',tr(title)+' ')
+    row.append(value)
+    facts.push(row)
+    return row
+  }
+  if(answer.participants.length)fact('참여 AI',answer.participants.join(', '))
+  if(answer.excluded.length)
+    fact('이번에 빠지는 AI',answer.excluded.map(({agent,reason})=>agent+' ('+tr(reason||'이번 작업에서 제외됨')+')').join(', ')).className='talk-left-out'
+  if(note){
+    const row=document.createElement('span')
+    row.className=few?'talk-blocked':'talk-later'
+    row.textContent=tr(note)
+    facts.push(row)
+  }
+  box.append(...facts.flatMap((row,i)=>i?[' · ',row]:[row]))
+}
+
 // The most characters the server takes in one message to a running task.
 const STEER_LIMIT=1500
-const talkFailure=(text,answer)=>talkHint([tr(text),typeof answer?.reason==='string'&&tr(answer.reason.trim())].filter(Boolean).join(' '))
-// Returns true when a Talk is running here, whose message is then never sent as a new request.
-function steerTalk(){
-  const job=runningTalk()
-  if(!job)return false
-  const box=$('#compose textarea'),typed=box.value,text=typed.trim()
-  if(!text||steering)return true
-  if(text.length>STEER_LIMIT){
-    talkHint(`토의에 보태는 의견은 ${STEER_LIMIT}자까지 보낼 수 있습니다.`)
-    return true
+const failureText=(text,...reasons)=>[text,...reasons].filter(line=>typeof line==='string'&&line.trim()).map(line=>tr(line.trim())).join(' ')
+// What to say about a message that was not sent, once its conversation is open again.
+const talkNotices=new Map()
+function openNotice(){
+  const place=talkPlace()
+  talkHint(talkNotices.get(place))
+  talkNotices.delete(place)
+}
+// The conversation a new Talk is being sent from.
+let talkSending=''
+// Returns true when the message goes to a Talk or was a command, and so is never sent as a chat or task.
+function takeTalk(){
+  const typed=$('#compose textarea').value,command=talkCommand(typed)
+  if(command?.style==='critique')openReview(command.topic)
+  else if(command&&!command.topic)talkHint('토의할 주제를 함께 적어 주세요. 예: /토의 새 기능 이름을 어떻게 정할까')
+  // Once the Talk just sent is seen running, the next message can join it.
+  else if(talkSending&&!(talkSending===talkPlace()&&runningTalk())){
+    if(talkSending!==talkPlace())talkHint('다른 요청을 처리하고 있습니다. 잠시 후 다시 시도하세요.')
+  }else{
+    if(command&&canSubmitJobs(data)&&!talkSetting().on){
+      saveTalk({on:true})
+      updateMode()
+    }
+    const text=command?command.topic:typed.trim(),job=runningTalk()
+    if(job)steerTalk(job,text,typed)
+    else if(canSubmitJobs(data)&&talkSetting().on)void sendTalk(text,typed)
+    else return Boolean(command)
   }
-  const scope={projectId:data.projectId,session:thread||'기본'}
-  const here=()=>data.projectId===scope.projectId&&(thread||'기본')===scope.session
+  return true
+}
+// Starts a Talk with the text and files of the message box, which stay there unless the server takes them.
+async function sendTalk(prompt,typed){
+  const box=$('#compose textarea'),place=talkPlace(),scope={projectId:data.projectId,session:thread||'기본'}
+  const {level}=talkSetting(),here=()=>talkPlace()===place
+  const tell=text=>{if(here())talkHint(text);else talkNotices.set(place,text)}
+  if(!prompt)return talkHint('주제를 입력하세요.')
+  if(uploadsPrompt(prompt))return talkHint(NO_UPLOADS)
+  talkHint()
+  talkSending=place
+  updateMode()
+  try{
+    const answer=await checkTalk(prompt)
+    if(data.projectId!==scope.projectId)return tell(NOT_STARTED)
+    if(!answer||tooFew(answer,scope.session))
+      return tell(failureText('보내지 않았습니다. 입력한 글과 첨부는 그대로 있습니다.',answer?'':'참여할 AI를 확인하지 못했습니다.'))
+    await onStartTalk?.({...scope,talkStyle:'opinions',talkLevel:level,prompt,work:!asChat},{
+      accepted(){
+        // Keep anything typed since then.
+        if(here()&&box.value===typed)box.value=''
+      },
+      // Running out of quota offers its reason and choices on the page.
+      refused(answer){tell(failureText(NOT_STARTED,...answer.error==='exhausted'?[]:talkRefusal(answer)?.lines??[]))}
+    })
+  }finally{
+    talkSending=''
+    $('#startWork').disabled=false
+    updateMode()
+  }
+}
+// Adds a message to the Talk running here.
+function steerTalk(job,text,typed){
+  const box=$('#compose textarea')
+  if(!text||steering)return
+  if(attachedFiles())return talkHint('진행 중인 토의에는 파일을 보탤 수 없습니다. 파일을 빼고 보내거나 토의가 끝난 뒤 보내세요.')
+  if(text.length>STEER_LIMIT)return talkHint(`토의에 보태는 의견은 ${STEER_LIMIT}자까지 보낼 수 있습니다.`)
+  const scope={projectId:data.projectId,session:thread||'기본'},place=talkPlace()
+  const here=()=>talkPlace()===place
   talkHint()
   steering=true
   updateMode()
@@ -436,11 +595,9 @@ function steerTalk(){
       // Keep anything typed since then.
       if(here()&&box.value===typed)box.value=''
       $('#compose').dispatchEvent(new window.CustomEvent('anthias:submitted',{detail:{...scope,prompt:text,attachments:[]}}))
-      if(here())talkHint($('#attachTray')?.children.length?'첨부한 파일은 토의에 전달되지 않고 입력창에 남습니다.':'')
     },
-    refused(answer){if(here())talkFailure('의견을 보내지 못했습니다.',answer)}
+    refused(answer){if(here())talkHint(failureText('의견을 보내지 못했습니다.',answer?.reason))}
   })).finally(()=>{steering=false;updateMode()})
-  return true
 }
 // Tasks asked to stop that have not ended yet.
 const stopping=new Set()
@@ -457,7 +614,7 @@ function stopButton(parent,job){
     talkHint()
     // An expired sign-in ends without an answer, so the result decides whether the button comes back.
     void Promise.resolve(onTalkControl?.({action:'stop',id:job.id},{accepted(){},refused(answer){
-      talkFailure('토의를 중단하지 못했습니다.',answer)
+      talkHint(failureText('토의를 중단하지 못했습니다.',answer?.reason))
     }})).then(sent=>{
       if(sent)return
       stopping.delete(job.id)
@@ -468,38 +625,32 @@ function stopButton(parent,job){
   }
   sync()
 }
-// Asks for the style and level, and shows who would take part before anything starts.
-function openTalk({style='opinions',topic=''}={}){
+// Asks for the focus and level of an adversarial review, and shows its target before anything starts.
+function openReview(topic=''){
   if(!canSubmitJobs(data)||$('#talkDialog')?.open)return
   options(false)
   talkHint()
   const scope={projectId:data.projectId,session:thread||'기본'},typed=$('#compose textarea').value
-  // The task options are hidden in chat mode and do not apply there.
-  const work=!asChat
   const dialog=$('#talkDialog')||add(document.body,'dialog','talk-dialog')
   dialog.id='talkDialog'
   dialog.setAttribute('aria-labelledby','talkTitle')
   dialog.replaceChildren()
   const form=add(dialog,'form','')
   form.noValidate=true
-  add(form,'h2','',tr('토의 시작')).id='talkTitle'
-  const choices=(name,title,rows,value)=>{
-    const set=add(form,'fieldset','talk-choices')
-    set.dataset.choice=name
-    add(set,'legend','',tr(title))
-    for(const [id,text,note] of rows){
-      const label=add(set,'label','')
-      const input=add(label,'input','')
-      input.type='radio';input.name=name;input.value=id;input.checked=id===value
-      add(label,'span','',tr(text))
-      if(note)add(label,'small','',tr(note))
-    }
-  }
-  choices('talkStyle','방식',TALK_STYLES,style)
-  const topicLabel=add(form,'label','talk-topic'),topicName=add(topicLabel,'span','')
+  add(form,'h2','',tr('적대적 검토')).id='talkTitle'
+  add(form,'p','talk-quiet',tr('이 대화의 앞 답변을 비판하고 고쳐 씁니다.'))
+  const topicLabel=add(form,'label','talk-topic')
+  add(topicLabel,'span','',tr('집중해서 볼 점 (선택)'))
   const field=add(topicLabel,'textarea','')
   field.name='talkTopic';field.rows=3;field.maxLength=4000;field.value=topic
-  choices('talkLevel','수준',TALK_LEVELS,'auto')
+  field.placeholder=tr(CRITIQUE_PROMPT)
+  const set=add(form,'fieldset','talk-choices')
+  add(set,'legend','',tr('수준'))
+  for(const [id,text] of TALK_LEVELS){
+    const label=add(set,'label',''),input=add(label,'input','')
+    input.type='radio';input.name='talkLevel';input.value=id;input.checked=id==='auto'
+    add(label,'span','',tr(text))
+  }
   add(form,'p','talk-level-note',tr('수준이 높을수록 상위 모델과 강한 추론을 쓰고 사용량이 늘어납니다.'))
   const check=add(form,'section','talk-check')
   check.setAttribute('role','status')
@@ -513,31 +664,19 @@ function openTalk({style='opinions',topic=''}={}){
   start.type='submit'
   start.id='talkSubmit'
 
-  // `checked` belongs to the choice shown. It is empty while the first answer for that choice is on its way.
+  // `checked` belongs to the level shown. It is empty while the first answer for that level is on its way.
   let checked=null,failed=false,asked=0,sending=false,shown
-  const picked=()=>({talkStyle:form.elements.talkStyle.value,talkLevel:form.elements.talkLevel.value})
-  const prompt=()=>field.value.trim()||(picked().talkStyle==='critique'?tr(CRITIQUE_PROMPT):'')
-  // Other remote devices have no queue, but a request that needs approval starts later as well.
-  const approval=()=>!!data.remote&&!data.grant?.direct&&!data.grant?.remaining
-  const queued=()=>!data.remote&&(Boolean(data.restart)||work&&!!$('#queue')?.checked||!!slotBlockReason(data,{session:scope.session}))
-  // Such a Talk picks its AIs when it starts, so who could join right now does not stop it.
-  const attached=()=>Boolean($('#attachTray')?.children.length)
-  const obstacle=()=>{
-    const critique=picked().talkStyle==='critique'
-    if(critique&&!checked.target)return '이 대화에 검토할 답변이 없습니다. 대화나 토의, 작업 답변을 받은 뒤 다시 시작하세요.'
-    if(queued()||approval())return ''
-    const count=checked.participants.length
-    if(critique)return count?'':'지금 참여할 수 있는 AI가 없습니다.'
-    return count<2?'참여할 AI가 2개보다 적어 자유 토의를 시작할 수 없습니다. 적대적 검토를 선택해 보세요.':''
-  }
+  const picked=()=>({talkStyle:'critique',talkLevel:form.elements.talkLevel.value})
+  const prompt=()=>field.value.trim()||tr(CRITIQUE_PROMPT)
+  const queued=()=>startsLater(scope.session)
+  const obstacle=()=>!checked.target?'이 대화에 검토할 답변이 없습니다. 대화나 토의, 작업 답변을 받은 뒤 다시 시작하세요.'
+    :queued()||needsApproval()||checked.participants.length?'':'지금 참여할 수 있는 AI가 없습니다.'
   const paintCheck=()=>{
-    const {talkStyle}=picked(),critique=talkStyle==='critique',blocked=checked?obstacle():''
+    const blocked=checked?obstacle():''
     start.disabled=sending||!checked||Boolean(blocked)
-    start.textContent=tr(queued()?'대기열에 추가':approval()?'승인 요청 보내기':'시작')
-    topicName.textContent=tr(critique?'집중해서 볼 점 (선택)':'주제')
-    field.placeholder=tr(critique?CRITIQUE_PROMPT:'예: 새 기능 이름을 어떻게 정할까')
+    start.textContent=tr(queued()?'대기열에 추가':needsApproval()?'승인 요청 보내기':'시작')
     // Refreshing the same facts must not make a screen reader read them again.
-    const key=JSON.stringify([talkStyle,checked,failed,blocked,queued(),approval(),attached()])
+    const key=JSON.stringify([checked,failed,blocked,queued(),needsApproval(),attachedFiles()])
     if(shown===key)return
     shown=key
     check.replaceChildren()
@@ -550,26 +689,23 @@ function openTalk({style='opinions',topic=''}={}){
       }
       return
     }
-    const {participants,excluded,calls,maxRounds,target}=checked
+    const {participants,excluded,target}=checked
     const fact=(name,value)=>{
       const row=add(check,'p','talk-fact')
       add(row,'b','',tr(name)+' ')
       add(row,'span','',value).setAttribute('translate','no')
       return row
     }
-    if(critique&&target){
+    if(target){
       const row=fact('검토 대상',[tr(TALK_TARGETS[target.kind]||'앞 답변'),target.title].filter(Boolean).join(' · '))
       row.classList.add('talk-target')
-    }
-    if(participants.length&&(!critique||target)){
-      if(critique&&participants.length>1){
+      if(participants.length>1){
         fact('비판',participants[0])
         fact('수정 답변',participants[1])
-      }else fact('참여 AI',participants.join(', '))
-      if(!critique){
-        add(check,'p','talk-rounds',tr(`최대 ${maxRounds}라운드까지 이야기하고, 모두 동의하면 일찍 끝냅니다.`))
-        add(check,'p','talk-quiet',tr(`AI마다 최대 ${calls}번 호출합니다.`))
-      }else if(participants.length===1)add(check,'p','talk-quiet',tr('AI가 1개라 비판과 수정 답변을 모두 맡습니다.'))
+      }else if(participants.length){
+        fact('참여 AI',participants[0])
+        add(check,'p','talk-quiet',tr('AI가 1개라 비판과 수정 답변을 모두 맡습니다.'))
+      }
     }
     if(excluded.length){
       add(check,'b','talk-out-title',tr('이번에 빠지는 AI'))
@@ -581,49 +717,39 @@ function openTalk({style='opinions',topic=''}={}){
         add(row,'span','',' · '+tr(reason||'이번 작업에서 제외됨'))
       }
     }
-    if(attached())add(check,'p','talk-quiet',tr('첨부한 파일은 토의에 전달되지 않고 입력창에 남습니다.'))
+    if(attachedFiles())add(check,'p','talk-quiet',tr('첨부한 파일도 함께 보냅니다.'))
     if(blocked)add(check,'p','talk-blocked',tr(blocked))
     else if(queued())add(check,'p','talk-quiet',tr('차례가 되면 시작하며, 참여할 AI는 그때 다시 확인합니다.'))
-    else if(approval())add(check,'p','talk-quiet',tr('승인된 뒤에 시작하며, 참여할 AI는 그때 다시 확인합니다.'))
+    else if(needsApproval())add(check,'p','talk-quiet',tr('승인된 뒤에 시작하며, 참여할 AI는 그때 다시 확인합니다.'))
   }
   const ask=async()=>{
-    const id=++asked,current=()=>id===asked&&dialog.open&&form.isConnected
+    const id=++asked
     failed=false
     paintCheck()
-    let answer
-    try{
-      const r=await authorized('/talk/preview',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({...picked(),prompt:prompt(),session:scope.session})})
-      if(r.ok)answer=await r.json()
-    }catch{}
-    if(!current())return
-    checked=Array.isArray(answer?.participants)?{...answer,excluded:Array.isArray(answer.excluded)?answer.excluded:[]}:null
-    failed=!checked
+    const answer=await askTalk({...picked(),prompt:prompt(),session:scope.session})
+    if(id!==asked||!dialog.open||!form.isConnected)return
+    checked=answer
+    failed=!answer
     paintCheck()
   }
   field.oninput=()=>{failure.textContent=''}
   form.onchange=e=>{
     failure.textContent=''
-    if(e.target.name!=='talkTopic')checked=null
+    if(e.target.name==='talkLevel')checked=null
     void ask()
   }
   form.onsubmit=async e=>{
     e.preventDefault()
     if(sending||start.disabled)return
     failure.textContent=''
-    if(!prompt()){
-      failure.textContent=tr('주제를 입력하세요.')
-      field.focus()
-      return
-    }
-    if(/^@uploads(?:\s|$)/i.test(prompt())){
-      failure.textContent=tr('토의에서는 @uploads를 쓸 수 없습니다. 내용을 직접 적어 주세요.')
+    if(uploadsPrompt(prompt())){
+      failure.textContent=tr(NO_UPLOADS)
       return
     }
     sending=true
     paintCheck()
     try{
-      await onStartTalk?.({...scope,...picked(),prompt:prompt(),work},{
+      await onStartTalk?.({...scope,...picked(),prompt:prompt(),work:!asChat},{
         accepted(){
           dialog.close()
           // Keep anything typed since then.
@@ -633,7 +759,7 @@ function openTalk({style='opinions',topic=''}={}){
         refused(answer){
           // Running out of quota offers its own choices on the page.
           if(answer.error==='exhausted')return dialog.close()
-          failure.textContent=talkRefusal(answer)?.lines.join(' ')||tr('토의를 시작하지 못했습니다.')
+          failure.textContent=talkRefusal(answer)?.lines.join(' ')||tr(NOT_STARTED)
         }
       })
     }finally{
@@ -649,7 +775,7 @@ function openTalk({style='opinions',topic=''}={}){
   if(dialog.showModal)dialog.showModal()
   else dialog.open=true
   void ask()
-  ;(style==='opinions'&&!topic?field:form.querySelector('input:checked')).focus()
+  field.focus()
 }
 const expanded=new Set()
 function when(time){
@@ -1207,6 +1333,9 @@ function setupPCs(){
   render()
 }
 function setup(){
+  talkCheck=talkMemory=null
+  talkSending=''
+  talkNotices.clear()
   setupPCs()
   const viewport=window.visualViewport
   if(viewport){
@@ -1225,7 +1354,7 @@ function setup(){
   }
   const ta=$('#compose textarea')
   $('#compose').addEventListener('submit',event=>{
-    if(runTalkCommand()||steerTalk()){
+    if(takeTalk()){
       event.preventDefault()
       event.stopImmediatePropagation()
       return
@@ -1263,16 +1392,29 @@ function setup(){
     ta.focus()
   }
   $('#goBack').onclick=()=>show('chat')
-  $('#talkStart').onclick=()=>openTalk(talkCommand(ta.value)||{topic:ta.value.trim()})
+  $('#talkStart').onclick=()=>{
+    const on=!talkSetting().on
+    saveTalk({on})
+    talkHint(!on&&runningTalk()?'진행 중인 토의가 끝난 뒤부터 일반 대화로 보냅니다.':'')
+    updateMode()
+  }
+  $('#talkLevelPick').onchange=e=>{saveTalk({level:e.target.value});updateMode()}
+  // A renamed conversation keeps its setting, and a deleted one leaves none to a later one with its name.
+  window.addEventListener('anthias:thread-changed',({detail:{from,to}})=>{
+    const {on,level}=talkSetting(talkPlace(from))
+    saveTalk({on:false,level:'auto'},talkPlace(from))
+    if(to&&on)saveTalk({on,level},talkPlace(to))
+    updateMode()
+  })
   $('#talkIntent').onclick=()=>{asChat=true;updateMode();ta.focus()}
   $('#workIntent').onclick=()=>{asChat=false;updateMode();ta.focus()}
   $('#mode').addEventListener('change',updateMode)
   $('#queue')?.addEventListener('change',updateMode)
-  $('#session').addEventListener('change',()=>{thread=$('#session').value.trim()||'기본';talkHint();renderKey=null;memoryKey='';paint();syncSessionMemory()})
+  $('#session').addEventListener('change',()=>{thread=$('#session').value.trim()||'기본';openNotice();renderKey=null;memoryKey='';paint();syncSessionMemory()})
   ta.addEventListener('keydown',e=>{
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229&&!window.matchMedia?.('(pointer: coarse)').matches){
       e.preventDefault()
-      if(ta.value.trim())$(asChat&&!runningTalk()?'#cd-chat-submit':'#startWork').click()
+      if(ta.value.trim())$($('#startWork').hidden?'#cd-chat-submit':'#startWork').click()
     }
   })
   ta.addEventListener('input',()=>talkHint())
@@ -1654,6 +1796,7 @@ export function mountConversation(state,changeView,rerun,guidanceAction,startTal
     thread=session(state.jobs.find(j=>!j.archived)||{})
     $('#session').value=thread
     if(thread!=='기본')$('#session').dispatchEvent(new window.Event('change'))
+    else openNotice()
   }
   $('#menuToggle').hidden=false
   $('#quickOptions').querySelector('.session').hidden=true
