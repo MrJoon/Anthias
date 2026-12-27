@@ -1,17 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {runTalk,SYNTHESIS,talkSummary,TALK_ROLE,USER_ROLE} from './talk.js'
+import {CHECK,runTalk,SYNTHESIS,talkSummary,TALK_ROLE,USER_ROLE} from './talk.js'
 import {AgentHealth} from './runner.js'
 import {over} from './workflow.js'
 
 const usage={input:1,output:1,usd:.01}
-const agreeing=(name,round)=>round?`${name} ${round}차${round>1?'\n[동의]':''}`:'## 합의\n정리'
-const differing=(name,round)=>round?`${name} ${round}차${round>1?'\n[이견]':''}`:'## 합의\n정리'
+// The check after round 1 finds a difference, so every discussion here goes on.
+const DIFFER='[논의 필요]\n길이가 갈림'
+const agreeing=(name,round)=>round==='check'?DIFFER:round?`${name} ${round}차${round>1?'\n[동의]':''}`:'## 합의\n정리'
+const differing=(name,round)=>round==='check'?DIFFER:round?`${name} ${round}차${round>1?'\n[이견]':''}`:'## 합의\n정리'
 const limit={ok:false,limited:true,text:'usage limit'}
-const roundOf=prompt=>/## 각자 최종 입장/.test(prompt)?0:Number(/지금은 (\d+)라운드/.exec(prompt)?.[1]??1)
+const roundOf=prompt=>/서로 토의할 필요가 있는지/.test(prompt)?'check':/## 각자 최종 입장/.test(prompt)?0:Number(/지금은 (\d+)라운드/.exec(prompt)?.[1]??1)
 
-// Plays a discussion. `during` maps "round name" to what the user says while that AI is speaking, and round 0 is
-// the closing summary. The box behaves like the server's: a message is handed over once.
+// Plays a discussion. `during` maps "round name" to what the user says while that AI is speaking, round 0 is
+// the closing summary and round "check" the check after round 1. The box behaves like the server's: a message is handed over once.
 async function discuss(during={},{names=['Codex','Grok'],answer=agreeing,steerable=true,job:fields,health=new AgentHealth(),...options}={}){
   const job={id:'t',mode:'Talk',prompt:'이름을 어떻게 지을까',steps:[],...fields},calls=[],box=[],saves=[]
   let count=0
@@ -31,7 +33,7 @@ const material=prompt=>/<discussion>\n([\s\S]*?)\n<\/discussion>/.exec(prompt)[1
 test('차례가 진행되는 중에 보탠 말은 바로 다음 차례부터 사용자 발언으로 전달한다',async()=>{
   const run=await discuss({'2 Codex':'짧은 이름만 보자'},{names:['Codex','Claude','Grok'],answer:differing})
   assert.equal(run.status,'완료')
-  assert.doesNotMatch(promptOf(run,'2 Codex'),/user_message|짧은 이름만 보자/)
+  for(const key of ['check Codex','2 Codex'])assert.doesNotMatch(promptOf(run,key),/user_message|짧은 이름만 보자/)
   for(const key of ['2 Claude','2 Grok','3 Codex','0 Codex']){
     const prompt=promptOf(run,key)
     assert.match(prompt,/<user_message number="1" round="2">\n짧은 이름만 보자\n<\/user_message>/)
@@ -52,7 +54,9 @@ test('사용자 발언은 정해진 모양으로 순서대로 남고 저장으�
     {role:'user',speaker:'사용자',text:'첫 말',round:2,steerId:'s1',status:'완료',started:1001},
     {role:'user',speaker:'사용자',text:'둘째 말',round:2,steerId:'s2',status:'완료',started:1002}
   ])
-  assert.deepEqual(run.job.steps.slice(0,6).map(s=>s.name??s.speaker),['Codex','Grok','Codex','사용자','사용자','Grok'])
+  assert.deepEqual(run.job.steps.slice(0,7).map(s=>[s.name??s.speaker,s.talkPart??s.round]),[
+    ['Codex',1],['Grok',1],['Codex',CHECK],['Codex',2],['사용자',2],['사용자',2],['Grok',2]
+  ])
   assert.ok(run.saves.some(ids=>ids.length===2))
   // `name` is always an AI, so nothing that counts AIs by name picks the user up.
   assert.ok(run.users.every(s=>!('name' in s)&&!('stance' in s)))
@@ -67,30 +71,30 @@ test('1라운드 중에 보탠 말은 2라운드 시작에 반영하고 1라운�
   assert.equal(run.job.steps.indexOf(run.users[0]),2)
   assert.doesNotMatch(promptOf(run,'1 Grok'),/방향을 바꾸자/)
   assert.match(promptOf(run,'2 Codex'),/방향을 바꾸자/)
-  // Round 2 took the message in, so agreeing in it ends nothing. Round 3 may.
+  // The message already calls for round 2, so nothing is checked. Round 2 took it in, so agreeing in it ends nothing. Round 3 may.
   assert.deepEqual(run.rounds,[1,2,3,0])
 })
 
 test('사용자 발언이 반영된 라운드는 모두 동의해도 끝내지 않고 한 라운드 더 한다',async()=>{
-  assert.deepEqual((await discuss({},{maxRounds:4})).rounds,[1,2,0])
-  assert.deepEqual((await discuss({'2 Codex':'말'},{maxRounds:4})).rounds,[1,2,3,0])
+  assert.deepEqual((await discuss({},{maxRounds:4})).rounds,[1,'check',2,0])
+  assert.deepEqual((await discuss({'2 Codex':'말'},{maxRounds:4})).rounds,[1,'check',2,3,0])
   // Said during the last turn of round 2: round 3 takes it in, so round 4 follows.
   const late=await discuss({'2 Grok':'말'},{maxRounds:5})
-  assert.deepEqual(late.rounds,[1,2,3,4,0])
+  assert.deepEqual(late.rounds,[1,'check',2,3,4,0])
   assert.deepEqual(late.users.map(s=>s.round),[3])
   assert.match(promptOf(late,'3 Codex'),/<user_message/)
   // The user's words are neither a vote nor an answer, whatever they end with.
-  assert.deepEqual((await discuss({'2 Codex':'반대\n[이견]'},{maxRounds:4})).rounds,[1,2,3,0])
+  assert.deepEqual((await discuss({'2 Codex':'반대\n[이견]'},{maxRounds:4})).rounds,[1,'check',2,3,0])
 })
 
 test('마지막 라운드에 보탠 말은 한 라운드만 더하고 최대 라운드+1을 넘지 않는다',async()=>{
   for(const key of ['3 Codex','3 Grok']){
     const run=await discuss({[key]:'말'},{answer:differing})
     assert.equal(run.status,'완료')
-    assert.deepEqual(run.rounds,[1,2,3,4,0],key)
+    assert.deepEqual(run.rounds,[1,'check',2,3,4,0],key)
     assert.match(promptOf(run,'4 Codex'),/지금은 4라운드\(최대 4라운드\)/)
   }
-  // Speaking up in every turn adds no second round.
+  // Speaking up in every turn adds no second round. Round 1 was spoken in too, so there is no check.
   const always=Object.fromEntries([1,2,3,4,5].flatMap(r=>['Codex','Grok'].map(name=>[r+' '+name,`${name} ${r}에 한 말`])))
   for(const maxRounds of [1,2,3,4]){
     const run=await discuss(always,{maxRounds})
@@ -98,13 +102,13 @@ test('마지막 라운드에 보탠 말은 한 라운드만 더하고 최대 라
     assert.deepEqual(run.box,[])
   }
   // An earlier message does not use up the extra round, and without one in the last round there is none.
-  assert.deepEqual((await discuss({'2 Codex':'말'},{answer:differing})).rounds,[1,2,3,0])
-  assert.deepEqual((await discuss({'2 Codex':'말','3 Codex':'또'},{answer:differing})).rounds,[1,2,3,4,0])
+  assert.deepEqual((await discuss({'2 Codex':'말'},{answer:differing})).rounds,[1,'check',2,3,0])
+  assert.deepEqual((await discuss({'2 Codex':'말','3 Codex':'또'},{answer:differing})).rounds,[1,'check',2,3,4,0])
 })
 
 test('추가 라운드의 마지막 차례에 보탠 말은 합의 정리에 전달한다',async()=>{
   const run=await discuss({'3 Codex':'먼저','4 Grok':'마지막 말'},{answer:differing})
-  assert.deepEqual(run.rounds,[1,2,3,4,0])
+  assert.deepEqual(run.rounds,[1,'check',2,3,4,0])
   assert.deepEqual(run.users.map(s=>[s.text,s.round]),[['먼저',3],['마지막 말',4]])
   assert.match(promptOf(run,'0 Codex'),/<user_message number="2" round="4">\n마지막 말/)
   assert.equal(run.job.steps.at(-1).talkPart,SYNTHESIS)
@@ -112,7 +116,13 @@ test('추가 라운드의 마지막 차례에 보탠 말은 합의 정리에 전
 })
 
 test('중단하면 추가 라운드와 정리를 부르지 않고 끝난 발언과 사용자 발언은 남긴다',async()=>{
-  for(const [at,calls,kept] of [['1 Grok',2,['Codex 1차']],['2 Grok',4,['Codex 1차','Grok 1차','Codex 2차','말']],['4 Codex',7,undefined],['0 Codex',9,undefined]]){
+  for(const [at,calls,parts,kept] of [
+    ['1 Grok',2,[],['Codex 1차']],
+    ['check Codex',3,[],['Codex 1차','Grok 1차']],
+    ['2 Grok',5,[CHECK],['Codex 1차','Grok 1차','길이가 갈림','Codex 2차','말']],
+    ['4 Codex',8,[CHECK]],
+    ['0 Codex',10,[CHECK]]
+  ]){
     const controller=new AbortController()
     const run=await discuss({'2 Codex':'말','3 Grok':'또'},{signal:controller.signal,answer:async(name,round)=>{
       // Codex finishes its first statement before the user stops the Talk.
@@ -125,7 +135,8 @@ test('중단하면 추가 라운드와 정리를 부르지 않고 끝난 발언�
     assert.equal(run.order.at(-1),at)
     const done=run.job.steps.filter(s=>s.status==='완료')
     if(kept)assert.deepEqual(done.map(s=>s.text),kept)
-    assert.ok(!done.some(s=>s.talkPart),at)
+    // Only the check may have finished, never the closing summary.
+    assert.deepEqual(done.map(s=>s.talkPart).filter(Boolean),parts,at)
     assert.equal(run.job.steps.at(-1).status,'중단')
     assert.equal(talkSummary({...run.job,status:run.status}),'')
   }
@@ -177,7 +188,7 @@ test('takeSteers가 없거나 전할 말이 없으면 호출과 프롬프트가 
   for(const answer of [agreeing,differing]){
     const without=await discuss({},{answer,steerable:false}),empty=await discuss({},{answer})
     assert.deepEqual(empty.calls,without.calls)
-    assert.deepEqual(without.rounds,answer===agreeing?[1,2,0]:[1,2,3,0])
+    assert.deepEqual(without.rounds,answer===agreeing?[1,'check',2,0]:[1,'check',2,3,0])
     assert.ok(without.calls.every(c=>!/user_message|사용자가 직접 보탠/.test(c.prompt)))
     assert.deepEqual(without.users,[])
   }

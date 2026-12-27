@@ -9,14 +9,14 @@ import {talkCommand,threadState} from './public/conversation.js'
 import {isFinalAnswer,shouldWarnDirtySource,stepTitle} from './public/detail.js'
 import {translate} from './public/language.js'
 import {AgentHealth} from './runner.js'
-import {CRITIC,REVISER,SOLO_NOTE,SYNTHESIS,TALK_ROLE,runTalk,talkOptions} from './talk.js'
+import {CHECK,CRITIC,REVISER,SOLO_NOTE,SYNTHESIS,TALK_ROLE,runTalk,talkOptions} from './talk.js'
 
 // The real page script on a simulated DOM and a mocked server. No AI is called.
 const HTML=readFileSync('public/index.html','utf8')
 const HANGUL=/[가-힣]/
 let bootSeq=0
 const translateFor=(lang,text)=>lang==='en'?translate(text):text
-const PREVIEW={participants:['Codex','Claude'],excluded:[],calls:4,maxRounds:3,target:null}
+const PREVIEW={participants:['Codex','Claude'],excluded:[],calls:5,maxRounds:3,target:null}
 
 async function page(t,{jobs=[],lang='ko',preview=()=>PREVIEW,onJob=()=>Response.json({id:'new',status:'실행 중'},{status:202}),onUpload,onState,stored={},viewport,...extra}={}){
   const {window}=new JSDOM(HTML,{url:'http://localhost:4317/'})
@@ -109,6 +109,7 @@ const turn=(name,extra)=>({name,role:TALK_ROLE,status:'완료',text:name+' 답',
 async function played(answer,names=['Codex','Claude'],options={}){
   const job=talk([],{status:'실행 중'})
   job.status=await runTalk(job,()=>{},names,async(name,prompt)=>{
+    if(job.steps.at(-1).talkPart===CHECK)return {ok:true,text:'[논의 필요]'}
     const reply=answer(name,/## 각자 최종 입장/.test(prompt)?0:Number(/지금은 (\d+)라운드/.exec(prompt)?.[1]??1))
     return typeof reply==='string'?{ok:true,text:reply}:reply
   },new AgentHealth(),options)
@@ -123,10 +124,12 @@ test('여러 라운드 토의를 말풍선, 라운드 구분선, 배지와 합�
   const ui=await page(t,{jobs:[job]})
   const log=ui.el('.talk-log')
   assert.deepEqual([...log.children].map(n=>n.className),[
-    'talk-round','talk-turn','talk-turn','talk-round','talk-turn','talk-turn','talk-round','talk-turn','talk-turn','talk-final'])
+    'talk-round','talk-turn','talk-turn','talk-turn','talk-round','talk-turn','talk-turn','talk-round','talk-turn','talk-turn','talk-final'])
+  assert.deepEqual(ui.all('.talk-part'),[CHECK])
   assert.deepEqual(ui.all('.talk-round'),['1라운드 · 독립 의견','2라운드','3라운드'])
   assert.deepEqual([...log.querySelectorAll('.talk-turn')].map(bubble),[
     {agent:'Codex',text:'Codex 첫 의견',stance:undefined},{agent:'Claude',text:'Claude 첫 의견',stance:undefined},
+    {agent:'Codex',text:'의견이 갈려 토의를 이어 갑니다.',stance:undefined},
     {agent:'Codex',text:'Codex 2차 강조',stance:'동의'},{agent:'Claude',text:'Claude 2차 강조',stance:'이견'},
     {agent:'Codex',text:'Codex 3차 강조',stance:'동의'},{agent:'Claude',text:'Claude 3차 강조',stance:'동의'}])
   assert.equal(log.querySelector('.talk-turn strong').textContent,'강조')
@@ -140,8 +143,9 @@ test('여러 라운드 토의를 말풍선, 라운드 구분선, 배지와 합�
   assert.equal(ui.el('.talk-note'),null)
   assert.equal(ui.el('#messages .question').textContent,job.prompt)
   // The task details name the round and mark the summary as the outcome.
-  assert.equal(stepTitle(job,job.steps[2]),'토의 의견 · 2라운드 · Codex')
-  assert.deepEqual([job.steps[5],job.steps.at(-1)].map(isFinalAnswer),[false,true])
+  assert.equal(stepTitle(job,job.steps[2]),'합의 확인 · Codex')
+  assert.equal(stepTitle(job,job.steps[3]),'토의 의견 · 2라운드 · Codex')
+  assert.deepEqual(job.steps.map(isFinalAnswer),[false,false,false,false,false,false,false,true])
 })
 
 test('서버가 떼지 않은 태그와 HTML도 글자로 새지 않고 태그만 있는 발언은 배지로 보인다',async t=>{
@@ -193,6 +197,7 @@ test('도중 빠진 AI와 사유를 그 자리에 표시하고 검토 필요 상
   })
   await t.test('합의 정리 실패',async t=>{
     const job=await played((name,round)=>round?name+' [동의]':{ok:false,text:'x'})
+    assert.deepEqual(job.steps.filter(s=>s.talkPart).map(s=>[s.talkPart,s.status]),[[CHECK,'완료'],[SYNTHESIS,'실패']])
     const ui=await page(t,{jobs:[job]})
     assert.equal(ui.el('.talk-event').textContent,'Codex · 합의 정리 · 실패 · CLI 실행 실패')
     assert.equal(ui.el('.talk-note').textContent,'검토 필요합의 정리에 실패해 개별 의견만 남았습니다.')
@@ -209,6 +214,30 @@ test('엔진이 남기는 토의 안내에는 영어 번역이 있다',async()=>
   assert.equal(translate('토의 도중 모든 AI가 빠져 합의를 정리하지 않았습니다. 빠진 AI: Codex(실패), Claude(시간 초과)'),
     'Every AI left during the Talk, so no consensus was summed up. Missing AIs: Codex (failed), Claude (timed out)')
   assert.equal(translate('12라운드'),'Round 12')
+})
+
+test('합의 확인 중에는 진행 문구를, 의견이 갈리면 다음 라운드 앞에 안내를 표시한다',async t=>{
+  for(const [lang,label,waiting,split] of [
+    ['ko','합의 확인','의견이 모였는지 확인하고 있습니다…','의견이 갈려 토의를 이어 갑니다.'],
+    ['en','Consensus check','Checking whether the opinions agree…','The opinions differ, so the Talk goes on.']
+  ])await t.test(lang,async t=>{
+    const opinions=[turn('Codex',{round:1}),turn('Claude',{round:1})]
+    const check=turn('Codex',{talkPart:CHECK,status:'실행 중',text:undefined,finished:undefined})
+    const job=talk([...opinions,check],{status:'실행 중',finished:undefined})
+    const ui=await page(t,{jobs:[job],lang})
+    assert.deepEqual(ui.all('.talk-part'),[label])
+    assert.deepEqual(ui.all('.talk-turn .talk-empty'),[waiting])
+    assert.equal(ui.el('.talk-final'),null)
+
+    Object.assign(check,{status:'완료',text:'',finished:30})
+    job.steps.push(turn('Codex',{round:2,status:'실행 중',text:undefined}))
+    ui.refresh()
+    await ui.until(()=>ui.all('.talk-round').length===2)
+    const row=ui.el('.talk-round[data-round="2"]').previousElementSibling
+    assert.equal(row.querySelector('.talk-part').textContent,label)
+    assert.equal(row.querySelector('.talk-empty').textContent,split)
+    assert.equal(ui.el('.talk-final'),null)
+  })
 })
 
 test('진행 중인 토의는 받은 발언부터 보여주고 새 상태가 오면 이어서 갱신한다',async t=>{

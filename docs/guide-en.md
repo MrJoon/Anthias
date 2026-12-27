@@ -57,7 +57,7 @@ Select **EN** at the top of the screen to use English. Some messages from checks
 |---|---|
 | New chat | Start a conversation. Enter sends a request. Shift+Enter adds a line. |
 | Chat / Task | Chat with your selected AI or ask an agent to work on files. |
-| Talk | Switch on **Talk** next to the message box and what you send, files included, becomes a multi-round open discussion between several AIs. You can also type `/토의 <topic>`, or `/검토` for an adversarial review. Works on any device that can request tasks, even without a default chat AI. [Details](#talk) |
+| Talk | Switch on **Talk** next to the message box and what you send, files included, becomes an open discussion between several AIs. You can also type `/토의 <topic>`, or `/검토` for an adversarial review. Works on any device that can request tasks, even without a default chat AI. [Details](#talk) |
 | Details | See the outcome, final answer, review verdicts and checks first. Steps, logs and technical details are folded below. |
 | Recent chats | Select a conversation. Use Ctrl+K or Command+K to search. |
 | Projects → Create project | Create a project by name. On remote devices, the host controls whether creation is blocked, requires approval or runs immediately. Temporary request keys require host approval to switch. Owner keys can switch directly. |
@@ -291,12 +291,12 @@ Task details show the characters actually sent and the decision, such as **Conte
 
 ### Talk
 
-Talk is a mode for holding a multi-round open discussion between several AIs on a conversation topic rather than on development work, or for having another AI challenge a recent answer. Start one from the conversation screen by switching on **Talk** next to the message box and sending a message as usual, or with the `/토의` and `/검토` commands, or from a terminal with `ask --mode Talk` or `POST /jobs`. Existing **Multi-LLM Discuss** and **Chat** behavior stays unchanged.
+Talk is a mode for holding an open discussion between several AIs on a conversation topic rather than on development work, or for having another AI challenge a recent answer. Start one from the conversation screen by switching on **Talk** next to the message box and sending a message as usual, or with the `/토의` and `/검토` commands, or from a terminal with `ask --mode Talk` or `POST /jobs`. Existing **Multi-LLM Discuss** and **Chat** behavior stays unchanged.
 
 | | Multi-LLM Discuss | Talk |
 |---|---|---|
 | Purpose | Development discussion backed by code | Open discussion on a conversation topic, or adversarial review of a recent answer |
-| Rounds | Opinions, rebuttals, consensus | Open discussion: round 1 parallel independent opinions → round 2+ sequential replies with early stop → one consensus summary. Adversarial review: one critique and one revised answer |
+| Rounds | Opinions, rebuttals, consensus | An open discussion ends with a consensus summary after round 1 if the AIs agree. Further rounds run only as needed. An adversarial review takes one critique and one revised answer. |
 | Where it runs | A copy of the project, which the AIs read and search | A temporary folder away from the project, removed when the Talk ends or stops |
 | Sent with your request | Session memory, project rules, shared project memory and repository information | Session memory and [attached material](#attaching-material-to-a-talk). An adversarial review also gets the original question and answer |
 | Conversation view | Task card | Group chat (per-AI speech bubbles, round dividers, Agrees/Disagrees badges, consensus summary) |
@@ -304,7 +304,7 @@ Talk is a mode for holding a multi-round open discussion between several AIs on 
 
 There are two styles.
 
-- **Open discussion (`opinions`, the default)** — Participating AIs give independent opinions in round 1, then take turns reading and responding to each other from round 2 on, finishing with a consensus summary. As in Discuss, up to two AIs join in Lean and up to four in Standard and Thorough.
+- **Open discussion (`opinions`, the default)** — One AI compares the independent first opinions. If the conclusions are essentially the same, it summarizes them immediately. If there is a material disagreement or the answer is unclear, the AIs take turns responding to each other. As in Discuss, up to two AIs join in Lean and up to four in Standard and Thorough.
 - **Adversarial review (`critique`)** — One AI points out gaps, counterexamples and missing considerations in a recent answer in this conversation, and the author answers again with those points in mind.
 
 #### Turning Talk on and off in a conversation
@@ -323,9 +323,9 @@ The **Talk** button next to the message box switches Talk on, and pressing it ag
 
 [Files attached](#attach-files-and-photos-to-a-message) in the message box go to the Talk. Long pasted text becomes a file, so you can paste content from elsewhere and type only a short topic. Adversarial reviews work the same way.
 
-- **Text** — The content of UTF-8 text files reaches every participating AI in full, in every round and in the consensus summary. The limit is 10 files and **120,000 characters** in total. Anything over the limit is refused with the reason, not cut short.
+- **Text** — The content of UTF-8 text files reaches every participating AI in full in every round. The AI checking agreement or writing the summary also receives the full text. The limit is 10 files and **120,000 characters** in total. Anything over the limit is refused with the reason, not cut short.
 - **Other files** — Images, PDFs, Word, Excel, PowerPoint, Hangul documents and other non-text attachments are copied into each participant's own temporary folder, and it is told to open only those files with its file tools. Codex also receives PNG and JPEG images as an image option. For Word (docx), PowerPoint (pptx), Excel (xlsx, cell text only), OpenDocument and Hangul (hwpx) files, Anthias extracts the text and sends it to every AI like a text attachment; it counts toward the 120,000-character total. Whether an AI can read a format passed only as a file differs by AI, and one that cannot open a file says so. The copies are deleted when the Talk ends.
-- **PDF** — The server extracts the text and sends it to every participant in each round and in the consensus summary, along with a copy of the PDF. The text counts toward the **120,000-character** attachment limit. Anthias refuses requests over that limit. It reads the first **200 pages** of each PDF and adds a note at the end if more pages remain. All attached PDFs share a **20-second** extraction budget when you send the request and another when the Talk starts. Participants receive only the file for scans without text, encrypted PDFs and PDFs that time out or fail to extract. In a file-only test, Claude, Gemini and Grok could read the PDF and Codex could not. In that case, paste the text so all participants can read it.
+- **PDF** — The server extracts the text and includes it in every round, the agreement check and the consensus summary, along with a copy of the PDF. The text counts toward the **120,000-character** attachment limit. Anthias refuses requests over that limit. It reads the first **200 pages** of each PDF and adds a note at the end if more pages remain. All attached PDFs share a **20-second** extraction budget when you send the request and another when the Talk starts. Participants receive only the file for scans without text, encrypted PDFs and PDFs that time out or fail to extract. In a file-only test, Claude, Gemini and Grok could read the PDF and Codex could not. In that case, paste the text so all participants can read it.
 - **Not accepted** — Empty files, topics starting with `@uploads` and designs cannot be sent.
 - **Instructions inside the material** — The AIs are told not to follow them.
 - **What is kept** — Task records, session memory and the screens of other devices show only file names, and the original content is not saved. If an AI repeats a whole line of an attachment word for word, it is replaced with `[첨부 자료]` (attached material). Partial quotes and what an AI says in its own words stay in its statement, and other devices that can see task results see them too. The stored copies are deleted once the Talk starts, so attach the files again for another Talk.
@@ -343,20 +343,25 @@ Talks appear in the conversation timeline as a group chat rather than a task car
 
 #### Multi-round flow, early stop and consensus summary
 
-An open discussion (`opinions`) runs in four stages.
+An open discussion (`opinions`) can finish after the first round.
 
 1. **Round 1 (parallel, independent opinions)** — Participating AIs answer at the same time without seeing each other's statements, so early speakers do not sway the rest.
-2. **Round 2 and later (sequential replies)** — Participants speak one by one after reading every earlier statement (long transcripts are shortened with mid-text excerpts so the prompt stays bounded). Each turn ends with `[동의]` (agrees) or `[이견]` (disagrees); the tag is stripped from the displayed text and shown as a badge. Missing or conflicting tags never count as agreement.
-3. **Early stop and max rounds by Work depth** — If every speaker in a round marks `[동의]` (and you [added nothing](#adding-to-a-running-talk-and-stopping-it) in that round), the discussion stops early and moves straight to the summary. Otherwise it runs up to the [Work depth](#work-depth) cap: **Lean 2 rounds**, **Standard 3 rounds**, **Thorough 4 rounds** (**Custom 3 rounds**). This cap is separate from Multi-LLM Discuss's participant limit.
-4. **Consensus summary (one call)** — Whether it stopped early or hit the round limit, one participating AI (preferring the default chat AI if it took part) makes a single closing call with three Markdown sections: `## 합의` (consensus), `## 남은 이견` (remaining disagreements) and `## 각자 최종 입장` (each AI's final position). If that summary call fails, Anthias does not retry with another AI; the Talk ends as **Needs review** with the individual statements kept.
+2. **Consensus check** — Unless you added a message during round 1, the AI responsible for the summary compares the first opinions once. The default chat AI does this if still participating. Otherwise the first remaining AI takes over.
+   - **If the conclusions agree**, the AI writes `[합의됨]` on the first line and the summary below it. That response becomes the **Consensus summary**. The Talk ends as **Done** without round 2 or a separate summary call.
+   - **If a material disagreement remains or the AI is unsure**, it replies `[논의 필요]` with a short note on what differs. The conversation and task details retain a **Consensus check** step and round 2 begins. Without a note, the conversation shows “The opinions differ, so the Talk goes on.” Round 2 also begins if the `[합의됨]` marker is missing, or if `## 합의` is empty or says `없음` (none). The check does not count as a round or as anyone’s opinion in session memory or notifications.
+   - **If you add a message during the check**, Anthias discards the verdict and includes your message in round 2.
+   - **If the check hits a usage limit**, the AI running it drops out. The discussion continues with at least two remaining AIs. With fewer, it ends as **Needs review** without a summary. If the check fails for any other reason, nobody drops out and round 2 begins.
+3. **Round 2 and later (sequential replies)** — Participants speak one by one after reading every earlier statement (long transcripts are shortened with mid-text excerpts so the prompt stays bounded). Each turn ends with `[동의]` (agrees) or `[이견]` (disagrees), displayed as a badge. Only an objection that could change the conclusion warrants `[이견]`. An AI that accepts the conclusion so far marks `[동의]` even if wording or details differ or it has something to add. Missing or conflicting tags never count as agreement.
+4. **Early stop and max rounds by Work depth** — From round 2 on, if every speaker in a round marks `[동의]` (and you [added nothing](#adding-to-a-running-talk-and-stopping-it) in that round), the discussion stops early and moves straight to the summary. Otherwise it runs up to the [Work depth](#work-depth) cap: **Lean 2 rounds**, **Standard 3 rounds**, **Thorough 4 rounds** (**Custom 3 rounds**). This cap is separate from Multi-LLM Discuss's participant limit.
+5. **Consensus summary** — Only a Talk that reaches round 2 needs a separate summary call after the debate. In either case, the summary has three sections, `## 합의` (consensus), `## 남은 이견` (remaining disagreements) and `## 각자 최종 입장` (each AI's final position). If the separate summary call fails, the Talk ends as **Needs review** with the statements kept. Anthias does not retry with another AI.
 
 #### Adding to a running Talk and stopping it
 
 While an open discussion runs, the message box of that conversation reads **Add to the Talk**. What you send then joins the discussion as your statement instead of starting a new task. This is the same whether **Talk** is on or off, and `/토의 <text>` also joins the running Talk. If you switch Talk off while it runs, messages go to the normal chat once it ends. `/검토` still opens the pre-start dialog.
 
-- **When it is read** — An AI that is already speaking does not see it. AIs read it **from the next turn on**. Round 1 collects independent opinions, so a message sent during it is added at the start of round 2. Several messages are all added in the order you sent them.
+- **When it is read** — An AI that is already speaking does not see it. AIs read it **from the next turn on**. A message during round 1 skips the agreement check. A message during the check overrides its verdict. In either case the AIs read your message at the start of round 2. Several messages are all added in the order you sent them.
 - **How AIs read it** — Unlike the statements of other AIs, it is passed on as your words following the request, and the AIs are told to follow the later message when it differs from the request or an earlier one. Long messages are shortened in the middle, like the AIs' statements.
-- **Extra round** — A round that took in your message does not end early even if everyone marks `[동의]`; one more round follows. If you speak in the last round, one round is added. This happens once per Talk, so it never exceeds the **max rounds + 1** (Lean 3, Standard 4, Thorough 5, Custom 4). A message sent during the added round goes to the remaining turns and the consensus summary without adding another round.
+- **Extra round** — A round that took in your message does not end early even if everyone marks `[동의]`; one more round follows. If you speak in the last round, one round is added. This happens once per Talk, so the total number of rounds can reach **3 in Lean, 4 in Standard, 5 in Thorough or 4 in Custom**. A message sent during the added round goes to the remaining turns and the consensus summary without adding another round.
 - **Calls** — An added round also adds one call per AI. The number of calls returned by `POST /talk/preview` and the [quota needed to take part](#quota-needed-to-take-part) do not count it in advance. Quota reserves and budgets still apply to calls in the added round.
 - **On screen** — Your message appears exactly as typed in a **You** bubble on the right. It is marked **Added at the next turn** while it waits, and **Not added to the Talk** if the Talk ends before it is read.
 - **When you cannot add** — A message can have up to 1,500 characters. A queued Talk, one whose consensus summary has started, one that has ended or been stopped, and an adversarial review take none. If sending fails, your text stays in the box with the reason. Files cannot be added to a running Talk: with files attached, nothing is sent, you see why, and the text and files stay. Remove the files, or send them after the Talk ends.
@@ -380,7 +385,7 @@ A changed position is either a short first-sentence pick that changed (shown in 
 | Stopped | `Talk stopped · Stopped by the user.` |
 | Needs review | `Talk needs review · Fewer than two AIs could participate.` |
 
-- **Round summary** — Round 1 collects independent opinions, so both counts are 0. **User input included** means that a [message you added](#adding-to-a-running-talk-and-stopping-it) went into that round. A round cut short by a stop sends nothing.
+- **Round summary** — The first alert counts independent opinions only. If the check confirms agreement, the completion alert follows the round 1 alert. The agreement check has no round alert of its own. **User input included** means that a [message you added](#adding-to-a-running-talk-and-stopping-it) went into that round. A round cut short by a stop sends nothing.
 - **Changed positions are a rough guide** — Fixed rules compare the first sentence each AI wrote in this round with the one it wrote in the round before. A change appears only when both state a clear choice, such as “I recommend reading”, so changes can be missed or wrong. Read the conversation for what was actually said.
 - **Final summary** — Sends up to two lines from the `## 합의` section and the number of remaining disagreements, or “No consensus recorded” if there is none. An adversarial review has no rounds, so it sends only its status, once, when it ends.
 - **What leaves your computer** — Full statements, your request and the text of messages you added are not sent. The two consensus lines and the changed choices are taken from what the AIs wrote, so turn these alerts off if people in the channel should not see them.
@@ -424,16 +429,17 @@ Only AIs with enough quota join an open-discussion Talk (`opinions`). Anthias ch
 
 - **Quota left** — The balance after subtracting the [estimated use](#running-several-conversations-at-once) of other running and queued jobs.
 - **Time-scaled reserve** — The same value as “reserve now” under [Quota reserves](#quota-reserves). If the reserve is set to 0 or ignored with `--ignore-reserve`, this part is 0, but the estimated use is still checked.
-- **Estimated use of this Talk** — The per-call P75 × the expected number of calls × a level factor. With fewer than three records for a window, a call counts as 2 percentage points (pp) for five hours and 1 for weekly and plan. The expected calls per AI equal **max rounds + 1 closing summary**: **Lean 3**, **Standard 4**, **Thorough 5** (**Custom 4**). The level factor is 1.5 for `deep`, 0.7 for `light` and 1 for the others.
+- **Estimated use of this Talk** — The per-call P75 × the expected number of calls × a level factor. With fewer than three records for a window, a call counts as 2 percentage points (pp) for five hours and 1 for weekly and plan. The level factor is 1.5 for `deep`, 0.7 for `light` and 1 for the others.
+- **Estimated calls per AI** — The pre-start estimate allows for the maximum rounds plus one agreement check and one consensus summary (`rounds + 2`). That gives **Lean 4**, **Standard 5**, **Thorough 6** and **Custom 5**. If the AIs agree in round 1, Anthias calls the AI writing the summary twice in total and each other AI once. The estimate excludes the [extra round your message can add](#adding-to-a-running-talk-and-stopping-it).
 - **Unknown balance** — If no window is known, an AI with a reserve is left out and an AI whose reserve is 0 takes part.
 
-For example, with a reserve of 10% now and fewer than three records, a **Standard** open discussion (up to 4 calls) needs 18% left in the five-hour window (8 pp estimated). `deep` needs 22% (12 pp), `light` needs 15.6% (5.6 pp), and **Lean** (up to 3 calls) needs 16% (6 pp).
+For example, with a reserve of 10% now and fewer than three records, a **Standard** open discussion (up to 5 calls) needs 20% left in the five-hour window (10 pp estimated). At `deep` it needs 25% (15 pp) and at `light` it needs 17% (7 pp). **Lean** (up to 4 calls) needs 18% (8 pp) at the default level.
 
 The participants line above the message box, the `/검토` pre-start dialog, task details and `bridge.mjs status` show who was left out and why. `status` prints the line in Korean.
 
-> Codex · Left out of the Talk · An estimated 8 pp for this Talk would take it below its quota reserve
+> Codex · Left out of the Talk · An estimated 10 pp for this Talk would take it below its quota reserve
 
-With a reserve of 0, the reason reads “Less quota left than the estimated 8 pp for this Talk”.
+With a reserve of 0, the reason reads “Less quota left than the estimated 10 pp for this Talk”.
 
 If fewer than two AIs remain once those short of quota are left out, the open discussion does not start. The request is refused with a 409 that says who was left out and why and suggests an adversarial review. A queued Talk is checked when it starts; with fewer than two AIs, it ends as **Stopped** with the same reason and calls no AI.
 
@@ -481,7 +487,7 @@ Each speech bubble in the conversation view, each turn title in task details and
 #### Start one from a terminal
 
 ```bash
-# Start a multi-round open discussion
+# Start an open discussion
 node bridge.mjs ask --mode Talk "How should we name variables?"
 
 # Challenge the previous answer (chat, Talk consensus or task) with the upper models
@@ -554,7 +560,7 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 |---|---|
 | `node bridge.mjs open` | Open this computer's browser already signed in. |
 | `node bridge.mjs ask --mode Auto "request"` | Run a task in the current folder's project and wait for the result. Also accepts `Review`, `Discuss`, `Chat` and `Talk`. It waits 180 seconds by default; add `--timeout 1800` for long tasks. |
-| `node bridge.mjs ask --mode Talk [--talk-style opinions\|critique] [--talk-level auto\|light\|balanced\|deep] "topic"` | Start a multi-round open discussion, or challenge a recent answer (chat, Talk consensus or task). [Details](#start-one-from-a-terminal) |
+| `node bridge.mjs ask --mode Talk [--talk-style opinions\|critique] [--talk-level auto\|light\|balanced\|deep] "topic"` | Start an open discussion, or challenge a recent answer (chat, Talk consensus or task). [Details](#start-one-from-a-terminal) |
 | `node bridge.mjs ask --continue "request"` | Continue from the last result in the same conversation. |
 | `node bridge.mjs ask --ignore-reserve [name,...] "request"` | Ignore the [quota reserves](#quota-reserves) of the named AIs for this task only. Without names, it covers every available AI. |
 | `node bridge.mjs ask --reserve-on-limit "request"` | If quota keeps the request from starting, schedule this one request after the reset instead of refusing it. It applies whatever **When quota runs out** is set to. [Details](#when-quota-runs-out) |
@@ -764,7 +770,7 @@ When an installed AI is left out of automatic routing, Multi-LLM Discuss, a Talk
 | **Sign-in expired** | `Claude · Sign-in expired · Test connection in Settings → AI tools` (on the web, includes `Resumes HH:MM` when paused after a sign-in failure) | Sign-in expired, connection needs verification or the AI is paused after a sign-in failure. Sign in to that CLI again on the host computer, then run **Test connection** in **Settings → AI tools**. Codex has no connection test, so click **Check again**. [Details](#use-an-ai-again-after-signing-in) |
 | **Exhausted** | `Codex · Exhausted · Weekly limit · until Dec 27, 07:01` or `Codex · Exhausted · Resets 09:05` (reset time omitted when unknown) | Five-hour, weekly or plan quota is 0%, or reaches 0% after subtracting estimated use of running tasks. It becomes eligible again once every exhausted window resets and a fresh reading confirms recovery. If usage could not be read after the reset, you may first need to [recover it with a connection test](#when-a-reset-has-passed-but-usage-was-not-read); until then this notice shows **Sign-in expired**. |
 | **Paused** | `Codex · Paused · Weekly limit · until Dec 27, 07:01`, `Gemini · Paused · 5-hour limit · recheck needed` (or `Grok · Paused · Resumes 14:30` when the cause window is unknown) | Paused after a rate-limit response during a run. When an immediate recheck finds a window at 0%, the pause lasts until that window resets and lifts only when a fresh reading confirms recovery. Otherwise (check failed, unsupported, no reset time, or remaining quota above 0%), it stays at 15 minutes and ends automatically. Passing a connection test does not end it early. [Details](#when-an-ai-is-paused-after-a-usage-limit) |
-| **Left out of the Talk** | `Codex · Left out of the Talk · An estimated 8 pp for this Talk would take it below its quota reserve` | The AI lacks the [quota needed](#quota-needed-to-take-part) for an open-discussion Talk. Ask again after its quota resets, or choose **Light** (`--talk-level light`) or an adversarial review. **Rerun ignoring reserve** does not appear for this reason. |
+| **Left out of the Talk** | `Codex · Left out of the Talk · An estimated 10 pp for this Talk would take it below its quota reserve` | The AI lacks the [quota needed](#quota-needed-to-take-part) for an open-discussion Talk. Ask again after its quota resets, or choose **Light** (`--talk-level light`) or an adversarial review. **Rerun ignoring reserve** does not appear for this reason. |
 | **Permission denial** | `Grok · Deprioritized after recent permission denial` | A tool permission was recently denied for this role in the same project, so other candidates are favored for up to 15 minutes. Clears if no other AI is available or once it succeeds in that role. |
 | **Off** | `Gemini · Off · Turn on in Settings` | The AI is turned off in **Settings → AI tools**. Turn it back on in Settings to include it again. |
 | **Routing policy** | `Claude · Excluded by routing policy · Check routing policy in Settings` | Automatic routing is off, or the AI is excluded from Auto, remote or queued/scheduled work under **Settings → Advanced → Routing & review details**. Update your routing policy there if needed. |

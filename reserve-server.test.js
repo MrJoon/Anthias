@@ -297,7 +297,7 @@ test('토의의 AI 호출도 보존 검사를 거쳐 기준선 이하인 AI는 �
   const s=await start(t)
   await s.provider({action:'reserve',name:'Codex',percent:30})
   const talk={mode:'Talk',prompt:'이름을 어떻게 지을까'}
-  // 26% is above the reserve of 25.7%, but not by the estimated 4% of a Talk with three rounds and a summary.
+  // 26% is above the reserve of 25.7%, but not by the estimated 5% of a Talk with three rounds, a check and a summary.
   s.codexQuota(26,6*DAY)
   await s.provider({action:'refresh'})
   const refused=await s.post('/jobs',talk,409)
@@ -306,7 +306,7 @@ test('토의의 AI 호출도 보존 검사를 거쳐 기준선 이하인 AI는 �
 
   // The balance drops after the start check has read it, so only the check right before the call can refuse.
   // The model list lookup after a scan also reads the mock, so let one Talk settle before the swap.
-  s.codexQuota(30,6*DAY)
+  s.codexQuota(31,6*DAY)
   await s.provider({action:'refresh'})
   assert.equal((await s.work(talk)).status,'완료')
   s.codexQuota(26,6*DAY,'codex.next')

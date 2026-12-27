@@ -9,7 +9,7 @@ import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {devices} from './devices.js'
 import {git} from './workspace.js'
-import {CRITIC,SYNTHESIS,USER_ROLE,USER_SPEAKER} from './talk.js'
+import {CHECK,CRITIC,SYNTHESIS,USER_ROLE,USER_SPEAKER} from './talk.js'
 
 // Real server and authentication with mock CLIs and in-memory HTTP transport, like talk-server.test.js.
 const serve=`
@@ -88,6 +88,8 @@ async function server(t){
     # Both quote the answer they review, which can be an earlier summary with the headings matched below.
     *"비판 담당입니다"*) stage=critique ;;
     *"수정한 답변을 쓰세요"*) stage=revise ;;
+    # The check after round 1 names the same headings. Its answer has no [합의됨], so the discussion goes on.
+    *"서로 토의할 필요가 있는지"*) stage=check ;;
     *"## 각자 최종 입장"*) stage=synth ;;
     *"지금은 2라운드"*) stage=r2 ;;
     *"지금은 3라운드"*) stage=r3 ;;
@@ -344,6 +346,11 @@ test('정리 단계·완료·대기열·적대적 검토 토의에는 개입을 
 
   const {id}=await s.post({session:'거부확인'})
   await s.until(async()=>(await s.find(id)).steps.some(x=>x.talkPart===SYNTHESIS&&x.status==='실행 중'),'합의 정리 시작 대기')
+
+  // The refusal below comes from the closing summary, not from the check that ran before round 2.
+  assert.deepEqual((await s.find(id)).steps.map(x=>[x.round??x.talkPart,x.status]),[
+    [1,'완료'],[1,'완료'],[CHECK,'완료'],[2,'완료'],[2,'완료'],[SYNTHESIS,'실행 중']
+  ])
 
   // Closing summary stage refuses steer with a clear error and does not save.
   const closing=await s.request('/control',{id,action:'steer',text:'정리 중 개입'},409)

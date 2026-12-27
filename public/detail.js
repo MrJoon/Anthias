@@ -11,7 +11,7 @@ import {reactionView} from './routing.js'
 const EVIDENCE=['계획','검토','재검토']
 const MODES={Review:'개발 + 검토',Parallel:'병렬 개발',Discuss:'다중 논의',Talk:'토의'}
 // Labels the server writes on Talk turns (talk.js).
-const TALK_ROLE='토의 의견',REVISER='수정 답변',SYNTHESIS='합의 정리'
+const TALK_ROLE='토의 의견',REVISER='수정 답변',SYNTHESIS='합의 정리',CHECK='합의 확인'
 // What the user added while a Talk was running. Such a step has a `speaker` and no `name`, as it is no AI's.
 export const isUserTurn=step=>step?.role==='user'
 // The reason the server writes for an AI without enough quota for a Talk (talk.js).
@@ -26,7 +26,8 @@ function add(parent,tag,cls,text){
 }
 
 export function finalStep(job){
-  const steps=(job.steps||[]).filter(s=>!isUserTurn(s))
+  // The check after round 1 of a Talk only decides whether to go on, so it is no answer.
+  const steps=(job.steps||[]).filter(s=>!isUserTurn(s)&&s.talkPart!==CHECK)
   // A failed revision only holds an error, so the critique that was received is shown instead.
   const said=job.mode==='Talk'&&steps.findLast(s=>s.status==='완료'&&s.text)
   if(said)return said
@@ -521,7 +522,7 @@ export function renderTalk(parent,job){
     const body=add(row,'div','talk-text prose')
     const text=step.status==='완료'?statement(step.text):''
     if(text)renderReply(body,text)
-    else add(body,'p','talk-empty',tr(step.status==='실행 중'?waiting:'덧붙인 말이 없습니다.'))
+    else add(body,'p','talk-empty',tr(step.status==='실행 중'?waiting:step.talkPart===CHECK?'의견이 갈려 토의를 이어 갑니다.':'덧붙인 말이 없습니다.'))
   }
   // The user's words are shown as typed, never as Markdown.
   const userSays=(id,text,note)=>{
@@ -533,7 +534,7 @@ export function renderTalk(parent,job){
     const body=add(row,'div','talk-said',String(text??''))
     body.setAttribute('translate','no')
   }
-  const failed=step=>!SPOKEN.includes(step.status)||step.status==='완료'&&!hasStance(step)&&!statement(step.text)
+  const failed=step=>!SPOKEN.includes(step.status)||step.status==='완료'&&step.talkPart!==CHECK&&!hasStance(step)&&!statement(step.text)
   const left=new Set()
   // A failed AI is not asked again. A stopped task ends for everyone, so nobody left it.
   const fail=(step,gone)=>{
@@ -566,7 +567,7 @@ export function renderTalk(parent,job){
       row.dataset.agent=step.name
       if(closing)add(row,'h3','',tr(SYNTHESIS))
       speaker(row,step)
-      say(row,step,closing?'합의를 정리하고 있습니다…':'발언 중…')
+      say(row,step,closing?'합의를 정리하고 있습니다…':step.talkPart===CHECK?'의견이 모였는지 확인하고 있습니다…':'발언 중…')
     }
     // Who is missing from a round is known only once something follows it.
     const next=said[i+1],prev=rounds[rounds.indexOf(round)-1]

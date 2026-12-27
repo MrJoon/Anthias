@@ -62,7 +62,7 @@ const hook=['https:','','hooks.slack.com','services','TEST','CHANNEL','FAKE'].jo
 
 // Each call records its folder, the files in it and its prompt. "<name>.fail" makes a CLI fail and
 // "<name>.hold" keeps it running until it is stopped. "<name>.agree"
-// ends its answer with the tag, and "<name>.limit" reports a used-up limit from round 2 on.
+// ends its answer with the tag, and "<name>.limit" reports a used-up limit when it has to speak in round 2 or later, not in the check after round 1.
 const mock=(home,name,answer)=>`
   for last do :; done
   # A request too long for one argument comes as a file in the working folder.
@@ -78,7 +78,7 @@ const mock=(home,name,answer)=>`
   [ -f "${home}/${name}.fail" ] && exit 1
   while [ -f "${home}/${name}.hold" ]; do sleep 0.05; done
   tag=''; [ -f "${home}/${name}.agree" ] && tag=' [동의]'
-  if [ -f "${home}/${name}.limit" ]; then case "$last" in *'<discussion>'*) echo 'usage limit reached' >&2; exit 1;; esac; fi
+  if [ -f "${home}/${name}.limit" ]; then case "$last" in *'라운드(최대 '*) echo 'usage limit reached' >&2; exit 1;; esac; fi
   case "$last" in *"코드나 파일을 읽지 마세요"*) ;; *) echo '// edit' >> app.js;; esac
   ${answer}`
 
@@ -336,12 +336,15 @@ test('토의는 빈 폴더에서 세션 기억만 받아 말하고 폴더를 지
   assert.equal(job.status,'완료',JSON.stringify(job))
   // Everyone agreed in round 2, so the third round is skipped and one of them sums up.
   assert.ok(job.steps.every(x=>x.role===ROLE&&x.status==='완료'))
-  assert.deepEqual(job.steps.slice(0,4).map(x=>[x.round,x.name,x.stance]).sort(),[[1,'Codex',null],[1,'Grok',null],[2,'Codex','agree'],[2,'Grok','agree']])
-  assert.deepEqual(job.steps.slice(4).map(x=>[x.talkPart,x.stance]),[['합의 정리',undefined]])
-  assert.doesNotMatch(job.steps.slice(0,4).map(x=>x.text).join(),/\[동의\]/)
+  // The check after round 1 found no clear agreement, so round 2 took place.
+  assert.deepEqual(job.steps.map(x=>x.talkPart||x.round),[1,1,'합의 확인',2,2,'합의 정리'])
+  const turns=job.steps.filter(x=>!x.talkPart)
+  assert.deepEqual(turns.map(x=>[x.round,x.name,x.stance]).sort(),[[1,'Codex',null],[1,'Grok',null],[2,'Codex','agree'],[2,'Grok','agree']])
+  assert.deepEqual(job.steps.filter(x=>x.talkPart).map(x=>[x.talkPart,x.stance]),[['합의 확인',undefined],['합의 정리',undefined]])
+  assert.doesNotMatch(turns.map(x=>x.text).join(),/\[동의\]/)
   const calls=s.calls()
-  assert.equal(calls.length,5)
-  assert.equal(calls.filter(c=>/CODEX-SAYS|GROK-SAYS/.test(c.prompt)).length,3)
+  assert.equal(calls.length,6)
+  assert.equal(calls.filter(c=>/CODEX-SAYS|GROK-SAYS/.test(c.prompt)).length,4)
   for(const {cwd,files,prompt} of calls){
     assert.match(cwd,/\/anthias-talk-\w+$/)
     assert.equal(files,'')
@@ -598,12 +601,12 @@ test('작업 깊이의 최대 라운드까지 토의하고 도중 한도에 도�
   const s=await server(t)
   const shape=job=>job.steps.map(x=>x.talkPart||x.round)
   await s.request('/main-chat',{name:'Grok',model:'',effort:'auto'})
-  for(const [depth,rounds] of [['lean',[1,1,2,2]],['standard',[1,1,2,2,3,3]],['thorough',[1,1,2,2,3,3,4,4]]]){
+  for(const [depth,rounds] of [['lean',[2,2]],['standard',[2,2,3,3]],['thorough',[2,2,3,3,4,4]]]){
     await s.request('/routing',{depth})
     const job=await s.work({session:depth})
     assert.equal(job.status,'완료',JSON.stringify(job))
     assert.equal(job.depth,depth)
-    assert.deepEqual(shape(job),[...rounds,'합의 정리'])
+    assert.deepEqual(shape(job),[1,1,'합의 확인',...rounds,'합의 정리'])
     // The default chat AI sums up when it took part.
     assert.equal(job.steps.at(-1).name,'Grok')
   }
@@ -611,6 +614,8 @@ test('작업 깊이의 최대 라운드까지 토의하고 도중 한도에 도�
   const job=await s.work({session:'한도'})
   assert.equal(job.status,'검토 필요',JSON.stringify(job))
   assert.ok(!shape(job).includes('합의 정리'))
+  // Grok still made the check, and its limit came in round 2.
+  assert.deepEqual(job.steps.filter(x=>x.name==='Grok').map(x=>[x.talkPart||x.round,x.status]),[[1,'완료'],['합의 확인','완료'],[2,'한도 도달']])
   assert.match(job.note,/Codex 1개만 남아 합의를 정리하지 않았습니다\. 빠진 AI: Grok\(한도 도달\)/)
   assert.deepEqual(job.excluded.map(e=>[e.name,e.reason]),[['Grok','paused']])
   assert.deepEqual(s.saved().find(j=>j.id===job.id).excluded.map(e=>e.name),['Grok'])
@@ -623,10 +628,10 @@ test('시작 전 확인은 작업을 만들거나 AI를 부르지 않고 참여�
   const preview=(body={},status=200,secret)=>s.request('/talk/preview',body,status,secret)
   s.calls()
   const plain=await preview()
-  assert.deepEqual({...plain,participants:plain.participants.toSorted()},{participants:['Codex','Grok'],excluded:[],calls:4,maxRounds:3,target:null})
+  assert.deepEqual({...plain,participants:plain.participants.toSorted()},{participants:['Codex','Grok'],excluded:[],calls:5,maxRounds:3,target:null})
   for(const [depth,maxRounds] of [['lean',2],['standard',3],['thorough',4]]){
     const answer=await preview({depth,talkLevel:'deep'})
-    assert.deepEqual([answer.maxRounds,answer.calls],[maxRounds,maxRounds+1])
+    assert.deepEqual([answer.maxRounds,answer.calls],[maxRounds,maxRounds+2])
   }
   // Without an answer to review there is no target, and that is not an error here.
   assert.equal((await preview(CRITIQUE)).target,null)
@@ -740,8 +745,9 @@ test('토의 이미지는 모든 참여 AI의 폴더에 넣고 Codex에는 --ima
   assert.equal(job.remote,true)
   assert.equal(job.steps.at(-1).name,'Codex')
   assert.match(job.steps.at(-1).text,/\[첨부 자료\]/)
+  assert.deepEqual(job.steps.map(x=>x.talkPart||x.round),[1,1,'합의 확인',2,2,3,3,'합의 정리'])
   const calls=s.calls()
-  assert.equal(calls.length,7)
+  assert.equal(calls.length,8)
   for(const {name,files,args,prompt} of calls){
     assert.equal(files,'anthias-uploads,')
     assert.match(prompt,/첨부 파일 · 아래 파일만 파일 읽기 도구로 열어 보고[\s\S]*anthias-talk-\w+\/anthias-uploads\/사진\.png/)

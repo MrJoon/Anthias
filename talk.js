@@ -11,8 +11,9 @@ import {agents} from './providers/index.js'
 import {clip} from './session-memory.js'
 import {estimateUsage} from './usage-estimate.js'
 
-// Conversation between several AIs. "opinions" collects independent opinions, then lets the AIs answer each
-// other in turn until all agree or the rounds run out, and has one of them write down where they ended up.
+// Conversation between several AIs. "opinions" collects independent opinions and has one AI check whether they
+// already agree. If so, its answer is the closing summary. Otherwise the AIs answer each other in turn until all
+// agree or the rounds run out, and one of them writes down where they ended up.
 // "critique" has one AI question the last chat answer and its author answer again.
 // Each call runs away from the project, with session memory and any materials attached to this Talk.
 export const TALK_ROLE='토의 의견'
@@ -22,8 +23,9 @@ export const isTalk=job=>job?.mode==='Talk'
 
 export const talkStyles=['opinions','critique']
 // Every turn keeps TALK_ROLE, so every rule about Talk turns covers it. `talkPart` names the ones that are
-// not a plain statement: both turns of a critique, and the closing summary of a discussion.
-export const CRITIC='비판',REVISER='수정 답변',SYNTHESIS='합의 정리'
+// not a plain statement: both turns of a critique, and the check after round 1 and the closing summary of a
+// discussion. A check is nobody's opinion. One that finds agreement becomes the closing summary.
+export const CRITIC='비판',REVISER='수정 답변',SYNTHESIS='합의 정리',CHECK='합의 확인'
 export const SOLO_NOTE='단일 AI 검토(역할 분담)'
 const NO_REVISION='수정 답변을 받지 못해 비판만 남았습니다.'
 const NO_TARGET='검토할 원래 답변을 찾을 수 없습니다.'
@@ -100,14 +102,26 @@ const debate=(name,round,rounds,steered)=>[
   ...LIMITS,
   ...(steered?[QUOTED_TALK,STEERED,'사용자가 말한 새 방향을 이번 발언에 반영하고, 그 말이 나오기 전의 발언은 새 방향에 맞는지 다시 따지세요.']:[QUOTED]),
   '동의하지 않는 주장은 이유를 들어 반박하고, 빠진 점은 보완하고, 타당한 지적은 받아들여 입장을 고치세요. 합의하려고 억지로 맞추거나 이미 나온 말을 되풀이하지 마세요. [중간 생략] 표시가 있으면 생략된 내용을 추측하지 마세요. 12줄, '+ANSWER_LIMIT+'자 이내로 쓰세요.',
-  '마지막 줄에는 [동의] 또는 [이견] 하나만 쓰세요. 지금까지 모인 결론을 받아들이고 남은 이견이 없으면 [동의], 하나라도 있으면 [이견]입니다.'
+  '마지막 줄에는 [동의] 또는 [이견] 하나만 쓰세요. [이견]은 결론을 바꿀 만한 이견이 남아 있을 때만 쓰세요. 지금까지 모인 결론을 받아들이면 표현이나 세부 사항이 다르거나 보완할 점이 있어도 [동의]입니다.'
 ].join('\n')
+const SECTIONS=[
+  'Markdown으로 다음 세 섹션만 이 순서로 쓰세요: "## 합의", "## 남은 이견", "## 각자 최종 입장". 해당 내용이 없으면 "없음"이라고 쓰세요.',
+  '각자 최종 입장은 발언한 AI마다 한 줄씩 쓰고, 입장이 바뀌었으면 마지막 발언을 따르세요. 중간에 빠진 AI도 마지막 발언으로 적으세요. [중간 생략] 표시가 있으면 생략된 내용을 추측하지 마세요. 25줄 이내로 쓰세요.'
+]
 const closingRules=steered=>[
   '여러 AI가 나눈 토의를 중립적으로 정리하세요. 새 의견을 더하지 말고, 일부만 한 말을 합의로 쓰지 마세요.',
   ...LIMITS,
   ...(steered?[QUOTED_TALK,STEERED,'사용자가 마지막에 말한 방향을 기준으로 정리하되 사용자의 말을 AI의 합의나 입장으로 쓰지 마세요. AI들이 아직 다루지 못한 사용자 발언은 "## 남은 이견"에 적으세요.']:[QUOTED]),
-  'Markdown으로 다음 세 섹션만 이 순서로 쓰세요: "## 합의", "## 남은 이견", "## 각자 최종 입장". 해당 내용이 없으면 "없음"이라고 쓰세요.',
-  '각자 최종 입장은 발언한 AI마다 한 줄씩 쓰고, 입장이 바뀌었으면 마지막 발언을 따르세요. 중간에 빠진 AI도 마지막 발언으로 적으세요. [중간 생략] 표시가 있으면 생략된 내용을 추측하지 마세요. 25줄 이내로 쓰세요.'
+  ...SECTIONS
+].join('\n')
+const CHECKING=[
+  '여러 AI가 같은 주제에 각자 독립적으로 낸 첫 의견입니다. 서로 토의할 필요가 있는지 중립적으로 판정하세요. 새 의견을 더하지 말고, 일부만 한 말을 합의로 쓰지 마세요.',
+  ...LIMITS,
+  QUOTED,
+  '핵심 결론이 모두 같으면 합의된 것입니다. 표현이나 강조점, 근거의 차이와 서로 어긋나지 않는 보완은 이견이 아닙니다. 결론을 바꿀 만한 이견이 있거나 판단하기 어려우면 합의되지 않은 것입니다.',
+  '합의되지 않았으면 첫 줄에 [논의 필요]만 쓰고, 이어서 무엇이 갈리는지 3줄 이내로 쓰고 끝내세요.',
+  '합의됐으면 첫 줄에 [합의됨]만 쓰고, 이어서 토의 결과를 아래 형식으로 정리하세요.',
+  ...SECTIONS
 ].join('\n')
 
 const STANCES={동의:'agree',이견:'disagree'}
@@ -125,10 +139,21 @@ export function parseStance(value){
   return {text,stance:found.size===1?[...found][0]:null}
 }
 
-// The most calls one AI can make in a Talk: one per round and, as any of them may be asked for it, the closing
-// summary. A single AI can end up with both turns of a critique. The round a user's message can add is not
+const VERDICT_LINE=/^[ \t*_`#-]*\[[ \t]*(합의됨|논의 필요)[ \t]*\][ \t\r*_`.。]*$/gm
+// Reads the verdict of the check after round 1 -> {text without the tag, agreed}. Only a clear [합의됨] that comes
+// with an actual consensus ends the discussion. Anything else lets it go on.
+function parseVerdict(value){
+  const found=new Set()
+  const text=String(value??'').replace(VERDICT_LINE,(_,tag)=>{found.add(tag);return ''}).trim()
+  const agreed=found.size===1&&found.has('합의됨')
+    &&talkConsensus({steps:[{role:TALK_ROLE,talkPart:SYNTHESIS,status:'완료',text}]}).length>0
+  return {text,agreed}
+}
+
+// The most calls one AI can make in a Talk: one per round and, as the same AI is asked for both, the check after
+// round 1 and the closing summary. A single AI can end up with both turns of a critique. The round a user's message can add is not
 // counted, because nobody knows of it beforehand.
-export const talkCalls=({talkStyle='opinions',rounds=DEPTH_PRESETS.standard.talkRounds}={})=>talkStyle==='critique'?2:rounds+1
+export const talkCalls=({talkStyle='opinions',rounds=DEPTH_PRESETS.standard.talkRounds}={})=>talkStyle==='critique'?2:rounds+2
 // How many AIs can take part, given the limit of the work depth.
 export const talkSeats=max=>Number.isInteger(max)&&max>0?Math.min(MAX_PARTICIPANTS,max):MAX_PARTICIPANTS
 
@@ -362,8 +387,8 @@ export function talkSummary(job){
   const agreed=talkConsensus(job)
   if(agreed.length)return agreed.map(line=>'합의: '+line).join('\n')
   let said=opinions(job)
-  // Of several rounds only the last statement of each AI counts, and the closing summary is nobody's opinion.
-  if(job.talkStyle!=='critique')said=[...new Map(said.filter(s=>s.talkPart!==SYNTHESIS).map(s=>[s.name,s])).values()]
+  // Of several rounds only the last statement of each AI counts, and the check and the closing summary are nobody's opinion.
+  if(job.talkStyle!=='critique')said=[...new Map(said.filter(s=>![CHECK,SYNTHESIS].includes(s.talkPart)).map(s=>[s.name,s])).values()]
   const rows=said.map(({name,text,talkPart})=>{
     const line=String(text).split(/\r?\n/).map(l=>l.replace(/^[\s>#*-]+/,'').replace(/\*\*|`/g,'').trim()).find(Boolean)
     // Clipped with the memory's own helper, which masks credentials before it cuts.
@@ -412,7 +437,8 @@ async function runCritique(job,save,pool,say,health,options){
   return options.over?.()?'예산 도달':'검토 필요'
 }
 
-// Round 1 is independent and parallel. From round 2 the AIs speak in turn and read everything said before them.
+// Round 1 is independent and parallel. One AI then checks once whether the opinions already agree, unless the user
+// said something meanwhile or no other round is left. From round 2 the AIs speak in turn and read everything said before them.
 // An AI whose turn fails is not asked again, and one that reached its limit is listed in job.excluded.
 // options.takeSteers() hands over what the user said since the last time, as [{id,text,at}]. From round 2 it is
 // asked before every turn and at the end of every round. A round with such a message never ends the discussion,
@@ -493,6 +519,30 @@ async function runOpinions(job,save,{names,pausedOut,say,health,options}){
     leave(turn.name,turn.step.status==='한도 도달',turn.step.reason)
   }
 
+  const organizer=()=>present.includes(options.preferredSynthesizer)?options.preferredSynthesizer:present[0]
+  // Whether the opinions of round 1 agree, in which case the check has become the closing summary. A check that
+  // failed decides nothing, and its AI only leaves when it reached its limit.
+  const settled=async()=>{
+    const name=organizer()
+    let agreed=false
+    const {ok,step}=await say(name,ask(CHECKING,transcript()),talkPlan(job,name,{stats:options.stats}),{talkPart:CHECK},(step,{text})=>{
+      const verdict=parseVerdict(text)
+      step.text=verdict.text
+      agreed=verdict.agreed
+    })
+    if(options.signal?.aborted)return false
+    if(!ok&&step.status==='한도 도달'){
+      failed.push(step)
+      leave(name,true,step.reason)
+    }
+    // What the user said during the check still has to be discussed.
+    if(hear(2)){steered=true;return false}
+    if(!agreed)return false
+    step.talkPart=SYNTHESIS
+    save()
+    return true
+  }
+
   const first=await Promise.all(names.map(name=>speak(name,1,ask(INSTRUCTION))))
   if(options.signal?.aborted)return '중단'
   first.forEach(settle)
@@ -511,7 +561,15 @@ async function runOpinions(job,save,{names,pausedOut,say,health,options}){
   const stop=halted()
   if(stop)return stop
   // What was said during round 1, or at the end of any later round, belongs to the next one.
-  let steered=hear(2),last=steered?Math.max(2,rounds):rounds
+  let steered=hear(2)
+  if(!steered&&rounds>1){
+    dropPaused()
+    if(present.length<2)return alone()
+    if(await settled())return '완료'
+    if(options.signal?.aborted)return '중단'
+    if(present.length<2)return alone()
+  }
+  let last=steered?Math.max(2,rounds):rounds
   for(let round=2;round<=last;round++){
     const turns=[]
     for(const name of present){
@@ -547,7 +605,7 @@ async function runOpinions(job,save,{names,pausedOut,say,health,options}){
   dropPaused()
   if(present.length<2)return alone()
   // Asked once: a failed summary is not handed to another AI.
-  const name=present.includes(options.preferredSynthesizer)?options.preferredSynthesizer:present[0]
+  const name=organizer()
   const closing=await say(name,ask(closingRules(steers.length>0),transcript()),talkPlan(job,name,{stats:options.stats}),{talkPart:SYNTHESIS})
   if(options.signal?.aborted)return '중단'
   if(closing.ok&&closing.text.trim())return '완료'

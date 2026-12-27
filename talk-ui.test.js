@@ -5,7 +5,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
 import {excludedLine,excludedLines,finalStep,hasReserveExclusion,isFinalAnswer,modeLabel,rerunWithoutReservePayload,retryJobPayload,specification,stepTitle,talkRefusal} from './public/detail.js'
 import {translate} from './public/language.js'
-import {CRITIC,REVISER,SOLO_NOTE,SYNTHESIS,TALK_ROLE,filterTalkParticipants,talkBlock,talkOptions} from './talk.js'
+import {CHECK,CRITIC,REVISER,SOLO_NOTE,SYNTHESIS,TALK_ROLE,filterTalkParticipants,talkBlock,talkOptions} from './talk.js'
 
 const HTML=readFileSync('public/index.html','utf8')
 const HANGUL=/[가-힣]/
@@ -48,6 +48,16 @@ const talk=(steps,extra)=>({id:'t1',prompt:'이름을 어떻게 지을까',mode:
 const critique=(steps,extra)=>talk(steps,{talkStyle:'critique',...extra})
 const texts=(root,selector)=>[...root.querySelectorAll(selector)].map(n=>n.textContent)
 const specs=root=>[...root.querySelectorAll('.detail-step>summary')].map(n=>n.querySelector('small')?.textContent)
+
+test('합의 확인은 상세에 표시하고 최종 답변은 마지막 의견으로 유지한다',async t=>{
+  const root=await card(t,talk([
+    step('Codex',{round:1}),step('Grok',{round:1}),
+    step('Codex',{talkPart:CHECK,text:'이름의 길이에 이견이 있습니다.'})
+  ],{status:'중단'}))
+  assert.deepEqual(texts(root,'.detail-step>summary b'),[
+    '토의 의견 · 1라운드 · Codex','토의 의견 · 1라운드 · Grok','합의 확인 · Codex'])
+  assert.equal(root.querySelector('.detail-answer h2').textContent,'토의 의견 · Grok')
+})
 
 test('각 발언에 실제 모델과 추론을 작게 표시하고 값이 없는 예전 작업과 Grok도 표시한다',async t=>{
   const root=await card(t,talk([

@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
 import {localLink,openBrowser,readLocalKey} from './local-auth.js'
 import {canContinue,readOnlyRequest,talkLevels} from './public/planner.js'
-import {TALK_QUOTA_REASON,talkStyles} from './talk.js'
+import {CHECK,TALK_QUOTA_REASON,talkStyles} from './talk.js'
 import {statusLabel} from './public/allocation.js'
 import {excludedLine,heldLine} from './public/detail.js'
 import {evaluateQuality} from './verify.js'
@@ -135,8 +135,9 @@ const clip=(text,n)=>{
 // What the user added while a Talk was running. Such a step has a `speaker` and no `name`, as it is no AI's.
 const isUserTurn=step=>step?.role==='user'
 const USER_PART='토의에 보탠 의견'
+// The check after round 1 of a Talk only decides whether to go on, so it is no answer.
 const finalStep=job=>{
-  const done=(job?.steps||[]).filter(s=>s.status==='완료'&&s.text&&s.role!=='계획'&&!isUserTurn(s))
+  const done=(job?.steps||[]).filter(s=>s.status==='완료'&&s.text&&s.role!=='계획'&&!isUserTurn(s)&&s.talkPart!==CHECK)
   return (job?.mode==='Discuss'&&done.findLast(s=>s.role==='합의'))||done.at(-1)
 }
 function rootPath(path){

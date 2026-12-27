@@ -526,8 +526,11 @@ test('서버는 완료 Talk의 ## 합의만 1~2줄로 세션 기억에 기록하
   s.calls()
   const agreed=await s.work({mode:'Talk',session:'합의세션',prompt:'이름 규칙을 정하자'})
   assert.equal(agreed.status,'완료',JSON.stringify(agreed))
-  // 2 rounds (4 calls) + 1 closing synthesis = 5 calls; no extra summarization AI call.
-  assert.equal(s.calls().length,5)
+  // 2 rounds (4 calls) + 1 check after round 1 + 1 closing synthesis = 6 calls; no extra summarization AI call.
+  const made=s.calls()
+  assert.equal(made.length,6)
+  assert.equal(made.filter(c=>c.prompt.includes('서로 토의할 필요가 있는지')).length,1)
+  assert.equal(made.filter(c=>c.prompt.includes('여러 AI가 나눈 토의를 중립적으로 정리하세요')).length,1)
   const memAgreed=await s.memory('합의세션')
   assert.deepEqual(memAgreed.decisions.map(d=>d.text),[
     '식별자는 camelCase를 기본으로 사용한다.',
