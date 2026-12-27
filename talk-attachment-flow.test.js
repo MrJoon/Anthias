@@ -62,6 +62,8 @@ async function server(t){
   // "<name>.hold" keeps a CLI running until it is removed.
   const mock=name=>`
   for last do :; done
+  # A request too long for one argument comes as a file in the working folder.
+  [ -f anthias-request.md ] && last=$(cat anthias-request.md)
   printf '%s' "$last" > "${home}/calls/${name}-$$"
   while [ -f "${home}/${name}.hold" ]; do sleep 0.05; done
   case "$last" in *'## 각자 최종 입장'*) cat "${home}/${name}.sum";; *) cat "${home}/${name}.say";; esac`

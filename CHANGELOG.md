@@ -169,6 +169,7 @@
 
 ### Fixed
 
+- A Talk with long attached text no longer fails on Linux or Windows. When a request is longer than one command-line argument can hold (128 KiB on Linux, about 32,000 characters on Windows), Anthias writes it to a file in the AI's own Talk folder and asks the AI to read that file.
 - **Rerun ignoring reserve** no longer fails when a skipped AI has since been turned off or become unavailable; that AI is left out of the request. The button now also asks for confirmation when the original repository has uncommitted changes, like any other request.
 - A review item that says new tests were not added, not provided or are missing now stays **Unmet** when `npm test` passes on the server. Some of these were mistaken for "tests not run" and lowered to **Unconfirmed**. The same rule now covers English review wording.
 - A request whose AI call failed because of sign-in, quota or a CLI error no longer counts as dissatisfaction with the earlier result. A follow-up is also linked to an earlier task only if that task finished a development or fix step.

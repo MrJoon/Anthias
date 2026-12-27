@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {run, AgentHealth} from './runner.js'
+import {run, AgentHealth, fitArgument, REQUEST_FILE} from './runner.js'
+import fs from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 
 for (const [mode,prompt,results,count,status] of [
   ['Auto','문구 수정',['ok'],1,'완료'],
@@ -55,4 +58,22 @@ test('모든 CLI가 일시 중지 상태면 자동 호출하지 않음',async()=
   const job={mode:'Auto',prompt:'수정',steps:[]}
   assert.equal(await run(job,()=>{},['Codex'],()=>assert.fail(),health),'중단')
   assert.equal(job.steps[0].status,'보류')
+})
+
+test('명령 인자 한도를 넘는 저장소 밖 요청은 작업 폴더의 파일로 넘기고 짧은 안내만 인자로 준다',()=>{
+  const dir=fs.mkdtempSync(join(tmpdir(),'anthias-arg-'))
+  try{
+    const long='가'.repeat(60001),file=join(dir,REQUEST_FILE)
+    // Linux limits one argument to 128 KiB: 60,001 Hangul characters are about 180 KB.
+    const linux=fitArgument(long,dir,{outsideRepo:true},'linux')
+    assert.ok(linux.includes(file)&&Buffer.byteLength(linux)<1000)
+    assert.equal(fs.readFileSync(file,'utf8'),long)
+    fs.rmSync(file)
+    // Windows counts characters of the whole command line.
+    assert.ok(fitArgument('a'.repeat(30000),dir,{outsideRepo:true},'win32').includes(file))
+    fs.rmSync(file)
+    for(const [prompt,options,platform] of [['짧은 요청',{outsideRepo:true},'linux'],[long,{},'linux'],[long,{outsideRepo:true},'darwin']])
+      assert.equal(fitArgument(prompt,dir,options,platform),prompt)
+    assert.equal(fs.existsSync(file),false)
+  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 })

@@ -8,6 +8,8 @@ import {openPrompt} from './verify.js'
 import {validationBrief} from './review-validation.js'
 import { spawn, spawnSync } from 'node:child_process'
 import {homedir} from 'node:os'
+import {writeFileSync} from 'node:fs'
+import {join} from 'node:path'
 
 import {authorsOf,reviewRequest,plan,needsReview,smallTalk,explainOnly,followUp} from './public/planner.js'
 import {reactionInstruction,parseReaction,resolveReaction} from './public/routing.js'
@@ -66,6 +68,22 @@ export function stepLog(step,save){
 
 // Large tasks regularly need more than ten minutes. Stop and deadlines still end a call early.
 const CALL_LIMIT=1830000
+// What one argument may hold: Linux refuses a single argument over 128 KiB and Windows a whole command line
+// over 32,767 characters, so a long Talk material would never reach the CLI. A call outside the repository
+// runs in a folder of its own, where the whole request can wait in a file instead.
+export const REQUEST_FILE='anthias-request.md'
+export function argumentRoom(platform=process.platform){
+  return platform==='win32'?{chars:24000}:platform==='linux'?{bytes:100000}:{bytes:240000}
+}
+export function fitArgument(prompt,cwd,options={},platform=process.platform){
+  const room=argumentRoom(platform)
+  const fits=room.chars?prompt.length<=room.chars:Buffer.byteLength(prompt)<=room.bytes
+  if(fits||!options.outsideRepo||!cwd)return prompt
+  const file=join(cwd,REQUEST_FILE)
+  writeFileSync(file,prompt)
+  return `요청 전체가 너무 길어 파일로 전달합니다. 먼저 파일 읽기 도구로 ${file} 파일을 끝까지 읽고, 그 안의 안내와 요청에 따라 답하세요. 이 파일은 읽어도 됩니다.`
+}
+
 export function invoke(name, prompt, cwd, selection, options={}) {
   return withProvider(name,options,()=>execute(name,prompt,cwd,selection,options))
 }
@@ -81,6 +99,7 @@ async function execute(name,prompt,cwd,selection,options){
   if(adapter.prompt)prompt=adapter.prompt(prompt,cwd,options)
   args.splice(adapter.flagIndex||0,0,...argumentsFor(name,selection))
   if(options.images?.length)args.splice(1,0,...imageArgs(name,options.images))
+  prompt=fitArgument(prompt,cwd,options)
   const reader=outputReader(name,selection.model,options.log,true,options.reportTokens)
   // bridge.mjs refuses to start nested work when this is set.
   const env = {...cliEnv(),ANTHIAS_WORKER:'1'}
