@@ -196,7 +196,8 @@ test('응답이 끊긴 요청은 새 탭에서 승인 대기로 보이고 승인
   assert.ok(device.local[REQUESTS_KEY].includes(id))
 
   const tab=await open(t,s,device)
-  assert.equal(tab.el('#requestLogin').hidden,false)
+  // A slow runner may not have drawn the banner yet.
+  await tab.until(()=>tab.el('#requestLogin').hidden===false,'요청 확인 로그인 안내 없음')
   await tab.login(secret)
   await tab.shows(id,'승인 대기')
   assert.equal(tab.resend(id).hidden,true)

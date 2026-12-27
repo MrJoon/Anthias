@@ -284,7 +284,8 @@ test('예약 작업은 시작할 때의 최신 커밋에서 실행하고 예약�
   assert.notEqual(head(),before)
   writeFileSync(s.cwd+'/app.js','export default 2\n')
   s.quota(80,80)
-  await s.refresh()
+  // The next quick recheck may start the job first; a refresh is then refused while it runs.
+  await s.refresh().catch(error=>{if(error.actual!==409)throw error})
   const done=await s.until(async()=>{
     const row=s.saved(id)
     return row.finished&&row
