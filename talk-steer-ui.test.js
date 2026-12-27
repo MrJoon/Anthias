@@ -362,7 +362,7 @@ test('영어 화면의 새 문구는 모두 영어로 나온다',async t=>{
   assert.deepEqual(bubbles(ui),[['first',''],['second','Added at the next turn']])
   assert.equal(ui.el('#messages .stopTalk').textContent,'Stop the Talk')
   assert.doesNotMatch(ui.el('.reply').textContent,HANGUL)
-  assert.equal(ui.el('#activeModel').textContent,'Talk')
+  assert.equal(ui.el('#activeModel').textContent,'Options')
   for(const text of ['중단하는 중…','토의에 반영되지 않음','사용자 발언 반영','의견을 보내지 못했습니다.','토의를 중단하지 못했습니다.',
     '토의에 보태는 의견은 1500자까지 보낼 수 있습니다.','토의가 끝났습니다. 지금 보내면 새 요청으로 시작합니다.',
     '다른 요청을 처리하고 있습니다. 잠시 후 다시 시도하세요.',...REFUSALS])assert.doesNotMatch(translate(text),HANGUL,text)

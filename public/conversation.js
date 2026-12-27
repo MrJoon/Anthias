@@ -333,7 +333,7 @@ function updateMode(){
   const pendingApproval=data.remote&&!(data.grant?.direct||data.grant?.remaining)
   const slotReason=slotBlockReason(data,{session:thread||'기본',chat:Boolean(asChat)&&!toTalk})
   const willQueue=!data.remote&&(Boolean(data.restart)||Boolean($('#queue')?.checked)||Boolean(slotReason))
-  $('#compose textarea').placeholder=asChat?'메시지':pendingApproval?'작업 요청 · 승인 필요':$('#queue')?.checked?'예약할 작업':'작업 요청'
+  $('#compose textarea').placeholder=asChat?'메시지':pendingApproval&&!compact()?'작업 요청 · 승인 필요':$('#queue')?.checked?'예약할 작업':'작업 요청'
   $('#compose textarea').setAttribute('aria-label',asChat?'메시지':'작업 요청')
   btn.setAttribute('aria-label',willQueue?'대기열에 추가':asChat?'메시지 보내기':pendingApproval?'승인 요청 보내기':'작업 시작')
   btn.title=btn.getAttribute('aria-label')||btn.textContent
@@ -368,6 +368,7 @@ function updateMode(){
     :modeVal==='Auto'&&def?.name?(qTag?'자동 · '+def.name+'('+qTag+')':'자동 · '+def.name)
     :name
   $('#activeModel').textContent=label
+  $('#activeModel').classList.toggle('is-options',toTalk)
   $('#activeModel').classList.toggle('is-low',Boolean(def?.name&&(defUnavail||q?.low)&&(asChat||modeVal==='Auto')))
   $('#modelInfo').textContent=(asChat?'대화 · ':'작업 · ')+name
     +(!asChat&&modeVal==='Auto'&&def?.name?' · 기본 '+def.name:'')
@@ -380,9 +381,14 @@ function updateMode(){
     $('#compose textarea').setAttribute('aria-label',text)
     btn.setAttribute('aria-label',send)
     btn.title=send
-    $('#activeModel').textContent=$('#modelInfo').textContent='토의'
+    // The AIs of a Talk are listed above the message box, so this button names no model.
+    $('#activeModel').textContent='옵션'
+    $('#modelInfo').textContent='토의'
     $('#activeModel').classList.remove('is-low')
   }
+  const purpose=tr(toTalk?'메시지 옵션':'모델과 작업 옵션 · '+label)
+  $('#activeModel').setAttribute('aria-label',purpose)
+  $('#activeModel').title=purpose
   if(talk){
     // None of the options for a new task apply to a message that joins the Talk.
     $('#dock').classList.add('talking')
@@ -1346,6 +1352,7 @@ function setup(){
       const style=document.documentElement.style
       style.setProperty('--view-h',viewport.height+'px')
       style.setProperty('--view-y',viewport.offsetTop+'px')
+      document.documentElement.toggleAttribute('data-keyboard',window.innerHeight-viewport.height>150)
       if(pinned)messages.scrollTop=messages.scrollHeight
     }
     viewport.addEventListener('resize',sync)

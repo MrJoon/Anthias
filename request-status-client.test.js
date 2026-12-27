@@ -438,8 +438,69 @@ test('새 문구는 모두 영어로 표시되고 요약 원문은 번역하지 
   for(const text of ['전송 중','접수 확인 중','내용 없는 요청'])assert.doesNotMatch(translate(text),/[가-힣]/)
 })
 
-test('좁은 화면에서도 요약이 줄바꿈되고 버튼은 44px 이상이다',()=>{
-  assert.match(CSS,/#requestList li\{[^}]*flex-wrap:wrap/)
-  assert.match(CSS,/#requestList \.request-summary\{[^}]*overflow-wrap:anywhere/)
-  assert.match(CSS,/@media\(max-width:760px\)\{\s*#requestBanner[^@]*#requestBanner button\{min-width:44px;min-height:44px\}/)
+test('좁은 화면에서는 한 줄로 말줄임하고 버튼은 44px 이상이며 넓은 화면은 그대로다',()=>{
+  const start=CSS.search(/@media\(max-width:760px\)\{\s*#requestBanner/)
+  const wide=CSS.slice(0,start),narrow=CSS.slice(start,CSS.indexOf('\n}\n',start))
+  assert.match(wide,/#requestList li\{[^}]*flex-wrap:wrap/)
+  assert.match(wide,/#requestList \.request-summary\{[^}]*overflow-wrap:anywhere/)
+  assert.match(wide,/#requestBanner #requestFold\{display:none\}/)
+  assert.doesNotMatch(wide,/data-folded/)
+  assert.match(narrow,/#requestBanner:not\(\[hidden\]\)\{flex-wrap:nowrap/)
+  assert.match(narrow,/#requestBanner button\{min-width:44px;min-height:44px\}/)
+  assert.match(narrow,/#requestList\{display:flex;[^}]*overflow-x:auto/)
+  assert.match(narrow,/#requestList li\{[^}]*flex-wrap:nowrap/)
+  assert.match(narrow,/\.request-summary\{[^}]*white-space:nowrap;text-overflow:ellipsis/)
+  assert.match(narrow,/#requestBanner:not\(\[data-open\]\) :is\(#requestList li\[data-folded\],#clearRequests\)[^{]*\{display:none\}/)
+})
+
+test('완료된 요청은 칩으로 접고 갱신해도 펼침 상태를 지키며 비면 띠를 숨긴다',async t=>{
+  for(const lang of ['ko','en'])await t.test(lang,async st=>{
+    const rows=['running','done','failed'].map(name=>received(name,{jobId:randomUUID()}))
+    const [running,done,failed]=rows
+    const states=['running','done','failed']
+    const ui=await boot(st,{lang,saved:rows,onRequest:r=>r.url==='/request-status'
+      ?answer(Object.fromEntries(rows.map((row,i)=>[row.id,{status:states[i],jobId:row.jobId}]))):undefined})
+    await ui.shows(done.id,lang==='ko'?'완료':'Done')
+    const banner=ui.el('#requestBanner'),fold=ui.el('#requestFold')
+    const folded=()=>rows.filter(row=>ui.row(row.id)?.hasAttribute('data-folded')).map(row=>row.id)
+    assert.equal(fold.tagName,'BUTTON')
+    assert.equal(fold.getAttribute('aria-controls'),'requestList')
+    assert.equal(fold.getAttribute('aria-expanded'),'false')
+    assert.equal(fold.textContent,lang==='ko'?'1개 완료':'1 done')
+    assert.deepEqual(folded(),[done.id])
+
+    fold.focus()
+    fold.click()
+    assert.equal(fold.getAttribute('aria-expanded'),'true')
+    assert(banner.hasAttribute('data-open'))
+    states[0]='cancelled'
+    ui.online()
+    await ui.until(()=>folded().length===2,'갱신 안 됨')
+    assert.equal(fold.textContent,lang==='ko'?'2개 종료':'2 ended')
+    assert(banner.hasAttribute('data-open'))
+    assert.equal(ui.window.document.activeElement,fold)
+    assert(!banner.hasAttribute('data-idle'))
+
+    ui.row(failed.id).querySelector('.request-close').click()
+    assert(banner.hasAttribute('data-idle'))
+    fold.click()
+    assert(!banner.hasAttribute('data-open'))
+    assert.equal(banner.hidden,false)
+    fold.click()
+    for(const row of [running,done])ui.row(row.id).querySelector('.request-close').click()
+    assert.equal(fold.hidden,true)
+    assert(!banner.hasAttribute('data-open'))
+    assert.equal(banner.hidden,true)
+  })
+})
+
+test('요청 시각은 오늘이면 HH:mm, 다른 날이면 MM/DD다',async t=>{
+  const today=new Date(),old=new Date(today.getFullYear()-1,2,5,9,7)
+  today.setHours(0,4,0,0)
+  const rows=[received('오늘',{at:+today}),received('예전',{at:+old})]
+  const ui=await boot(t,{saved:rows,onRequest:r=>r.url==='/request-status'?answer(Object.fromEntries(rows.map(r=>[r.id,'running']))):undefined})
+  await ui.shows(rows[0].id,'실행 중')
+  const time=row=>ui.row(row.id).querySelector('.request-time')
+  assert.deepEqual(rows.map(row=>time(row).textContent),['00:04','03/05'])
+  assert.equal(time(rows[1]).title,old.toLocaleString('ko'))
 })

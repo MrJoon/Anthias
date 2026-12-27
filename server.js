@@ -1497,7 +1497,9 @@ async function start(job,controller,ticket){
       // Conversation only: no code context, diff, verification, reaction or continuation rounds.
       let material
       if(job.attachments){
-        material=readTalkAttachments(base,job.projectId,job.attachments,talkParticipants(job,pool))
+        material=await readTalkAttachments(base,job.projectId,job.attachments,talkParticipants(job,pool),{signal:controller.signal})
+        // Stopped while reading: the staged files stay, so the request can be sent again with them.
+        if(controller.signal.aborted){job.status='중단';return}
         if(material.refused){job.status='중단';job.note=material.refused.reason;return}
         for(const {id} of job.attachments)discard(base,job.projectId,id)
       }
@@ -2728,6 +2730,15 @@ function handler(external){
       return reply(200,talkPreview({...options.fields,prompt:prompt.trim(),session:session.trim(),depth},remote))
     }
     if(req.url!=='/jobs') return reply(404)
+    return submitJob(reply,{id,external,device,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,identity},body)
+  }
+
+  // Runs without waiting, except to read Talk attachments. It then starts over with what was `read`, so the
+  // access, duplicate, quota and queue checks and the new job all see the state at that moment.
+  async function submitJob(reply,context,body,read){
+    const {id,external,device,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,identity}=context
+    if((remote&&id!==config.selected)||(device&&!validDevice()))return reply(401)
+    if(!current())return reply(409,{error:'project'})
     // Recheck after reading the body in case the key was revoked during upload.
     if(remote && !device && (slackSession?slack.session(secret)!==slackSession:currentGrant()!==access)) return reply(401,{slack:slack.mode!=='off'})
     if(slackSession?.away&&access!==slackSession&&currentGrant()!==access)return reply(409)
@@ -2797,7 +2808,7 @@ function handler(external){
     const expected=parseExpected(body.expected)
     const job={chat,recover:!remote&&!talking&&body.recover===true,repair:!remote&&!talking&&body.repair===true,id:randomUUID(),projectId:viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),...talkRequest.fields,remote,owner:identity.owner,date:Date.now(),steps:[],status:pending}
     // Fixed now, so a queued critique still looks at the answer the user was reading.
-    if(job.talkStyle==='critique')job.talkTarget=critiqueTarget(jobs,job)
+    if(job.talkStyle==='critique')job.talkTarget=read?read.target:critiqueTarget(jobs,job)
     if(body.continueFrom){
       job.continueFrom=body.continueFrom
       if(body.resolve)job.resolve=true
@@ -2868,9 +2879,14 @@ function handler(external){
       job.hasAttachment=true
       try{job.attachments=resolveAttachments(base,viewId(),body.attachments)}catch{return reply(400)}
       if(talking){
-        talkPool??=route({...job,...scope}).map(row=>row.name)
-        const {refused}=readTalkAttachments(base,job.projectId,job.attachments,talkParticipants(job,talkPool))
-        if(refused)return reply(409,refused)
+        // Staged files serve one task. A second submission can arrive while the first one's PDFs are being read.
+        if(jobs.some(j=>manage.busy(j)&&j.attachments?.some(a=>body.attachments.includes(a.id))))return reply(409,integrationBusy)
+        if(!read){
+          talkPool??=route({...job,...scope}).map(row=>row.name)
+          const {refused}=await readTalkAttachments(base,job.projectId,job.attachments,talkParticipants(job,talkPool))
+          return submitJob(reply,context,body,{refused,target:job.talkTarget})
+        }
+        if(read.refused)return reply(409,read.refused)
       }
     }
     if(refusal){

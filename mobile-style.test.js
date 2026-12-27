@@ -49,6 +49,20 @@ test('모바일 터치 영역과 입력 행 높이를 유지하는 스타일을 
   assert.equal(style('#approvalBox button')['min-height'],'44px')
 })
 
+test('넓은 화면의 입력창은 버튼이 겹치지 않는 기존 배치를 유지한다',()=>{
+  const wide=[...css.nodes,...css.nodes.filter(rule=>rule.type==='atrule'&&rule.params==='(min-width:761px)').flatMap(rule=>rule.nodes)]
+  const box=selector=>{const {left,width,bottom,position}=style(selector,wide);return {left:parseInt(left),end:parseInt(left)+parseInt(width),bottom,position}}
+  const [attach,talk,level]=['#dock footer #attachFile','#dock footer #talkStart','#dock #talkLevelPick'].map(box)
+  assert.deepEqual([attach,talk,level].map(b=>b.position),['absolute','absolute','absolute'])
+  assert.equal(new Set([attach,talk,level].map(b=>b.bottom)).size,1)
+  assert(attach.end<=talk.left&&talk.end<=level.left)
+  assert(parseInt(style('#dock #compose:has(#talkStart:not([hidden]))')['padding-left'])>=talk.end)
+  assert(parseInt(style('#dock:has(#talkLevelPick:not([hidden])) #compose',wide)['padding-left'])>=level.end)
+  assert.equal(style('#dock textarea')['grid-area'],'1/1/2/3')
+  assert.equal(style('#dock textarea').height,'48px')
+  assert.equal(style('#talkReady').display,undefined)
+})
+
 test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 이상이다',()=>{
   for(const theme of [':root',dark]){
     const palette={...style(':root'),...style(theme),...style('#dashPage'),...style(theme+' #dashPage')}
@@ -71,6 +85,12 @@ test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 �
     check('대시보드 버튼',style('#surface :is(#toolsPage,#prefsPage,#dashPage) button.light:not([aria-pressed])').color,dashSurface,'var(--pill)')
     check('설정 안내문',style('#hint').color,'var(--paper)')
     check('파란 버튼','#ffffff','var(--bubble)')
+    const narrow=mobile.flatMap(rule=>rule.nodes),strip=style('#requestBanner:not([hidden])').background
+    check('완료 칩',style('#requestBanner #requestFold:not([hidden])',narrow).color,'var(--paper)',strip)
+    check('요청 닫기',style('#requestList .request-close',narrow).color,'var(--paper)',strip)
+    check('토의 켜짐',style('#dock footer #talkStart[aria-pressed=true]').color,style('#dock footer #talkStart[aria-pressed=true]').background)
+    check('옵션 버튼',style('#dock footer #activeModel').color,'var(--paper)','var(--mist)')
+    check('토의 수준',style('#dock #talkLevelPick').color,'var(--paper)','var(--mist)')
     const warning=style('#jobs .detail-status.is-warn')
     check('보완 필요·미검증',warning.color,'var(--paper)',warning.background)
     check('미확인 요약',style('#jobs .detail-alert.is-soft :is(b,li,p)').color,'var(--paper)',style('#jobs .detail-alert').background)

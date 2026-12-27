@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url'
 import {randomUUID} from 'node:crypto'
 import {check,directory,folder,maxFile} from './uploads.js'
 import {officeText} from './office-text.js'
+import {PDF_TIMEOUT,pdfText} from './pdf-text.js'
 
 export const MAX_ATTACHMENTS=10
 export const TALK_TEXT_LIMIT=120_000
@@ -110,11 +111,41 @@ export function imageArgs(name,paths=[]){
 }
 export const imagePaths=(list,dir)=>list.filter(row=>row.image).map(row=>join(dir,folder,row.name))
 
+// Even a broken PDF with an ASCII-only payload must not become a plain-text attachment.
+const isPdf=(name,bytes)=>/\.pdf$/i.test(name)||bytes.subarray(0,5).equals(Buffer.from('%PDF-'))
+// All PDFs of one request share this time, a few at once, so ten slow ones cannot hold it up ten times as long.
+const PDF_LANES=3
+async function pdfTexts(rows,extract,signal,maxChars){
+  const deadline=performance.now()+PDF_TIMEOUT,waiting=[...rows]
+  const lane=async()=>{
+    while(waiting.length&&!signal?.aborted){
+      const row=waiting.shift(),timeout=deadline-performance.now()
+      if(timeout<=0)return
+      // A PDF without readable text is still handed over as a file.
+      try{
+        const result=await extract(row.file.bytes,{timeout,signal,maxChars})
+        if(result?.tooLong)row.tooLong=true
+        else row.text=result.trim()
+      }catch{}
+    }
+  }
+  const work=Promise.all(Array.from({length:Math.min(PDF_LANES,rows.length)},lane))
+  if(!signal)return work
+  // Don't wait for a reader that ignores the stop signal.
+  let stop
+  const stopped=new Promise(resolve=>{stop=resolve})
+  signal.addEventListener('abort',stop,{once:true})
+  if(signal.aborted)stop()
+  try{await Promise.race([work,stopped])}finally{signal.removeEventListener('abort',stop)}
+}
+
 // Validate on submission and read again at launch. A queued job stores only the staged references.
-export function readTalkAttachments(base,project,list,participants){
+// Files are read before the first wait, so one removed meanwhile cannot leave a partial result.
+// After a stop through `signal` the result is incomplete, so callers check the signal first.
+export async function readTalkAttachments(base,project,list,participants,{signal,extract=pdfText}={}){
   const refused=reason=>({refused:{error:'talk_attachment',reason}})
   const tooLong=()=>refused(`토의에 첨부한 텍스트는 합계 ${TALK_TEXT_LIMIT.toLocaleString('en-US')}자까지 보낼 수 있습니다. 분량을 줄여 다시 요청하세요.`)
-  const texts=[],files=[]
+  const rows=[],pdfs=[]
   let chars=0
   try{
     for(const {id,name,image} of list){
@@ -123,28 +154,30 @@ export function readTalkAttachments(base,project,list,participants){
       const [file]=fs.readdirSync(dir)
       const path=join(dir,file),stat=fs.lstatSync(path)
       if(!stat.isFile()||stat.nlink!==1||stat.size>maxFile)throw Error()
-      const bytes=fs.readFileSync(path)
-      const text=!image&&isUtf8(bytes)&&bytes.length<=4*TALK_TEXT_LIMIT?bytes.toString('utf8'):''
+      const bytes=fs.readFileSync(path),pdf=!image&&isPdf(name,bytes)
+      const text=!image&&!pdf&&isUtf8(bytes)&&bytes.length<=4*TALK_TEXT_LIMIT?bytes.toString('utf8'):''
       // Plain text goes into every prompt. Anything else (images, PDF, Office files) is handed over as a file.
-      if(image||!text.trim()||/[\x00-\x08\x0b\x0e-\x1f\x7f]/.test(text)||text.startsWith('%PDF-')){
-        if(!image&&isUtf8(bytes)&&bytes.length>4*TALK_TEXT_LIMIT)return tooLong()
+      if(image||!text.trim()||/[\x00-\x08\x0b\x0e-\x1f\x7f]/.test(text)){
+        if(!image&&!pdf&&isUtf8(bytes)&&bytes.length>4*TALK_TEXT_LIMIT)return tooLong()
         if(!bytes.length)return refused('첨부한 파일이 비어 있습니다. 내용이 있는 파일을 첨부하세요.')
-        // Word, PowerPoint, Excel and HWPX text reaches every AI, as most CLIs cannot open these files.
-        const extracted=image?'':officeText(name,bytes)
-        files.push({name,image:Boolean(image),bytes,...(extracted?{extracted:true}:{})})
-        if(extracted){
-          chars+=[...extracted].length
-          if(chars>TALK_TEXT_LIMIT)return tooLong()
-          texts.push({name:name+' (본문)',text:extracted})
-        }
-        continue
-      }
-      chars+=[...text].length
+        // Word, PowerPoint, Excel, HWPX and PDF text reaches every AI, as some CLIs cannot open these files.
+        const row={name:name+' (본문)',text:image||pdf?'':officeText(name,bytes),file:{name,image:Boolean(image),bytes}}
+        if(pdf)pdfs.push(row)
+        rows.push(row)
+      }else rows.push({name,text})
+      chars+=[...rows.at(-1).text].length
       if(chars>TALK_TEXT_LIMIT)return tooLong()
-      texts.push({name,text})
+    }
+    if(pdfs.length)await pdfTexts(pdfs,extract,signal,TALK_TEXT_LIMIT-chars)
+    for(const row of pdfs){
+      chars+=[...row.text].length
+      if(row.tooLong||chars>TALK_TEXT_LIMIT)return tooLong()
     }
   }catch{return refused('토의 자료를 읽을 수 없습니다. 파일을 다시 첨부하세요.')}
-  return {texts,files}
+  return {
+    texts:rows.filter(row=>row.text).map(({name,text})=>({name,text})),
+    files:rows.filter(row=>row.file).map(({text,file})=>({...file,...(text?{extracted:true}:{})}))
+  }
 }
 
 // Every participant gets copies inside its own disposable Talk folder and opens them with its file tools.

@@ -1026,6 +1026,8 @@ async function cancelRestart(){
 const REQUEST_LABELS={checking:'접수 확인 중',sending:'전송 중',accepted:'접수됨',approval:'승인 대기',waiting:'대기 중',running:'실행 중',done:'완료',failed:'실패',cancelled:'취소됨',missing:'미접수',unknown:'확인할 수 없음',gone:'확인할 수 없음'}
 const REQUEST_REPLIES=['accepted','approval','waiting','running','done','failed','cancelled','missing']
 const REQUEST_ENDED=['done','failed','cancelled']
+// Narrow screens fold these behind a chip. A failed request stays in view.
+const REQUEST_FOLDED=['done','cancelled']
 // Other job statuses are left for the server to interpret.
 const REQUEST_JOB_STATES={'승인 대기':'approval','대기열':'waiting','복구 대기':'waiting','실행 중':'running','완료':'done'}
 const REQUEST_RECHECK_MS=5000
@@ -1100,6 +1102,28 @@ function syncRequests(data){
     void checkRequests()
   }
 }
+function requestTime(at){
+  const date=new Date(at),two=n=>String(n).padStart(2,'0')
+  return date.toDateString()===new Date().toDateString()
+    ?two(date.getHours())+':'+two(date.getMinutes())
+    :two(date.getMonth()+1)+'/'+two(date.getDate())
+}
+function requestFold(banner,list,clear){
+  let fold=$('#requestFold')
+  if(!fold){
+    fold=document.createElement('button')
+    fold.type='button'
+    fold.id='requestFold'
+    fold.className='light'
+    fold.setAttribute('aria-controls',list.id)
+    fold.onclick=()=>{
+      banner.toggleAttribute('data-open')
+      renderRequests()
+    }
+    clear.after(fold)
+  }
+  return fold
+}
 function renderRequests(){
   const banner=$('#requestBanner'),list=$('#requestList'),clear=$('#clearRequests')
   if(!banner||!list||!clear)return
@@ -1134,9 +1158,13 @@ function renderRequests(){
     const whole=sentRequests.restorable(row),allowed=canSubmitJobs(context)
     const [label,summary,time,note,resend,close]=item.children
     if(item.dataset.state!==state)item.dataset.state=state
+    item.toggleAttribute('data-folded',REQUEST_FOLDED.includes(state))
     put(label,uiLabel(REQUEST_LABELS[state]))
     put(summary,row.summary||uiLabel('내용 없는 요청'))
-    put(time,new Date(row.at).toLocaleString(inEnglish()?'en':'ko',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))
+    put(time,requestTime(row.at))
+    const at=new Date(row.at).toLocaleString(inEnglish()?'en':'ko')
+    if(time.title!==at)time.title=at
+    if(summary.title!==summary.textContent)summary.title=summary.textContent
     put(note,missing&&!whole?uiLabel('원래 요청을 모두 복원할 수 없습니다. 내용을 다시 입력하고 첨부 파일도 다시 추가해 보내 주세요.'):'')
     note.hidden=!note.textContent
     resend.hidden=!missing||!whole||!allowed
@@ -1147,6 +1175,13 @@ function renderRequests(){
   })
   for(const item of known.values())item.remove()
   clear.hidden=rows.filter(row=>REQUEST_ENDED.includes(requestState(row))).length<2
+  const fold=requestFold(banner,list,clear),folded=rows.map(requestState).filter(state=>REQUEST_FOLDED.includes(state))
+  // Without the chip an open list could not be closed again.
+  if(!folded.length)banner.removeAttribute('data-open')
+  banner.toggleAttribute('data-idle',folded.length===rows.length)
+  fold.hidden=!folded.length
+  put(fold,uiLabel(folded.length+(folded.includes('cancelled')?'개 종료':'개 완료')))
+  fold.setAttribute('aria-expanded',String(banner.hasAttribute('data-open')))
   banner.hidden=!rows.length
 }
 function closeRequests(ids){

@@ -12,10 +12,13 @@ import {git} from './workspace.js'
 import {learn} from './public/routing.js'
 import {models} from './public/planner.js'
 import {translate} from './public/language.js'
+import {pdf as makePdf,koreanPdf} from './pdf-fixture.js'
 
 // Real server and authentication with mock CLIs and in-memory HTTP transport, like remote-owner.test.js.
 const serve=`
 import http from 'node:http'
+import fs from 'node:fs'
+import {registerHooks} from 'node:module'
 import {Readable} from 'node:stream'
 const handlers=[],now=Date.now,sent=[]
 let skew=0
@@ -28,16 +31,27 @@ http.createServer=fn=>{
   handlers.push(fn)
   return {once(){return this},listen(port,host,ready){ready()}}
 }
+// Only the race and stop tests substitute a controllable reader for the PDF library.
+// "pdf.hold" holds every reading from the one it names, and "pdf.reads" counts them.
+let reads=0
+globalThis.fakePdf=async bytes=>{
+  const file=name=>process.env.HOME+'/'+name,own=++reads
+  fs.writeFileSync(file('pdf.reads'),String(own))
+  while(fs.existsSync(file('pdf.hold'))&&own>=Number(fs.readFileSync(file('pdf.hold'),'utf8')))await new Promise(r=>setTimeout(r,10))
+  return String(bytes).split('TEXT:')[1]??''
+}
+if(process.env.STUB_PDF)registerHooks({load:(url,context,next)=>url.endsWith('/pdf-text.js')
+  ?{format:'module',shortCircuit:true,source:'export const PDF_TIMEOUT=20000,pdfText=(...a)=>globalThis.fakePdf(...a)'}:next(url,context)})
 await import(process.argv[1])
-process.on('message',({url,body,secret,later})=>{
-  if(later){skew+=later;return process.send({})}
-  if(url==='sent')return process.send({data:sent})
+process.on('message',({seq,url,body,secret,later})=>{
+  if(later){skew+=later;return process.send({seq})}
+  if(url==='sent')return process.send({seq,data:sent})
   const external=secret!==undefined,host=external?'phone.example':'127.0.0.1:4317'
   const headers={host,origin:(external?'https://':'http://')+host,'content-type':'application/json','x-anthias-project':'default'}
   if(secret)headers.authorization='Bearer '+secret
   const req=Object.assign(Readable.from(body?[JSON.stringify(body)]:[]),{url,method:body?'POST':'GET',headers,socket:{remoteAddress:'127.0.0.1'}})
   let status
-  handlers[Number(external)](req,{setHeader(){},writeHead(value){status=value},end(raw){process.send({status,data:JSON.parse(raw)})}})
+  handlers[Number(external)](req,{setHeader(){},writeHead(value){status=value},end(raw){process.send({seq,status,data:JSON.parse(raw)})}})
 })
 process.send('ready')
 `
@@ -66,9 +80,10 @@ const mock=(home,name,answer)=>`
   case "$last" in *"코드나 파일을 읽지 마세요"*) ;; *) echo '// edit' >> app.js;; esac
   ${answer}`
 
-async function server(t,rows=[],clis=['codex','grok']){
+async function server(t,{rows=[],clis=['codex','grok'],stubPdf=false}={}){
   const home=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'anthias-talk-server-')))
-  let child
+  let child,seq=0
+  const waiting=new Map()
   async function stop(){
     if(child?.exitCode===null&&child.signalCode===null){
       child.kill('SIGKILL')
@@ -103,9 +118,11 @@ esac
   const issue=role=>devices(join(base,'devices.json')).issue({name:'Phone',role,days:1,pin:randomUUID()},'default')
   const phones={member:issue('member'),guest:issue('guest'),owner:issue('owner')}
   async function send(message){
-    const answer=once(child,'message')
-    child.send(message)
-    return (await answer)[0]
+    const id=++seq
+    return new Promise(done=>{
+      waiting.set(id,done)
+      child.send({...message,seq:id})
+    })
   }
   async function request(url,body,expected=200,secret){
     const {status,data}=await send({url,body,secret})
@@ -114,9 +131,10 @@ esac
   }
   child=spawn(process.execPath,['--input-type=module','-e',serve,new URL('./server.js',import.meta.url).href],{
     cwd:root,stdio:['ignore','ignore','inherit','ipc'],
-    env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',LANG:'ko_KR.UTF-8'}
+    env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',LANG:'ko_KR.UTF-8',STUB_PDF:stubPdf?'1':''}
   })
   assert.equal((await once(child,'message'))[0],'ready')
+  child.on('message',answer=>{waiting.get(answer.seq)?.(answer);waiting.delete(answer.seq)})
   const state=secret=>request('/state',undefined,200,secret)
   async function until(check,label){
     for(let i=0;i<400;i++){
@@ -135,9 +153,12 @@ esac
   const post=(body,status=202,secret)=>request('/jobs',{prompt:TOPIC,mode:'Talk',...body},status,secret)
   return {
     ...phones,home,root,state,request,until,find,settled,post,
+    submit:body=>send({url:'/jobs',body:{prompt:TOPIC,mode:'Talk',...body}}),
     attach:async(name,bytes,secret)=>(await request('/upload',{projectId:'default',staged:true,name,data:Buffer.from(bytes).toString('base64')},201,secret)).id,
     work:async(body,secret)=>settled((await post(body,202,secret)).id),
     flag:name=>fs.writeFileSync(join(home,name),''),
+    holdPdf:from=>fs.writeFileSync(join(home,'pdf.hold'),String(from)),
+    pdfReads:n=>until(()=>fs.existsSync(join(home,'pdf.reads'))&&Number(fs.readFileSync(join(home,'pdf.reads'),'utf8'))>=n,'PDF 읽기 '+n+'회 없음'),
     clear:name=>fs.rmSync(join(home,name),{force:true}),
     sent:async()=>(await send({url:'sent'})).data,
     saved:()=>JSON.parse(fs.readFileSync(file,'utf8')),
@@ -539,7 +560,7 @@ test('토의 수준과 AI별 지정은 실제 CLI 인자로 전달되고 잘못�
 })
 
 test('AI가 하나면 여러 의견은 409로 거절하고 적대적 검토는 다른 모델로 비판한다',unix,async t=>{
-  const s=await server(t,[],['codex'])
+  const s=await server(t,{clis:['codex']})
   for(const extra of [{},{talkStyle:'opinions'},{queue:true}]){
     const refused=await s.post(extra,409)
     assert.equal(refused.error,'talk_single_ai')
@@ -689,7 +710,7 @@ test('토의 첨부 텍스트 합계가 120,000자를 넘거나 파일이 비어
   const job=await s.work({attachments:[a,b]})
   assert.equal(job.status,'완료',job.note)
   for(const {prompt} of s.calls())assert.ok(prompt.includes('a'.repeat(60000))&&prompt.includes('b'.repeat(60000)))
-  // PDF, Office and other files are copied into each folder and named in the prompt, not inlined.
+  // A broken PDF and other unreadable files are copied into each folder and named in the prompt.
   const others=[await s.attach('doc.pdf','%PDF-1.7 body'),await s.attach('bad.txt',[0xff,0xfe]),await s.attach('test.webp','RIFF')]
   const handed=await s.work({session:'파일',attachments:others})
   assert.equal(handed.status,'완료',handed.note)
@@ -751,4 +772,90 @@ test('토의 이미지는 모든 참여 AI의 폴더에 넣고 Codex에는 --ima
   assert.equal(other.status,'완료',JSON.stringify(other))
   const seen=s.calls()
   assert.ok(seen.length>0&&seen.every(c=>c.name!=='codex'&&c.files==='anthias-uploads,'&&!/--image/.test(c.args)&&/이미지\.png/.test(c.prompt)))
+})
+
+const pdf=text=>'%PDF-1.7\n\x00'+(text===undefined?'':'TEXT:'+text)
+
+test('PDF 본문은 파일과 함께 모든 참여 AI에게 가고, 글 없는 PDF는 파일만 가며, 합계를 넘으면 409와 이유를 보낸다',unix,async t=>{
+  const s=await server(t)
+  const job=await s.work({attachments:[
+    await s.attach('공고.pdf',koreanPdf()),
+    await s.attach('스캔.pdf',makePdf(['0 0 100 100 re f'])),
+    await s.attach('손상.PDF','BROKEN-PDF-HEADER')
+  ]})
+  assert.equal(job.status,'완료',job.note)
+  const calls=s.calls()
+  assert.deepEqual([...new Set(calls.map(c=>c.name))],['codex','grok'])
+  for(const {prompt,files} of calls){
+    assert.equal(files,'anthias-uploads,')
+    assert.ok(prompt.includes('<attachment name="공고.pdf (본문)">\n한글본문\n</attachment>'))
+    assert.match(prompt,/파일 · 공고\.pdf \(본문은 위 "공고\.pdf \(본문\)" 자료에 있음\)/)
+    assert.match(prompt,/anthias-uploads\/공고\.pdf \(본문은 위 자료에 있음\)/)
+    assert.match(prompt,/anthias-uploads\/스캔\.pdf(?! \(본문)/)
+    assert.ok(!prompt.includes('스캔.pdf (본문'))
+    assert.match(prompt,/anthias-uploads\/손상\.PDF/)
+    assert.doesNotMatch(prompt,/BROKEN-PDF-HEADER|손상\.PDF \(본문/)
+  }
+  assert.doesNotMatch(JSON.stringify(s.saved()),/한글본문/)
+
+  const before=s.saved().length,text=await s.attach('a.txt','a'.repeat(119997)),doc=await s.attach('b.pdf',koreanPdf())
+  const error=await s.post({attachments:[text,doc]},409)
+  assert.equal(error.error,'talk_attachment')
+  assert.match(error.reason,/120,000/)
+  assert.deepEqual([s.saved().length,s.calls()],[before,[]])
+  // The refused files stay staged, so the rest can be sent.
+  assert.equal((await s.work({attachments:[doc]})).status,'완료')
+})
+
+test('PDF를 읽는 동안 온 중복 제출은 작업을 하나만 만들고, 그사이 바뀐 상태는 다시 확인한다',unix,async t=>{
+  const s=await server(t,{stubPdf:true})
+  let reads=0
+  // Sends while readings are held, changes something, then lets them finish.
+  const during=async(sends,change)=>{
+    s.holdPdf(0)
+    const answers=Promise.all(sends.map(run=>run()))
+    reads+=sends.length
+    await s.pdfReads(reads)
+    await change?.()
+    s.clear('pdf.hold')
+    return answers
+  }
+  const requestId=randomUUID(),same={requestId,attachments:[await s.attach('같은.pdf',pdf('SAME'))]}
+  const [one,two]=await during([()=>s.post(same,202),()=>s.post(same,202)])
+  assert.equal(one.id,two.id)
+  assert.equal((await s.settled(one.id)).status,'완료')
+  reads++
+  assert.equal(s.saved().length,1)
+
+  // Without a request ID the files themselves show that it is the same submission.
+  const files={attachments:[await s.attach('둘.pdf',pdf('TWICE'))]}
+  const raced=await during([()=>s.submit(files),()=>s.submit(files)])
+  assert.deepEqual(raced.map(r=>r.status).sort(),[202,409])
+  assert.equal((await s.settled(raced.find(r=>r.status===202).data.id)).status,'완료')
+  reads++
+  assert.equal(s.saved().length,2)
+
+  // Files removed, or access withdrawn, while the PDF was read.
+  const gone=await s.attach('삭제.pdf',pdf('GONE'))
+  await during([()=>s.post({attachments:[gone]},400)],()=>s.request('/upload',{projectId:'default',staged:true,discard:gone}))
+  const own=await s.attach('소유자.pdf',pdf('OWN'),s.owner.secret)
+  const {devices:list}=await s.request('/devices',{action:'list'})
+  await during([()=>s.post({attachments:[own]},401,s.owner.secret)],()=>s.request('/devices',{action:'revoke',id:list.find(d=>d.role==='owner').id}))
+  assert.equal(s.saved().length,2)
+})
+
+test('시작 시점에 PDF를 읽는 중 멈추면 AI를 부르지 않고 바로 중단하며 첨부는 다시 보낼 수 있다',unix,async t=>{
+  const s=await server(t,{stubPdf:true}),attachments=[await s.attach('자료.pdf',pdf('LATER'))]
+  // The first reading checks the submission and the second one starts the Talk.
+  s.holdPdf(2)
+  const {id}=await s.post({attachments})
+  await s.pdfReads(2)
+  await s.request('/control',{id,action:'stop'})
+  const stopped=await s.settled(id)
+  assert.deepEqual([stopped.status,stopped.stoppedByUser,stopped.steps],['중단',true,[]])
+  s.clear('pdf.hold')
+  assert.deepEqual([s.calls(),s.leftovers()],[[],[]])
+  const again=await s.work({attachments})
+  assert.equal(again.status,'완료',again.note)
+  assert.ok(s.calls().every(c=>c.prompt.includes('LATER')))
 })

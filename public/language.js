@@ -491,6 +491,8 @@ Object.assign(en,{
   '첨부한 파일도 함께 보냅니다.':'The attached files are sent along.',
   '켜 두면 보내는 글로 여러 AI가 토의합니다':'While this is on, several AIs discuss what you send',
   '토의 수준':'Talk level',
+  '옵션':'Options',
+  '모델과 작업 옵션':'Model and task options',
   '토의할 내용':'What to discuss',
   '토의가 끝났습니다. 지금 보내면 새 토의를 시작합니다.':'The Talk has ended. Sending this now starts a new Talk.',
   '진행 중인 토의가 끝난 뒤부터 일반 대화로 보냅니다.':'Messages go to the normal chat again once the running Talk ends.',
@@ -691,6 +693,7 @@ export function translate(value){
   // The test output below the first line stays as it was printed.
   if((m=/^프로젝트 테스트\(npm test\) 제한 시간\((\d+)초\)을 초과했습니다\.(\n[\s\S]*)?$/.exec(value)))return `Project tests (npm test) went over the ${m[1]}-second limit.${m[2]||''}`
   if((m=/^프로젝트 테스트\(npm test\) 실패 \(종료 코드 (\S+)\)(\n[\s\S]*)?$/.exec(value)))return `Project tests (npm test) failed (exit code ${m[1]})${m[2]||''}`
+  if((m=/^(\d+)개 (완료|종료)$/.exec(value)))return m[1]+(m[2]==='완료'?' done':' ended')
   if((m=/^외 (\d+)건$/.exec(value)))return 'and '+m[1]+' more'
   if((m=/^외 (\d+)개$/.exec(value)))return 'and '+m[1]+' more'
   if((m=/^원본에 커밋하지 않은 변경 (\d+)개가 있습니다\. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다\.$/.exec(value)))return `The original repository has ${m[1]} uncommitted ${m[1]==='1'?'change':'changes'}. AI works from the last commit, and you will need to clean up before applying.`

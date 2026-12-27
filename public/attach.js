@@ -5,6 +5,7 @@ const $=q=>document.querySelector(q)
 const en=()=>document.documentElement.lang==='en'
 const t=(ko,english)=>en()?english:ko
 let state,project,form,tray,input,status
+let noticeTimer,noticeItem
 const bySession=new Map()
 const keyOf=(name,id=project)=>id+'\n'+name
 const currentSession=()=>keyOf($('#session')?.value?.trim()||'기본')
@@ -29,9 +30,12 @@ export function pathsIn(text){
   })
   return paths.every(Boolean)?paths:[]
 }
-function say(text=''){
+function say(text='',temporaryFor){
+  clearTimeout(noticeTimer)
+  noticeItem=temporaryFor
   status.textContent=text
   status.hidden=!text
+  if(noticeItem)noticeTimer=setTimeout(()=>say(),3000)
 }
 function draw(){
   if(!tray)return
@@ -128,6 +132,7 @@ export function addFiles(files){
     }else item.done=upload(item,async()=>({name:item.name,data:await encode(file)}))
   }
   draw()
+  return items.at(-1)
 }
 // Only this PC can read a path. A folder or missing file stays in the message as plain text.
 async function addPaths(paths){
@@ -176,8 +181,8 @@ function paste(event){
   const left=field.maxLength-field.value.length+(field.selectionEnd-field.selectionStart)
   if(field.maxLength>0&&text.length>left&&allowed()){
     event.preventDefault()
-    addFiles([new window.File([text],t('붙여넣은 텍스트.txt','pasted-text.txt'),{type:'text/plain'})])
-    if(itemsOf().length)say(t('긴 텍스트를 파일로 첨부했습니다.','Long text was attached as a file.'))
+    const item=addFiles([new window.File([text],t('붙여넣은 텍스트.txt','pasted-text.txt'),{type:'text/plain'})])
+    if(item)say(t('긴 텍스트를 파일로 첨부했습니다.','Long text was attached as a file.'),item)
     return
   }
   const paths=pathsIn(text)
@@ -203,6 +208,7 @@ function setup(){
     if(!e.detail?.attachments)return clearSession(key)
     // Files added while the server was answering belong to the next message.
     for(const item of [...itemsOf(key)])if(e.detail.attachments.includes(item.id))forget(item,key)
+    if(key===currentSession()&&!itemsOf(key).includes(noticeItem))say()
     draw()
   })
   $('#session')?.addEventListener('change',()=>{say();draw()})

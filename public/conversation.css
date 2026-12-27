@@ -108,15 +108,15 @@ header b img{width:28px;height:28px}
 #talkStart span{display:none}
 #talkTools{display:contents}
 #dock footer #talkStart[aria-pressed=true]{background:var(--bubble);color:#fff}
-#dock footer #talkLevelPick{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:auto;max-width:104px;height:46px;padding:0 24px 0 12px;border-radius:999px;color:var(--ink);background:linear-gradient(45deg,transparent 50%,var(--quiet) 50%) right 14px center/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,var(--quiet) 50%) right 9px center/5px 5px no-repeat,var(--mist);font-size:14px;text-overflow:ellipsis}
+#dock #talkLevelPick{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:auto;max-width:156px;height:46px;padding:0 24px 0 12px;border-radius:999px;color:var(--ink);background:linear-gradient(45deg,transparent 50%,var(--quiet) 50%) right 14px center/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,var(--quiet) 50%) right 9px center/5px 5px no-repeat,var(--mist);font-size:14px;text-overflow:ellipsis}
 .talk-info{margin:0 0 6px 56px;max-height:4.4em;overflow:auto;overscroll-behavior:contain;font-size:13px;line-height:1.45;color:var(--quiet);overflow-wrap:anywhere}
 .talk-info b{font-size:inherit;font-weight:600;letter-spacing:0;color:var(--ink)}
 .talk-info .talk-blocked{color:var(--warn-text)}
 .talk-info button{min-height:44px;margin-left:6px;padding:4px 10px;background:none;color:var(--brand);font-size:13px}
 @media(min-width:761px){
- #dock footer #talkLevelPick{position:absolute;left:104px;bottom:max(21px,calc(var(--bottom) + 1px));width:94px}
- #dock #compose:has(#talkLevelPick:not([hidden])){padding-left:206px}
- #dock #compose:has(#talkLevelPick:not([hidden])) textarea{padding-right:108px}
+ #dock #talkLevelPick{position:absolute;left:104px;bottom:max(21px,calc(var(--bottom) + 1px));width:138px}
+ #dock:has(#talkLevelPick:not([hidden])) #compose{padding-left:250px}
+ #dock:has(#talkLevelPick:not([hidden])) #compose textarea{padding-right:108px}
 }
 #dock footer :is(#startWork,#cd-chat-submit){grid-area:1/2;position:relative;width:34px;height:34px;margin:7px;border-radius:50%;font-size:0;min-width:34px;display:grid;place-items:center;background:var(--bubble);color:white}
 #dock footer :is(#startWork,#cd-chat-submit)::before{content:"↑";font:600 21px/1 system-ui}
@@ -267,19 +267,24 @@ body:has(#login:not([hidden])) header{visibility:hidden}
  .footnote{gap:0 9px}
  #messages .footnote button{min-height:44px}
  #dock{width:calc(100% - 28px);padding:7px 0 var(--bottom)}
- #dock #compose{padding-left:52px;row-gap:6px}
- #dock textarea{grid-area:2/1/3/3;height:46px;min-height:46px;padding:12px 48px 12px 16px;font-size:16px;border-radius:23px}
- #dock footer :is(#cd-chat-submit,#startWork){grid-area:2/2/3/3;width:44px;height:44px;min-width:44px;margin:1px;padding:5px;background-clip:content-box}
+ /* One line: attach, Talk, then the message box with the options and send buttons inside it. */
+ #dock #compose{padding-left:50px}
+ #dock textarea{height:46px;min-height:46px;padding:12px 92px 12px 14px;font-size:16px;border-radius:23px}
+ #dock footer :is(#cd-chat-submit,#startWork){width:44px;height:44px;min-width:44px;margin:1px;padding:5px;background-clip:content-box}
  #dock footer #attachFile{width:44px;height:44px;bottom:calc(var(--bottom) + 1px)}
- #dock footer #activeModel{display:inline-block;grid-area:1/1/2/3;justify-self:start;margin:0;min-height:44px;padding:3px 10px;border-radius:999px;background:var(--mist);font-size:12px;max-width:100%}
- #dock #compose:has(#talkStart:not([hidden])){padding-left:52px}
- #talkTools{grid-area:1/1/2/3;justify-self:end;display:flex;align-items:center;gap:6px;min-width:0;max-width:calc(100% - 50px)}
- #dock footer #talkStart{position:static;flex:none;display:inline-flex;align-items:center;gap:6px;width:auto;height:auto;min-height:44px;padding:3px 12px;border-radius:999px;background:var(--mist);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-size:12px}
- #talkStart span{display:inline}
- #dock #compose:has(#talkStart:not([hidden])) #activeModel{max-width:calc(100% - 96px)}
- #dock #compose:has(#talkLevelPick:not([hidden])) #activeModel{max-width:max(44px,calc(100% - 192px))}
- #dock footer #talkLevelPick{order:-1;flex:0 1 auto;min-width:0;height:44px;font-size:16px}
- .talk-info{margin-left:0}
+ #dock textarea:placeholder-shown{padding-right:138px}
+ #dock footer #activeModel{margin:0 46px 0 0;min-width:44px;min-height:44px;max-width:88px;padding:0 4px;font-size:12px}
+ /* The model name gives way to an icon once there is text to read or it is not a model. */
+ #dock #compose:is(:has(textarea:not(:placeholder-shown)),:has(#activeModel.is-options)) textarea{padding-right:92px}
+ #dock #compose:is(:has(textarea:not(:placeholder-shown)),:has(#activeModel.is-options)) #activeModel{width:44px;padding:0;font-size:0}
+ #dock #compose:is(:has(textarea:not(:placeholder-shown)),:has(#activeModel.is-options)) #activeModel::after{content:"⋯";font-size:22px;line-height:1}
+ #dock #compose:has(#talkStart:not([hidden])){padding-left:98px}
+ #dock footer #talkStart{left:49px;bottom:calc(var(--bottom) + 1px);width:44px;height:44px;min-height:44px}
+ #talkReady{display:flex;align-items:center;gap:8px}
+ #dock #talkLevelPick{flex:none;height:44px;margin-bottom:6px;font-size:16px}
+ .talk-info{flex:1 1 0;min-width:0;margin-left:0;max-height:2.9em}
+ /* A reason nothing can be sent, or a button, must not be scrolled out of sight. */
+ .talk-info:has(.talk-blocked,button){max-height:7.25em}
  #quickOptions{position:fixed;bottom:0;left:0;width:100%;max-height:80%;padding:0 18px var(--bottom);border-radius:28px 28px 0 0}
  #quickOptions .option-title{touch-action:none;user-select:none;height:66px;padding-top:9px}
  .option-title::before{content:"";width:36px;height:5px;background:var(--line);border-radius:5px;position:absolute;top:6px;left:calc(50% - 18px)}
@@ -293,6 +298,13 @@ body:has(#login:not([hidden])) header{visibility:hidden}
  .tool-tabs button{font-size:12px;padding:7px 4px}
  #login{padding:22px}
 }
+@media(max-width:374px){
+ #dock textarea:placeholder-shown{padding-right:92px}
+ #dock footer #activeModel{width:44px;padding:0;font-size:0}
+ #activeModel::after{content:"⋯";font-size:22px;line-height:1}
+}
+/* The home indicator is behind the on-screen keyboard, so its space goes to the conversation. */
+:root[data-keyboard]{--bottom:8px}
 @media(prefers-reduced-transparency:reduce){:root,:root[data-theme=dark]{--glass:var(--paper);--blur:none}}
 @media(prefers-reduced-motion:no-preference){
  .drawer #rail{animation:library-in .2s ease-out}
@@ -900,9 +912,26 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #requestBanner button{flex:none;min-width:36px;min-height:36px;padding:6px 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--brand);background:var(--paper);border:1px solid var(--line)}
 #requestBanner button[hidden]{display:none}
 #requestBanner button:disabled{opacity:.5;cursor:not-allowed}
+#requestBanner button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+#requestBanner #requestFold{display:none}
 @media(max-width:760px){
-  #requestBanner:not([hidden]){padding:8px 14px}
+  #requestBanner:not([hidden]){flex-wrap:nowrap;align-items:center;max-height:none;overflow:visible;padding:2px 14px}
   #requestBanner button{min-width:44px;min-height:44px}
+  #requestBanner #requestFold:not([hidden]){display:block;padding:6px 4px;border:0;background:none;color:var(--quiet);white-space:nowrap}
+  #requestFold::after{content:"";display:inline-block;width:6px;height:6px;margin:0 3px 3px 7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+  #requestFold[aria-expanded=true]::after{margin-bottom:-1px;transform:rotate(225deg)}
+  /* One line: several requests sit side by side and scroll sideways. */
+  #requestList{display:flex;flex:1 1 0;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none}
+  #requestList::-webkit-scrollbar{display:none}
+  #requestList li{flex:1 0 88%;max-width:100%;flex-wrap:nowrap;gap:0 8px;padding:0;scroll-snap-align:start}
+  #requestList li:has(.request-note:not([hidden])){flex-wrap:wrap}
+  #requestList .request-summary{flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #requestList li[data-state=missing] .request-time{display:none}
+  #requestList .request-close{padding:0;border:0;background:none;font-size:18px;color:var(--quiet)}
+  #requestBanner:not([data-open]) :is(#requestList li[data-folded],#clearRequests),#requestBanner[data-idle]:not([data-open]) #requestList{display:none}
+  #requestBanner[data-idle]:not([data-open]){justify-content:flex-end}
+  #requestBanner[data-open]{flex-wrap:wrap}
+  #requestBanner[data-open] #requestList{display:block;flex:1 1 100%;max-height:min(220px,30dvh);overflow:hidden auto;overscroll-behavior:contain}
 }
 #meters .quota-learning{margin-top:2px;font-size:12px;line-height:1.45;color:var(--st-sub,var(--quiet));letter-spacing:0;text-transform:none;overflow-wrap:anywhere;word-break:keep-all}
 #firstRunGuide:not([hidden]){display:grid;gap:10px;flex:none;padding:14px 20px;background:var(--mist);border-bottom:1px solid var(--line);color:var(--ink);min-width:0;overflow-wrap:anywhere}

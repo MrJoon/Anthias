@@ -18,8 +18,9 @@ let bootSeq=0
 const translateFor=(lang,text)=>lang==='en'?translate(text):text
 const PREVIEW={participants:['Codex','Claude'],excluded:[],calls:4,maxRounds:3,target:null}
 
-async function page(t,{jobs=[],lang='ko',preview=()=>PREVIEW,onJob=()=>Response.json({id:'new',status:'실행 중'},{status:202}),onUpload,onState,stored={},...extra}={}){
+async function page(t,{jobs=[],lang='ko',preview=()=>PREVIEW,onJob=()=>Response.json({id:'new',status:'실행 중'},{status:202}),onUpload,onState,stored={},viewport,...extra}={}){
   const {window}=new JSDOM(HTML,{url:'http://localhost:4317/'})
+  if(viewport)window.visualViewport=viewport
   window.localStorage.setItem('anthias.intro.v1','done')
   window.localStorage.setItem('anthias.language',lang)
   for(const [key,value] of Object.entries(stored))window.localStorage.setItem(key,value)
@@ -776,20 +777,103 @@ test('검토를 거절하면 창과 입력을 남겨 이유를 보여주고 확�
   assert.equal(ui.sent.length,1)
 })
 
-test('좁은 폭에서 토글과 수준 선택은 입력창과 다른 줄에 있고 넘치지 않는다',()=>{
+test('좁은 폭에서 토의 토글은 입력창과 같은 줄에, 수준 선택은 참여 AI 줄에 있어 별도 행이 없다',()=>{
   const css=postcss.parse(readFileSync('public/conversation.css','utf8'))
   const mobile=css.nodes.filter(n=>n.type==='atrule'&&n.params==='(max-width:760px)').flatMap(n=>n.nodes)
-  const style=(selector,scope)=>Object.fromEntries(scope.filter(n=>n.type==='rule'&&n.selectors.includes(selector))
+  const own=(selector,scope)=>Object.fromEntries(scope.filter(n=>n.type==='rule'&&n.selectors.includes(selector))
     .flatMap(n=>n.nodes.filter(d=>d.type==='decl').map(d=>[d.prop,d.value])))
-  const tools=style('#talkTools',mobile),pick=style('#dock footer #talkLevelPick',mobile)
-  assert.equal(tools['grid-area'],'1/1/2/3')
-  assert.equal(style('#dock textarea',mobile)['grid-area'],'2/1/3/3')
-  assert.match(tools['max-width'],/^calc\(100% - \d+px\)$/)
-  assert.deepEqual([tools['min-width'],pick['min-width'],pick.flex],['0','0','0 1 auto'])
+  const style=selector=>({...own(selector,css.nodes),...own(selector,mobile)})
+  // Everything in the form shares its first row.
+  for(const [selector,area] of [['#dock textarea','1/1/2/3'],['#dock footer #activeModel','1/1'],['#dock footer :is(#startWork,#cd-chat-submit)','1/2']])
+    assert.equal(style(selector)['grid-area'],area,selector)
+  assert.equal(own('#dock footer :is(#cd-chat-submit,#startWork)',mobile)['grid-area'],undefined)
+  assert.equal(style('#talkTools').display,'contents')
+  const attach=style('#dock footer #attachFile'),toggle=style('#dock footer #talkStart')
+  assert.deepEqual([toggle.position,toggle.width,toggle.height,toggle.bottom],['absolute','44px','44px',attach.bottom])
+  assert.ok(parseInt(toggle.left)>=parseInt(attach.width))
+  assert.ok(parseInt(style('#dock #compose:has(#talkStart:not([hidden]))')['padding-left'])>=parseInt(toggle.left)+44)
+  // The text never runs under the buttons inside the box.
+  const inside=parseInt(style('#dock footer #activeModel').margin.split(' ')[1])
+  assert.ok(parseInt(style('#dock textarea:placeholder-shown')['padding-right'])>=inside+parseInt(style('#dock footer #activeModel')['max-width']))
+  assert.ok(parseInt(style('#dock textarea').padding.split(' ')[1])>=inside+44)
+  const {window}=new JSDOM(HTML),el=q=>window.document.querySelector(q)
+  assert.equal(el('#talkLevelPick').parentElement,el('#talkInfo').parentElement)
+  assert.equal(el('#talkLevelPick').closest('#compose'),null)
+  assert.equal(el('#attachFile').nextElementSibling.firstElementChild,el('#talkStart'))
+  window.close()
+  const pick=style('#dock #talkLevelPick'),info=style('.talk-info')
+  assert.equal(style('#talkReady').display,'flex')
   // Smaller text makes iPhones zoom in when the list opens.
-  assert.deepEqual([pick.height,pick['font-size']],['44px','16px'])
-  const info=style('.talk-info',css.nodes)
-  assert.deepEqual([info['overflow-wrap'],info.overflow,Boolean(info['max-height'])],['anywhere','auto',true])
+  assert.deepEqual([pick.height,pick['font-size'],pick.position],['44px','16px',undefined])
+  assert.deepEqual([info['overflow-wrap'],info.overflow,info['min-width'],Boolean(info['max-height'])],['anywhere','auto','0',true])
+})
+
+test('390×844 화면에서 접힌 작업 띠와 입력창을 뺀 본문이 60% 이상이다',()=>{
+  const css=postcss.parse(readFileSync('public/conversation.css','utf8'))
+  const mobile=css.nodes.filter(n=>n.type==='atrule'&&n.params==='(max-width:760px)').flatMap(n=>n.nodes)
+  const get=(selector,prop)=>mobile.filter(n=>n.type==='rule'&&n.selectors.includes(selector))
+    .flatMap(n=>n.nodes.filter(d=>d.prop===prop)).at(-1).value
+  // Notch and home indicator of an iPhone app opened from the home screen.
+  const top=47,bottom=34
+  const banner=parseInt(get('#requestBanner button','min-height'))+2*parseInt(get('#requestBanner:not([hidden])','padding'))+1
+  const dock=parseInt(get('#dock','padding'))+parseInt(get('#dock textarea','height'))+bottom
+  const ready=parseInt(get('#dock #talkLevelPick','height'))+parseInt(get('#dock #talkLevelPick','margin-bottom'))
+  const body=844-top-parseInt(get(':root','--head'))-banner-dock
+  assert.ok(body>=507,`본문 ${body}px`)
+  assert.ok(body-ready>=507,`토의 준비 중 본문 ${body-ready}px`)
+})
+
+test('옵션 버튼은 모델과 토의 수준을 다른 이름으로 알리고 진행 중에는 수준을 숨긴다',async t=>{
+  for(const [lang,model,options,level] of [['ko','모델과 작업 옵션 · Codex','메시지 옵션','수준 · 자동'],['en','Model and task options · Codex','Message options','Level · Auto']])await t.test(lang,async t=>{
+    const ui=await page(t,{lang,...CHAT}),button=ui.el('#activeModel')
+    assert.ok(button.getAttribute('aria-label').startsWith(model))
+    assert.equal(button.classList.contains('is-options'),false)
+    await ui.turnOn()
+    await delay(0)
+    assert.deepEqual([button.textContent,button.getAttribute('aria-label'),button.classList.contains('is-options')],[lang==='en'?'Options':'옵션',options,true])
+    assert.equal(ui.el('#talkLevelPick').selectedOptions[0].textContent,level)
+    assert.equal(ui.el('#talkLevelPick').getAttribute('aria-label'),lang==='en'?'Talk level':'토의 수준')
+    ui.state.jobs=[talk([turn('Codex')],{status:'실행 중',session:ui.el('#session').value})]
+    ui.refresh()
+    await ui.until(()=>ui.el('#talkLevelPick').hidden,'진행 중 수준 숨김')
+    assert.deepEqual([ui.el('#talkStart').hidden,ui.el('#talkInfo').hidden],[false,true])
+    ui.el('#talkStart').click()
+    ui.state.jobs=[]
+    ui.refresh()
+    await ui.until(()=>!button.classList.contains('is-options'),'모델 이름 복귀')
+    assert.ok(button.getAttribute('aria-label').startsWith(model))
+  })
+})
+
+test('긴 텍스트를 붙여 넣고 토의를 보내면 첨부 안내가 사라진다',async t=>{
+  for(const [lang,notice] of [['ko',/긴 텍스트를 파일로 첨부/],['en',/Long text was attached/]])await t.test(lang,async t=>{
+    const ui=await page(t,{lang}),status=ui.el('#attachStatus')
+    await ui.turnOn()
+    const paste=new ui.window.Event('paste',{bubbles:true,cancelable:true})
+    paste.clipboardData={files:[],getData:type=>type==='text/html'?'':'가'.repeat(ui.input.maxLength+1)}
+    ui.input.dispatchEvent(paste)
+    assert.match(status.textContent,notice)
+    assert.equal(status.hidden,false)
+    ui.send('이 글을 검토해 줘')
+    await ui.until(()=>ui.sent.length&&!ui.files().length,'전송')
+    assert.equal(ui.sent[0].attachments.length,1)
+    assert.deepEqual([status.hidden,status.textContent],[true,''])
+  })
+})
+
+test('키보드가 열리면 화면 높이를 보이는 영역에 맞추고 닫히면 되돌린다',async t=>{
+  const viewport=Object.assign(new EventTarget(),{scale:1,height:768,offsetTop:0})
+  const ui=await page(t,{viewport})
+  const root=ui.window.document.documentElement
+  assert.equal(root.hasAttribute('data-keyboard'),false)
+  viewport.height=430
+  viewport.offsetTop=20
+  viewport.dispatchEvent(new Event('resize'))
+  assert.deepEqual([root.style.getPropertyValue('--view-h'),root.style.getPropertyValue('--view-y'),root.hasAttribute('data-keyboard')],['430px','20px',true])
+  viewport.height=768
+  viewport.offsetTop=0
+  viewport.dispatchEvent(new Event('resize'))
+  assert.deepEqual([root.style.getPropertyValue('--view-h'),root.hasAttribute('data-keyboard')],['768px',false])
 })
 
 test('토의 화면이 쓰는 문구에는 모두 영어 번역이 있다',()=>{
