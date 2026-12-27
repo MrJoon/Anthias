@@ -113,7 +113,7 @@ export const imagePaths=(list,dir)=>list.filter(row=>row.image).map(row=>join(di
 export function readTalkAttachments(base,project,list,participants){
   const refused=reason=>({refused:{error:'talk_attachment',reason}})
   const tooLong=()=>refused(`토의에 첨부한 텍스트는 합계 ${TALK_TEXT_LIMIT.toLocaleString('en-US')}자까지 보낼 수 있습니다. 분량을 줄여 다시 요청하세요.`)
-  const texts=[],images=[]
+  const texts=[],files=[]
   let chars=0
   try{
     for(const {id,name,image} of list){
@@ -123,32 +123,27 @@ export function readTalkAttachments(base,project,list,participants){
       const path=join(dir,file),stat=fs.lstatSync(path)
       if(!stat.isFile()||stat.nlink!==1||stat.size>maxFile)throw Error()
       const bytes=fs.readFileSync(path)
-      if(image){
-        if(!supportedImage(name))return refused('토의에는 PNG 또는 JPEG 이미지만 첨부할 수 있습니다.')
-        const signature=/\.png$/i.test(name)?'89504e470d0a1a0a':'ffd8ff'
-        if(bytes.subarray(0,signature.length/2).toString('hex')!==signature)return refused('첨부한 이미지를 읽을 수 없습니다. PNG 또는 JPEG 파일을 확인하세요.')
-        images.push({name,image,bytes})
+      const text=!image&&isUtf8(bytes)&&bytes.length<=4*TALK_TEXT_LIMIT?bytes.toString('utf8'):''
+      // Plain text goes into every prompt. Anything else (images, PDF, Office files) is handed over as a file.
+      if(image||!text.trim()||/[\x00-\x08\x0b\x0e-\x1f\x7f]/.test(text)||text.startsWith('%PDF-')){
+        if(!image&&isUtf8(bytes)&&bytes.length>4*TALK_TEXT_LIMIT)return tooLong()
+        if(!bytes.length)return refused('첨부한 파일이 비어 있습니다. 내용이 있는 파일을 첨부하세요.')
+        files.push({name,image:Boolean(image),bytes})
         continue
       }
-      if(!isUtf8(bytes)||/\.(pdf|docx?|xlsx?|pptx?|zip|hwpx?|bin|heic|avif|bmp|tiff?)$/i.test(name))
-        return refused('토의에서 읽을 수 없는 첨부입니다. UTF-8 텍스트 또는 PNG·JPEG 이미지를 첨부하세요.')
-      if(bytes.length>4*TALK_TEXT_LIMIT)return tooLong()
-      const text=bytes.toString('utf8')
-      if(!text.trim()||/[\x00-\x08\x0b\x0e-\x1f\x7f]/.test(text)||text.startsWith('%PDF-'))
-        return refused('첨부한 텍스트를 읽을 수 없습니다. 내용이 있는 UTF-8 텍스트 파일을 첨부하세요.')
       chars+=[...text].length
       if(chars>TALK_TEXT_LIMIT)return tooLong()
       texts.push({name,text})
     }
   }catch{return refused('토의 자료를 읽을 수 없습니다. 파일을 다시 첨부하세요.')}
-  return {texts,images}
+  return {texts,files}
 }
 
 // Every participant gets copies inside its own disposable Talk folder and opens them with its file tools.
-// Codex also receives them as --image.
-export function talkImagePaths(images,dir){
-  if(!images?.length)return
+// Codex also receives PNG and JPEG images as --image.
+export function talkFilePaths(files,dir){
+  if(!files?.length)return
   const dest=directory(fs.realpathSync(dir),true)
-  for(const image of images)fs.writeFileSync(join(dest,image.name),image.bytes,{flag:'wx',mode:0o600})
-  return imagePaths(images,dir)
+  for(const file of files)fs.writeFileSync(join(dest,file.name),file.bytes,{flag:'wx',mode:0o600})
+  return files.map(file=>({path:join(dir,folder,file.name),image:file.image}))
 }

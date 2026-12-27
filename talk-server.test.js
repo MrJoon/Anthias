@@ -668,17 +668,13 @@ test('붙여넣은 긴 글을 파일별로 구분해 매 라운드 전원과 합
   for(const {prompt} of critique)assert.match(prompt,/추가 검토 자료/)
 })
 
-test('토의 첨부 텍스트 합계가 120,000자를 넘거나 파일을 읽을 수 없으면 시작 전에 이유를 보낸다',unix,async t=>{
+test('토의 첨부 텍스트 합계가 120,000자를 넘거나 파일이 비어 있으면 시작 전에 이유를 보내고, 텍스트가 아닌 파일은 파일로 넘긴다',unix,async t=>{
   const s=await server(t)
   const a=await s.attach('a.txt','a'.repeat(60000)),b=await s.attach('b.txt','b'.repeat(60000))
   s.calls()
   for(const [attachments,reason] of [
     [[a,b,await s.attach('c.txt','글')],/120,000/],
-    [[a,await s.attach('bad.txt',[0xff,0xfe])],/UTF-8/],
-    [[await s.attach('binary.txt','abc\0def')],/UTF-8/],
-    [[await s.attach('doc.pdf','%PDF-1.7')],/UTF-8/],
-    [[await s.attach('test.webp','RIFF')],/PNG/],
-    [[await s.attach('test.jpg','not an image')],/JPEG/]
+    [[a,b,await s.attach('big.txt','c'.repeat(4*120000+1))],/120,000/]
   ]){
     const error=await s.post({attachments},409)
     assert.equal(error.error,'talk_attachment')
@@ -693,6 +689,16 @@ test('토의 첨부 텍스트 합계가 120,000자를 넘거나 파일을 읽을
   const job=await s.work({attachments:[a,b]})
   assert.equal(job.status,'완료',job.note)
   for(const {prompt} of s.calls())assert.ok(prompt.includes('a'.repeat(60000))&&prompt.includes('b'.repeat(60000)))
+  // PDF, Office and other files are copied into each folder and named in the prompt, not inlined.
+  const others=[await s.attach('doc.pdf','%PDF-1.7 body'),await s.attach('bad.txt',[0xff,0xfe]),await s.attach('test.webp','RIFF')]
+  const handed=await s.work({session:'파일',attachments:others})
+  assert.equal(handed.status,'완료',handed.note)
+  for(const {files,prompt,args} of s.calls()){
+    assert.equal(files,'anthias-uploads,')
+    assert.match(prompt,/첨부 파일 · 아래 파일만[\s\S]*anthias-uploads\/doc\.pdf[\s\S]*bad\.txt[\s\S]*test\.webp/)
+    assert.doesNotMatch(prompt,/%PDF-1\.7 body/)
+    assert.doesNotMatch(args,/--image/)
+  }
 })
 
 test('토의 이미지는 모든 참여 AI의 폴더에 넣고 Codex에는 --image로도 주며, 원격 기록과 웹훅에 첨부 본문과 경로를 남기지 않는다',unix,async t=>{
@@ -715,7 +721,7 @@ test('토의 이미지는 모든 참여 AI의 폴더에 넣고 Codex에는 --ima
   assert.equal(calls.length,7)
   for(const {name,files,args,prompt} of calls){
     assert.equal(files,'anthias-uploads,')
-    assert.match(prompt,/첨부 이미지 · 아래 파일만 파일 읽기 도구로 열어 보고[\s\S]*anthias-talk-\w+\/anthias-uploads\/사진\.png/)
+    assert.match(prompt,/첨부 파일 · 아래 파일만 파일 읽기 도구로 열어 보고[\s\S]*anthias-talk-\w+\/anthias-uploads\/사진\.png/)
     if(name==='codex')assert.match(args,/--image .*anthias-talk-\w+\/anthias-uploads\/사진\.png/)
     else assert.doesNotMatch(args,/--image/)
     assert.match(prompt,/PRIVATE-BODY/)
