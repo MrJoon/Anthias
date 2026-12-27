@@ -129,9 +129,9 @@ export function readTalkAttachments(base,project,list,participants){
       if(image||!text.trim()||/[\x00-\x08\x0b\x0e-\x1f\x7f]/.test(text)||text.startsWith('%PDF-')){
         if(!image&&isUtf8(bytes)&&bytes.length>4*TALK_TEXT_LIMIT)return tooLong()
         if(!bytes.length)return refused('첨부한 파일이 비어 있습니다. 내용이 있는 파일을 첨부하세요.')
-        files.push({name,image:Boolean(image),bytes})
         // Word, PowerPoint, Excel and HWPX text reaches every AI, as most CLIs cannot open these files.
         const extracted=image?'':officeText(name,bytes)
+        files.push({name,image:Boolean(image),bytes,...(extracted?{extracted:true}:{})})
         if(extracted){
           chars+=[...extracted].length
           if(chars>TALK_TEXT_LIMIT)return tooLong()
@@ -153,5 +153,5 @@ export function talkFilePaths(files,dir){
   if(!files?.length)return
   const dest=directory(fs.realpathSync(dir),true)
   for(const file of files)fs.writeFileSync(join(dest,file.name),file.bytes,{flag:'wx',mode:0o600})
-  return files.map(file=>({path:join(dir,folder,file.name),image:file.image}))
+  return files.map(file=>({path:join(dir,folder,file.name),image:file.image,extracted:Boolean(file.extracted)}))
 }
