@@ -3,8 +3,9 @@ import {aboutTestsOnly,onlyUntested,validationBrief} from './review-validation.j
 import {fixUnmet,reReview} from './review-fix.js'
 import {repairAssignment} from './providers/index.js'
 import {maxFixPasses} from './public/depth.js'
-import {run,invoke,REVIEW_LIMIT,stepLog} from './runner.js'
-import {git,branch,combine,holdReport,assertSafeConfig,reviewDiff} from './workspace.js'
+import {run,invoke,stepLog} from './runner.js'
+import {REQUEST_FILES,REVIEW_ACCESS,UNCONFIRMED_RULE,attachmentOf,reviewMaterial} from './review-input.js'
+import {git,branch,combine,holdReport,assertSafeConfig} from './workspace.js'
 import {classify} from './public/routing.js'
 import {authorsOf,reviewRequest,plan,needsReview,autoReview} from './public/planner.js'
 import {shouldPlan} from './public/plan-rules.js'
@@ -189,49 +190,51 @@ async function reviewLane({lane,part,checkpoint,others,pool,health,route,call:in
   }
   // Shares the steps with the lane, so every call is recorded there.
   const job={...lane,baseCommit:checkpoint,fallback}
-  let diff={text:'',truncated:true}
-  try{diff=reviewDiff(job,REVIEW_LIMIT)}catch{}
-  if(!diff.text&&!diff.truncated)return skip('변경한 파일이 없습니다.')
+  const material=reviewMaterial(job)
+  if(!material.text)return skip('변경한 파일이 없습니다.')
   // An idle AI first, then one that is reviewing, then one still developing another lane.
   const load=name=>Math.max(0,...others.flatMap(o=>o.steps).filter(s=>s.name===name&&s.status==='실행 중').map(s=>['검토','재검토'].includes(s.role)?1:2))
   const available=name=>permitted(name)&&!health.snapshot()[name]
   const authors=authorsOf(lane.steps),tried=new Set()
   const rivals=pool.filter(name=>!authors.has(name))
-  if(!rivals.length)return skip('검토를 맡을 다른 AI가 없습니다.')
+  if(!rivals.length){material.dispose();return skip('검토를 맡을 다른 AI가 없습니다.')}
   const ranked=route?route({...lane,category:'review'}).map(r=>r.name):[]
   const rank=name=>{const i=ranked.indexOf(name);return i<0?ranked.length:i}
   const prompt=[
-    '도구나 명령을 실행하지 마세요. 나눠 진행한 작업 중 한 갈래의 변경을 독립적으로 교차 검토하세요. 이 갈래에 할당된 범위만 판정하고, 다른 갈래가 맡은 부분은 판정에 쓰지 마세요.',
-    '이 갈래의 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 요구사항과 근거를 쓰세요. 자료가 부족하면 미확인으로 표시하세요.',
+    REVIEW_ACCESS+' 나눠 진행한 작업 중 한 갈래의 변경을 독립적으로 교차 검토하세요. 이 갈래에 할당된 범위만 판정하고, 다른 갈래가 맡은 부분은 판정에 쓰지 마세요.',
+    '이 갈래의 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 요구사항과 근거를 쓰세요. '+UNCONFIRMED_RULE,
     '[갈래] '+lane.title,
-    diff.text?'[갈래 변경]\n'+diff.text:'',
+    attachmentOf(job),
+    '[갈래 변경]\n'+material.text,
     '[개발자 요약]\n'+summarize(lane).slice(-1800),
     LANE_CHECKS,
     context?context.trim():'',
     '[갈래 요청]\n'+lane.prompt
   ].filter(Boolean).join('\n\n')
   let step
-  while(!step&&tried.size<(fallback===false?1:2)){
-    if(signal?.aborted)return
-    if(over())return skip('예산에 도달했습니다.')
-    const [name]=rivals.filter(n=>!tried.has(n)&&available(n)).sort((a,b)=>load(a)-load(b)||rank(a)-rank(b))
-    if(!name)break
-    tried.add(name)
-    const choice=plan(job,name,true)
-    const review={...choice,name,category:'review',role:'검토',independent:true,status:'실행 중',started:Date.now()}
-    lane.steps.push(review)
-    settle('검토 중',{reviewer:name})
-    const result=await call(name,prompt,lane.dir,choice,{signal,chat:true,log:stepLog(review,save)})
-    if(result.denied)review.denied=true
-    if(result.model)review.model=result.model
-    if(result.usage)review.usage=result.usage
-    review.finished=Date.now()
-    if(signal?.aborted){review.status='중단';save();return}
-    health.record(name,result)
-    review.status=result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'
-    review.text=result.text
-    if(result.ok)step=review
-  }
+  try{
+    while(!step&&tried.size<(fallback===false?1:2)){
+      if(signal?.aborted)return
+      if(over())return skip('예산에 도달했습니다.')
+      const [name]=rivals.filter(n=>!tried.has(n)&&available(n)).sort((a,b)=>load(a)-load(b)||rank(a)-rank(b))
+      if(!name)break
+      tried.add(name)
+      const choice=plan(job,name,true)
+      const review={...choice,name,category:'review',role:'검토',independent:true,status:'실행 중',started:Date.now()}
+      lane.steps.push(review)
+      settle('검토 중',{reviewer:name})
+      const result=await call(name,prompt,lane.dir,choice,{signal,chat:true,log:stepLog(review,save)})
+      if(result.denied)review.denied=true
+      if(result.model)review.model=result.model
+      if(result.usage)review.usage=result.usage
+      review.finished=Date.now()
+      if(signal?.aborted){review.status='중단';save();return}
+      health.record(name,result)
+      review.status=result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'
+      review.text=result.text
+      if(result.ok)step=review
+    }
+  }finally{material.dispose()}
   if(!step){
     delete part.review?.reviewer
     return skip(tried.size?'다른 AI가 한도나 오류로 검토를 마치지 못했습니다.':'다른 AI가 한도 또는 인증 문제로 쉬고 있습니다.')
@@ -255,14 +258,6 @@ async function reviewLane({lane,part,checkpoint,others,pool,health,route,call:in
   const open=judged.filter(v=>v.status==='미충족')
   settle(laneResult(judged,lane.steps),open.length?{unmet:open.length}:{})
   return open
-}
-
-function integratedDiffContext(dir,baseCommit){
-  try{
-    const files=git(dir,['status','--short']).slice(0,1000)
-    const diff=reviewDiff({dir,baseCommit},REVIEW_LIMIT).text
-    return [files,diff].filter(Boolean).join('\n')
-  }catch{return ''}
 }
 
 function selectReviewers(pool,health,route,job,authors,lastWaveAuthors){
@@ -307,7 +302,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
     const planStep={...choice,name:first,role:'계획',status:'실행 중',started:Date.now()}
     job.steps.push(planStep)
     save()
-    const result=await call(first,PLAN_PROMPT+job.prompt,job.dir,choice,{signal,chat:true,log:stepLog(planStep,save)})
+    const result=await call(first,PLAN_PROMPT+(attachmentOf(job)?attachmentOf(job)+'\n\n[요청]\n':'')+job.prompt,job.dir,choice,{signal,chat:true,log:stepLog(planStep,save)})
     Object.assign(planStep,{finished:Date.now(),model:result.model||choice.model,text:result.text,usage:result.usage,status:signal?.aborted?'중단':result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'})
     health.record(first,result)
     save()
@@ -388,6 +383,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
           model:job.model,
           effort:job.effort,
           defaultLlm:job.defaultLlm,
+          [REQUEST_FILES]:attachmentOf(job),
           steps:[],
           prompt:`${prefix}${task.prompt}\n공통 목표(본인에게 할당된 범위만 구현) ${job.prompt}`
         }
@@ -464,19 +460,20 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
     // Check the merged result first, so the reviewer knows whether the tests passed.
     const validation=await verify?.()
     if(signal?.aborted)return '중단'
-    const diffText=integratedDiffContext(job.dir,baseCommit)
+    const material=reviewMaterial(job)
     const reviewPrompt=[
       ...(narrow?[
-        '도구나 명령을 실행하지 마세요. 나눠 진행한 갈래를 합친 결과를 독립적으로 교차 검토하세요. 갈래마다 다른 AI의 검토를 이미 통과했으므로 갈래 안의 구현은 다시 검토하지 마세요.',
-        '갈래 사이의 충돌, 인터페이스 불일치, 빠진 연결(어느 갈래도 맡지 않은 요구사항 포함)만 보세요. 이 세 항목마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 근거를 짧게 쓰세요. 다른 내용은 쓰지 마세요.'
+        REVIEW_ACCESS+' 나눠 진행한 갈래를 합친 결과를 독립적으로 교차 검토하세요. 갈래마다 다른 AI의 검토를 이미 통과했으므로 갈래 안의 구현은 다시 검토하지 마세요.',
+        '갈래 사이의 충돌, 인터페이스 불일치, 빠진 연결(어느 갈래도 맡지 않은 요구사항 포함)만 보세요. 이 세 항목마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 근거를 짧게 쓰세요. 다른 내용은 쓰지 마세요. '+UNCONFIRMED_RULE
       ]:[
-        '도구나 명령을 실행하지 마세요. 병렬 작업이 통합된 최종 결과를 독립적으로 교차 검토하세요.',
+        REVIEW_ACCESS+' 병렬 작업이 통합된 최종 결과를 독립적으로 교차 검토하세요.',
         '요구사항 충족 여부, 작업 간 인터페이스 충돌, 누락된 예외 처리나 회귀 위험을 한국어로 간결히 보고하세요.',
-        '원래 요청의 각 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 요구사항과 근거를 쓰세요.'
+        '원래 요청의 각 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 요구사항과 근거를 쓰세요. '+UNCONFIRMED_RULE
       ]),
+      attachmentOf(job),
       '[병렬 작업 요약]',
       laneLines.join('\n'),
-      diffText?'[통합 변경 요약]\n'+diffText:'',
+      material.text?'[통합 변경 요약]\n'+material.text:'',
       verify?validationBrief(validation):'',
       context&&!narrow?context.trim():'',
       openPrompt(job.openVerdicts),
@@ -486,41 +483,43 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
 
     job.review=true
     const candidates=reviewers.slice(0,job.fallback===false?1:2)
-    for(const reviewerName of candidates){
-      if(signal?.aborted)return '중단'
-      if(over(job)){
-        job.note='예산에 도달해 통합 결과 교차 검토를 건너뛰었습니다.'
+    try{
+      for(const reviewerName of candidates){
+        if(signal?.aborted)return '중단'
+        if(over(job)){
+          job.note='예산에 도달해 통합 결과 교차 검토를 건너뛰었습니다.'
+          save()
+          return '완료'
+        }
+        const reviewChoice=plan(job,reviewerName,true)
+        const reviewStep={
+          ...reviewChoice,
+          name:reviewerName,
+          category:'review',
+          role:'검토',
+          independent:!authors.has(reviewerName),
+          status:'실행 중',
+          started:Date.now()
+        }
+        job.steps.push(reviewStep)
         save()
-        return '완료'
-      }
-      const reviewChoice=plan(job,reviewerName,true)
-      const reviewStep={
-        ...reviewChoice,
-        name:reviewerName,
-        category:'review',
-        role:'검토',
-        independent:!authors.has(reviewerName),
-        status:'실행 중',
-        started:Date.now()
-      }
-      job.steps.push(reviewStep)
-      save()
-      const reviewResult=await call(reviewerName,reviewPrompt,job.dir,reviewChoice,{signal,chat:true,log:stepLog(reviewStep,save)})
-      if(reviewResult.denied)reviewStep.denied=true
-      if(reviewResult.model)reviewStep.model=reviewResult.model
-      if(reviewResult.usage)reviewStep.usage=reviewResult.usage
-      reviewStep.finished=Date.now()
-      health.record(reviewerName,reviewResult)
-      if(signal?.aborted){
-        reviewStep.status='중단'
+        const reviewResult=await call(reviewerName,reviewPrompt,job.dir,reviewChoice,{signal,chat:true,log:stepLog(reviewStep,save)})
+        if(reviewResult.denied)reviewStep.denied=true
+        if(reviewResult.model)reviewStep.model=reviewResult.model
+        if(reviewResult.usage)reviewStep.usage=reviewResult.usage
+        reviewStep.finished=Date.now()
+        health.record(reviewerName,reviewResult)
+        if(signal?.aborted){
+          reviewStep.status='중단'
+          save()
+          return '중단'
+        }
+        reviewStep.status=reviewResult.ok?'완료':reviewResult.limited?'한도 도달':reviewResult.auth?'인증 필요':'실패'
+        reviewStep.text=reviewResult.text
         save()
-        return '중단'
+        if(reviewResult.ok)return '완료'
       }
-      reviewStep.status=reviewResult.ok?'완료':reviewResult.limited?'한도 도달':reviewResult.auth?'인증 필요':'실패'
-      reviewStep.text=reviewResult.text
-      save()
-      if(reviewResult.ok)return '완료'
-    }
+    }finally{material.dispose()}
     job.note='병렬 통합은 완료되었으나 교차 검토가 완료되지 않았습니다.'
     save()
     return '검토 미완료'

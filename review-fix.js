@@ -1,5 +1,5 @@
-import {run,stepLog,REVIEW_LIMIT} from './runner.js'
-import {reviewDiff} from './workspace.js'
+import {run,stepLog} from './runner.js'
+import {REVIEW_ACCESS,UNCONFIRMED_RULE,attachmentOf,reviewMaterial} from './review-input.js'
 import {mergeVerdicts} from './verify.js'
 import {plan,reviewRequest} from './public/planner.js'
 
@@ -11,15 +11,17 @@ export async function reReview({job,reviewer,prior,brief,call,health,save,signal
   const step={...choice,name:reviewer,category:'review',role:'재검토',status:'실행 중',started:Date.now()}
   job.steps.push(step)
   save()
-  let diff={text:'',truncated:false}
-  try{diff=reviewDiff(job,REVIEW_LIMIT)}catch{diff.truncated=true}
+  const material=reviewMaterial(job)
   const summary=job.steps.findLast(s=>['수정','개발'].includes(s.role)&&s.status==='완료')?.text||''
-  const result=await call(reviewer,[
-    '도구나 명령을 실행하지 마세요. 이전 교차 검토의 모든 항목을 현재 변경 기준으로 다시 판정하세요. 수정 때문에 기존 [충족]이 깨졌는지도 확인하세요.',
+  let result
+  try{result=await call(reviewer,[
+    REVIEW_ACCESS+' 이전 교차 검토의 모든 항목을 현재 변경 기준으로 다시 판정하세요. 수정 때문에 기존 [충족]이 깨졌는지도 확인하세요.',
     '번호마다 한 줄씩 "[충족] #번호 근거" 형식으로 쓰고 [충족], [미충족], [미확인] 중 하나를 고르세요. 번호를 바꾸거나 합치거나 빠뜨리지 마세요. 새로 발견한 문제는 번호 없이 [미충족]으로 쓰고, 없으면 아무것도 쓰지 마세요.',
-    diff.truncated?'현재 변경의 일부가 생략되었습니다. 생략된 부분에 근거가 필요한 항목은 [충족]이 아니라 [미확인]으로 쓰세요.':'',
-    '[이전 판정]\n'+prior.map((v,i)=>'#'+(i+1)+' ['+v.status+'] '+v.reason).join('\n'),'[수정 요약]\n'+summary.slice(-1500),diff.text?'[현재 변경]\n'+diff.text:'',brief,'[원래 요청]\n'+reviewRequest(job)
-  ].filter(Boolean).join('\n\n'),job.dir,choice,{signal,chat:true,log:stepLog(step,save)})
+    UNCONFIRMED_RULE,
+    material.truncated?'현재 변경의 일부가 생략되었습니다. 생략된 부분에 근거가 필요한 항목은 해당 파일을 직접 열어 확인하세요. 확인하지 않은 항목을 [충족]으로 쓰지 마세요.':'',
+    attachmentOf(job),
+    '[이전 판정]\n'+prior.map((v,i)=>'#'+(i+1)+' ['+v.status+'] '+v.reason).join('\n'),'[수정 요약]\n'+summary.slice(-1500),material.text?'[현재 변경]\n'+material.text:'',brief,'[원래 요청]\n'+reviewRequest(job)
+  ].filter(Boolean).join('\n\n'),job.dir,choice,{signal,chat:true,log:stepLog(step,save)})}finally{material.dispose()}
   step.finished=Date.now()
   if(result.model)step.model=result.model
   if(result.usage)step.usage=result.usage

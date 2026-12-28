@@ -161,7 +161,7 @@ case "$prompt" in
       answer='[미충족] #1 여전히 누락'
     fi
     ;;
-  *'발췌 자료와 개발자 요약만으로'*|*'이전 교차 검토의 모든 항목'*) answer=$(cat "$HOME/verdict");;
+  *'개발자 요약만 믿지 말고'*|*'이전 교차 검토의 모든 항목'*) answer=$(cat "$HOME/verdict");;
   *'해당 부분만 정확히'*) ;;
   *TAG-repair*)
     if grep -q 'second attempt' bad.js 2>/dev/null; then

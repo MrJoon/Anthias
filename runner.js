@@ -3,9 +3,10 @@ import {limits} from './slots.js'
 import {RETRY_MS,exhaustedWindows,openWindows,pauseEnd,pauseLabel,pauseMessage} from './exhaustion.js'
 export {pauseLabel,pauseMessage}
 import {imageArgs} from './attachments.js'
-import {reviewDiff,stamp} from './workspace.js'
+import {stamp} from './workspace.js'
 import {openPrompt} from './verify.js'
 import {validationBrief} from './review-validation.js'
+import {REVIEW_ACCESS,UNCONFIRMED_RULE,argumentRoom,attachmentOf,reviewMaterial} from './review-input.js'
 import { spawn, spawnSync } from 'node:child_process'
 import {homedir} from 'node:os'
 import {writeFileSync} from 'node:fs'
@@ -71,13 +72,9 @@ export function stepLog(step,save){
 
 // Large tasks regularly need more than ten minutes. Stop and deadlines still end a call early.
 const CALL_LIMIT=1830000
-// What one argument may hold: Linux refuses a single argument over 128 KiB and Windows a whole command line
-// over 32,767 characters, so a long Talk material would never reach the CLI. A call outside the repository
+// A long Talk material would not fit into one argument and never reach the CLI. A call outside the repository
 // runs in a folder of its own, where the whole request can wait in a file instead.
 export const REQUEST_FILE='anthias-request.md'
-export function argumentRoom(platform=process.platform){
-  return platform==='win32'?{chars:24000}:platform==='linux'?{bytes:100000}:{bytes:240000}
-}
 export function fitArgument(prompt,cwd,options={},platform=process.platform){
   const room=argumentRoom(platform)
   const fits=room.chars?prompt.length<=room.chars:Buffer.byteLength(prompt)<=room.bytes
@@ -156,15 +153,8 @@ async function execute(name,prompt,cwd,selection,options){
     text:expired ? '시간 초과' : out.trim() || err.slice(-500) || '응답 없음'}
 }
 
-// Windows limits a whole command line to about 32,000 characters.
-export const REVIEW_LIMIT=process.platform==='win32'?16000:60000
-function reviewContext(dir,baseCommit) {
+function reviewContext(dir) {
   if (!dir) return ''
-  // Includes new files and marks every cut, so a reviewer never mistakes a partial diff for a whole one.
-  if(baseCommit)try{
-    const {text}=reviewDiff({dir,baseCommit},REVIEW_LIMIT)
-    if(text)return text
-  }catch{}
   const read = args => spawnSync('git', ['-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false',...args], {cwd:dir,encoding:'utf8',maxBuffer:64000,timeout:10000}).stdout || ''
   const changes = read(['diff','--no-ext-diff','HEAD']).slice(0,5000)
   const files = read(['status','--short']).slice(0,800)
@@ -441,7 +431,9 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     if(handoff){step.handoff=handoff;handoff=null}
     job.steps.push(step)
     save()
-    const instruction = talk?files?'대화만 하세요. 첨부 파일을 읽는 것 외에는 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':'대화만 하세요. 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':draft ? '도구나 명령을 실행하지 마세요. 아래 발췌 자료와 개발자 요약만으로 검토하세요. 원래 요청의 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 근거를 쓰세요. 자료가 부족하면 미확인으로 표시하세요.\n'+reviewContext(job.dir,job.baseCommit)+(options.verify?'\n'+validationBrief(validation)+'\n':'')+openPrompt(job.openVerdicts)+'\n개발자 요약 '+draft.slice(-1800)
+    const attachment=talk?'':attachmentOf(job)
+    const material=draft?reviewMaterial(job):undefined
+    const instruction = talk?files?'대화만 하세요. 첨부 파일을 읽는 것 외에는 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':'대화만 하세요. 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':draft ? REVIEW_ACCESS+' 개발자 요약만 믿지 말고 실제 변경을 기준으로 검토하세요. 원래 요청의 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 근거를 쓰세요. '+UNCONFIRMED_RULE+'\n'+(attachment?attachment+'\n\n':'')+'[현재 변경]\n'+(material.text||reviewContext(job.dir))+(options.verify?'\n'+validationBrief(validation)+'\n':'')+openPrompt(job.openVerdicts)+'\n개발자 요약 '+draft.slice(-1800)
       : explain&&name==='Codex'?'읽기 전용으로 파일 목록과 필요한 문서를 확인해 답하세요. 변경과 프로젝트 스크립트 실행은 금지합니다.'
       : explain?'파일 읽기 도구만 사용해 질문에 답하세요. 터미널 명령이나 파일 변경은 금지합니다.'
       : ['Gemini','Grok'].includes(name)?'이 작업 폴더 안에서 파일 읽기와 편집 도구로만 작업하세요. 터미널 명령은 실행하지 마세요. 검증은 호스트에서 별도로 수행합니다. 명령이 필요한 경우 미실행 사항을 명시하세요.'
@@ -463,7 +455,10 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     const reactionNote=captureReaction?'\n'+reactionInstruction(options.reactionTarget):''
     const suffix=talk||explain?'':' 한국어로 결과와 검증 여부를 간단히 보고하세요.'
     const before=['개발','수정'].includes(step.role)?stamp(job.dir):undefined
-    let result = await call(name, instruction+context+suffix+reactionNote+'\n요청\n'+(draft?reviewRequest(job):job.prompt), job.dir, selection,{signal:options.signal,log,chat:talk||explain||!!draft,explain})
+    let result
+    try{
+      result = await call(name, instruction+context+suffix+reactionNote+(attachment&&!draft?'\n\n'+attachment+'\n':'')+'\n요청\n'+(draft?reviewRequest(job):job.prompt), job.dir, selection,{signal:options.signal,log,chat:talk||explain||!!draft,explain})
+    }finally{material?.dispose()}
     if(result.denied)step.denied=true
     if(result.model) step.model=result.model
     if(result.usage) step.usage=result.usage

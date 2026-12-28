@@ -58,7 +58,7 @@ for arg do prompt="$arg"; done
 answer=done
 case "$prompt" in
   *'이전 교차 검토의 모든 항목'*) answer='[충족] #1 확인\\\\n[미충족] #2 npm test 시간 초과';;
-  *'개발자 요약만으로'*) answer=$(cat "$HOME/verdict");;
+  *'개발자 요약만 믿지 말고'*) answer=$(cat "$HOME/verdict");;
   *'해당 부분만 정확히'*) printf '%s' "$prompt" > "$HOME/critique"; echo '// fixed' >> app.js;;
   *'자동 검증 실패 —'*) echo repair >> "$HOME/repairs"; cat "$HOME/repaired" > mode;;
   *) echo '// edit' >> app.js; if [ -f "$HOME/mode" ]; then cat "$HOME/mode" > mode; fi;;

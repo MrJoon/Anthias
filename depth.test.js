@@ -659,7 +659,7 @@ test('Discuss 참여자는 저장소를 읽고 검색할 수 있지만 수정·�
   for(const prompt of prompts){
     assert.match(prompt,/파일을 읽고 검색하세요/)
     assert.match(prompt,/파일 수정, 패키지 설치, 네트워크 접근, 테스트·빌드·서버 실행은 하지 마세요/)
-    assert.doesNotMatch(prompt,/도구나 명령을 실행하지/)
+    assert.doesNotMatch(prompt,/읽기 전용 검토입니다/)
   }
   // chat:true keeps every CLI in its read-only mode.
   assert(options.every(o=>o.chat===true))

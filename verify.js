@@ -77,7 +77,7 @@ function isValidBaseCommit(baseCommit) {
   return BASE_COMMIT_PATTERN.test(baseCommit);
 }
 
-function isSecretPath(relPath) {
+export function isSecretPath(relPath) {
   const segments = relPath.split(/[\\/]+/).filter(Boolean);
   if (segments.length === 0) return true;
   for (let i = 0; i < segments.length - 1; i += 1) {

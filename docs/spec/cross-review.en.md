@@ -12,6 +12,15 @@ Have an AI other than the author judge the result against each requirement, so t
 
 **Develop + review** (Review) always runs one. Auto decides from the [work depth](work-depth.en.md) and difficulty.
 
+### What the reviewer gets
+
+- When the request names a file outside the work copy by absolute path (or `~/`), the server reads it and adds it as a **Request attachment** section. Every AI that plans, develops, reviews, fixes or rechecks gets the same content.
+- Only UTF-8 text files up to 64 KB are added, five at most. `~/.ssh`, `~/.anthias`, `.env` and names that look like keys, tokens or credentials are left out. From hidden folders, only documents (`.md`, `.txt`, `.rst`) are added. For links, the real location is checked too. A file left out is listed with the reason only.
+- Paths in a remote requester's text are never read. The owner's direct requests are. Chat and discussions get no attachment.
+- The attachment comes before the change. It is cut only when it exceeds the prompt limit, with a note of how much is missing.
+- A short change is passed inline. For a long one, the whole change and the file list are written to `anthias-review-*/review.md` in the reviewer's work folder, and the prompt holds only the file list and how to read the file. Git ignores the folder, so it never enters the result, and it is deleted after the review.
+- The reviewer can open files in its copy of the repository. **Unconfirmed** is only for items that truly cannot be checked because a read tool or runtime is missing. If content was cut, the reviewer opens the file first.
+
 ### Verdicts and rechecks
 
 - The reviewer only reads, and answers **met, unmet or unconfirmed** for each item.
@@ -44,6 +53,7 @@ Pushing is blocked while an item is unmet, or when risky work has no independent
 | 2026-12-23 | Choose the fix by the type of failure | No reason on record | `63d249f` |
 | 2026-12-25 | Pass the server's test result to the reviewer | The reviewing AI cannot run tests itself | `26f8e7c`, `bbf04cc` |
 | 2026-12-28 | Another AI reviews each lane as soon as it is done | No reason on record | `d12afef` |
+| 2026-12-28 | Pass external files named in the request and the whole change to the reviewer | Unreadable specs and cut changes left finished code unconfirmed | User request |
 | 2026-12-28 | Lane reviews do not count as the independent review for pushing | They never saw the merged result | `d12afef` |
 
 ## What must not change
@@ -57,6 +67,7 @@ Pushing is blocked while an item is unmet, or when risky work has no independent
 ## Related code
 
 - [workflow.js](../../workflow.js) — reviews, lane reviews and the merged review
+- [review-input.js](../../review-input.js) — request attachments and the full change file
 - [review-fix.js](../../review-fix.js) — fixes and rechecks
 - [review-validation.js](../../review-validation.js), [verify.js](../../verify.js) — automatic checks in reviews
 - [public/planner.js](../../public/planner.js) — whether to review and push blocking
@@ -64,11 +75,13 @@ Pushing is blocked while an item is unmet, or when risky work has no independent
 
 ## Related tests
 
+- [review-input.test.js](../../review-input.test.js)
 - [lane-review.test.js](../../lane-review.test.js), [review-gate.test.js](../../review-gate.test.js), [review-validation.test.js](../../review-validation.test.js)
 - [final-review.test.js](../../final-review.test.js), [quality.test.js](../../quality.test.js), [dag.test.js](../../dag.test.js), [verify.test.js](../../verify.test.js)
 
 ## Not yet verified
 
+- Whether real AIs read `review.md` to the end, and whether fewer items are left unconfirmed because content was cut
 - Whether real AIs judge only their lane, and whether the narrower merged review misses problems between lanes
 - What the extra review calls cost in quota and time
 - Whether items that only say tests were not confirmed are recognized in real reviews

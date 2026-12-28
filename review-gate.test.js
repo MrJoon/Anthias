@@ -140,7 +140,7 @@ test('서버 통합: 재검토 실패 시 푸시 차단, 기억 삭제·이름 �
 case "$*" in
  *"이전 교차 검토의 모든 항목"*) printf '%s' "$*" > "${seen}"
    case "$(cat "${mode}")" in fail) exit 1;; partial) T='[충족] #1 확인';; *) T='[충족] #1 확인\\n[충족] #2 확인';; esac;;
- *"발췌 자료와 개발자 요약만으로"*) T='[미충족] helper.js 필요\\n[미충족] 값 확인';;
+ *"개발자 요약만 믿지 말고"*) T='[미충족] helper.js 필요\\n[미충족] 값 확인';;
  *"대화만 하세요"*) printf '%s' "$*" > "${seen}"; T='${long}';;
  *"파일 구조"*) T="위치는 $HOME/private 입니다";;
  *"해당 부분만 정확히"*) echo 'export const NEW_FILE = 1' > helper.js; T='DEV-FIXED';;
@@ -274,7 +274,7 @@ test('서버 통합: 위험 작업 자동 검토·푸시 차단·원본 반영 �
 [ "$1" = login ] && { echo "Logged in using ChatGPT"; exit 0; }
 [ "$1" = app-server ] && exit 1
 case "$*" in
- *"발췌 자료와 개발자 요약만으로"*) T='[충족] 요구사항 확인';;
+ *"개발자 요약만 믿지 말고"*) T='[충족] 요구사항 확인';;
  *"보안 인증 구조를 설명해 줘"*) T='보안 구조 설명';;
  *"문서를 업데이트해 줘"*) echo 'doc update' > notes.txt; T='문서 수정함';;
  *"결제"*) echo 'export const x = 3' > app.js; T='결제 수정함';;

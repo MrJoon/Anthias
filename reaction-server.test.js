@@ -143,7 +143,7 @@ exec)
   printf '===CALL:Codex===\\n%s\\n===END===\\n' "$last" >> "${cwd}/prompts.log"
   case "$*" in *workspace-write*) echo "// edit" >> app.js;; esac
   case "$last" in
-    *"도구나 명령을 실행하지 마세요."*) while [ -e "${cwd}/hold" ]; do sleep 0.05; done
+    *"읽기 전용 검토입니다."*) while [ -e "${cwd}/hold" ]; do sleep 0.05; done
       echo '{"type":"item.completed","item":{"type":"agent_message","text":"[충족] 검토 완료"}}';;
     *) if [ -f "${cwd}/codex.reply" ]; then cat "${cwd}/codex.reply"; else echo '{"type":"item.completed","item":{"type":"agent_message","text":"codex done"}}'; fi;;
   esac;;
@@ -158,7 +158,7 @@ case "$*" in
   printf '===CALL:Grok===\\n%s\\n===END===\\n' "$last" >> "${cwd}/prompts.log"
   case "$*" in *--allow*) echo "// edit" >> app.js;; esac
   case "$last" in
-    *"도구나 명령을 실행하지 마세요."*) while [ -e "${cwd}/hold" ]; do sleep 0.05; done
+    *"읽기 전용 검토입니다."*) while [ -e "${cwd}/hold" ]; do sleep 0.05; done
       echo '{"type":"result","subtype":"success","is_error":false,"result":"[충족] 검토 완료"}';;
     *) if [ -f "${cwd}/grok.reply" ]; then cat "${cwd}/grok.reply"; else echo '{"type":"result","subtype":"success","is_error":false,"result":"grok done"}'; fi;;
   esac;;

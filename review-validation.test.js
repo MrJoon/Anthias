@@ -190,7 +190,7 @@ for arg do prompt="$arg"; done
 answer=done
 case "$prompt" in
   *'이전 교차 검토의 모든 항목'*) answer=$(cat "$HOME/recheck"); printf '%s' "$prompt" > "$HOME/log/recheck";;
-  *'발췌 자료와 개발자 요약만으로'*) answer=$(cat "$HOME/review"); printf '%s' "$prompt" > "$HOME/log/review";;
+  *'개발자 요약만 믿지 말고'*) answer=$(cat "$HOME/review"); printf '%s' "$prompt" > "$HOME/log/review";;
   *'해당 부분만 정확히'*|*'자동 검증 실패 —'*) ${line(fix)};;
   *) ${line(first)};;
 esac

@@ -225,6 +225,7 @@
 
 ### Fixed
 
+- Reviewing AIs now see the same requirements and the whole change. A text file outside the repository that the request names by absolute path (up to 64 KB, never secret-looking files or paths from remote requesters) is passed to every AI in the task. A long change is no longer cut: the reviewer reads it from a temporary file and can open the changed files. **Unconfirmed** is now meant only for items that truly cannot be checked.
 - A Talk with long attached text no longer fails on Linux or Windows. When a request is longer than one command-line argument can hold (128 KiB on Linux, about 32,000 characters on Windows), Anthias writes it to a file in the AI's own Talk folder and asks the AI to read that file.
 - **Rerun ignoring reserve** no longer fails when a skipped AI has since been turned off or become unavailable; that AI is left out of the request. The button now also asks for confirmation when the original repository has uncommitted changes, like any other request.
 - A review item that says new tests were not added, not provided or are missing now stays **Unmet** when `npm test` passes on the server. Some of these were mistaken for "tests not run" and lowered to **Unconfirmed**. The same rule now covers English review wording.

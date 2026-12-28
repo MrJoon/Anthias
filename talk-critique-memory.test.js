@@ -343,7 +343,7 @@ async function server(t,clis=['codex','grok']){
       cat "${home}/${cli}.discuss.json"
       exit 0
       ;;
-    *"도구나 명령을 실행하지 마세요"*)
+    *"읽기 전용 검토입니다"*)
       ${cli==='codex'
         ?`echo '{"type":"item.completed","item":{"type":"agent_message","text":"[충족] #1 코드 확인 완료"}}'`
         :`echo '{"type":"result","subtype":"success","is_error":false,"result":"[충족] #1 코드 확인 완료"}'`}

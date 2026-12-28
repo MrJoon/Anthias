@@ -40,6 +40,16 @@ Choose how a task runs from **Task options**, opened from the model label in the
   - A denied tool permission does not count as poor model performance. In Standard and Lean, short greetings, questions about features and simple explanations use low effort by default.
   - A sign-in failure pauses automatic selection of that AI for 30 minutes. A usage limit pauses it until the reset of the window measured at 0%, or for 15 minutes when that cannot be measured. [When an AI is paused after a usage limit](quota.md#when-an-ai-is-paused-after-a-usage-limit)
 
+### Specs and long changes in reviews
+
+If the request gives the absolute path of a spec outside the repository, such as `/Users/me/docs/spec.md`, every AI that develops, reviews or fixes gets its content.
+
+- Up to five text files of 64 KB or less are passed on. Files that may hold secrets, such as `.env`, SSH keys and `~/.anthias`, are not.
+- Paths in requests that other people send remotely are not read.
+- The content is sent to the AI services working on the task. Do not name documents that must not be sent.
+
+For a long change, the reviewer reads the whole change from a temporary file and opens other files as needed. The temporary file is not part of the result.
+
 ### How reviews use automatic checks
 
 A reviewing AI cannot run tests itself. So right before a cross-review, a re-review or the review of combined parallel work, the server checks the current change and tells the reviewer whether `npm test` ran, whether it passed and a short summary. Lane reviews run before the merge, so no checks run for them. If the change is the same, the earlier result is reused; after a fix, the checks run again.

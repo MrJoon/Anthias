@@ -45,6 +45,7 @@ import {browse,repoInfo} from './explorer.js'
 import {contextFor} from './memory.js'
 import {verifyChanges,evaluateQuality,stepVerdicts} from './verify.js'
 import {fixUnmet,reReview} from './review-fix.js'
+import {REQUEST_FILES,attachmentSection,requestFiles,requestText} from './review-input.js'
 import {aboutTestsOnly,lowerUntested,validationBrief} from './review-validation.js'
 import {createTunnel} from './tunnel.js'
 import {SERVER_STOPPED,failureGuidance,failureInfo} from './failure-guidance.js'
@@ -1116,7 +1117,7 @@ function history(remote,includeChat=false,viewer={remote}){
     if(remote){
       // A reaction names the earlier task and tells what its requester thought of it.
       if(row.reaction&&!(ownsRemote(job,viewer)&&ownsRemote(own.find(j=>j.id===job.reaction.target),viewer)))delete row.reaction
-      const {dir,steps,parts,hold,ports,talkTarget,routing,meter,trial,parentPrompt,conflictFiles,startStamp,grade,attachments,validation,...j}=row
+      const {dir,steps,parts,hold,ports,talkTarget,routing,meter,trial,parentPrompt,parentRemote,conflictFiles,startStamp,grade,attachments,validation,...j}=row
       const remoteRouting=routing?{name:routing.name,reason:typeof routing.reason==='string'?routing.reason.replace(/^사용자 (?:우선순위 \d+ \/ 5|순서 \d+순위)/,'사용자 우선순위'):'',...(routing.resetsSoon?{resetsSoon:true}:{}),...(routing.level?{level:routing.level}:{})}:undefined
       const canSteer=isTalk(job)&&viewer.requester&&current().policy?.allowRemote!==false&&ownsRemote(job,viewer)
       return {...j,guidance:guide(job),...(canSteer?{canSteer:true}:{}),...(job.status==='대기열'&&job.limitWait?{waiting:waiting(jobs,job),waitingText:waitText(job.limitWait)}:{}),...(validation?{validation:remoteValidation(validation)}:{}),...(remoteRouting?{routing:remoteRouting}:{}),...(attachments?{attachments:attachments.map(({name,image})=>({name,image}))}:{}),
@@ -1208,6 +1209,8 @@ function continueJob(job,root){
   job.startStamp=stamp(job.dir)
   job.parentAuthors=[...authorsOf(parent.steps,parent.parentAuthors)]
   const prompts=[parent.parentPrompt,...(parent.turns||[]),parent.prompt,...(parent.directives||[])].filter(Boolean).join('\n')
+  // Text from a remote requester never makes this computer read its own files, not even after a local follow-up.
+  if(parent.parentRemote||parent.remote&&!parent.directRequest)job.parentRemote=true
   job.parentPrompt=prompts.length<=8000?prompts:prompts.slice(0,4000)+'\n…\n'+prompts.slice(-4000)
   job.openVerdicts=unmetVerdicts(parent)
   job.openFrom=0
@@ -1388,6 +1391,9 @@ async function start(job,controller,ticket){
     const related=session.decision==='new-topic'?[]:prior
     if(talking)context=sessBlock
     else context=designContext+(project.policy?.rules?'\n프로젝트 작업 규칙\n'+project.policy.rules+'\n':'')+(memory&&!skipIndex?'\n프로젝트 공통 기억\n'+memory+'\n':'')+(skipIndex?sessBlock||recentDialogue(job,[]):sessBlock+(contextFor(job.dir,job.prompt,related,{remote:!!job.remote,session:job.session,baseCommit:job.baseCommit,projectRoot:project.root,storeDir:base+'/memory'})||'')+resumeContext)
+    // Read here, so the developer, the reviewer and a later fix all see the same requirements.
+    const attachRequestFiles=()=>{job[REQUEST_FILES]=attachmentSection(requestFiles(requestText(job),{dir:job.dir,root:project.root,privateDirs:[base]}))}
+    if(!talking)attachRequestFiles()
     if(ticket===measurement){
       before=await measure(available)
       if(controller.signal.aborted){job.status='중단';return}
@@ -1675,7 +1681,7 @@ async function start(job,controller,ticket){
       const agent=next.mode||repairOwner(job)||followProvider(job,rank(job).filter(row=>row.name!==previousEditor))
       if(!agent||!permittedFor(job,agent)){status='중단';job.note='실행 가능한 도구가 없습니다.';break}
       job.directives??=[]
-      if(next.text)job.directives.push(next.text)
+      if(next.text){job.directives.push(next.text);attachRequestFiles()}
       if(riskyPrompt(next.text))job.risky=true
       const follow={...job,mode:agent,model:'',resuming:true,effort:next.effort||job.effort,
         prompt:[job.prompt,...job.directives.slice(-6),'직전 결과 '+(job.steps.at(-1)?.text||'').slice(-1400),testsTimedOut(job.validation)?'':job.validation?.summary].join('\n')}
@@ -1700,6 +1706,7 @@ async function start(job,controller,ticket){
   }finally{
     clearTimeout(timer)
     controllers.delete(job.id)
+    delete job[REQUEST_FILES]
     if(job.deadline&&Date.now()>=job.deadline&&controller.signal.aborted)job.status='시간 종료'
     if(job.rounds>1&&job.status==='완료'&&!/\[목표 완료\]\s*$/.test(job.steps.findLast(s=>['개발','수정'].includes(s.role))?.text||'')){
       job.status=over(job)?'예산 도달':'검토 필요'
