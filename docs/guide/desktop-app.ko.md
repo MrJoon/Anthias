@@ -6,8 +6,7 @@ Mac이나 Windows 컴퓨터에 Anthias를 설치하고 메뉴 막대나 트레�
 
 ## 설치하기
 
-> [!IMPORTANT]
-> **데스크톱 앱은 아직 공개되지 않았습니다.** 첫 공개 릴리스 v0.1.0이 나오기 전이라 아래 순서는 아직 따라 할 수 없습니다. [릴리스 페이지](https://github.com/MrJoon/Anthias/releases)에 파일이 올라온 뒤의 방법입니다. 그 전에는 [소스에서 실행하기](source.ko.md)를 이용하세요.
+[최신 릴리스](https://github.com/MrJoon/Anthias/releases/latest)에서 내려받으세요.
 
 앱에는 Node.js와 npm이 들어 있습니다. 컴퓨터의 첫 번째 언어가 한국어면 한국어로, 아니면 영어로 표시됩니다. 설치 창 위쪽에서 [언어를 바꿀](#언어) 수 있습니다.
 

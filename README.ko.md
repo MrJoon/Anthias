@@ -49,8 +49,7 @@ Anthias는 이미 로그인한 도구들을 하나로 묶습니다.
 | **데스크톱 앱** | AI 도구를 실행할 Mac 또는 Windows 컴퓨터 | Mac은 DMG를 열고 Windows는 ZIP을 풀어 Anthias.exe를 실행합니다. 앱이 도구 연결과 로그인을 돕습니다. [데스크톱 앱](docs/guide/desktop-app.ko.md) |
 | **HTTPS 브라우저** | 휴대폰이나 다른 컴퓨터 | 앱을 설치한 컴퓨터에서 외부 접속을 켜고, HTTPS 주소를 열어 접속 키로 로그인합니다. [외부 접속](docs/guide/remote.ko.md) |
 
-> [!NOTE]
-> **데스크톱 앱은 아직 공개 전입니다.** 첫 릴리스는 v0.1.0이며, 공개되면 [릴리스 페이지](https://github.com/MrJoon/Anthias/releases)에 Mac용 DMG와 Windows x64용 ZIP이 올라옵니다. 그 전에는 [소스에서 실행](docs/guide/source.ko.md)하세요. 브라우저 접속 방법은 같습니다.
+**내려받기:** [최신 릴리스](https://github.com/MrJoon/Anthias/releases/latest) — Mac(Apple Silicon·Intel) DMG, Windows x64 ZIP
 
 [시작하기](docs/guide/start.ko.md)에서 두 방법 모두 첫 답변을 받는 데까지 안내합니다.
 

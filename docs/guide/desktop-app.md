@@ -6,8 +6,7 @@ Install Anthias on a Mac or Windows computer and control it from the menu bar or
 
 ## Install
 
-> [!IMPORTANT]
-> **Desktop downloads have not been published yet.** The first public release will be v0.1.0, so the steps below cannot be followed yet. They describe what to do once the files appear on the [Releases page](https://github.com/MrJoon/Anthias/releases). Until then, use [Run from source](source.md).
+Download from the [latest release](https://github.com/MrJoon/Anthias/releases/latest).
 
 The app includes Node.js and npm. It opens in Korean if that is your computer's first language, and in English otherwise. You can [change the language](#language) at the top of the setup window.
 

@@ -11,10 +11,7 @@
 
 ## 내 컴퓨터에서: 데스크톱 앱
 
-> [!IMPORTANT]
-> 데스크톱 앱 v0.1.0이 아직 공개되지 않아 지금은 내려받을 수 없습니다. 공개되기 전에는 [소스에서 실행하기](source.ko.md)를 따라 한 뒤 [첫 답변 받기](#첫-답변-받기)로 이어 가세요.
-
-1. v0.1.0이 공개되면 [릴리스 페이지](https://github.com/MrJoon/Anthias/releases)에서 Mac용 DMG 또는 Windows x64용 ZIP을 받은 뒤 [데스크톱 앱](desktop-app.ko.md#설치하기) 안내대로 실행합니다.
+1. [최신 릴리스](https://github.com/MrJoon/Anthias/releases/latest)에서 Mac용 DMG 또는 Windows x64용 ZIP을 받은 뒤 [데스크톱 앱](desktop-app.ko.md#설치하기) 안내대로 실행합니다.
 2. 설치와 로그인 창에서 Git과 AI 도구를 하나 이상 준비하고 로그인합니다.
 3. **시작하기**를 누릅니다. Anthias가 로그인된 상태로 앱 창에 열립니다.
 

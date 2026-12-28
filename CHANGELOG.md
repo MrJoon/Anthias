@@ -8,6 +8,7 @@
 
 ### Distribution
 
+- v0.1.0 is published on GitHub Releases with Mac DMG and ZIP (Apple Silicon and Intel) and a Windows x64 ZIP. The README and guides now link to it.
 - The first desktop release is v0.1.0. Windows x64 ships as a ZIP that opens through Anthias.exe after extraction. Mac and Windows check GitHub for newer stable versions.
 
 ### Security

@@ -51,8 +51,7 @@ There are two ways to use Anthias day to day, and they work together.
 | **Desktop app** | The Mac or Windows computer that runs the AI tools | Open the Mac DMG or extract the Windows ZIP and run Anthias.exe. The app includes Node.js and helps you install and sign in to the tools. [Desktop app](docs/guide/desktop-app.md) |
 | **Browser over HTTPS** | Your phone or another computer | Turn on remote access on the first computer, open its HTTPS address and sign in with an access key. [Remote access](docs/guide/remote.md) |
 
-> [!NOTE]
-> **The desktop downloads are pending.** The first release is planned as v0.1.0, with a Mac DMG and a Windows x64 ZIP on the [Releases page](https://github.com/MrJoon/Anthias/releases). Until then, [run Anthias from source](docs/guide/source.md); the browser path works the same way.
+**Download:** [latest release](https://github.com/MrJoon/Anthias/releases/latest) — Mac (Apple Silicon or Intel) DMG, Windows x64 ZIP.
 
 [Getting started](docs/guide/start.md) covers both paths up to your first reply.
 

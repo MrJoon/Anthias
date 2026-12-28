@@ -11,10 +11,7 @@ Install Anthias on one computer, then reach it from any browser. The first goal 
 
 ## On your computer: the desktop app
 
-> [!IMPORTANT]
-> The desktop downloads have not been published yet, so there is nothing to download at the moment. Until one is published, follow [Run from source](source.md) instead and continue with [Get your first reply](#get-your-first-reply).
-
-1. Get the Mac DMG or Windows x64 ZIP from the [Releases page](https://github.com/MrJoon/Anthias/releases) once v0.1.0 is published. Follow the steps in [Desktop app](desktop-app.md#install).
+1. Get the Mac DMG or Windows x64 ZIP from the [latest release](https://github.com/MrJoon/Anthias/releases/latest). Follow the steps in [Desktop app](desktop-app.md#install).
 2. In the setup window, prepare Git and at least one AI tool, and sign in to it.
 3. Select **시작하기** (Start). Anthias opens in its own window, already signed in.
 

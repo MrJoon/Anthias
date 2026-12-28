@@ -13,7 +13,6 @@ Korean and English contributions are welcome. 한국어와 영어로 제안할 �
 - Keep both versions equal. Use the same headings in the same order and link to pages in the same language. `docs-links.test.js` checks this.
 - [Feature specs](docs/spec/README.en.md) and [verification notes](docs/verification.en.md) keep their own rule: Korean in `<name>.md`, which is the reference, and English in `<name>.en.md`.
 - Everyday use is described through the desktop app and a browser over HTTPS. Commands and running from source belong in [Run from source](docs/guide/source.md) and [Use it from a terminal](docs/guide/terminal.md).
-- Do not describe installers as downloadable until a public release includes them.
 
 Report security issues privately using [SECURITY.md](SECURITY.md). Contributions are made under the MIT License.
 
