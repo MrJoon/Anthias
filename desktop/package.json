@@ -1,6 +1,6 @@
 {
   "name": "anthias-desktop",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "main": "main.mjs",
@@ -21,6 +21,7 @@
       "setup.html",
       "setup.js",
       "preload.cjs",
+      "app-preload.cjs",
       "controller.mjs",
       "i18n.mjs",
       "installer.mjs",

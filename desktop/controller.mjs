@@ -26,6 +26,13 @@ export function isSetupSender(contents,event){
   return !!frame&&frame===activeMainFrame(contents)&&frame.url===setupUrl
 }
 
+// The workspace window's own top frame on the local server, not a page it navigated to.
+export function isWorkspaceSender(contents,event){
+  if(!contents||event.sender!==contents)return false
+  const frame=event.senderFrame
+  return !!frame&&frame===activeMainFrame(contents)&&navigation(frame.url)==='local'
+}
+
 export function permissionPolicy(contents,local){
   function request(sender,permission,details){
     return local===true&&sender===contents&&permission==='notifications'&&

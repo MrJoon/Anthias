@@ -4,6 +4,7 @@
 
 These were checked only by automated tests (mock AIs, a simulated DOM, test servers), or have not yet been seen with real accounts or devices. Items checked for real say so. Update or remove an item once it is confirmed.
 
+- The desktop folder picker and the in-page text box were checked only by unit tests and jsdom. Choosing a folder with **Add existing folder** in the real app is not confirmed yet.
 - The Mac app's ad-hoc signature passed `codesign --verify --deep --strict` and launched on this Mac (2026-12-28). Whether a downloaded v0.1.1 opens with **Open Anyway** instead of "damaged" is not confirmed yet.
 - Bridge caller labels were checked only with fixed environment values, a fake server and a simulated DOM. Detecting Cursor from `CURSOR_TRACE_ID` or another Cursor-specific variable in a real Cursor session remains unverified.
 - Getting started guide: the steps for the desktop app and for a browser over HTTPS were written from the code and existing guides. They have not been followed from start to finish with a published installer and a real phone. No public release includes an installer yet.

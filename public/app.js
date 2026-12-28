@@ -1,3 +1,4 @@
+import {askFolder} from './ask-text.js'
 import {attached,detach,intercept} from './design-flow.js'
 import {mountLanguage,english as inEnglish,label as uiLabel} from './language.js'
 import {mountDesign} from './design-ui.js'
@@ -1953,7 +1954,7 @@ function init(){
   $('#filter').onchange=()=>{if($('#filter').value)$('#session').value=$('#filter').value;draw(context)}
   $('#changeRepo').onclick=()=>selectView($('#repo').value)
   $('#addRepo').onclick=async()=>{
-    const path=prompt(uiLabel('Git 프로젝트 절대 경로를 입력하세요.'))?.trim()
+    const path=(await askFolder(uiLabel('Git 프로젝트 절대 경로를 입력하세요.')))?.trim()
     if(!path)return
     try{
       const r=await authorized('/project',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'register',path})})

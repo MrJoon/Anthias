@@ -1,3 +1,4 @@
+import {askText} from './ask-text.js'
 const $=id=>document.getElementById(id)
 export const t=(ko,en)=>document.documentElement.lang==='en'?en:ko
 export function suggest(mode,prompt){
@@ -79,8 +80,8 @@ export function display(rows,data,act,api,current=()=>data){
       img.alt=label;img.src=row.image
     }
     if(!row.image&&!row.url&&!row.ready)continue
-    button(card,t('수정 요청','Revise'),()=>{
-      const brief=prompt(t('이 시안을 어떻게 바꿀까요?','What should change?'))
+    button(card,t('수정 요청','Revise'),async()=>{
+      const brief=await askText(t('이 시안을 어떻게 바꿀까요?','What should change?'))
       if(brief?.trim())return act('generate',row,brief.trim())
     })
     const start=data.design.options?.start
@@ -118,7 +119,7 @@ export function display(rows,data,act,api,current=()=>data){
       const delta=pixelDiff(await pixels(img),await pixels(actual))
       append(out,'p',t('축소 화면 픽셀 차이 ','Changed pixels in scaled preview ')+delta+'% · '+t('폰트와 실제 데이터 차이 포함','includes fonts and live data'))
       if(job)button(out,t('같은 작업에 보정 요청','Refine in this workspace'),async()=>{
-        const feedback=prompt(t('수정할 차이를 알려주세요.','Describe differences to fix.'))
+        const feedback=await askText(t('수정할 차이를 알려주세요.','Describe differences to fix.'))
         if(!feedback?.trim())return
         await api('/control',{id:job.id,action:'resume',prompt:t('시안과 비교하여 보정 후 테스트하세요. ','Adjust to the design and run tests. ')+feedback})
         append(out,'small',t('보정 요청 완료','Refinement submitted'))

@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {EventEmitter,once} from 'node:events'
-import {isSetupSender,navigation,origin,permissionPolicy,probe,remoteOnce,supervise} from './controller.mjs'
+import {isSetupSender,isWorkspaceSender,navigation,origin,permissionPolicy,probe,remoteOnce,supervise} from './controller.mjs'
 import {installPlan,summarize} from './tools.mjs'
 import {tunnelHost,tunnelClient} from './tunnel.mjs'
 
@@ -31,6 +31,19 @@ test('setup IPC requires the current setup renderer, its main frame and the exac
   for(const other of [url+'?other',url+'#section','file:///elsewhere/setup.html',origin+'/setup.html']){
     setup.mainFrame.url=other
     assert.equal(isSetupSender(setup,{sender:setup,senderFrame:setup.mainFrame}),false)
+  }
+})
+
+test('the folder picker answers only the workspace page on the local server',()=>{
+  const main=renderer(origin+'/')
+  const event={sender:main,senderFrame:main.mainFrame}
+  assert.equal(isWorkspaceSender(main,event),true)
+  assert.equal(isWorkspaceSender(null,event),false)
+  assert.equal(isWorkspaceSender(main,{...event,sender:renderer(origin+'/')}),false)
+  assert.equal(isWorkspaceSender(main,{...event,senderFrame:{...main.mainFrame}}),false)
+  for(const other of ['https://example.com/','file:///tmp/index.html']){
+    main.mainFrame.url=other
+    assert.equal(isWorkspaceSender(main,{sender:main,senderFrame:main.mainFrame}),false)
   }
 })
 

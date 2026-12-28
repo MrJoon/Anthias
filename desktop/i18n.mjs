@@ -1,5 +1,6 @@
 export const strings={
   ko:{
+    'folder.pick':'Git 프로젝트 폴더 선택',
     'error.request':'잘못된 요청입니다.',
     'error.tool':'설치할 도구를 확인하세요.',
     'error.install':'설치에 실패했습니다. 설치 기록을 확인하세요.',
@@ -57,6 +58,7 @@ export const strings={
     'status.check':'확인 필요'
   },
   en:{
+    'folder.pick':'Choose a Git project folder',
     'error.request':'The request is not valid.',
     'error.tool':'Check which tool you want to install.',
     'error.install':'Installation failed. Check the installation log.',

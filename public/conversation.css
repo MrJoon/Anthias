@@ -1018,3 +1018,4 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
   .talk-dialog{padding:18px}
   .talk-actions button{flex:1}
 }
+.ask-text label{display:grid;gap:8px}.ask-text input{width:100%;box-sizing:border-box}.ask-text .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}

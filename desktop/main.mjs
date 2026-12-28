@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {pathToFileURL} from 'node:url'
 import {promisify} from 'node:util'
-import {isSetupSender,navigation,origin,permissionPolicy,probe,remoteOnce,request,setupUrl,supervise} from './controller.mjs'
+import {isSetupSender,isWorkspaceSender,navigation,origin,permissionPolicy,probe,remoteOnce,request,setupUrl,supervise} from './controller.mjs'
 import {explain,fault,isLanguage,languageSync,pickLanguage,strings,t} from './i18n.mjs'
 import {cleanUpdates,installedApp,installFailed,onlyAppFiles,replaceable,stagedUpdate,stageUpdate,swapPlan} from './installer.mjs'
 import {hasGit,install,installPlan,login,summarize,toolPath} from './tools.mjs'
@@ -72,7 +72,8 @@ async function openMain(){
     return
   }
   if(closing)return
-  window=new BrowserWindow({width:1280,height:880,minWidth:420,minHeight:540,webPreferences:safeOptions})
+  window=new BrowserWindow({width:1280,height:880,minWidth:420,minHeight:540,
+    webPreferences:{...safeOptions,preload:join(import.meta.dirname,'app-preload.cjs')}})
   guard(window,true)
   window.webContents.on('did-finish-load',syncLanguage)
   window.on('closed',()=>{window=null})
@@ -161,6 +162,11 @@ function setupAction(channel,handler){
   })
 }
 function registerSetup(){
+  ipcMain.handle('pickFolder',async event=>{
+    if(!isWorkspaceSender(window?.webContents,event))throw fault('error.request')
+    const {canceled,filePaths}=await dialog.showOpenDialog(window,{properties:['openDirectory'],title:tr('folder.pick')})
+    return canceled?null:filePaths[0]??null
+  })
   const texts=()=>({language:language(),text:strings[language()]})
   setupAction('language',texts)
   setupAction('setLanguage',value=>{

@@ -8,6 +8,7 @@
 
 ### Distribution
 
+- v0.1.2: In the desktop app, **Add existing folder** opens a folder picker, and renaming a project or conversation and revising a design open an in-page text box. These buttons did nothing in v0.1.0 and v0.1.1 because the app window has no browser `prompt`.
 - v0.1.1: Mac apps are now ad-hoc signed with sealed resources. v0.1.0 Mac downloads were refused as "damaged" because only the executable was linker-signed. macOS now shows the usual "cannot verify" notice, cleared with **Open Anyway**.
 - v0.1.0 is published on GitHub Releases with Mac DMG and ZIP (Apple Silicon and Intel) and a Windows x64 ZIP. The README and guides now link to it.
 - The first desktop release is v0.1.0. Windows x64 ships as a ZIP that opens through Anthias.exe after extraction. Mac and Windows check GitHub for newer stable versions.

@@ -1,3 +1,4 @@
+import {askText} from './ask-text.js'
 import {english,label as tr} from './language.js'
 import {authorized} from './auth.js'
 const $=s=>document.querySelector(s)
@@ -228,7 +229,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
       add(row,'strong',p.name+(p===current?(english()?' · Current':' · 현재'):''))
       const update=async(action,extra)=>{await send(action,{id:p.id,...extra});box.close()}
       button(row,p.favorite?'★ 해제':'☆ 즐겨찾기',()=>update('favorite'))
-      button(row,'이름 변경',()=>{const name=prompt('표시 이름',p.name);if(name)return update('rename',{name})})
+      button(row,'이름 변경',async()=>{const name=await askText(tr('표시 이름'),p.name);if(name)return update('rename',{name})})
       if(p!==current&&p.id!==state.defaultProjectId)button(row,'등록 해제',()=>{if(confirm('목록에서만 제거합니다. 폴더와 기록은 유지됩니다.'))return update('remove')})
     }
   })
@@ -288,7 +289,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
         }
       }
       button(row,j.pinned?'고정 해제':'고정',()=>update('pinned',!j.pinned))
-      button(row,'이름 변경',()=>{const name=prompt('새 대화 이름',label);if(name)return update('rename',null,name.trim())})
+      button(row,'이름 변경',async()=>{const name=await askText(tr('새 대화 이름'),label);if(name)return update('rename',null,name.trim())})
       button(row,j.archived?'복원':'보관',()=>update('archived',!j.archived))
       button(row,'삭제',()=>{if(confirm('대화와 사용량 기록을 삭제합니다. 작업 폴더는 유지됩니다.'))return update('delete')})
     }
