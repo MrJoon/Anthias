@@ -1745,6 +1745,7 @@ async function start(job,controller,ticket){
         const reply=isTalk(job)?talkSummary(job):final?.text
         if(reply)sessionMemory.recordTurn({projectId:job.projectId,session:job.session,remote:memRemote,source:job.source||(job.remote?'remote':'web'),
           prompt:job.prompt,reply,agents:[...new Set(done.map(s=>s.name).filter(Boolean))],mode:job.mode,
+          ...(job.client?{client:job.client}:{}),
           ...(isTalk(job)?{attachments:job.attachments?.map(file=>file.name)}:{}),
           openIssues:verdicts.filter(v=>v.status==='미충족').map(v=>v.item||v.reason),resolved:verdicts.filter(v=>v.status==='충족').map(v=>v.item||v.reason)})
       }catch{console.error('세션 기억 저장 실패')}
@@ -1819,6 +1820,14 @@ const assets={
   '/extras.js':['/extras.js','text/javascript'],
   '/extras.css':['/extras.css','text/css']
 }
+const CLIENT_LABEL=/^[\w .+-]*$/
+function localClient(body,remote,device){
+  if(remote||device||!body||typeof body.client!=='object'||!body.client)return null
+  const take=value=>typeof value==='string'&&value.length<=32&&CLIENT_LABEL.test(value)?value:''
+  const app=take(body.client.app),agent=take(body.client.agent)
+  return app||agent?{app,agent}:null
+}
+
 function handler(external){
   return async(req,res)=>{
     res.setHeader('Cache-Control','no-store')
@@ -2403,11 +2412,13 @@ function handler(external){
              !Object.hasOwn(agents,agentLabel(agent))||typeof model!=='string'||!/^[\w.:-]{0,60}$/.test(model)))return reply(400)
           if(!text.trim()&&!decisions.length&&!openIssues.length&&!resolved.length)return reply(400)
           const name=agentLabel(agent)
-          const entry=sessionMemory.recordTurn({projectId:pid,session,remote:false,source:'orca',prompt:prompt.trim(),reply:text.trim(),agents:[name],mode:'Sync',decisions,openIssues,resolved,goal})
+          const client=localClient(body,remote,device)
+          const entry=sessionMemory.recordTurn({projectId:pid,session,remote:false,source:'orca',prompt:prompt.trim(),reply:text.trim(),agents:[name],mode:'Sync',decisions,openIssues,resolved,goal,...(client?{client}:{})})
           if(addToTimeline&&(prompt.trim()||text.trim())){
             const now=Date.now()
             jobs.unshift({id:randomUUID(),projectId:pid,session,chat:true,source:'orca',synced:true,prompt:prompt.trim()||'[Orca 동기화]',mode:name,effort:'auto',model:'',remote:false,
               date:now,started:now,finished:now,status:work&&result==='fail'?'검증 실패':'완료',...(work?{category:work,validation:{ok:result==='pass',reported:true}}:{}),
+              ...(client?{client}:{}),
               steps:[{name,role:work?'개발':'대화',...(work?{category:work,...(model?{model}:{})}:{}),status:'완료',started:now,finished:now,text:text.trim()||prompt.trim()}]})
             save()
           }
@@ -2897,6 +2908,8 @@ function handler(external){
     }
     if(device)job.requestedBy=device.name
     if(!remote&&!device&&body.source==='orca')job.source='orca'
+    const client=localClient(body,remote,device)
+    if(client)job.client=client
     if(chatFallbackFrom)job.note=chatFallbackFrom+' 한도 소진으로 '+mode+'로 대체 대화했습니다.'
     if(chatFallbackFrom){
       exclude(job,new Set([mode]))

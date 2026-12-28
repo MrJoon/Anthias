@@ -36,6 +36,20 @@ export function finalStep(job){
 
 export const modeLabel=job=>job.chat?tr('대화'):job.mode==='Talk'&&job.talkStyle==='critique'?tr('토의 · 적대적 검토'):MODES[job.mode]?tr(MODES[job.mode]):job.mode==='Auto'?'Auto':job.mode
 
+export function clientLabel(client){
+  if(!client||typeof client!=='object')return ''
+  const app=typeof client.app==='string'?client.app.trim():''
+  const agent=typeof client.agent==='string'?client.agent.trim():''
+  return [app,agent].filter(Boolean).join(' · ')
+}
+
+export function requestedFrom(job){
+  const label=clientLabel(job?.client)
+  if(label)return label
+  if(job?.source==='orca')return tr('Orca 동기화')
+  return ''
+}
+
 // The model and effort a step really used. Older steps may have neither, and Grok's CLI takes no effort.
 export function specification(step){
   const effort=step?.effort||(step?.name==='Grok'&&step.role===TALK_ROLE?'CLI 기본값':'')
@@ -252,6 +266,8 @@ export function renderSummary(card,job,{tokens}={}){
   if(job.routing?.resetsSoon)facts.push(job.routing.name+' · '+tr(SPARE_REASON))
   for(const f of facts)add(head,'span','',f)
   renderDirtyAtStart(card,job)
+  const from=requestedFrom(job)
+  if(from)add(card,'p','detail-note detail-client',tr('요청한 곳')+' · '+from)
   if(limitStartLine(job))add(card,'p','detail-note',tr(limitStartLine(job)))
   const contextLine=contextInfoLine(job)
   if(contextLine)add(card,'p','detail-note detail-context',tr(contextLine))

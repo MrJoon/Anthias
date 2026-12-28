@@ -18,6 +18,7 @@ Pass on goals and decisions in brief so that any AI can continue a conversation,
 - When the topic changes, the earlier one is kept as a summary, up to 8 per conversation. If a later request matches, the closest summary is sent.
 - Up to 12 decisions, 8 issues and 24 recent turns are stored. Repository information is limited to 3,500 characters.
 - Strings that look like keys and home folder paths are masked.
+- Turns from `ask` and `sync` through the bridge on this computer store the names of the calling app and agent (`client`), up to 32 characters each. Values sent by remote requests or devices are dropped.
 - Local and remote requests have separate memories. Remote devices see only how many characters were sent.
 
 ## Agreed decisions and reasons

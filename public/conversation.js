@@ -4,7 +4,7 @@ import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
 import {english,label as tr,translate} from './language.js'
 import {renderReply} from './prose.js'
-import {canSubmitJobs,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,renderFailureGuidance,renderHeld,renderTalk,talkRefusal} from './detail.js'
+import {canSubmitJobs,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,renderFailureGuidance,renderHeld,renderTalk,requestedFrom,talkRefusal} from './detail.js'
 import {mountGraph} from './studio.js'
 import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText,isQueuedForRestart,exhaustedAgents,limitRefusal} from './conductor.js'
 const $=q=>document.querySelector(q)
@@ -890,7 +890,8 @@ function timeline(rows){
     renderHeld(reply,j,{canRerun,disabled:isRerunBlocked(data,j),onRerun:onRerunHeld})
     renderFailureGuidance(reply,j,{onAction:onGuidanceAction})
     const meta=add(reply,'div','footnote')
-    if(j.source==='orca')add(meta,'span','sourceBadge',tr('Orca 동기화'))
+    const from=requestedFrom(j)
+    if(from)add(meta,'span','sourceBadge',from)
     if(j.mode==='Discuss')add(meta,'span','sourceBadge',tr('다중 논의'))
     if(j.mode==='Talk')add(meta,'span','sourceBadge',modeLabel(j))
     const line=usageLine(j)
@@ -1554,7 +1555,7 @@ function setup(){
     dClose.type='button'
     dClose.onclick=()=>memDialog.close()
     const memBody=add(memDialog,'div','session-memory-body')
-    const memHint=add(memBody,'small','','웹과 Orca가 공유하는 압축 세션 기억입니다. 대화가 길어져도 고정 길이 요약으로 유지됩니다.')
+    const memHint=add(memBody,'small','','앱과 Orca·Cursor 같은 터미널 도구가 공유하는 압축 세션 기억입니다. 대화가 길어져도 고정 길이 요약으로 유지됩니다.')
     memHint.className='session-memory-hint'
     const goalLabel=add(memBody,'label','','세션 목표')
     const goalInput=document.createElement('input')

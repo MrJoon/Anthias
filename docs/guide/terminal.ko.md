@@ -23,9 +23,18 @@
 | `node bridge.mjs apply <작업 ID> [--accept-unmet]` | 확인한 변경을 원본에 반영합니다. 커밋하지 않습니다. 미충족 검토 항목을 직접 확인했다면 `--accept-unmet`으로 그대로 반영합니다. |
 | `node bridge.mjs grade <작업 ID> --result pass\|fail` | Anthias 밖에서 확인한 결과를 기록해 배정에 반영합니다. 이유는 `--note "텍스트"`로 남깁니다. |
 | `node bridge.mjs pull` · `sync` | 세션 기억을 읽거나, 다른 도구에서 한 일을 기록합니다. |
+| `node bridge.mjs ask --client "Cursor/Cursor Agent" "요청"` | 요청을 보낸 도구를 표시합니다. [어느 도구가 보냈는지](#어느-도구가-보냈는지)를 보세요. |
 | `node bridge.mjs restart [--wait 분] [--now] [--cancel]` | 진행 중인 작업이 끝나면 서버를 재시작하고, 다시 켜질 때까지 기다립니다. [자세히](#안전하게-서버-재시작하기) |
 
 `--ignore-reserve Codex,Grok "요청"`처럼 AI 이름을 쉼표로 이어 적습니다. 대소문자는 구분하지 않습니다. 바로 뒤 인수가 AI 이름만으로 된 목록일 때만 이름으로 읽고, 아니면 요청 내용으로 봅니다. 요청 자체가 AI 이름뿐이라면 `--ignore-reserve=Codex "요청"`처럼 `=`로 이름을 붙이거나 `--`로 요청을 구분하세요. 사용할 수 없는 AI 이름이 있으면 작업을 만들지 않고 사용 가능한 이름을 알려 줍니다.
+
+## 어느 도구가 보냈는지
+
+`ask`와 `sync`는 짧은 표시 두 가지를 남깁니다. 앱은 `Orca`, `Cursor`, `VS Code`, `JetBrains`, `Warp`, `Terminal` 중 하나이고, 에이전트는 `Claude Code`, `Codex`, `Cursor Agent`, `Gemini CLI`이거나 비어 있습니다. 브리지는 환경에서 이 표시만 읽고, 토큰·경로·ID는 보내지 않습니다.
+
+대화 배지와 작업 상세에는 `Orca · Claude Code`, `Cursor · Cursor Agent`, `Terminal · Codex`처럼 보입니다. 표시가 없는 예전 작업은 그대로 **Orca 동기화**입니다. `node bridge.mjs sessions`와 `status`도 같은 표시를 출력합니다.
+
+직접 지정하려면 `--client "<앱>[/<에이전트>]"`를 붙이거나 `ANTHIAS_CLIENT`를 설정하세요. 플래그가 환경 변수보다 우선하고, 둘 다 자동 감지보다 우선합니다.
 
 `grade`는 작업 ID만으로 다른 프로젝트의 작업도 찾으며 이 PC에서만 됩니다. 작업이 끝났고 완료된 개발 단계가 있어야 합니다. 다시 채점하면 앞 채점을 바꾸고, 같은 작업을 이어서 실행하면 채점을 지웁니다. Anthias가 실행한 AI는 이 명령으로 채점할 수 없습니다.
 

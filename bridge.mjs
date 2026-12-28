@@ -20,10 +20,11 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
   pull   [--url <주소>] [--session <이름>] [--json]
   sync   [--url <주소>] [--session <이름>] [--agent <이름>] [--prompt <텍스트>] [--reply <텍스트|->] [--goal <텍스트>]
          [--work <유형> --result pass|fail [--model <모델>]] (직접 한 작업의 결과를 배정 학습에 기록)
-         [--decision <텍스트>]... [--issue <텍스트>]... [--resolve <#ID|텍스트>]... [--no-timeline] [--json]
+         [--decision <텍스트>]... [--issue <텍스트>]... [--resolve <#ID|텍스트>]... [--no-timeline] [--client <앱[/에이전트]>] [--json]
   ask    [--url <주소>] [--session <이름>] [--mode ${MODES.join('|')}] [--timeout <초>] [--continue [ID]]
          [--talk-style ${talkStyles.join('|')}] [--talk-level ${talkLevels.join('|')}]
-         [--repair] [--recover] [--quiet-dirty] [--ignore-reserve [이름,...]] [--reserve-on-limit] [--json] <요청...>
+         [--repair] [--recover] [--quiet-dirty] [--ignore-reserve [이름,...]] [--reserve-on-limit]
+         [--client <앱[/에이전트]>] [--json] <요청...>
          --talk-style: --mode Talk 전용. opinions(기본, 여러 AI 독립 의견) 또는 critique(직전 대화 답변 적대적 검토).
          --talk-level: --mode Talk 전용. auto(기본), light, balanced, deep 중 모델·추론 수준 선택.
          --repair: 신뢰하는 프로젝트에서 npm test를 실행하고 실패 시 한 번 수정 후 재검사합니다(꼼꼼은 최대 두 번).
@@ -54,9 +55,9 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
          이 PC나 소유자 기기에서만 사용할 수 있습니다. 종료 코드: 0 완료, 1 취소·오류, 2 잘못된 사용, 3 시간 초과
   memory [--url <주소>] [--session <이름>] [--goal <텍스트>] [--summary <텍스트>] [--clear] [--json]
 프로젝트 옵션: --project <이름|ID|경로> (로컬에서는 현재 폴더로 자동 선택)
-환경 변수: ANTHIAS_URL (원격 HTTPS 또는 로컬), ANTHIAS_KEY (원격 Bearer 키), ANTHIAS_PORT 또는 PORT (기본 4317)`
+환경 변수: ANTHIAS_URL (원격 HTTPS 또는 로컬), ANTHIAS_KEY (원격 Bearer 키), ANTHIAS_PORT 또는 PORT (기본 4317), ANTHIAS_CLIENT (앱[/에이전트] 표시)`
 
-const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project','lane','note','wait','talk-style','talk-level'])
+const VALUE_FLAGS=new Set(['url','session','agent','prompt','reply','goal','decision','issue','resolve','mode','timeout','summary','work','result','model','project','lane','note','wait','talk-style','talk-level','client'])
 const MULTI_FLAGS=new Set(['decision','issue','resolve'])
 const LOCAL_ASK_FLAGS=['repair','recover']
 const ASK_FLAGS=[...LOCAL_ASK_FLAGS,'quiet-dirty','reserve-on-limit']
@@ -109,6 +110,65 @@ export function parseArgs(argv){
     else out[name]=value
   }
   return out
+}
+
+const filled=value=>typeof value==='string'&&value.length>0
+const AGENT_NAMES={
+  'claude-code':'Claude Code',claude:'Claude Code',codex:'Codex','cursor-agent':'Cursor Agent',
+  cursor:'Cursor Agent',gemini:'Gemini CLI','gemini-cli':'Gemini CLI'
+}
+
+function parseClientLabel(text){
+  const raw=String(text||'').trim()
+  if(!raw)return null
+  const slash=raw.indexOf('/')
+  if(slash<0)return {app:raw,agent:''}
+  return {app:raw.slice(0,slash).trim(),agent:raw.slice(slash+1).trim()}
+}
+
+function titleAgent(token){
+  const key=String(token||'').trim().toLowerCase()
+  if(!/^[a-z0-9][a-z0-9 .+-]{0,31}$/.test(key))return ''
+  if(AGENT_NAMES[key])return AGENT_NAMES[key]
+  return key.split(/[- ]+/).filter(Boolean).map(part=>part.charAt(0).toUpperCase()+part.slice(1)).join(' ')
+}
+
+function cursorCaller(env){
+  if(filled(env.CURSOR_TRACE_ID)||filled(env.CURSOR_AGENT))return true
+  if(env.TERM_PROGRAM!=='vscode')return false
+  return Object.keys(env).some(key=>key.startsWith('CURSOR_')&&filled(env[key]))
+}
+
+// Only the two short labels leave this function. Tokens, paths and IDs stay in env.
+export function detectClient(env={}){
+  const override=typeof env.ANTHIAS_CLIENT==='string'?env.ANTHIAS_CLIENT.trim():''
+  if(override)return parseClientLabel(override)||{app:'Terminal',agent:''}
+  let app='Terminal'
+  if(env.TERM_PROGRAM==='Orca'||filled(env.ORCA_APP_VERSION))app='Orca'
+  else if(cursorCaller(env))app='Cursor'
+  else if(env.TERM_PROGRAM==='vscode')app='VS Code'
+  else if(typeof env.TERMINAL_EMULATOR==='string'&&env.TERMINAL_EMULATOR.startsWith('JetBrains'))app='JetBrains'
+  else if(env.TERM_PROGRAM==='WarpTerminal')app='Warp'
+  let agent=''
+  if(env.CLAUDECODE==='1')agent='Claude Code'
+  else if(filled(env.CODEX_SANDBOX)||filled(env.CODEX_MANAGED_BY_NPM)||filled(env.CODEX_HOME)||
+    (typeof env.AI_AGENT==='string'&&env.AI_AGENT.toLowerCase().startsWith('codex')))agent='Codex'
+  else if(filled(env.CURSOR_AGENT))agent='Cursor Agent'
+  else if(filled(env.GEMINI_CLI))agent='Gemini CLI'
+  else if(typeof env.AI_AGENT==='string'&&env.AI_AGENT.trim())agent=titleAgent(env.AI_AGENT.trim().split('_')[0])
+  return {app,agent}
+}
+
+export function resolveClient(flag,env={}){
+  if(typeof flag==='string'&&flag.trim())return parseClientLabel(flag)||detectClient(env)
+  return detectClient(env)
+}
+
+export function clientLabel(client){
+  if(!client||typeof client!=='object')return ''
+  const app=typeof client.app==='string'?client.app.trim():''
+  const agent=typeof client.agent==='string'?client.agent.trim():''
+  return [app,agent].filter(Boolean).join(' · ')
 }
 
 export function dirtyWarning({mode,chat,prompt},sourceDirty,quiet=false){
@@ -277,7 +337,7 @@ function jobStatus(job,worker,now=Date.now()){
   const status={id:job.id,projectId:job.projectId,session:job.session||'기본',status:job.status,label:statusLabel(job),mode:job.mode,
     steps:steps.map(step=>({name:step.name,role:step.role,status:step.status,...(job.mode==='Talk'?talkFields(step):{})})),waiting,
     ...(waitingText?{waitingText}:{}),...(job.limitWait?{limitWait:job.limitWait}:{}),
-    unmet:unmetCount(job)}
+    unmet:unmetCount(job),...(job.client&&typeof job.client==='object'?{client:{app:job.client.app||'',agent:job.client.agent||''}}:{})}
   for(const key of ['excluded','held'])if(listed(job[key]).length)status[key]=job[key]
   const lanes=laneReviews(job)
   if(lanes.length)status.lanes=lanes
@@ -361,7 +421,9 @@ function sessionList(state,now=Date.now()){
        ['실패','검증 실패'].includes(lastJob(jobs)?.status))states.push('확인 필요')
     if(result)states.push('반영 대기')
     const limitWaits=[...new Set(jobs.filter(job=>waitingReason(job,now)==='limit').map(job=>waitingTextOf(job,'limit',now)).filter(Boolean))]
-    return {session,status:states[0]||lastJob(jobs)?.status||'기록 없음',states,...(limitWaits.length?{waitingText:limitWaits.join('; ')}:{}),recentId:lastJob(jobs)?.id??null}
+    const recent=lastJob(jobs)
+    const client=recent?.client&&typeof recent.client==='object'?{app:recent.client.app||'',agent:recent.client.agent||''}:undefined
+    return {session,status:states[0]||recent?.status||'기록 없음',states,...(limitWaits.length?{waitingText:limitWaits.join('; ')}:{}),recentId:recent?.id??null,...(client?{client}:{})}
   })
 }
 const restartText=({deadline,running})=>running
@@ -371,7 +433,7 @@ const compactJob=job=>({id:job.id,date:job.date,mode:job.mode,status:job.status,
   note:job.note||'',reply:finalStep(job)?.text||'',agents:[...new Set((job.steps||[]).map(s=>s.name).filter(Boolean))]})
 
 export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=defaultBase(),apiKey=process.env.ANTHIAS_KEY||'',stdout=process.stdout,stderr=process.stderr,
-  stdin=process.stdin,sleep=ms=>new Promise(r=>setTimeout(r,ms)),pollMs=2000,now=Date.now,localKey=readLocalKey(),open=openBrowser,worker=!!process.env.ANTHIAS_WORKER,cwd=process.cwd()}={}){
+  stdin=process.stdin,sleep=ms=>new Promise(r=>setTimeout(r,ms)),pollMs=2000,now=Date.now,localKey=readLocalKey(),open=openBrowser,worker=!!process.env.ANTHIAS_WORKER,cwd=process.cwd(),env=process.env}={}){
   const print=text=>stdout.write(text.endsWith('\n')?text:text+'\n')
   const fail=(text,code=1)=>{stderr.write(text+'\n');return code}
   let args
@@ -599,7 +661,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
       const sessions=sessionList(state,now())
       if(args.json)print(JSON.stringify(sessions,null,2))
       else if(!sessions.length)print('저장된 대화가 없습니다.')
-      else for(const item of sessions)print([item.session,item.states.join(' / ')||item.status,item.waitingText,item.recentId||'-'].filter(Boolean).join(' · '))
+      else for(const item of sessions)print([item.session,item.states.join(' / ')||item.status,item.waitingText,clientLabel(item.client),item.recentId||'-'].filter(Boolean).join(' · '))
       return 0
     }
     if(command==='pull'){
@@ -620,7 +682,8 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     if(command==='sync'){
       let reply=args.reply
       if(reply==='-')reply=await readStdin(stdin)
-      const body={action:'sync',session,addToTimeline:!args['no-timeline']}
+      const client=resolveClient(args.client,env)
+      const body={action:'sync',session,addToTimeline:!args['no-timeline'],client:{app:client.app||'',agent:client.agent||''}}
       if(args.agent!==undefined)body.agent=args.agent
       if(args.prompt!==undefined)body.prompt=args.prompt
       if(reply!==undefined)body.reply=reply
@@ -679,6 +742,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
         if(args.json)print(JSON.stringify(isHeld(job)?{...status,note:job.note||'',hold}:status,null,2))
         else{
           print(`[${status.label}] ${status.session} · ${status.mode||'-'} · ${id} · 미충족 ${status.unmet}건`)
+          if(clientLabel(status.client))print('요청한 곳 · '+clientLabel(status.client))
           for(const step of status.steps)print(stepLine(step))
           for(const row of status.lanes||[])print(laneReviewLine(row))
           if(status.waiting)print('대기 이유 · '+waitingTextOf(job,status.waiting,at))
@@ -723,7 +787,9 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     }
 
     if(command==='ask'){
+      const client=resolveClient(args.client,env)
       const body={prompt,session,projectId:state.projectId,requestId:randomUUID(),source:'orca',
+        client:{app:client.app||'',agent:client.agent||''},
         ...(mode==='Chat'?{chat:true}:{mode}),
         ...(mode==='Talk'?{talkStyle:args['talk-style']??'opinions',talkLevel:args['talk-level']??'auto'}:{})}
       if(args.continue){

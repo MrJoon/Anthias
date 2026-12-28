@@ -32,6 +32,7 @@
 - **Settings → Display and installation → Language** on the web offers **Automatic (PC/browser language)**, **English** and **한국어**. The **EN / KO** button still works.
 - The desktop app can turn on remote web access each time it starts. This is off by default. Turn it on in the setup window or the menu.
 - Errors from the Cloudflare tunnel are now translated in the English interface.
+- Bridge requests now record which tool sent them. The conversation badge, task details, `sessions` and `status` show labels such as `Orca · Claude Code` or `Cursor · Cursor Agent`. `--client` and `ANTHIAS_CLIENT` override detection. Older tasks still show **Orca sync**.
 
 - Release builds check Windows ZIP extraction, the desktop window, bundled Node.js and both server listeners before drafting a release. The draft includes SHA-256 checksums for the downloads.
 

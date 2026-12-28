@@ -23,9 +23,18 @@ For developers and automation. Other AI coding tools such as Claude Code or Code
 | `node bridge.mjs apply <task ID> [--accept-unmet]` | Apply a change you have read. It does not commit. Add `--accept-unmet` when you have checked the open review items yourself. |
 | `node bridge.mjs grade <task ID> --result pass\|fail` | Record a result you checked outside Anthias, so routing learns from it. Add `--note "text"` for a reason. |
 | `node bridge.mjs pull` · `sync` | Read session memory, or record work done in another tool. |
+| `node bridge.mjs ask --client "Cursor/Cursor Agent" "request"` | Label which tool sent the request. See [Which tool sent it](#which-tool-sent-it). |
 | `node bridge.mjs restart [--wait minutes] [--now] [--cancel]` | Restart the server once the tasks in progress finish, and wait until it is back. [Details](#restart-the-server-safely) |
 
 Separate AI names with commas, as in `--ignore-reserve Codex,Grok "request"`. Upper and lower case are treated the same. The next argument is read as names only if it is a list made up entirely of AI names; otherwise it is taken as the request. If the request itself is just an AI name, attach the names with `=`, as in `--ignore-reserve=Codex "request"`, or put `--` before the request. If a name is not available, no task is created and the available names are listed.
+
+## Which tool sent it
+
+`ask` and `sync` record two short labels: the app (`Orca`, `Cursor`, `VS Code`, `JetBrains`, `Warp` or `Terminal`) and the agent (`Claude Code`, `Codex`, `Cursor Agent`, `Gemini CLI`, or empty). The bridge reads only those labels from the environment. It never sends tokens, paths or IDs.
+
+The conversation badge and task details show `Orca · Claude Code`, `Cursor · Cursor Agent` or `Terminal · Codex`. Older tasks without a client label still show **Orca sync**. `node bridge.mjs sessions` and `status` print the same label.
+
+To set the labels yourself, add `--client "<app>[/<agent>]"` or set `ANTHIAS_CLIENT`. The flag wins over the environment variable, and both win over automatic detection.
 
 `grade` finds a task in any project by its ID and works only on the host computer. The task must be finished and have a completed development step. Grading again replaces the earlier grade, and continuing the same task with new work clears it. AI tools started by Anthias cannot grade tasks through the bridge.
 

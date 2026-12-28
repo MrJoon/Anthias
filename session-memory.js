@@ -4,7 +4,7 @@ import {homedir} from 'node:os'
 import {followUp} from './public/planner.js'
 
 // Rolling memory and completed topic summaries share the same project/session scope.
-const LIMIT={goal:240,firstGoal:180,summary:900,manual:900,item:240,decisions:12,openIssues:8,turns:24,prompt:320,reply:700,session:60,source:24,agent:40,mode:40,segments:8,segmentSummary:600,attachments:10,attachment:80,attachmentLine:160}
+const LIMIT={goal:240,firstGoal:180,summary:900,manual:900,item:240,decisions:12,openIssues:8,turns:24,prompt:320,reply:700,session:60,source:24,agent:40,mode:40,client:32,segments:8,segmentSummary:600,attachments:10,attachment:80,attachmentLine:160}
 const RECENT_TURNS=3
 const MIN_KEYWORDS=2, MAX_KEYWORDS=16, NEW_TOPIC_MAX_OVERLAP=0.1, CONTINUE_MIN_OVERLAP=0.6
 const BUDGET={
@@ -73,6 +73,13 @@ const attachmentNames=list=>{
   const names=(Array.isArray(list)?list:[]).filter(isText).slice(0,LIMIT.attachments).map(name=>clip(name,LIMIT.attachment)).filter(Boolean)
   return names.length?{attachments:names}:{}
 }
+const CLIENT_LABEL=/^[\w .+-]*$/
+function cleanClient(raw){
+  if(!raw||typeof raw!=='object')return null
+  const take=value=>isText(value)&&value.length<=LIMIT.client&&CLIENT_LABEL.test(value)?value:''
+  const app=take(raw.app),agent=take(raw.agent)
+  return app||agent?{app,agent}:null
+}
 
 function cleanEntry(raw){
   if(!raw||typeof raw!=='object'||!isText(raw.projectId)||!isText(raw.session))return null
@@ -82,10 +89,11 @@ function cleanEntry(raw){
   if(isText(raw.manualSummary)&&raw.manualSummary.trim())entry.manualSummary=clip(raw.manualSummary,LIMIT.manual)
   entry.decisions=cleanItems(raw.decisions,LIMIT.decisions)
   entry.openIssues=cleanItems(raw.openIssues,LIMIT.openIssues)
-  entry.turns=(Array.isArray(raw.turns)?raw.turns:[]).filter(t=>t&&typeof t==='object').slice(-LIMIT.turns).map(t=>({
-    at:Number.isFinite(t.at)?t.at:0,source:clip(t.source,LIMIT.source),prompt:clip(t.prompt,LIMIT.prompt),reply:clip(t.reply,LIMIT.reply),
-    agents:(Array.isArray(t.agents)?t.agents:[]).filter(isText).slice(0,6).map(a=>clip(agentLabel(a),LIMIT.agent)),mode:clip(t.mode,LIMIT.mode),...attachmentNames(t.attachments)
-  }))
+  entry.turns=(Array.isArray(raw.turns)?raw.turns:[]).filter(t=>t&&typeof t==='object').slice(-LIMIT.turns).map(t=>{
+    const client=cleanClient(t.client)
+    return {at:Number.isFinite(t.at)?t.at:0,source:clip(t.source,LIMIT.source),prompt:clip(t.prompt,LIMIT.prompt),reply:clip(t.reply,LIMIT.reply),
+      agents:(Array.isArray(t.agents)?t.agents:[]).filter(isText).slice(0,6).map(a=>clip(agentLabel(a),LIMIT.agent)),mode:clip(t.mode,LIMIT.mode),...attachmentNames(t.attachments),...(client?{client}:{})}
+  })
   entry.totalTurns=Number.isSafeInteger(raw.totalTurns)&&raw.totalTurns>=entry.turns.length?raw.totalTurns:entry.turns.length
   if(Array.isArray(raw.segments)){
     for(const segment of raw.segments.slice(-LIMIT.segments)){
@@ -252,7 +260,7 @@ export function createSessionMemory(filePath){
     return out
   }
 
-  function recordTurn({projectId,session=DEFAULT_SESSION,remote=false,source='web',prompt='',reply='',agents=[],mode='',attachments=[],decisions=[],openIssues=[],resolved=[],goal=''}={}){
+  function recordTurn({projectId,session=DEFAULT_SESSION,remote=false,source='web',prompt='',reply='',agents=[],mode='',attachments=[],decisions=[],openIssues=[],resolved=[],goal='',client}={}){
     const {pid,name,key}=locate(projectId,session,remote)
     const entry=entries.get(key)||blank(pid,name,!!remote)
     if(isText(prompt)&&decideContext(entry,prompt,mode)==='new-topic')archiveTopic(entry)
@@ -271,8 +279,9 @@ export function createSessionMemory(filePath){
     if(isText(goal)&&goal.trim())entry.goal=clip(goal,LIMIT.goal)
     else if(!entry.goal&&isText(prompt)&&prompt.trim())entry.goal=clip(prompt,LIMIT.firstGoal)
     if((isText(prompt)&&prompt.trim())||(isText(reply)&&reply.trim())){
+      const stored=cleanClient(client)
       entry.turns.push({at,source:src,prompt:clip(prompt,LIMIT.prompt),reply:clip(reply,LIMIT.reply),
-        agents:[...new Set((Array.isArray(agents)?agents:[]).filter(a=>isText(a)&&a.trim()).map(agentLabel))].slice(0,6).map(a=>clip(a,LIMIT.agent)),mode:clip(mode,LIMIT.mode),...attachmentNames(attachments)})
+        agents:[...new Set((Array.isArray(agents)?agents:[]).filter(a=>isText(a)&&a.trim()).map(agentLabel))].slice(0,6).map(a=>clip(a,LIMIT.agent)),mode:clip(mode,LIMIT.mode),...attachmentNames(attachments),...(stored?{client:stored}:{})})
       entry.turns=entry.turns.slice(-LIMIT.turns)
       entry.totalTurns=(entry.totalTurns||0)+1
     }
