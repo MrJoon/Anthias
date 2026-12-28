@@ -132,7 +132,7 @@ At the top of **Settings → AI tools**, choose a **Work depth** preset. **Stand
 | Automatic fixes after unmet findings | Risky tasks only (1) | 1 | Up to 2 (same reviewer re-checks) |
 | Automatic fix after failing tests (when requested) | Once | Once | Up to 2 |
 | Multi-LLM Discuss participants | Up to 2 | Up to 4 | Up to 4 |
-| Talk max rounds | 2 | 3 | 4 |
+| Talk max rounds | 3 | 5 | 5 |
 | Routing strategy | `economy` | `balanced` | `quality` |
 
 The preview, dashboard and task details show **difficulty**. Short typo and wording fixes are easy. Development requests naming two or more distinct files are at least normal. Test files and duplicate paths do not count. Hard tasks include money and rounding, path normalization and traversal, query and CSV parsing, encoding, dates and time zones, concurrency and reentrancy, and event listener cleanup. For example, Standard reviews a rounding change in `price.js` and `cart.js`, but skips review for `price.js` and `price.test.js`. Risky tasks such as authentication, payments, security and migrations get reviewed at any file count.
@@ -352,8 +352,18 @@ An open discussion (`opinions`) can finish after the first round.
    - **If you add a message during the check**, Anthias discards the verdict and includes your message in round 2.
    - **If the check hits a usage limit**, the AI running it drops out. The discussion continues with at least two remaining AIs. With fewer, it ends as **Needs review** without a summary. If the check fails for any other reason, nobody drops out and round 2 begins.
 3. **Round 2 and later (sequential replies)** — Participants speak one by one after reading every earlier statement (long transcripts are shortened with mid-text excerpts so the prompt stays bounded). Each turn ends with `[동의]` (agrees) or `[이견]` (disagrees), displayed as a badge. Only an objection that could change the conclusion warrants `[이견]`. An AI that accepts the conclusion so far marks `[동의]` even if wording or details differ or it has something to add. Missing or conflicting tags never count as agreement.
-4. **Early stop and max rounds by Work depth** — From round 2 on, if every speaker in a round marks `[동의]` (and you [added nothing](#adding-to-a-running-talk-and-stopping-it) in that round), the discussion stops early and moves straight to the summary. Otherwise it runs up to the [Work depth](#work-depth) cap: **Lean 2 rounds**, **Standard 3 rounds**, **Thorough 4 rounds** (**Custom 3 rounds**). This cap is separate from Multi-LLM Discuss's participant limit.
+4. **Early stop and max rounds by Work depth** — From round 2 on, if every speaker in a round marks `[동의]` (and you [added nothing](#adding-to-a-running-talk-and-stopping-it) in that round), the discussion stops early and moves straight to the summary. Otherwise it runs up to the [Work depth](#work-depth) cap: **Lean 3 rounds**, **Standard 5 rounds**, **Thorough 5 rounds** (**Custom 5 rounds**). This cap is separate from Multi-LLM Discuss's participant limit.
 5. **Consensus summary** — Only a Talk that reaches round 2 needs a separate summary call after the debate. In either case, the summary has three sections, `## 합의` (consensus), `## 남은 이견` (remaining disagreements) and `## 각자 최종 입장` (each AI's final position). If the separate summary call fails, the Talk ends as **Needs review** with the statements kept. Anthias does not retry with another AI.
+
+#### Extending a Talk
+
+When an open discussion reaches its limit and at least one speaker in the last round did not mark `[동의]`, choose **Extend Talk** in the conversation or task details. The completion alert also mentions the option.
+
+The new task keeps the conversation, final-round participants, level and individual model and effort choices. Anthias masks recognized credentials and home paths in the earlier statements, including yours, before passing them to the AIs. The discussion continues from the next round. A Talk ending in round 5 can continue through rounds 6–8. Unanimous agreement ends the debate early, followed by a summary. An extension lasts at most three rounds, even if you add messages. If Anthias has already removed the attachments, it continues without them and adds a note to the task.
+
+Each result can be extended once. A new result with unresolved disagreement can be extended again. Remote requests follow the same permissions and approval process as starting a Talk.
+
+Run `node bridge.mjs talk-extend <jobId>` or send `{"jobId":"<jobId>"}` to `POST /talk/extend`. An ineligible or already extended task returns 409. Send the same body to `POST /talk/preview` to check participants and quota. An extension skips the agreement check, so the estimate allows four calls per AI for three rounds and a summary.
 
 #### Adding to a running Talk and stopping it
 
@@ -361,8 +371,8 @@ While an open discussion runs, the message box of that conversation reads **Add 
 
 - **When it is read** — An AI that is already speaking does not see it. AIs read it **from the next turn on**. A message during round 1 skips the agreement check. A message during the check overrides its verdict. In either case the AIs read your message at the start of round 2. Several messages are all added in the order you sent them.
 - **How AIs read it** — Unlike the statements of other AIs, it is passed on as your words following the request, and the AIs are told to follow the later message when it differs from the request or an earlier one. Long messages are shortened in the middle, like the AIs' statements.
-- **Extra round** — A round that took in your message does not end early even if everyone marks `[동의]`; one more round follows. If you speak in the last round, one round is added. This happens once per Talk, so the total number of rounds can reach **3 in Lean, 4 in Standard, 5 in Thorough or 4 in Custom**. A message sent during the added round goes to the remaining turns and the consensus summary without adding another round.
-- **Calls** — An added round also adds one call per AI. The number of calls returned by `POST /talk/preview` and the [quota needed to take part](#quota-needed-to-take-part) do not count it in advance. Quota reserves and budgets still apply to calls in the added round.
+- **Extra round** — A round that took in your message does not end early even if everyone marks `[동의]`; one more round follows. If you speak in the last round of the initial Talk, one round is added. This happens once per Talk, so the total number of rounds can reach **4 in Lean, 6 in Standard, 6 in Thorough or 6 in Custom**. A message sent during the added round or the final round of an extension goes to the remaining speakers and the consensus summary without adding another round.
+- **Calls** — An added round also adds one call per AI. The number of calls returned by `POST /talk/preview` and the [quota needed to take part](#quota-needed-to-take-part) include no separate allowance for a possible extra round. Quota reserves and budgets still apply to calls in the added round.
 - **On screen** — Your message appears exactly as typed in a **You** bubble on the right. It is marked **Added at the next turn** while it waits, and **Not added to the Talk** if the Talk ends before it is read.
 - **When you cannot add** — A message can have up to 1,500 characters. A queued Talk, one whose consensus summary has started, one that has ended or been stopped, and an adversarial review take none. If sending fails, your text stays in the box with the reason. Files cannot be added to a running Talk: with files attached, nothing is sent, you see why, and the text and files stay. Remove the files, or send them after the Talk ends.
 
@@ -430,10 +440,12 @@ Only AIs with enough quota join an open-discussion Talk (`opinions`). Anthias ch
 - **Quota left** — The balance after subtracting the [estimated use](#running-several-conversations-at-once) of other running and queued jobs.
 - **Time-scaled reserve** — The same value as “reserve now” under [Quota reserves](#quota-reserves). If the reserve is set to 0 or ignored with `--ignore-reserve`, this part is 0, but the estimated use is still checked.
 - **Estimated use of this Talk** — The per-call P75 × the expected number of calls × a level factor. With fewer than three records for a window, a call counts as 2 percentage points (pp) for five hours and 1 for weekly and plan. The level factor is 1.5 for `deep`, 0.7 for `light` and 1 for the others.
-- **Estimated calls per AI** — The pre-start estimate allows for the maximum rounds plus one agreement check and one consensus summary (`rounds + 2`). That gives **Lean 4**, **Standard 5**, **Thorough 6** and **Custom 5**. If the AIs agree in round 1, Anthias calls the AI writing the summary twice in total and each other AI once. The estimate excludes the [extra round your message can add](#adding-to-a-running-talk-and-stopping-it).
+- **Estimated calls per AI** — Preview and startup use up to the last 20 completed open discussions in this project, excluding extensions. For each Talk, Anthias counts each AI’s statements, agreement checks and summaries, then takes the highest count. A check that also writes the summary counts once. Anthias averages those maxima, rounds up and limits the result to 2 through `rounds + 2` calls. With fewer than five records, it uses the maximum of **5 in Lean** or **7 in Standard, Thorough and Custom**. Extensions always use 4 calls.
 - **Unknown balance** — If no window is known, an AI with a reserve is left out and an AI whose reserve is 0 takes part.
 
-For example, with a reserve of 10% now and fewer than three records, a **Standard** open discussion (up to 5 calls) needs 20% left in the five-hour window (10 pp estimated). At `deep` it needs 25% (15 pp) and at `light` it needs 17% (7 pp). **Lean** (up to 4 calls) needs 18% (8 pp) at the default level.
+For example, if the highest counts are 2, 2, 2, 3 and 4, the average of 2.6 rounds up to 3 calls per AI.
+
+With a current reserve of 10%, fewer than five completed open discussions and fewer than three usage records for the window, a **Standard** open discussion (up to 7 calls) needs 24% left in the five-hour window (14 pp estimated). At `deep` it needs 31% (21 pp) and at `light` it needs 19.8% (9.8 pp). **Lean** (up to 5 calls) needs 20% (10 pp) at the default level.
 
 The participants line above the message box, the `/검토` pre-start dialog, task details and `bridge.mjs status` show who was left out and why. `status` prints the line in Korean.
 
@@ -1028,6 +1040,7 @@ A [Talk](#talk) follows the same device permissions as any other task. They appl
 | Guests, view-only keys, view-only webhook sign-ins | No | No | No | Yes |
 
 - **Starting** — Devices that can request tasks see the **Talk** button and can use `/토의`, `/검토` and `ask --mode Talk` in a terminal. If approval is needed, the start button reads **Send approval request**, and who can take part is checked again after the approval. As with other tasks, only devices whose requests run right away can attach files. AIs excluded from remote work stay out of remote Talks too. View-only devices have no button, and a direct request is refused with a 403.
+- **Extend Talk** — Devices that can start a Talk can request an extension under the same approval rules. Read-only devices receive 403.
 - **Adding to a Talk** — Collaborators and other requesters can [add only to open discussions](#adding-to-a-running-talk-and-stopping-it) requested by the [same owner](#who-owns-a-remote-task). With a shared temporary key, it must also be the browser that sent the request. A message is refused with a 409 before approval and with a 403 for someone else's Talk.
 - **Stopping** — As with other tasks, only the host computer and owner devices can stop a Talk. Other devices have no **Stop the Talk** button, and a direct request is refused with a 403.
 - **Reading** — Any device that can see task results also sees the speech bubbles, **Agrees** / **Disagrees** badges, messages added by users and the consensus summary. This includes Talks started on the host computer and Talks from before the update, as long as they are in the recent task list. Do not hold a Talk on a topic outsiders must not see in a project for which you have handed out view-only or guest keys. Which task an adversarial review looked at (`talkTarget`) is not sent.

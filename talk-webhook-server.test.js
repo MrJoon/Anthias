@@ -77,7 +77,8 @@ async function server(t){
   case "$last" in
     *"## 각자 최종 입장"*) stage=synth;;
     *"지금은 2라운드"*) stage=r2;;
-    *"지금은 3라운드"*) stage=r3;;
+    *"지금은 3라운드"*) stage=r3; [ -f "${home}/${name}.dissent" ] && stage=r2;;
+    *"지금은 4라운드"*|*"지금은 5라운드"*) stage=r2;;
     *"독립적으로 의견을 내는 토의입니다"*) stage=r1;;
   esac
   touch "${home}/${name}.$stage.started"
@@ -125,7 +126,7 @@ esac
     assert.fail(label)
   }
   await until(async()=>(await request('/state')).available.length===2,'서버 준비 실패')
-  // Codex speaks before Grok, for up to three rounds.
+  // Codex speaks before Grok. Both agree in round 3.
   await request('/routing',{auto:true,fallback:true,excluded:[],remoteExcluded:[],queueExcluded:[],strategy:'custom',crossReview:false,weights:{Codex:5,Grok:4,Claude:3,Gemini:2}})
   await request('/slack',{action:'save',url:HOOK,alerts:false,mode:'off',language:'ko'})
   const settle=id=>until(async()=>{
@@ -239,4 +240,16 @@ test('웹훅이 실패하거나 응답하지 않아도 토의는 기다리지 �
   await s.webhook('ok')
   await s.work({session:'복구'})
   assert.deepEqual(await s.sent(4),[...ROUNDS,DONE])
+})
+
+test('마지막 발언에 이견이 남으면 완료 웹훅에 연장 안내를 언어별로 보낸다',unix,async t=>{
+  const s=await server(t)
+  s.touch('codex.dissent')
+  for(const [language,line] of [['ko','이견이 남아 연장 논의를 할 수 있습니다.'],['en','Disagreements remain. You can extend the Talk.']]){
+    await s.notify({language,events:{...EVENTS,'talk-round':false}})
+    const job=await s.work({session:language})
+    assert.equal(job.extendable,true)
+    const [message]=await s.sent(1)
+    assert.equal(message.split('\n').at(-1),line)
+  }
 })

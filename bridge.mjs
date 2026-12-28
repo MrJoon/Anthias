@@ -35,6 +35,7 @@ const USAGE=`사용법: node bridge.mjs <명령> [옵션]
          바로 뒤 인수가 AI 이름(${AI_NAMES.join(', ')})만 쉼표로 이은 목록일 때만 이름으로 읽고, 아니면 요청 내용으로 봅니다.
          --ignore-reserve=이름,... 형식은 항상 이름으로 읽습니다. 요청이 AI 이름으로 시작하면 이 형식이나 -- 로 구분하세요.
          --reserve-on-limit: AI 사용량이 소진되었을 때 거절 대신 리셋 시각에 자동 실행되도록 예약합니다.
+  talk-extend <작업 ID> [--json]   이견이 남은 토의를 이어서 시작하기
   sessions           대화의 상태와 최근 작업 ID 보기
   status <작업 ID>   담당 AI, 단계, 대기 이유, 빠진 AI와 해결 방법, 미충족 수, 중단 원인과 다음 행동 보기
   wait   <작업 ID> [--timeout <초>] [--json]   작업이 끝날 때까지 기다리기
@@ -376,7 +377,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   const [command,...rest]=args._
   if(!command||args.help)return command||args.help?(print(USAGE),0):fail(USAGE,2)
 
-  if(worker&&['ask','apply','open'].includes(command))return fail('Anthias가 실행한 작업 안에서는 새 작업을 맡기거나 반영할 수 없습니다. 직접 처리하세요.',2)
+  if(worker&&['ask','talk-extend','apply','open'].includes(command))return fail('Anthias가 실행한 작업 안에서는 새 작업을 맡기거나 반영할 수 없습니다. 직접 처리하세요.',2)
   if(worker&&command==='restart')return fail('Anthias가 실행한 작업 안에서는 서버를 재시작할 수 없습니다. 작업이 끝난 뒤 직접 실행하세요.',2)
   if(worker&&command==='grade')return fail('Anthias가 실행한 작업은 결과를 직접 채점할 수 없습니다.',2)
   if(worker&&command==='cancel')return fail('Anthias가 실행한 작업 안에서는 대기 작업을 취소할 수 없습니다. 직접 처리하세요.',2)
@@ -542,7 +543,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
   if(!session||session.length>60)return fail('세션 이름은 1~60자여야 합니다.',2)
   const memoryPath='/sessions/memory?session='+encodeURIComponent(session)
 
-  const idCommand=['diff','apply','status','wait','cancel','grade'].includes(command)
+  const idCommand=['diff','apply','status','wait','cancel','grade','talk-extend'].includes(command)
   const timeout=args.timeout===undefined?180:Number(args.timeout)
   if(idCommand&&!JOB_ID.test(rest[0]||''))return fail('작업 ID가 필요합니다.\n'+USAGE,2)
   if(args.lane!==undefined&&(command!=='diff'||!/^[1-9]\d{0,2}$/.test(args.lane)))return fail('--lane은 diff에서 1 이상의 레인 번호와 함께 사용하세요.',2)
@@ -561,7 +562,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
     if(!isLoopback)return fail('grade는 이 PC의 로컬 주소에서만 사용할 수 있습니다.',2)
     if(!['pass','fail'].includes(args.result))return fail('--result는 pass 또는 fail이어야 합니다.',2)
   }
-  if(!['pull','sync','diff','apply','status','wait','cancel','grade','sessions','ask','memory','open','restart'].includes(command))return fail('알 수 없는 명령: '+command+'\n'+USAGE,2)
+  if(!['pull','sync','diff','apply','status','wait','cancel','grade','talk-extend','sessions','ask','memory','open','restart'].includes(command))return fail('알 수 없는 명령: '+command+'\n'+USAGE,2)
   const prompt=rest.join(' ').trim()
   const mode=args.mode||(args.continue?'Auto':'Discuss')
   if(command==='ask'&&!MODES.includes(mode))return fail('--mode는 '+MODES.join('|')+' 중 하나여야 합니다.',2)
@@ -636,6 +637,12 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
 
     if(idCommand){
       const id=rest[0]
+      if(command==='talk-extend'){
+        const created=await request('/talk/extend',{jobId:id})
+        if(args.json)print(JSON.stringify(created))
+        else print('연장 논의 · '+created.id+' · '+created.status)
+        return 0
+      }
       if(command==='grade'){
         // The server looks through every project. An explicit --project must still match the task.
         if(args.project!==undefined)await findJob(id,state)

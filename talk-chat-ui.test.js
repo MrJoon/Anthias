@@ -16,7 +16,7 @@ const HTML=readFileSync('public/index.html','utf8')
 const HANGUL=/[가-힣]/
 let bootSeq=0
 const translateFor=(lang,text)=>lang==='en'?translate(text):text
-const PREVIEW={participants:['Codex','Claude'],excluded:[],calls:5,maxRounds:3,target:null}
+const PREVIEW={participants:['Codex','Claude'],excluded:[],calls:7,maxRounds:5,target:null}
 
 async function page(t,{jobs=[],lang='ko',preview=()=>PREVIEW,onJob=()=>Response.json({id:'new',status:'실행 중'},{status:202}),onUpload,onState,stored={},viewport,...extra}={}){
   const {window}=new JSDOM(HTML,{url:'http://localhost:4317/'})
@@ -49,7 +49,7 @@ async function page(t,{jobs=[],lang='ko',preview=()=>PREVIEW,onJob=()=>Response.
         const answer=await preview(body)
         return answer instanceof Response?answer:Response.json(answer)
       }
-      if(url==='/jobs'){sent.push(body);return onJob(body,state)}
+      if(url==='/jobs'||url==='/talk/extend'){sent.push(body);return onJob(body,state)}
       if(url==='/control'){controls.push(body);return new Response('',{status:202})}
       if(url==='/upload'&&!body.discard)return onUpload?onUpload(body):Response.json({id:'file-'+(++uploads),name:body.name,size:5},{status:201})
       return Response.json({})
@@ -707,7 +707,9 @@ test('원격 기기도 다른 요청처럼 토의를 시작하고 조회 전용�
     await ui.until(()=>ui.sent.length)
   })
   for(const [label,extra] of [['조회 전용',{grant:null}],['원격 요청 차단',{grant:{direct:true},requestsBlocked:true}]])await t.test(label,async t=>{
-    const ui=await page(t,{remote:true,...extra,stored:{'anthias.talk.v1':'{"[\\"p1\\",\\"기본\\"]":{"on":true,"level":"auto"}}'}})
+    const jobs=[talk([turn('Codex',{talkPart:SYNTHESIS})],{extendable:true})]
+    const ui=await page(t,{remote:true,...extra,jobs,stored:{'anthias.talk.v1':'{"[\\"p1\\",\\"기본\\"]":{"on":true,"level":"auto"}}'}})
+    assert.equal(ui.el('.talk-extend'),null)
     assert.deepEqual([ui.el('#talkStart').hidden,ui.el('#talkLevelPick').hidden,ui.el('#talkInfo').hidden],[true,true,true])
     ui.send('/토의 이름')
     await delay(30)
@@ -914,3 +916,17 @@ test('토의 화면이 쓰는 문구에는 모두 영어 번역이 있다',()=>{
   // The commands themselves are Korean in every language.
   for(const text of texts)if(text!=='기본')assert.doesNotMatch(translate(text).replace(/\/(토의|검토)/g,''),HANGUL,text)
 })
+
+for(const [lang,label] of [['ko','연장 논의'],['en','Extend Talk']]){
+  test('대화와 작업 상세에서 연장 가능한 완료 토의만 버튼을 표시하고 원본 ID를 보낸다 · '+lang,async t=>{
+    const steps=[turn('Codex',{round:5,stance:'disagree'}),turn('Grok',{talkPart:SYNTHESIS})]
+    const job=talk(steps,{extendable:true})
+    const ui=await page(t,{lang,jobs:[job,talk(steps,{id:'t2',date:101,extendable:false}),talk(steps,{id:'t3',date:102,status:'검토 필요',extendable:true})],
+      onJob:()=>{job.extendable=false;return Response.json({id:'new',status:'실행 중'},{status:202})}})
+    assert.deepEqual(ui.all('#messages .talk-extend'),[label])
+    assert.deepEqual(ui.all('#jobs .talk-extend'),[label])
+    ui.el(lang==='ko'?'#messages .talk-extend':'#jobs .talk-extend').click()
+    await ui.until(()=>!ui.el('.talk-extend'),'연장 버튼 숨김')
+    assert.deepEqual(ui.sent,[{jobId:job.id}])
+  })
+}

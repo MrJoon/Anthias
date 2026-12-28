@@ -195,7 +195,7 @@ test('긴 글 두 개를 붙여넣고 취업이라고만 보내도 모든 AI가 
 
   const calls=s.prompts()
   assert.deepEqual([...new Set(calls.map(call=>call.name))].sort(),['codex','grok'])
-  assert.equal(calls.length,7)
+  assert.equal(calls.length,11)
   for(const {name,prompt} of calls){
     assert.ok(prompt.includes(first)&&prompt.includes(second),name)
     assert.ok(prompt.includes('붙여넣은 텍스트.txt')&&prompt.includes('붙여넣은 텍스트 (2).txt'),name)

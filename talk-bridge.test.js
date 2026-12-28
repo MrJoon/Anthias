@@ -12,11 +12,11 @@ const defaultTalkJob={
   ],
 }
 
-async function bridge(args,{job=defaultTalkJob,post,available=['Codex','Grok'],remote=false,sourceDirty}={}){
+async function bridge(args,{job=defaultTalkJob,post,available=['Codex','Grok'],remote=false,sourceDirty,worker=false}={}){
   let out='',err='',postBody
   const requests=[]
   const code=await runBridge(args,{
-    baseUrl:'http://127.0.0.1:4317',apiKey:'',localKey:'',worker:false,
+    baseUrl:'http://127.0.0.1:4317',apiKey:'',localKey:'',worker,
     sleep:async()=>{},stdout:{write:text=>{out+=text}},stderr:{write:text=>{err+=text}},
     fetchImpl:async(url,init={})=>{
       const path=new URL(url).pathname
@@ -24,7 +24,7 @@ async function bridge(args,{job=defaultTalkJob,post,available=['Codex','Grok'],r
       const body=init.body?JSON.parse(init.body):undefined
       requests.push({method,path,body})
       if(path==='/state')return Response.json({projectId:'p',project:'test',available,remote,sourceDirty,jobs:job?[job]:[]})
-      if(path==='/jobs'){
+      if(path==='/jobs'||path==='/talk/extend'){
         postBody=body
         return post?post(body):Response.json({id,status:'실행 중'},{status:202})
       }
@@ -335,4 +335,15 @@ test('참여자가 부족해 409를 받으면 서버의 이유와 critique 안�
     assert.equal(res.out,'')
     assert.equal(res.err,reason+'\n')
   }
+})
+
+test('talk-extend는 원본 ID로 연장을 요청하고 새 작업 ID를 출력한다',async()=>{
+  const result=await bridge(['talk-extend',id,'--json'],{post:()=>Response.json({id:'next',status:'실행 중'},{status:202})})
+  assert.equal(result.code,0)
+  assert.deepEqual(result.requests.at(-1),{method:'POST',path:'/talk/extend',body:{jobId:id}})
+  assert.equal(JSON.parse(result.out).id,'next')
+  assert.equal((await bridge(['talk-extend'])).code,2)
+  const worker=await bridge(['talk-extend',id],{worker:true})
+  assert.equal(worker.code,2)
+  assert.deepEqual(worker.requests,[])
 })

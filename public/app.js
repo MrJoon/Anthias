@@ -1358,7 +1358,7 @@ function draw(data){
       cancel.className='light'
       cancel.onclick=()=>post('/queue/cancel',{id:j.id})
     }
-    const final=renderAnswer(card,j)
+    const final=renderAnswer(card,j,canSubmit?extendTalk:undefined)
     renderHeld(card,j,{canRerun:canSubmit,disabled:isRerunBlocked(data,j),onRerun:rerunWithoutReserve})
     renderReaction(card,j,data.jobs,{canCorrect:canCorrectReaction(data,j),onCorrect:correctReaction})
     const verdicts=renderVerdicts(card,j)
@@ -1738,7 +1738,7 @@ async function refreshState(){
       for(const mount of [mountConductor,mountAttachments,mountNotifications,mountDevUI]){
         try{mount(data)}catch(error){console.error(error)}
       }
-      try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction,startTalk,controlTalk)}catch(error){console.error(error)}
+      try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction,startTalk,controlTalk,extendTalk)}catch(error){console.error(error)}
       mountManagement(data,headers,refresh,post,selectView)
       mountStation(data,post,refresh)
       mountHub(data,refresh)
@@ -1925,6 +1925,10 @@ function controlTalk(payload,{accepted,refused}){
   // post() drops a request made while another one is on its way.
   if(sending)return refused({reason:'다른 요청을 처리하고 있습니다. 잠시 후 다시 시도하세요.'})
   return post('/control',payload,refused,false,{accepted(){accepted();preview()}})
+}
+function extendTalk(jobId){
+  if(!canSubmitJobs(context)||sending)return
+  return post('/talk/extend',{jobId},answer=>showErrorToast(uiLabel(answer.reason||'연장 논의를 시작하지 못했습니다.')))
 }
 function correctReaction(job,kind){
   if(!context||!job?.id||!canCorrectReaction(context,job))return false

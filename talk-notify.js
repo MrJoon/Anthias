@@ -125,5 +125,5 @@ export function talkDoneSummary(job,language='ko'){
     .map(line=>limit(cleanReason(line),100)).filter(line=>line&&!/\[비공개\]|\[제외\]/.test(line))
   const open=disagreements(closing?.text||'')
   const header=copy.done+' · '+(open.settled?copy.details(open.count):copy.remaining(open.count))
-  return [header,...(agreed.length?agreed:[copy.noConsensus])].join('\n')
+  return [header,...(agreed.length?agreed:[copy.noConsensus]),...(job.extendable?[copy.extend]:[])].join('\n')
 }

@@ -10,7 +10,7 @@ export const DEPTH_PRESETS = Object.freeze({
     strategy: 'economy',
     fixPasses: 'risky',
     discussMax: 2,
-    talkRounds: 2
+    talkRounds: 3
   }),
   standard: Object.freeze({
     crossReview: false,
@@ -18,7 +18,7 @@ export const DEPTH_PRESETS = Object.freeze({
     strategy: 'balanced',
     fixPasses: 1,
     discussMax: 4,
-    talkRounds: 3
+    talkRounds: 5
   }),
   thorough: Object.freeze({
     crossReview: true,
@@ -26,7 +26,7 @@ export const DEPTH_PRESETS = Object.freeze({
     strategy: 'quality',
     fixPasses: 2,
     discussMax: 4,
-    talkRounds: 4
+    talkRounds: 5
   })
 })
 
@@ -34,20 +34,20 @@ export const DEPTH_LABELS = Object.freeze({
   lean: Object.freeze({
     ko: '절약',
     en: 'Lean',
-    descKo: '모델과 추론 강도를 한 단계 낮추고 위험한 작업만 검토합니다',
-    descEn: 'Lowers the model tier and effort by one step and reviews only risky tasks'
+    descKo: '모델과 추론 강도를 한 단계 낮추고 위험한 작업만 검토합니다. 토의는 최대 3라운드입니다.',
+    descEn: 'Lowers the model tier and effort by one step and reviews only risky tasks. Talk runs for up to 3 rounds.'
   }),
   standard: Object.freeze({
     ko: '표준',
     en: 'Standard',
-    descKo: '난이도에 맞춰 배정하고 위험한 작업과 여러 파일에 걸친 어려운 작업을 검토합니다',
-    descEn: 'Matches the model and effort to difficulty and reviews risky tasks and hard tasks spanning multiple files'
+    descKo: '난이도에 맞춰 배정하고 위험한 작업과 여러 파일에 걸친 어려운 작업을 검토합니다. 토의는 최대 5라운드입니다.',
+    descEn: 'Matches the model and effort to difficulty and reviews risky tasks and hard tasks spanning multiple files. Talk runs for up to 5 rounds.'
   }),
   thorough: Object.freeze({
     ko: '꼼꼼',
     en: 'Thorough',
-    descKo: '최상위 모델에 맡기고 쉬운 작업 외에는 모두 검토합니다',
-    descEn: 'Uses the top model tier and reviews everything except easy work'
+    descKo: '최상위 모델에 맡기고 쉬운 작업 외에는 모두 검토합니다. 토의는 최대 5라운드입니다.',
+    descEn: 'Uses the top model tier and reviews everything except easy work. Talk runs for up to 5 rounds.'
   }),
   custom: Object.freeze({
     ko: '사용자 정의',

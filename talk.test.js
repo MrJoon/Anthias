@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {basename} from 'node:path'
-import {CHECK,critiquePair,critiqueTarget,CRITIC,isTalk,parseStance,REVISER,runTalk,SOLO_NOTE,SYNTHESIS,talkBlock,talkCalls,talkOptions,talkSeats,talkSummary,TALK_ROLE,targetInfo} from './talk.js'
+import {homedir} from 'node:os'
+import {CHECK,critiquePair,critiqueTarget,CRITIC,isTalk,parseStance,REVISER,runTalk,SOLO_NOTE,SYNTHESIS,talkBlock,talkCalls,talkOptions,talkSeats,talkSummary,talkTranscript,TALK_ROLE,targetInfo} from './talk.js'
 import {efforts,models,plan,rivalModel,talkPlan} from './public/planner.js'
 import {translate} from './public/language.js'
 import {depthBehavior} from './public/depth.js'
@@ -424,7 +425,7 @@ test('한 라운드에서 모두 동의하면 일찍 끝내고 하나라도 이�
 })
 
 test('작업 깊이별 최대 라운드에서 멈추고 어느 쪽으로 끝나도 합의 정리는 한 번만 부른다',async()=>{
-  for(const [depth,max] of [['lean',2],['standard',3],['thorough',4],['custom',3]]){
+  for(const [depth,max] of [['lean',3],['standard',5],['thorough',5],['custom',5]]){
     const maxRounds=depthBehavior(depth).talkRounds
     assert.equal(maxRounds,max)
     const {status,order}=await discuss(['Codex','Grok'],differing,{maxRounds,preferredSynthesizer:'Grok'})
@@ -441,7 +442,7 @@ test('작업 깊이별 최대 라운드에서 멈추고 어느 쪽으로 끝나�
   const [closing]=early.calls.slice(-1)
   assert.match(closing.prompt,/"## 합의", "## 남은 이견", "## 각자 최종 입장"/)
   assert.equal(talkCalls({talkStyle:'critique',rounds:4}),2)
-  assert.equal(talkCalls(),5)
+  assert.equal(talkCalls(),7)
   assert.deepEqual([undefined,0,2,9].map(talkSeats),[4,4,2,4])
 })
 
@@ -621,4 +622,114 @@ test('시작 전 확인에 쓰는 critique 참여자와 대상은 실제 규칙�
   const info=targetInfo(jobs,target)
   assert.deepEqual([info.kind,info.id,info.title.length],['chat','c1',80])
   assert.equal(targetInfo(jobs,undefined),null)
+})
+
+test('마지막 발언의 동의 여부로 연장을 결정하고 이전 발언만 다음 토의에 전달한다',async()=>{
+  const names=['Codex','Grok']
+  const pending=[{id:'user',text:'비용 기준도 봐 주세요'}]
+  const original=await discuss(names,differing,{takeSteers:()=>pending.splice(0)})
+  assert.equal(original.job.extendable,true)
+  assert.equal(original.job.steps.at(-2).round,5)
+  const previous=talkTranscript(original.job)
+  assert.equal(previous.length,11)
+  const next=await discuss(names,differing,{previous},talk({extendOf:'t'}))
+  assert.deepEqual(next.order.map(([round])=>round),[6,6,7,7,8,8,0])
+  assert.equal(next.job.extendable,true)
+  assert.equal(talkCalls(next.job),4)
+  for(const {prompt} of next.calls){
+    assert.match(prompt,/### 1라운드 · Codex/)
+    assert.match(prompt,/### 5라운드 · Grok · 이견/)
+    assert.match(prompt,/<user_message number="1" round="2">\n비용 기준도 봐 주세요/)
+    assert.doesNotMatch(prompt,/아직 갈립니다|## 합의\n정리/)
+  }
+  const early=await discuss(names,agreeing,{previous},talk({extendOf:'t'}))
+  assert.deepEqual(early.order.map(([round])=>round),[6,6,0])
+  assert.equal(early.job.extendable,undefined)
+  const settled=await discuss(names,(name,r)=>r===5?agreeing(name,r):differing(name,r))
+  assert.equal(settled.job.extendable,undefined)
+  const missing=await discuss(names,(name,r)=>r===5&&name==='Codex'?'태그 생략':r===5?agreeing(name,r):differing(name,r))
+  assert.equal(missing.job.extendable,true)
+})
+
+test('연장 논의 중 매 라운드 의견을 보태도 3라운드에서 멈추고 마지막 의견은 합의 정리에 전달한다',async()=>{
+  const names=['Codex','Grok']
+  const previous=talkTranscript((await discuss(names,differing)).job)
+  let said=0
+  const {status,job,order,calls}=await discuss(names,agreeing,{previous,takeSteers:()=>[{id:'s'+ ++said,text:'추가 의견 '+said}]},talk({extendOf:'t'}))
+  assert.equal(status,'완료')
+  assert.deepEqual(order.map(([round])=>round),[6,6,7,7,8,8,0])
+  assert.equal(job.steps.filter(s=>s.role==='user').at(-1).round,8)
+  assert.ok(calls.at(-1).prompt.includes('추가 의견 '+said))
+  assert.equal(job.extendable,undefined)
+})
+
+test('연장에는 빈 답변과 비공개 정보가 빠지고 태그만 있는 발언과 사용자 의견은 남는다',async()=>{
+  const names=['Codex','Grok','Claude']
+  const secret='sk-'+'x'.repeat(24)
+  const pending=[{id:'user',text:'사용자 의견 '+secret}]
+  const original=await discuss(names,(name,round)=>{
+    if(round===5&&name==='Claude')return ' '
+    if(round===5&&name==='Codex')return '[이견]'
+    return differing(name,round)
+  },{takeSteers:()=>pending.splice(0)})
+  const step=original.job.steps.find(s=>s.name==='Grok'&&s.round===5)
+  step.text+=' '+homedir()+' '+secret
+  step.events=[{message:'PRIVATE-EVENT'}]
+  const previous=talkTranscript(original.job)
+  assert.deepEqual(previous.filter(s=>s.round===5).map(s=>s.name),['Codex','Grok'])
+  const next=await discuss(names.slice(0,2),agreeing,{previous},talk({extendOf:'t',prompt:'주제 '+secret}))
+  for(const {prompt} of next.calls){
+    assert.match(prompt,/### 5라운드 · Codex · 이견/)
+    assert.match(prompt,/사용자 의견 \[비공개\]/)
+    assert.match(prompt,/요청\n주제 \[비공개\]/)
+    assert.ok(!prompt.includes(homedir())&&!prompt.includes(secret)&&!prompt.includes('PRIVATE-EVENT'))
+  }
+  assert.ok(step.text.includes(secret))
+})
+
+test('연장 원본 발언이 없으면 새 토의를 시작하지 않는다',async()=>{
+  const result=await discuss(['Codex','Grok'],agreeing,{previous:[]},talk({extendOf:'t'}))
+  assert.equal(result.status,'검토 필요')
+  assert.deepEqual(result.calls,[])
+  assert.equal(result.job.extendable,undefined)
+})
+
+test('연장 마지막 발언 중 도착한 사용자 의견은 정리에 반영하고 이견이 있으면 다시 연장할 수 있다',async()=>{
+  const names=['Codex','Grok']
+  const previous=talkTranscript((await discuss(names,differing)).job)
+  const pending=[]
+  const result=await discuss(names,(name,round)=>{
+    if(round===8&&name==='Grok')pending.push({id:'late',text:'마지막 의견'})
+    return differing(name,round)
+  },{previous,takeSteers:()=>pending.splice(0)},talk({extendOf:'t'}))
+  assert.deepEqual(result.order.map(([round])=>round),[6,6,7,7,8,8,0])
+  assert.match(result.calls.at(-1).prompt,/마지막 의견/)
+  assert.equal(result.job.steps.at(-2).round,8)
+  assert.equal(result.job.extendable,true)
+})
+
+test('예상 호출 수는 같은 프로젝트의 최근 완료 토의별 최다 호출 수를 평균 내어 올림한다',()=>{
+  const step=(name,extra)=>({role:TALK_ROLE,name,status:'완료',...extra})
+  const sample=(finished,count)=>talk({projectId:'p',finished,status:'완료',steps:[
+    step('Grok',{round:1}),step('Codex',{round:1}),
+    ...Array.from({length:count-2},(_,i)=>step('Codex',{round:i+2})),
+    {role:'user',round:2},step('Codex',{talkPart:SYNTHESIS})
+  ]})
+  const jobs=[1,2,3,4].map(date=>sample(date,2))
+  const calls=extra=>talkCalls({jobs,projectId:'p',...extra})
+  jobs.push(...[{projectId:'q'},{status:'중단'},{talkStyle:'critique'},{extendOf:'t'},{steps:[]}].map(extra=>({...sample(5,7),...extra})))
+  assert.equal(calls(),7)
+  assert.equal(calls({rounds:3}),5)
+  const fifth=sample(6,2)
+  fifth.steps.push(step('Codex',{talkPart:CHECK,status:'실패'}))
+  jobs.push(fifth)
+  assert.equal(calls(),3)
+  assert.equal(calls({extendOf:'t'}),4)
+  assert.equal(calls({talkStyle:'critique'}),2)
+  const recent=Array.from({length:20},(_,i)=>sample(i+10,2))
+  assert.equal(calls({jobs:[sample(1,8),...recent]}),2)
+  assert.equal(calls({jobs:recent.map(j=>({...j,steps:j.steps.slice(0,2)}))}),2)
+  const long=recent.map(j=>sample(j.finished,8))
+  assert.equal(calls({jobs:long}),7)
+  assert.equal(calls({jobs:long,rounds:3}),5)
 })

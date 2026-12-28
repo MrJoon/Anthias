@@ -950,6 +950,7 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
   #firstRunGuide .first-run-close{min-height:44px;min-width:44px}
   #firstRunGuide .first-run-steps{grid-template-columns:1fr}
 }
+.talk-extend{margin-top:12px;min-height:44px}
 .talk-log{display:grid;gap:14px;min-width:0}
 .talk-log>p,.talk-who,.talk-final>h3{margin:0}
 .talk-log>.talk-round{display:flex;align-items:center;gap:12px;margin-top:6px;font-size:12px;font-weight:600;color:var(--quiet)}

@@ -199,3 +199,11 @@ test('결론에 이견이 없다고 밝힌 정리는 세부 차이로, 일부만
   const open=closing('## 합의\n- 통일\n\n## 남은 이견\n- 협업 기록 처리\n- 손글씨 이동\n- 일부만 언급한 내용(전원 합의는 아님):\n  - 예외 앱 제한\n  - 회의록 보관\n')
   assert.match(talkDoneSummary(open),/^토의 완료 · 남은 이견 2개/)
 })
+
+test('연장 가능한 토의의 완료 알림에만 언어별 안내를 한 줄 붙인다',()=>{
+  const job=done('## 합의\n짧은 이름')
+  for(const [lang,line] of [['ko','이견이 남아 연장 논의를 할 수 있습니다.'],['en','Disagreements remain. You can extend the Talk.']]){
+    assert.equal(talkDoneSummary({...job,extendable:true},lang),talkDoneSummary(job,lang)+'\n'+line)
+    assert.ok(!talkDoneSummary({...job,status:'중단',extendable:true},lang).includes(line))
+  }
+})

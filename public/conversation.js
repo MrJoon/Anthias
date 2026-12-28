@@ -36,7 +36,7 @@ export function usageLine(job){
   }).join('  /  ')
 }
 const labels={chat:'대화',dash:'대시보드',tools:'프로젝트',prefs:'설정',detail:'실행 상세'}
-let selectView,onRerunHeld,onGuidanceAction,onStartTalk,onTalkControl
+let selectView,onRerunHeld,onGuidanceAction,onStartTalk,onTalkControl,onExtendTalk
 let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false
 const session=j=>j.session||'기본'
 export function threadState(threadJobs,limits,restart){
@@ -854,7 +854,7 @@ function timeline(rows){
     const guidance=normalizeGuidance(j)
     const running=j.steps.filter(s=>s.status==='실행 중').map(s=>s.role?s.name+' · '+tr(s.role):s.name)
     const body=add(reply,'div','prose')
-    const talk=j.mode==='Talk'&&j.status!=='대기열'&&renderTalk(reply,j)
+    const talk=j.mode==='Talk'&&j.status!=='대기열'&&renderTalk(reply,j,canRerun?onExtendTalk:undefined)
     if(j.status==='대기열'){
       const whenNote=j.when&&j.when>Date.now()?(english()?` · Scheduled ${new Date(j.when).toLocaleString('en')}`:` · 예약 ${new Date(j.when).toLocaleString('ko')}`):''
       if(j.waiting==='limit'){
@@ -1783,12 +1783,13 @@ export function renderFirstRunGuide(root,state){
   return true
 }
 
-export function mountConversation(state,changeView,rerun,guidanceAction,startTalk,talkControl){
+export function mountConversation(state,changeView,rerun,guidanceAction,startTalk,talkControl,extendTalk){
   selectView=changeView??selectView
   onRerunHeld=rerun??onRerunHeld
   onGuidanceAction=guidanceAction??onGuidanceAction
   onStartTalk=startTalk??onStartTalk
   onTalkControl=talkControl??onTalkControl
+  onExtendTalk=extendTalk??onExtendTalk
   const switched=data?.projectId!==state.projectId||!$('#messages').children.length
   data=state
   $("#dock").classList.toggle("remote",state.remote)

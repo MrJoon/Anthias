@@ -8,7 +8,7 @@ import {DEPTH_PRESETS} from './public/depth.js'
 import {efforts,models,rivalModel,talkLevels,talkPlan} from './public/planner.js'
 import {quotaWindows} from './public/routing.js'
 import {agents} from './providers/index.js'
-import {clip} from './session-memory.js'
+import {clip,redact} from './session-memory.js'
 import {estimateUsage} from './usage-estimate.js'
 
 // Conversation between several AIs. "opinions" collects independent opinions and has one AI check whether they
@@ -20,6 +20,7 @@ export const TALK_ROLE='토의 의견'
 // What the user says while a discussion runs. Its step has a `speaker` instead of a `name`, as `name` is always an AI.
 export const USER_ROLE='user',USER_SPEAKER='사용자'
 export const isTalk=job=>job?.mode==='Talk'
+export const isTalkOpinions=job=>isTalk(job)&&(job.talkStyle??'opinions')==='opinions'
 
 export const talkStyles=['opinions','critique']
 // Every turn keeps TALK_ROLE, so every rule about Talk turns covers it. `talkPart` names the ones that are
@@ -150,10 +151,33 @@ function parseVerdict(value){
   return {text,agreed}
 }
 
-// The most calls one AI can make in a Talk: one per round and, as the same AI is asked for both, the check after
-// round 1 and the closing summary. A single AI can end up with both turns of a critique. The round a user's message can add is not
-// counted, because nobody knows of it beforehand.
-export const talkCalls=({talkStyle='opinions',rounds=DEPTH_PRESETS.standard.talkRounds}={})=>talkStyle==='critique'?2:rounds+2
+export const EXTENSION_ROUNDS=3
+// Each Talk contributes its busiest participant's call count. A check that becomes the summary is one step.
+export function talkCalls({talkStyle='opinions',rounds=DEPTH_PRESETS.standard.talkRounds,extendOf,jobs=[],projectId}={}){
+  if(talkStyle==='critique')return 2
+  if(extendOf)return EXTENSION_ROUNDS+1
+  const maximum=rounds+2
+  const recent=jobs.filter(job=>isTalkOpinions(job)&&job.projectId===projectId&&job.status==='완료'&&!job.extendOf)
+    .sort((a,b)=>(b.finished??b.date??0)-(a.finished??a.date??0))
+  let total=0,samples=0
+  for(const job of recent){
+    const counts=new Map()
+    for(const step of job.steps??[]){
+      if(step.role!==TALK_ROLE||!step.name)continue
+      if(!Number.isInteger(step.round)&&step.talkPart!==CHECK&&step.talkPart!==SYNTHESIS)continue
+      counts.set(step.name,(counts.get(step.name)??0)+1)
+    }
+    if(!counts.size)continue
+    total+=Math.max(...counts.values())
+    if(++samples===20)break
+  }
+  return samples<5?maximum:Math.max(2,Math.min(maximum,Math.ceil(total/samples)))
+}
+
+// Only the spoken turns carry over. Previous calls and their usage belong to their own jobs.
+const spoke=step=>Boolean(step.stance||String(step.text??'').trim())
+export const talkTranscript=job=>(job.steps||[]).filter(s=>s.status==='완료'&&Number.isInteger(s.round)&&
+  (s.role===USER_ROLE||s.role===TALK_ROLE&&!s.talkPart&&spoke(s)))
 // How many AIs can take part, given the limit of the work depth.
 export const talkSeats=max=>Number.isInteger(max)&&max>0?Math.min(MAX_PARTICIPANTS,max):MAX_PARTICIPANTS
 
@@ -446,11 +470,26 @@ async function runCritique(job,save,pool,say,health,options){
 // options.onRound(round) hears of every round that was played to its end. What was said, by whom and with which
 // stance, the round before it and the user's messages are all in job.steps by then. It is never waited for.
 async function runOpinions(job,save,{names,pausedOut,say,health,options}){
-  const rounds=Number.isInteger(options.maxRounds)&&options.maxRounds>0?options.maxRounds:DEPTH_PRESETS.standard.talkRounds
+  const previous=options.previous||[]
+  const offset=previous.at(-1)?.round??0
+  if(job.extendOf&&!offset){
+    addNote(job,'이전 토의 발언을 찾지 못해 연장할 수 없습니다.')
+    return '검토 필요'
+  }
+  const rounds=offset?offset+EXTENSION_ROUNDS:
+    Number.isInteger(options.maxRounds)&&options.maxRounds>0?options.maxRounds:DEPTH_PRESETS.standard.talkRounds
   const halted=()=>options.signal?.aborted?'중단':options.over?.()?'예산 도달':null
   const ended=round=>{try{options.onRound?.(round)}catch{/* a listener has no say in the discussion */}}
   const statements=[],steers=[],failed=[]
   let present=names
+  for(const step of previous){
+    const text=redact(String(step.text??''))
+    if(step.role===USER_ROLE){
+      const entry={speaker:USER_SPEAKER,round:step.round,text,steer:steers.length+1}
+      steers.push(entry)
+      statements.push(entry)
+    }else statements.push({name:step.name,round:step.round,stance:step.stance,text})
+  }
 
   const leave=(name,limited,reason)=>{
     present=present.filter(n=>n!==name)
@@ -476,7 +515,8 @@ async function runOpinions(job,save,{names,pausedOut,say,health,options}){
     save()
     return '검토 필요'
   }
-  const ask=(instruction,rows=[])=>[instruction,options.context,...rows,'요청',job.prompt].filter(Boolean).join('\n')
+  const topic=offset?redact(job.prompt):job.prompt
+  const ask=(instruction,rows=[])=>[instruction,options.context,...rows,'요청',topic].filter(Boolean).join('\n')
   // Takes the waiting messages of the user into the transcript -> whether there were any.
   const hear=round=>{
     const said=(options.takeSteers?.()||[]).filter(steer=>String(steer?.text??'').trim())
@@ -511,7 +551,7 @@ async function runOpinions(job,save,{names,pausedOut,say,health,options}){
       if(round>1)step.stance=parsed.stance
     })
     const {step}=result
-    return {name,round,step,stance:step.stance,text:result.text,spoke:result.ok&&Boolean(result.text.trim()||step.stance)}
+    return {name,round,step,stance:step.stance,text:result.text,spoke:result.ok&&spoke(step)}
   }
   const settle=turn=>{
     if(turn.spoke)return statements.push(turn)
@@ -543,34 +583,40 @@ async function runOpinions(job,save,{names,pausedOut,say,health,options}){
     return true
   }
 
-  const first=await Promise.all(names.map(name=>speak(name,1,ask(INSTRUCTION))))
-  if(options.signal?.aborted)return '중단'
-  first.forEach(settle)
-  save()
-  if(present.length)ended(1)
-  if(present.length<names.length&&options.over?.())return '예산 도달'
-  if(!present.length)return '중단'
-  if(present.length===1){
-    const [count,list]=missing()
-    addNote(job,`의견이 ${present[0]} 1개만 모여 단독 의견입니다.`+list)
-    save()
-    // With nobody missing, a single opinion is all that was asked for.
-    return count?'검토 필요':'완료'
-  }
-
-  const stop=halted()
-  if(stop)return stop
-  // What was said during round 1, or at the end of any later round, belongs to the next one.
-  let steered=hear(2)
-  if(!steered&&rounds>1){
-    dropPaused()
+  let steered=false
+  if(offset){
     if(present.length<2)return alone()
-    if(await settled())return '완료'
+  }else{
+    const first=await Promise.all(names.map(name=>speak(name,1,ask(INSTRUCTION))))
     if(options.signal?.aborted)return '중단'
-    if(present.length<2)return alone()
+    first.forEach(settle)
+    save()
+    if(present.length)ended(1)
+    if(present.length<names.length&&options.over?.())return '예산 도달'
+    if(!present.length)return '중단'
+    if(present.length===1){
+      const [count,list]=missing()
+      addNote(job,`의견이 ${present[0]} 1개만 모여 단독 의견입니다.`+list)
+      save()
+      // With nobody missing, a single opinion is all that was asked for.
+      return count?'검토 필요':'완료'
+    }
+
+    const stop=halted()
+    if(stop)return stop
+    // What was said during round 1, or at the end of any later round, belongs to the next one.
+    steered=hear(2)
+    if(!steered&&rounds>1){
+      dropPaused()
+      if(present.length<2)return alone()
+      if(await settled())return '완료'
+      if(options.signal?.aborted)return '중단'
+      if(present.length<2)return alone()
+    }
   }
   let last=steered?Math.max(2,rounds):rounds
-  for(let round=2;round<=last;round++){
+  let extendable=false
+  for(let round=offset?offset+1:2;round<=last;round++){
     const turns=[]
     for(const name of present){
       const stop=halted()
@@ -594,11 +640,14 @@ async function runOpinions(job,save,{names,pausedOut,say,health,options}){
       if(stop!=='중단')ended(round)
       return stop
     }
-    // After the added round only the closing summary is left to take a message into account.
-    const late=hear(round>rounds?round:round+1)
+    // A message at the cap of an extension or an added round goes straight to the summary.
+    const finalRound=round===last&&(offset>0||last>rounds)
+    const late=hear(finalRound?round:round+1)
     ended(round)
-    if(!steered&&!late&&turns.length&&turns.every(t=>t.stance==='agree'))break
-    if((steered||late)&&round===rounds)last=rounds+1
+    const agreed=turns.length>0&&turns.every(t=>t.stance==='agree')
+    if(!steered&&!late&&agreed)break
+    if(!offset&&(steered||late)&&round===rounds)last=rounds+1
+    extendable=round===last&&turns.some(t=>t.stance!=='agree')
     steered=late
   }
 
@@ -608,7 +657,10 @@ async function runOpinions(job,save,{names,pausedOut,say,health,options}){
   const name=organizer()
   const closing=await say(name,ask(closingRules(steers.length>0),transcript()),talkPlan(job,name,{stats:options.stats}),{talkPart:SYNTHESIS})
   if(options.signal?.aborted)return '중단'
-  if(closing.ok&&closing.text.trim())return '완료'
+  if(closing.ok&&closing.text.trim()){
+    if(extendable)job.extendable=true
+    return '완료'
+  }
   leave(name,closing.step.status==='한도 도달',closing.step.reason)
   addNote(job,'합의 정리에 실패해 개별 의견만 남았습니다.')
   save()

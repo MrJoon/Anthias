@@ -31,7 +31,7 @@ const SECRET_FIELD=/\b(password|passwd|secret|token|api[_-]?key)(\s*[:=]\s*)\S+/
 
 // The home path is masked before clipping so that a cut never leaves part of a user name.
 const maskHome=text=>homedir().length>1?text.replaceAll(homedir(),'~'):text
-const redact=text=>SECRET.reduce((s,re)=>s.replace(re,'[비공개]'),maskHome(text)).replace(SECRET_FIELD,'$1$2[비공개]')
+export const redact=text=>SECRET.reduce((s,re)=>s.replace(re,'[비공개]'),maskHome(text)).replace(SECRET_FIELD,'$1$2[비공개]')
 const flat=v=>redact(String(v??'')).replace(/\s+/g,' ').trim()
 export function clip(v,n){
   const s=flat(v)

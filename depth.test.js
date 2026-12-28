@@ -106,9 +106,9 @@ test('표준은 위험 작업 외에 어려운 다중 파일 작업만 자동 �
 })
 
 test('작업 강도 3단계 프리셋 표와 표준 기본 동작 일치 확인',()=>{
-  assert.deepEqual(DEPTH_PRESETS.lean,{crossReview:false,effort:'low',strategy:'economy',fixPasses:'risky',discussMax:2,talkRounds:2})
-  assert.deepEqual(DEPTH_PRESETS.standard,{crossReview:false,effort:'auto',strategy:'balanced',fixPasses:1,discussMax:4,talkRounds:3})
-  assert.deepEqual(DEPTH_PRESETS.thorough,{crossReview:true,effort:'high',strategy:'quality',fixPasses:2,discussMax:4,talkRounds:4})
+  assert.deepEqual(DEPTH_PRESETS.lean,{crossReview:false,effort:'low',strategy:'economy',fixPasses:'risky',discussMax:2,talkRounds:3})
+  assert.deepEqual(DEPTH_PRESETS.standard,{crossReview:false,effort:'auto',strategy:'balanced',fixPasses:1,discussMax:4,talkRounds:5})
+  assert.deepEqual(DEPTH_PRESETS.thorough,{crossReview:true,effort:'high',strategy:'quality',fixPasses:2,discussMax:4,talkRounds:5})
 
   assert.equal(maxFixPasses('lean',false),0)
   assert.equal(maxFixPasses('lean',true),1)
@@ -123,7 +123,7 @@ test('작업 강도 3단계 프리셋 표와 표준 기본 동작 일치 확인'
   assert.equal(depthBehavior('thorough').discussMax,4)
   assert.equal(depthBehavior('custom').discussMax,4)
   // Rounds of a Talk are separate from the number of AIs in a Discuss.
-  assert.deepEqual(['lean','standard','thorough','custom'].map(d=>depthBehavior(d).talkRounds),[2,3,4,3])
+  assert.deepEqual(['lean','standard','thorough','custom'].map(d=>depthBehavior(d).talkRounds),[3,5,5,5])
 
   // depth가 없는 이전 호출과 사용자 정의 설정은 저장된 강도와 전략을 계속 따른다.
   const normalPrompt='기능 구현해 줘'
@@ -561,9 +561,9 @@ test('설정 화면 UI(한국어 · AI 2개): 3단 프리셋, 한 줄 설명, �
   assert.equal(ko.el('[data-depth=standard]').getAttribute('aria-pressed'),'true')
   assert.equal(ko.el('#workDepthSingleNote').hidden,true)
   // 프리셋은 이제 모델 단계도 바꾸며 표준은 어려운 다중 파일 작업을 검토한다.
-  assert.equal(ko.el('[data-depth=lean] .depth-desc').textContent,'모델과 추론 강도를 한 단계 낮추고 위험한 작업만 검토합니다')
-  assert.equal(ko.el('[data-depth=standard] .depth-desc').textContent,'난이도에 맞춰 배정하고 위험한 작업과 여러 파일에 걸친 어려운 작업을 검토합니다')
-  assert.equal(ko.el('[data-depth=thorough] .depth-desc').textContent,'최상위 모델에 맡기고 쉬운 작업 외에는 모두 검토합니다')
+  assert.equal(ko.el('[data-depth=lean] .depth-desc').textContent,'모델과 추론 강도를 한 단계 낮추고 위험한 작업만 검토합니다. 토의는 최대 3라운드입니다.')
+  assert.equal(ko.el('[data-depth=standard] .depth-desc').textContent,'난이도에 맞춰 배정하고 위험한 작업과 여러 파일에 걸친 어려운 작업을 검토합니다. 토의는 최대 5라운드입니다.')
+  assert.equal(ko.el('[data-depth=thorough] .depth-desc').textContent,'최상위 모델에 맡기고 쉬운 작업 외에는 모두 검토합니다. 토의는 최대 5라운드입니다.')
   assert.doesNotMatch(ko.el('#workDepthPanel').textContent,/%/)
   // 세부 설정은 '고급' 안에 있다.
   assert(ko.el('#advancedSettings').contains(ko.el('#routingOptions')))

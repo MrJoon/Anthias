@@ -155,6 +155,7 @@ esac
   const post=(body,status=202,secret)=>request('/jobs',{prompt:TOPIC,mode:'Talk',...body},status,secret)
   return {
     ...phones,home,root,state,request,until,find,settled,post,
+    extend:jobId=>send({url:'/talk/extend',body:{jobId}}),
     submit:body=>send({url:'/jobs',body:{prompt:TOPIC,mode:'Talk',...body}}),
     attach:async(name,bytes,secret)=>(await request('/upload',{projectId:'default',staged:true,name,data:Buffer.from(bytes).toString('base64')},201,secret)).id,
     work:async(body,secret)=>settled((await post(body,202,secret)).id),
@@ -251,11 +252,11 @@ test('승인을 기다린 토의는 요청한 방식·수준·AI별 지정·깊�
   assert.equal(job.depth,'lean')
   for(const [key,value] of Object.entries(options))assert.deepEqual(job[key],value,key)
   assert.deepEqual([...new Set(job.steps.map(x=>x.name))].sort(),['Codex','Grok'])
-  assert.equal(Math.max(...job.steps.map(x=>x.round??0)),2)
+  assert.equal(Math.max(...job.steps.map(x=>x.round??0)),3)
   // The default AI writes the summary.
   assert.deepEqual([job.steps.at(-1).talkPart,job.steps.at(-1).name],['합의 정리','Grok'])
   const codex=s.calls().filter(c=>c.name==='codex')
-  assert.equal(codex.length,2)
+  assert.equal(codex.length,3)
   for(const call of codex)assert.deepEqual([modelOf(call),effortOf(call)],[models.Codex[1],'high'])
 
   // A stopped or failed Talk can be sent again from there, like any other task.
@@ -601,7 +602,7 @@ test('작업 깊이의 최대 라운드까지 토의하고 도중 한도에 도�
   const s=await server(t)
   const shape=job=>job.steps.map(x=>x.talkPart||x.round)
   await s.request('/main-chat',{name:'Grok',model:'',effort:'auto'})
-  for(const [depth,rounds] of [['lean',[2,2]],['standard',[2,2,3,3]],['thorough',[2,2,3,3,4,4]]]){
+  for(const [depth,rounds] of [['lean',[2,2,3,3]],['standard',[2,2,3,3,4,4,5,5]],['thorough',[2,2,3,3,4,4,5,5]]]){
     await s.request('/routing',{depth})
     const job=await s.work({session:depth})
     assert.equal(job.status,'완료',JSON.stringify(job))
@@ -628,8 +629,8 @@ test('시작 전 확인은 작업을 만들거나 AI를 부르지 않고 참여�
   const preview=(body={},status=200,secret)=>s.request('/talk/preview',body,status,secret)
   s.calls()
   const plain=await preview()
-  assert.deepEqual({...plain,participants:plain.participants.toSorted()},{participants:['Codex','Grok'],excluded:[],calls:5,maxRounds:3,target:null})
-  for(const [depth,maxRounds] of [['lean',2],['standard',3],['thorough',4]]){
+  assert.deepEqual({...plain,participants:plain.participants.toSorted()},{participants:['Codex','Grok'],excluded:[],calls:7,maxRounds:5,target:null})
+  for(const [depth,maxRounds] of [['lean',3],['standard',5],['thorough',5],['custom',5]]){
     const answer=await preview({depth,talkLevel:'deep'})
     assert.deepEqual([answer.maxRounds,answer.calls],[maxRounds,maxRounds+2])
   }
@@ -670,11 +671,11 @@ test('붙여넣은 긴 글을 파일별로 구분해 매 라운드 전원과 합
   assert.equal(job.dir,undefined)
   assert.equal(job.hasAttachment,true)
   const calls=s.calls()
-  assert.equal(calls.length,7)
+  assert.equal(calls.length,11)
   for(const ai of ['codex','grok']){
     const turns=calls.filter(c=>c.name===ai)
     assert.ok(turns.some(c=>c.prompt.includes('독립적으로 의견')))
-    for(const round of [2,3])assert.ok(turns.some(c=>c.prompt.includes('지금은 '+round+'라운드')))
+    for(const round of [2,3,4,5])assert.ok(turns.some(c=>c.prompt.includes('지금은 '+round+'라운드')))
   }
   assert.ok(calls.some(c=>c.prompt.includes('## 각자 최종 입장')))
   for(const {prompt,files} of calls){
@@ -745,9 +746,9 @@ test('토의 이미지는 모든 참여 AI의 폴더에 넣고 Codex에는 --ima
   assert.equal(job.remote,true)
   assert.equal(job.steps.at(-1).name,'Codex')
   assert.match(job.steps.at(-1).text,/\[첨부 자료\]/)
-  assert.deepEqual(job.steps.map(x=>x.talkPart||x.round),[1,1,'합의 확인',2,2,3,3,'합의 정리'])
+  assert.deepEqual(job.steps.map(x=>x.talkPart||x.round),[1,1,'합의 확인',2,2,3,3,4,4,5,5,'합의 정리'])
   const calls=s.calls()
-  assert.equal(calls.length,8)
+  assert.equal(calls.length,12)
   for(const {name,files,args,prompt} of calls){
     assert.equal(files,'anthias-uploads,')
     assert.match(prompt,/첨부 파일 · 아래 파일만 파일 읽기 도구로 열어 보고[\s\S]*anthias-talk-\w+\/anthias-uploads\/사진\.png/)
@@ -866,4 +867,88 @@ test('시작 시점에 PDF를 읽는 중 멈추면 AI를 부르지 않고 바로
   const again=await s.work({attachments})
   assert.equal(again.status,'완료',again.note)
   assert.ok(s.calls().every(c=>c.prompt.includes('LATER')))
+})
+
+test('연장 논의는 참여 AI·수준·자료 상태를 이어받고 원본당 한 번만 접수한다',unix,async t=>{
+  const s=await server(t)
+  const options={session:'연장',talkLevel:'light',talkPicks:{Codex:{effort:'high'}}}
+  const original=await s.work({...options,attachments:[await s.attach('자료.txt','참고 자료')]})
+  assert.equal(original.extendable,true)
+  const body={jobId:original.id}
+  const preview=await s.request('/talk/preview',body)
+  assert.deepEqual([preview.maxRounds,preview.calls,preview.participants.toSorted()],[3,4,['Codex','Grok']])
+  for(const secret of [s.guest.secret,(await s.state()).key]){
+    await s.request('/talk/preview',body,403,secret)
+    await s.request('/talk/extend',body,403,secret)
+  }
+  s.calls()
+  const results=await Promise.all([s.extend(original.id),s.extend(original.id)])
+  assert.deepEqual(results.map(r=>r.status).sort(),[202,409])
+  const created=results.find(r=>r.status===202).data
+  await s.request('/talk/extend',body,409)
+  const next=await s.settled(created.id)
+  assert.equal(next.extendOf,original.id)
+  assert.equal(next.note,'원래 첨부 자료 없이 연장했습니다.')
+  for(const [key,value] of Object.entries(options))assert.deepEqual(next[key],value)
+  assert.equal((await s.find(original.id)).extendable,false)
+  assert.equal(next.extendable,true)
+  const memory=await s.memory(options.session)
+  assert.equal(memory.turns.length,2)
+  assert.match(memory.turns.at(-1).reply,/^토의 의견\(합의 아님\)/)
+  assert.equal(memory.turns.at(-1).attachments,undefined)
+  assert.deepEqual(next.steps.map(x=>x.round??x.talkPart),[6,6,7,7,8,8,'합의 정리'])
+  assert.equal(s.saved().find(j=>j.id===original.id).extendable,true)
+  const calls=s.calls()
+  assert.equal(calls.length,7)
+  for(const call of calls){
+    assert.match(call.prompt,/### 5라운드/)
+    assert.doesNotMatch(call.prompt,/참고 자료|서로 토의할 필요가 있는지/)
+  }
+  s.flag('codex.agree')
+  s.flag('grok.agree')
+  const last=await s.settled((await s.request('/talk/extend',{jobId:next.id},202)).id)
+  assert.deepEqual(last.steps.map(x=>x.round??x.talkPart),[9,9,'합의 정리'])
+  assert.ok(s.calls().every(c=>c.prompt.includes('### 1라운드')&&c.prompt.includes('### 8라운드')))
+  await s.request('/talk/extend',{jobId:last.id},409)
+  const review=await s.work({session:'연장',talkStyle:'critique'})
+  await s.request('/talk/extend',{jobId:review.id},409)
+})
+
+test('연장 논의도 일반 토의와 같은 원격 요청 승인과 프로젝트 권한을 따른다',unix,async t=>{
+  const s=await server(t)
+  const source=await s.work({session:'원격 연장'})
+  const body={jobId:source.id}
+  await s.request('/manage',{projectId:'default',id:'default',action:'policy',policy:{allowRemote:false}})
+  await s.request('/talk/extend',body,403,s.member.secret)
+  await s.request('/talk/preview',body,403,s.member.secret)
+  await s.request('/manage',{projectId:'default',id:'default',action:'policy',policy:{allowRemote:true}})
+  const pending=await s.request('/talk/extend',body,202,s.member.secret)
+  assert.equal(pending.status,'승인 대기')
+  assert.equal((await s.find(source.id)).extendable,false)
+  await s.request('/talk/extend',body,409,s.owner.secret)
+  await s.request('/decision',{id:pending.id,action:'approve'})
+  const job=await s.settled(pending.id)
+  assert.equal(job.status,'완료')
+  assert.equal(job.steps[0].round,6)
+})
+
+test('연장 참가자는 마지막에 실제로 발언한 AI로 한정하고 원본의 비공개 필드를 전달하지 않는다',unix,async t=>{
+  const step=(name,text,extra)=>({name,text,role:ROLE,status:'완료',round:5,...extra})
+  const source={id:'source',session:'이전 토의',mode:'Talk',status:'완료',extendable:true,prompt:TOPIC,
+    note:'PRIVATE-NOTE',dir:'PRIVATE-DIR',steps:[
+      step('Codex','발언',{stance:'agree',events:[{message:'PRIVATE-LOG'}]}),
+      step('Grok','이견',{stance:'disagree'}),step('Claude',' '),
+      step('Codex','PRIVATE-SUMMARY',{talkPart:'합의 정리',round:undefined})
+    ]}
+  const s=await server(t,{rows:[source]})
+  const body={jobId:source.id}
+  assert.deepEqual((await s.request('/talk/preview',body)).participants,['Codex','Grok'])
+  assert.equal((await s.find(source.id,s.guest.secret)).extendable,false)
+  const job=await s.settled((await s.request('/talk/extend',body,202)).id)
+  assert.equal(job.status,'완료')
+  assert.deepEqual(job.talkParticipants,['Codex','Grok'])
+  for(const {prompt} of s.calls()){
+    assert.doesNotMatch(prompt,/PRIVATE-|### 5라운드 · Claude/)
+    assert.match(prompt,/### 5라운드 · Grok/)
+  }
 })

@@ -31,8 +31,8 @@ process.send('ready')
 `
 const unix={skip:process.platform==='win32',timeout:60000}
 const HOUR=3600000,DAY=24*HOUR
-// A Talk of the standard depth can call one AI in each of 3 rounds, for the check after round 1 and for the
-// summary, so the fallback estimates are 5 calls of 2 (five hours) or 1 (week, plan).
+// A Talk of the standard depth can call one AI in each of 5 rounds, for the check after round 1 and for the
+// summary, so the fallback estimates are 7 calls of 2 (five hours) or 1 (week, plan).
 const who=job=>[...new Set(job.steps.map(x=>x.name))].sort()
 const called=s=>[...new Set(s.calls())]
 const TOPIC='변수 이름 규칙을 어떻게 정할까'
@@ -160,12 +160,12 @@ esac
 
 test('같은 값이면 참여하고 일부 AI만 문턱 미달이면 talk-quota로 제외·기록한 채 토의를 진행한다',unix,async t=>{
   const s=await server(t)
-  // Codex: reserve 10 with no reset -> exact floor 10; fallback five estimate 10 -> exact boundary 20.
-  // Grok: reserve 30 with 3.5d left -> floor 15; fallback plan estimate 5 -> 20 clears threshold.
+  // Codex: reserve 10 with no reset -> exact floor 10; fallback five estimate 14 -> exact boundary 24.
+  // Grok: reserve 30 with 3.5d left -> floor 15; fallback plan estimate 7 -> 22 clears threshold.
   await s.reserve('Codex',10)
   await s.reserve('Grok',30)
-  s.setCodex(20,80)
-  s.setGrok(20,Date.now()+3.5*DAY)
+  s.setCodex(24,80)
+  s.setGrok(22,Date.now()+3.5*DAY)
   s.setGemini(80,80)
   await s.refresh()
   s.calls()
@@ -176,7 +176,7 @@ test('같은 값이면 참여하고 일부 AI만 문턱 미달이면 talk-quota�
   assert.deepEqual(called(s),['codex','gemini','grok'])
   assert.equal(exact.excluded,undefined)
 
-  // Drop Grok above reserve floor (15) but below floor + estimate (20).
+  // Drop Grok above reserve floor (15) but below floor + estimate (22).
   // Threshold still applies even when the user names Grok in talkPicks/defaultLlm.
   s.setGrok(19.5,Date.now()+3.5*DAY)
   await s.refresh()
@@ -199,8 +199,8 @@ test('같은 값이면 참여하고 일부 AI만 문턱 미달이면 talk-quota�
     assert.equal(view.excluded[0].name,'Grok')
     assert.equal(view.excluded[0].reason,'talk-quota')
     assert.equal(view.excluded[0].window,'plan')
-    assert.equal(view.excluded[0].estimate,5)
-    assert.equal(view.excluded[0].detail,'토의 예상 사용량 5%p를 쓰면 보존 기준 아래로 내려감')
+    assert.equal(view.excluded[0].estimate,7)
+    assert.equal(view.excluded[0].detail,'토의 예상 사용량 7%p를 쓰면 보존 기준 아래로 내려감')
     assert.equal(view.held,undefined)
   }
 })
@@ -222,10 +222,10 @@ test('보존 0일 때 예상 사용량만 검사하고 실제 사용량 표본�
   }))
   const s=await server(t,{rows:grokSamples})
 
-  // Reserve 0 everywhere: Codex exact boundary (five=10, week=5), Grok below P75 sample estimate (34 < 5 * 7).
-  s.setCodex(10,5)
+  // Reserve 0 everywhere: Codex exact boundary (five=14, week=7), Grok below P75 sample estimate (48 < 7 * 7).
+  s.setCodex(14,7)
   s.setGemini(80,80)
-  s.setGrok(34,Date.now()+3.5*DAY)
+  s.setGrok(48,Date.now()+3.5*DAY)
   await s.refresh()
   s.calls()
 
@@ -236,20 +236,20 @@ test('보존 0일 때 예상 사용량만 검사하고 실제 사용량 표본�
   assert.equal(sampled.excluded.length,1)
   assert.equal(sampled.excluded[0].name,'Grok')
   assert.equal(sampled.excluded[0].reason,'talk-quota')
-  assert.equal(sampled.excluded[0].estimate,35)
-  assert.equal(sampled.excluded[0].detail,'남은 양이 토의 예상 사용량 35%p보다 적음')
+  assert.equal(sampled.excluded[0].estimate,49)
+  assert.equal(sampled.excluded[0].detail,'남은 양이 토의 예상 사용량 49%p보다 적음')
   assert.doesNotMatch(sampled.excluded[0].detail,/보존 기준/)
 
-  // Exact boundary with real sample (35 >= 35) allows Grok to join.
-  s.setGrok(35,Date.now()+3.5*DAY)
+  // Exact boundary with real sample (49 >= 49) allows Grok to join.
+  s.setGrok(49,Date.now()+3.5*DAY)
   await s.refresh()
   s.calls()
   const exactSample=await s.work({session:'exact-sample'})
   assert.equal(exactSample.status,'완료')
   assert.deepEqual(who(exactSample),['Codex','Gemini','Grok'])
 
-  // Running-job deduction (allowance): raw Codex five=11, running job deducts 2 -> effective five=9 < 10.
-  s.setCodex(11,80)
+  // Running-job deduction (allowance): raw Codex five=15, running job deducts 2 -> effective five=13 < 14.
+  s.setCodex(15,80)
   s.setGemini(80,80)
   s.setGrok(80)
   await s.refresh()
@@ -265,8 +265,8 @@ test('보존 0일 때 예상 사용량만 검사하고 실제 사용량 표본�
   assert.equal(whileRunning.excluded.length,1)
   assert.equal(whileRunning.excluded[0].name,'Codex')
   assert.equal(whileRunning.excluded[0].reason,'talk-quota')
-  assert.equal(whileRunning.excluded[0].remaining,9)
-  assert.equal(whileRunning.excluded[0].detail,'남은 양이 토의 예상 사용량 10%p보다 적음')
+  assert.equal(whileRunning.excluded[0].remaining,13)
+  assert.equal(whileRunning.excluded[0].detail,'남은 양이 토의 예상 사용량 14%p보다 적음')
 
   s.release('codex')
   await s.settled(runningId)
@@ -274,13 +274,13 @@ test('보존 0일 때 예상 사용량만 검사하고 실제 사용량 표본�
 
 test('talkLevel이 deep·light이면 1.5배·0.7배 배수에 따라 참여 판정이 달라진다',unix,async t=>{
   const s=await server(t)
-  // Codex reserve 10 (no reset -> exact floor 10), fallback five estimate = 10.
-  // auto needs 20, deep needs 25 (10 * 1.5), light needs 17 (10 * 0.7).
+  // Codex reserve 10 (no reset -> exact floor 10), fallback five estimate = 14.
+  // auto needs 24, deep needs 31 (14 * 1.5), light needs 19.8 (14 * 0.7).
   await s.reserve('Codex',10)
   s.setGemini(80,80)
   s.setGrok(80)
 
-  s.setCodex(21,80)
+  s.setCodex(25,80)
   await s.refresh()
   s.calls()
   const autoJob=await s.work({session:'level-auto',talkLevel:'auto'})
@@ -294,18 +294,18 @@ test('talkLevel이 deep·light이면 1.5배·0.7배 배수에 따라 참여 판�
   assert.equal(deepJob.excluded.length,1)
   assert.equal(deepJob.excluded[0].name,'Codex')
   assert.equal(deepJob.excluded[0].reason,'talk-quota')
-  assert.equal(deepJob.excluded[0].estimate,15)
-  assert.equal(deepJob.excluded[0].detail,'토의 예상 사용량 15%p를 쓰면 보존 기준 아래로 내려감')
+  assert.equal(deepJob.excluded[0].estimate,21)
+  assert.equal(deepJob.excluded[0].detail,'토의 예상 사용량 21%p를 쓰면 보존 기준 아래로 내려감')
 
-  // 17 fails auto (< 20) but passes light (17 >= 10 + 7).
-  s.setCodex(17,80)
+  // 20 fails auto (< 24) but passes light (20 >= 10 + 9.8).
+  s.setCodex(20,80)
   await s.refresh()
   s.calls()
   const autoFail=await s.work({session:'level-auto-fail',talkLevel:'auto'})
   assert.deepEqual(who(autoFail),['Gemini','Grok'])
   assert.equal(autoFail.excluded[0].name,'Codex')
   assert.equal(autoFail.excluded[0].reason,'talk-quota')
-  assert.equal(autoFail.excluded[0].estimate,10)
+  assert.equal(autoFail.excluded[0].estimate,14)
 
   s.calls()
   const lightPass=await s.work({session:'level-light-pass',talkLevel:'light'})
@@ -327,7 +327,7 @@ test('문턱 때문에 참여자가 2명 미만이면 작업을 만들거나 AI�
   const refused=await s.post({talkStyle:'opinions',talkPicks:{Codex:{effort:'high'}}},409)
   assert.equal(refused.error,'talk_quota')
   assert.match(refused.reason,/Codex/)
-  assert.match(refused.reason,/토의 예상 사용량 10%p를 쓰면 보존 기준 아래로 내려감/)
+  assert.match(refused.reason,/토의 예상 사용량 14%p를 쓰면 보존 기준 아래로 내려감/)
   assert.match(refused.reason,/적대적 검토\(critique\)/)
   assert.deepEqual(refused.excluded,[{
     name:'Codex',
@@ -335,8 +335,8 @@ test('문턱 때문에 참여자가 2명 미만이면 작업을 만들거나 AI�
     window:'five',
     remaining:19.5,
     floor:10,
-    estimate:10,
-    detail:'토의 예상 사용량 10%p를 쓰면 보존 기준 아래로 내려감'
+    estimate:14,
+    detail:'토의 예상 사용량 14%p를 쓰면 보존 기준 아래로 내려감'
   }])
   assert.equal(s.saved().length,beforeCount)
   assert.deepEqual(s.calls(),[])
@@ -347,7 +347,7 @@ test('문턱 때문에 참여자가 2명 미만이면 작업을 만들거나 AI�
   await s3.reserve('Grok',10)
   s3.setCodex(80,80)
   s3.setGemini(20,80) // already below reserve floor 30 -> reason: 'reserve'
-  s3.setGrok(14.5)    // above reserve floor 10, below 10 + 5 -> reason: 'talk-quota'
+  s3.setGrok(14.5)    // above reserve floor 10, below 10 + 7 -> reason: 'talk-quota'
   await s3.refresh()
   s3.calls()
 
@@ -394,7 +394,7 @@ test('대기열의 토의는 시작할 때 다시 검사해 2명 미만이면 AI
   assert.equal(job.status,'중단',JSON.stringify(job))
   assert.deepEqual(job.steps,[])
   assert.deepEqual(job.excluded.map(e=>[e.name,e.reason,e.window]),[['Grok','talk-quota','plan']])
-  assert.match(job.note,/Grok\(남은 양이 토의 예상 사용량 5%p보다 적음\).*critique/)
+  assert.match(job.note,/Grok\(남은 양이 토의 예상 사용량 7%p보다 적음\).*critique/)
   assert.doesNotMatch(translate(job.note),/[가-힣]/)
   assert.deepEqual(s.calls(),['codex'])
 })
@@ -406,7 +406,7 @@ test('critique에는 문턱을 적용하지 않고 기존 보존 규칙만 유�
   const chat=await s.work({chat:true,mode:'Auto',session:'기본',prompt:'변수 이름은 왜 중요한가'})
   assert.equal(chat.status,'완료',JSON.stringify(chat))
 
-  // Drop both below Talk opinions fallback estimates (five < 10, plan < 5) with reserve 0.
+  // Drop both below Talk opinions fallback estimates (five < 14, plan < 7) with reserve 0.
   s.setCodex(1,80)
   s.setGrok(0.5)
   await s.refresh()
@@ -438,9 +438,9 @@ test('critique에는 문턱을 적용하지 않고 기존 보존 규칙만 유�
 
 test('시작 전 확인은 문턱으로 빠질 AI와 이유를 실제 시작과 같게 알려준다',unix,async t=>{
   const s=await server(t)
-  // Codex has room for 4 calls (lean) but not for 5 (standard) above its reserve.
+  // Codex has room for 5 calls (lean) but not for 7 (standard) above its reserve.
   await s.reserve('Codex',10)
-  s.setCodex(19,80)
+  s.setCodex(20,80)
   s.setGrok(0,Date.now()+DAY)
   await s.refresh()
   s.calls()
@@ -451,7 +451,7 @@ test('시작 전 확인은 문턱으로 빠질 AI와 이유를 실제 시작과 
   const standard=await preview({})
   assert.deepEqual(standard.participants,['Gemini'])
   assert.deepEqual(standard.excluded.toSorted((a,b)=>a.agent<b.agent?-1:1),[
-    {agent:'Codex',reason:'토의 예상 사용량 10%p를 쓰면 보존 기준 아래로 내려감'},{agent:'Grok',reason:'사용 한도 소진'}])
+    {agent:'Codex',reason:'토의 예상 사용량 14%p를 쓰면 보존 기준 아래로 내려감'},{agent:'Grok',reason:'사용 한도 소진'}])
   assert.deepEqual(s.saved(),[])
   assert.deepEqual(s.calls(),[])
   const refused=await s.post({},409)
@@ -460,4 +460,45 @@ test('시작 전 확인은 문턱으로 빠질 AI와 이유를 실제 시작과 
   const critique=await preview({talkStyle:'critique'})
   assert.deepEqual(critique.participants.toSorted(),['Codex','Gemini'])
   assert.deepEqual(critique.excluded.map(e=>e.agent),['Grok'])
+})
+
+test('연장 논의는 기존 참여자만 대상으로 정리까지 4회분을 검사한다',unix,async t=>{
+  const s=await server(t,{clis:['codex','grok']})
+  const source=await s.work({session:'연장 한도'})
+  const body={jobId:source.id}
+  await s.reserve('Codex',10)
+  s.setCodex(17,80)
+  await s.refresh()
+  const preview=await s.request('/talk/preview',body)
+  assert.deepEqual([preview.calls,preview.maxRounds,preview.participants],[4,3,['Grok']])
+  const refused=await s.request('/talk/extend',body,409)
+  assert.equal(refused.excluded.find(e=>e.name==='Codex').estimate,8)
+  s.setCodex(18,80)
+  await s.refresh()
+  const next=await s.settled((await s.request('/talk/extend',body,202)).id)
+  assert.equal(next.status,'완료')
+  assert.deepEqual(who(next),['Codex','Grok'])
+})
+
+test('최근 완료 토의의 예상 호출 수를 미리보기와 실제 참여 검사에 함께 쓴다',unix,async t=>{
+  const rows=Array.from({length:5},(_,i)=>({
+    id:'short-'+i,projectId:'default',session:'기록',prompt:TOPIC,mode:'Talk',talkStyle:'opinions',status:'완료',
+    steps:['Codex','Grok','Codex'].map((name,index)=>({
+      name,role:'토의 의견',status:'완료',text:'의견',...(index===2?{talkPart:'합의 정리'}:{round:1})
+    }))
+  }))
+  const s=await server(t,{rows})
+  await s.reserve('Codex',10)
+  s.setCodex(14,80)
+  await s.reserve('Grok',10)
+  s.setGrok(11)
+  await s.refresh()
+  const preview=await s.request('/talk/preview',{})
+  assert.equal(preview.calls,2)
+  assert.deepEqual(preview.participants.toSorted(),['Codex','Gemini'])
+  const job=await s.work({})
+  assert.equal(job.status,'완료')
+  assert.deepEqual(who(job),preview.participants.toSorted())
+  assert.equal(job.excluded.find(e=>e.name==='Grok').estimate,2)
+  assert.equal((await s.request('/talk/preview',{jobId:job.id})).calls,4)
 })

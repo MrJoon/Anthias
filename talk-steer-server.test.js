@@ -94,6 +94,8 @@ async function server(t){
     *"지금은 2라운드"*) stage=r2 ;;
     *"지금은 3라운드"*) stage=r3 ;;
     *"지금은 4라운드"*) stage=r4 ;;
+    *"지금은 5라운드"*) stage=r5 ;;
+    *"지금은 6라운드"*) stage=r6 ;;
     *"독립적으로 의견을 내는 토의입니다"*) stage=r1 ;;
   esac
   { echo "${name}"; echo "$stage"; printf '%s\\n' "$last"; } > "${home}/calls/\${stage}-${name}-$$"
@@ -101,7 +103,7 @@ async function server(t){
   while [ -f "${home}/${name}.\${stage}.hold" ]; do sleep 0.05; done
   tag=''
   if [ -f "${home}/${name}.agree" ]; then
-    case "$stage" in r2|r3|r4) tag=' [동의]' ;; esac
+    case "$stage" in r2|r3|r4|r5|r6) tag=' [동의]' ;; esac
   fi
   if [ "$stage" = "synth" ]; then
     cat "${home}/${name}.synth.json"
@@ -150,8 +152,9 @@ esac
     return data
   }
   const state=secret=>request('/state',undefined,200,secret)
+  // Up to about 30 seconds: with five rounds a loaded runner needs longer than a light one.
   async function until(check,label){
-    for(let i=0;i<500;i++){
+    for(let i=0;i<1200;i++){
       const value=await check()
       if(value)return value
       await delay(25)
@@ -159,7 +162,7 @@ esac
     assert.fail(label)
   }
   await until(async()=>(await state()).available.length===2,'서버 준비 실패')
-  // Fix deterministic participant order (Codex -> Grok) while keeping Standard depth (3 rounds).
+  // Fix deterministic participant order (Codex -> Grok) while keeping Standard depth (5 rounds).
   await request('/routing',{auto:true,fallback:true,excluded:[],remoteExcluded:[],queueExcluded:[],strategy:'custom',crossReview:false,weights:{Codex:5,Grok:4,Claude:3,Gemini:2}})
 
   const find=async(id,secret)=>(await state(secret)).jobs.find(j=>j.id===id)
@@ -320,8 +323,8 @@ test('마지막 라운드의 개입은 한 라운드만 더하고 추가 라운�
   s.flag('grok.agree')
   s.hold('grok.r1')
   const {id}=await s.post({session:'추가라운드'})
-  // Speak up in every round. Standard depth allows three, and only one is added however often the user speaks.
-  for(const [tag,text,next] of [['grok.r1','첫 말','grok.r2'],['grok.r2','둘째 말','grok.r3'],['grok.r3','셋째 말','grok.r4'],['grok.r4','넷째 말']]){
+  // Speak up in every round. Standard depth allows five, and only one is added however often the user speaks.
+  for(const [tag,text,next] of [['grok.r1','첫 말','grok.r2'],['grok.r2','둘째 말','grok.r3'],['grok.r3','셋째 말','grok.r4'],['grok.r4','넷째 말','grok.r5'],['grok.r5','다섯째 말','grok.r6'],['grok.r6','여섯째 말']]){
     await s.until(()=>s.started(tag),tag+' 시작 대기')
     await s.request('/control',{id,action:'steer',text},202)
     if(next)s.hold(next)
@@ -329,12 +332,12 @@ test('마지막 라운드의 개입은 한 라운드만 더하고 추가 라운�
   }
   const done=await s.settled(id)
   assert.equal(done.status,'완료',JSON.stringify(done))
-  assert.deepEqual([...new Set(done.steps.filter(x=>x.name).map(x=>x.round??x.talkPart))],[1,2,3,4,SYNTHESIS])
-  assert.deepEqual(done.steps.filter(x=>x.role===USER_ROLE).map(x=>[x.text,x.round]),[['첫 말',2],['둘째 말',3],['셋째 말',4],['넷째 말',4]])
+  assert.deepEqual([...new Set(done.steps.filter(x=>x.name).map(x=>x.round??x.talkPart))],[1,2,3,4,5,6,SYNTHESIS])
+  assert.deepEqual(done.steps.filter(x=>x.role===USER_ROLE).map(x=>[x.text,x.round]),[['첫 말',2],['둘째 말',3],['셋째 말',4],['넷째 말',5],['다섯째 말',6],['여섯째 말',6]])
   assert.ok(done.talkSteers.every(x=>x.status==='applied'))
   const calls=s.calls()
-  assert.ok(calls.filter(c=>c.stage==='r4').every(c=>/셋째 말/.test(c.prompt)&&!/넷째 말/.test(c.prompt)))
-  assert.deepEqual(calls.filter(c=>c.stage==='synth').map(c=>/넷째 말/.test(c.prompt)),[true])
+  assert.ok(calls.filter(c=>c.stage==='r6').every(c=>/다섯째 말/.test(c.prompt)&&!/여섯째 말/.test(c.prompt)))
+  assert.deepEqual(calls.filter(c=>c.stage==='synth').map(c=>/여섯째 말/.test(c.prompt)),[true])
 })
 
 test('정리 단계·완료·대기열·적대적 검토 토의에는 개입을 거부하고 저장하지 않는다',unix,async t=>{

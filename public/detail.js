@@ -327,7 +327,18 @@ export function renderHold(card,job){
   return box
 }
 
-export function renderAnswer(card,job){
+function renderExtend(parent,job,onExtend){
+  if(!onExtend||job.mode!=='Talk'||job.talkStyle==='critique'||job.status!=='완료'||job.extendable!==true)return
+  const button=add(parent,'button','light talk-extend',tr('연장 논의'))
+  button.type='button'
+  button.onclick=async()=>{
+    button.disabled=true
+    try{await onExtend(job.id)}
+    finally{button.disabled=false}
+  }
+}
+
+export function renderAnswer(card,job,onExtend){
   const step=finalStep(job)
   if(!step||job.status==='실행 중')return
   const box=add(card,'section','detail-answer')
@@ -335,6 +346,7 @@ export function renderAnswer(card,job){
   const body=add(box,'div','prose')
   renderReply(body,step.text)
   fold(box,job.id+':a',body,step.text.length>600||step.text.split('\n').length>12)
+  renderExtend(box,job,onExtend)
   return step
 }
 
@@ -498,7 +510,7 @@ const SPOKEN=['완료','실행 중']
 // Tasks from before the rounds have neither `round` nor `stance`, so they show bubbles only.
 // What the user adds stands between the statements once it is taken in. Until then job.talkSteers holds it and
 // it waits below them.
-export function renderTalk(parent,job){
+export function renderTalk(parent,job,onExtend){
   const said=(job.steps||[]).filter(s=>s?.role===TALK_ROLE||isUserTurn(s)),running=job.status==='실행 중'
   const turns=said.filter(s=>!isUserTurn(s)),taken=new Set(said.map(s=>s.steerId).filter(Boolean))
   const waiting=(Array.isArray(job.talkSteers)?job.talkSteers:[]).filter(s=>s?.status==='pending'&&!taken.has(s.id))
@@ -586,6 +598,7 @@ export function renderTalk(parent,job){
     if(review)add(note,'strong','',tr('검토 필요'))
     add(note,'span','',tr(job.note.trim()))
   }
+  renderExtend(parent,job,onExtend)
   return box
 }
 

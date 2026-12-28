@@ -36,7 +36,7 @@ import {DEPTHS,applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,no
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
 import {runDiscussion} from './discuss.js'
-import {SYNTHESIS,TALK_QUOTA_REASON,critiquePair,critiqueTarget,filterTalkParticipants,isTalk,runTalk,talkBlock,talkCalls,talkOptions,talkQuotaCheck,talkSeats,talkSummary,targetInfo} from './talk.js'
+import {EXTENSION_ROUNDS,SYNTHESIS,TALK_QUOTA_REASON,TALK_ROLE,talkTranscript,critiquePair,critiqueTarget,filterTalkParticipants,isTalk,isTalkOpinions,runTalk,talkBlock,talkCalls,talkOptions,talkQuotaCheck,talkSeats,talkSummary,targetInfo} from './talk.js'
 import {createQueue,waiting} from './queue.js'
 import {RETRY_MS,alternativesFor,limitFor,limitedAgents,limitOf,pauseMessage,rejection,waitText} from './exhaustion.js'
 import {createRestart} from './restart.js'
@@ -742,7 +742,30 @@ function supports(mode,job={}){
 }
 // AIs signed in and allowed to take part in a Talk. A used-up limit does not end a subscription.
 const talkers=scope=>candidates(providers.filter(p=>p.installed&&settings.enabled[p.name]!==false&&(p.ready||usedUp(p.name))).map(p=>p.name),settings.routing,scope)
-const isTalkOpinions=job=>isTalk(job)&&(job.talkStyle??'opinions')==='opinions'
+// Follow the chain in the same project. Only new turns are stored on each job.
+function previousTalk(job){
+  const parts=[]
+  const seen=new Set()
+  for(let id=job.extendOf;id;){
+    if(seen.has(id))return []
+    seen.add(id)
+    const parent=jobs.find(j=>j.id===id&&j.projectId===job.projectId&&j.session===job.session)
+    if(!isTalkOpinions(parent)||parent.status!=='완료')return []
+    parts.unshift(talkTranscript(parent))
+    id=parent.extendOf
+  }
+  return parts.flat()
+}
+function extensionSource(id){
+  const source=scoped().find(j=>j.id===id)
+  if(!isTalkOpinions(source)||source.status!=='완료'||source.extendable!==true||jobs.some(j=>j.projectId===source.projectId&&j.extendOf===id))return
+  const turns=talkTranscript(source)
+  const last=turns.at(-1)?.round
+  const participants=turns.filter(s=>s.role===TALK_ROLE&&s.name&&s.round===last).map(s=>s.name)
+  if(participants.length<2)return
+  return {mode:'Talk',talkStyle:'opinions',prompt:source.prompt,session:source.session,
+    talkLevel:source.talkLevel,talkPicks:source.talkPicks,extendOf:id,talkParticipants:participants}
+}
 function talkSteerBlock(job){
   if(!isTalk(job))return null
   if(!isTalkOpinions(job))return {error:'talk_steer_unavailable',reason:'적대적 검토에는 중간에 의견을 보탤 수 없습니다.'}
@@ -772,14 +795,15 @@ function talkQuotaMessage(excluded){
 function evaluateTalkOpinions(job,scope,{source=quota,now=Date.now(),ranked}={}){
   const project=job.projectId===undefined?current():config.items.find(p=>p.id===job.projectId)
   const rows=ranked??route({...scope,prompt:job.prompt,id:job.id,floor:job.floor,strategy:job.strategy,defaultLlm:job.defaultLlm,ignoreReserve:job.ignoreReserve},project)
-  const pool=rows.map(r=>r.name)
+  const pool=job.talkParticipants?.filter(name=>rows.some(r=>r.name===name))??rows.map(r=>r.name)
   const reserves=reservesFor(job)
   const safeSource=Object.fromEntries(Object.entries(source&&typeof source==='object'?source:{}).filter(([,q])=>q&&typeof q==='object'))
   const effective=allowance(safeSource,jobs,job.id)
+  const calls=talkCalls({jobs,projectId:job.projectId,extendOf:job.extendOf,rounds:depthBehavior(job.depth??resolveDepth(settings)).talkRounds})
   const {eligible,excluded:talkExcluded}=filterTalkParticipants(pool,{
     talkStyle:'opinions',
     talkLevel:job.talkLevel||'auto',
-    calls:talkCalls({rounds:depthBehavior(job.depth??resolveDepth(settings)).talkRounds}),
+    calls,
     effectiveQuota:effective,
     jobs,
     exclude:job.id,
@@ -790,35 +814,39 @@ function evaluateTalkOpinions(job,scope,{source=quota,now=Date.now(),ranked}={})
   // An AI with nothing left is no longer available, but it falls short of the threshold like the others.
   const spent=q=>[q?.five,q?.week,q?.planRemaining].some(v=>Number.isFinite(v)&&v<=0)
   const otherQuotaExcluded=talkers(scope)
+    .filter(name=>!job.extendOf||job.talkParticipants.includes(name))
     .filter(name=>!pool.includes(name)&&(spent(effective[name])||!paused[name]&&!reserveAllows(effective[name],reserves[name],now)))
     .map(name=>exclusionFor(job,name,{source:safeSource,reserve:reserves[name]}))
     .filter(Boolean)
   const excluded=mergeJobExcluded(otherQuotaExcluded,talkExcluded)
-  const blocked=eligible.length<2&&excluded.length>0
+  const blocked=job.extendOf&&eligible.length!==job.talkParticipants.length
+    ?{error:'talk_quota',reason:'기존 참여 AI가 모두 참여할 수 있어야 연장할 수 있습니다.',excluded}
+    :eligible.length<2&&excluded.length>0
     ?{error:'talk_quota',reason:talkQuotaMessage(excluded),excluded}
     :null
-  return {eligible,talkExcluded,excluded,blocked}
+  return {eligible,talkExcluded,excluded,blocked,calls}
 }
 function talkParticipants(job,pool){
+  if(job.extendOf)return job.talkParticipants.filter(name=>pool.includes(name))
   return job.talkStyle==='critique'?[...new Set(critiquePair(pool,job.talkTarget?.agent))].filter(Boolean)
     :pool.slice(0,talkSeats(depthBehavior(job.depth).discussMax))
 }
 // Who would take part if this Talk started now, from the balances already known. Creates and calls nothing.
 function talkPreview(request,remote){
   const job={...request,mode:'Talk',remote,projectId:viewId(),strategy:settings.routing.strategy}
-  const {talkRounds}=depthBehavior(job.depth),critique=job.talkStyle==='critique'
+  const talkRounds=job.extendOf?EXTENSION_ROUNDS:depthBehavior(job.depth).talkRounds,critique=job.talkStyle==='critique'
   const scope={remote,projectId:job.projectId}
   const ranked=route({...scope,prompt:job.prompt,strategy:job.strategy},current()),pool=ranked.map(r=>r.name)
   if(critique)job.talkTarget=critiqueTarget(jobs,job)
-  const {eligible,excluded}=critique?{eligible:pool,excluded:[]}
+  const {eligible,excluded,calls}=critique?{eligible:pool,excluded:[],calls:talkCalls(job)}
     :evaluateTalkOpinions(job,scope,{ranked})
   // An AI the user switched off or kept out of assignment is no news, unless that applies to all of them.
   const quiet=['disabled',...(settings.routing.auto?['policy']:[])]
-  const others=providers.filter(p=>!pool.includes(p.name)).map(p=>exclusionFor(job,p.name)).filter(e=>e&&!quiet.includes(e.reason))
+  const others=providers.filter(p=>!pool.includes(p.name)&&(!job.extendOf||job.talkParticipants.includes(p.name))).map(p=>exclusionFor(job,p.name)).filter(e=>e&&!quiet.includes(e.reason))
   return {
     participants:talkParticipants(job,eligible),
     excluded:mergeJobExcluded(others,excluded).map(e=>({agent:e.name,reason:e.detail})),
-    calls:talkCalls({talkStyle:job.talkStyle,rounds:talkRounds}),
+    calls,
     maxRounds:critique?1:talkRounds,
     target:targetInfo(jobs,job.talkTarget)
   }
@@ -910,7 +938,7 @@ function launch(job){
   job.started=Date.now()
   delete job.finished
   delete job.stoppedByUser
-  delete job.note
+  if(!job.extendOf)delete job.note
   delete job.failure
   delete job.validation
   delete job.noPatch
@@ -1048,7 +1076,10 @@ function guidanceFor({remote,requester,access,owner}){
     if(named?!permitted(scope,false).includes(mode):permitted(scope).length<(mode==='Review'?2:1))return false
     // A new request looks for the answer to review again, so an older target does not count.
     if(mode==='Talk'&&talkBlock({talkStyle:job.talkStyle,talkTarget:critiqueTarget(jobs,{projectId:viewId(),session:job.session,remote})},talkers(scope)))return false
-    if(mode==='Talk'&&!queued&&isTalkOpinions(job)&&evaluateTalkOpinions({...job,id:undefined,depth:undefined,projectId:scope.projectId,ignoreReserve:scope.ignoreReserve},scope).blocked)return false
+    if(mode==='Talk'&&!queued&&isTalkOpinions(job)){
+      const fresh={prompt:job.prompt,talkLevel:job.talkLevel,projectId:scope.projectId,ignoreReserve:scope.ignoreReserve}
+      if(evaluateTalkOpinions(fresh,scope).blocked)return false
+    }
     if(approval)return scoped().filter(j=>j.status===pending).length<5
     return queued||!(remote&&reason)&&usable(mode,scope)
   }
@@ -1072,8 +1103,10 @@ function history(remote,includeChat=false,viewer={remote}){
   const visible=own.filter(j=>j.status===pending || j.status==='실행 중' || j.status==='대기열')
   const rest=own.filter(j=>!visible.includes(j))
   const recent=remote?[...visible,...rest].slice(0,30):[...visible,...rest]
+  const extended=new Set(own.map(j=>j.extendOf))
   return recent.map(job=>{
     const {owner:jobOwner,requestBrowser,receipt,...row}=job
+    if(row.extendable&&(extended.has(row.id)||remote&&(!viewer.requester||current().policy?.allowRemote===false)))row.extendable=false
     if(viewer.external&&!ownsRequest(job,viewer))delete row.requestId
     if(remote||viewer.external){
       delete row.contextInfo
@@ -1391,7 +1424,7 @@ async function start(job,controller,ticket){
         job.note=blocked.reason
         return
       }
-      editRanked=editRanked.filter(row=>eligible.includes(row.name))
+      editRanked=eligible.map(name=>editRanked.find(row=>row.name===name))
     }
     job.fallback=settings.routing.auto&&settings.routing.fallback
     const canReview=!manual&&ranked.length>1&&!nonEdit
@@ -1522,7 +1555,8 @@ async function start(job,controller,ticket){
       }
       job.status=await runTalk(job,save,pool,call,health,{signal:controller.signal,context,material,over:()=>over(job),stats:learn(jobs),
         target:job.talkTarget&&jobs.find(j=>j.id===job.talkTarget.id),
-        maxParticipants:depthPolicy.discussMax,
+        previous:job.extendOf?previousTalk(job):undefined,
+        maxParticipants:job.talkParticipants?.length??depthPolicy.discussMax,
         maxRounds:depthPolicy.talkRounds,
         preferredSynthesizer:job.defaultLlm||settings.mainChat?.name,
         exclusion:name=>exclusionFor(job,name),
@@ -2045,8 +2079,8 @@ function handler(external){
     if(req.method!=='POST'||req.headers['content-type']!=='application/json') return reply(403)
     const checkingRequests=req.url==='/request-status'
     if(remote&&!checkingRequests){
-      if(req.url==='/jobs'&&(restart.draining||shuttingDown))return reply(503,restarting)
-      if(!requester || !['/jobs','/talk/preview','/control','/reaction','/switch-request','/project-create','/upload','/sessions/memory'].includes(req.url)&&!(req.url==='/design'&&remoteDesign())) return reply(403)
+      if((req.url==='/jobs'||req.url==='/talk/extend')&&(restart.draining||shuttingDown))return reply(503,restarting)
+      if(!requester || !['/jobs','/talk/preview','/talk/extend','/control','/reaction','/switch-request','/project-create','/upload','/sessions/memory'].includes(req.url)&&!(req.url==='/design'&&remoteDesign())) return reply(403)
     }
 
     let body=''
@@ -2106,7 +2140,7 @@ function handler(external){
         if(refused)return reply(refused)
       }
     }
-    if(device&&!trusted&&!['/jobs','/talk/preview','/control','/reaction'].includes(req.url))return reply(403)
+    if(device&&!trusted&&!['/jobs','/talk/preview','/talk/extend','/control','/reaction'].includes(req.url))return reply(403)
     if(trusted&&(req.url==='/enroll'||req.url==='/push')){
       try{
         if(req.url==='/push')return reply(200,await mobile.push(device.id,body))
@@ -2720,6 +2754,14 @@ function handler(external){
       center.log(viewId(),device?.name||'PC',body.action,job.id)
       return reply(200)
     }
+    const submission={id,external,device,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,identity}
+    if(req.url==='/talk/extend'||(req.url==='/talk/preview'&&body.jobId!==undefined)){
+      if(remote&&current().policy?.allowRemote===false)return reply(403)
+      const extension=extensionSource(body.jobId)
+      if(!extension)return reply(409,{error:'talk_extend',reason:'연장할 수 없는 토의입니다.'})
+      if(req.url==='/talk/preview')return reply(200,talkPreview(extension,remote))
+      return submitJob(reply,submission,extension,undefined,extension.extendOf)
+    }
     if(req.url==='/talk/preview'){
       if(remote&&current().policy?.allowRemote===false)return reply(403)
       const {prompt='',session='기본',depth=resolveDepth(settings)}=body
@@ -2730,12 +2772,12 @@ function handler(external){
       return reply(200,talkPreview({...options.fields,prompt:prompt.trim(),session:session.trim(),depth},remote))
     }
     if(req.url!=='/jobs') return reply(404)
-    return submitJob(reply,{id,external,device,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,identity},body)
+    return submitJob(reply,submission,body)
   }
 
   // Runs without waiting, except to read Talk attachments. It then starts over with what was `read`, so the
   // access, duplicate, quota and queue checks and the new job all see the state at that moment.
-  async function submitJob(reply,context,body,read){
+  async function submitJob(reply,context,body,read,extendOf){
     const {id,external,device,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,identity}=context
     if((remote&&id!==config.selected)||(device&&!validDevice()))return reply(401)
     if(!current())return reply(409,{error:'project'})
@@ -2807,6 +2849,23 @@ function handler(external){
     if(talkRequest.refused)return reply(400,talkRequest.refused)
     const expected=parseExpected(body.expected)
     const job={chat,recover:!remote&&!talking&&body.recover===true,repair:!remote&&!talking&&body.repair===true,id:randomUUID(),projectId:viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),...talkRequest.fields,remote,owner:identity.owner,date:Date.now(),steps:[],status:pending}
+    if(extendOf){
+      const source=scoped().find(j=>j.id===extendOf)
+      job.extendOf=extendOf
+      job.talkParticipants=body.talkParticipants
+      if(source?.attachments?.length){
+        const ids=source.attachments.map(a=>a.id)
+        try{
+          resolveAttachments(base,job.projectId,ids)
+          body.attachments=ids
+        }
+        catch(error){
+          if(error.code!=='ENOENT')return reply(409,{error:'talk_attachment'})
+          delete body.attachments
+          job.note='원래 첨부 자료 없이 연장했습니다.'
+        }
+      }
+    }
     // Fixed now, so a queued critique still looks at the answer the user was reading.
     if(job.talkStyle==='critique')job.talkTarget=read?read.target:critiqueTarget(jobs,job)
     if(body.continueFrom){
@@ -2884,11 +2943,12 @@ function handler(external){
         if(!read){
           talkPool??=route({...job,...scope}).map(row=>row.name)
           const {refused}=await readTalkAttachments(base,job.projectId,job.attachments,talkParticipants(job,talkPool))
-          return submitJob(reply,context,body,{refused,target:job.talkTarget})
+          return submitJob(reply,context,body,{refused,target:job.talkTarget},extendOf)
         }
         if(read.refused)return reply(409,read.refused)
       }
     }
+    if(extendOf&&!extensionSource(extendOf))return reply(409,{error:'talk_extend',reason:'연장할 수 없는 토의입니다.'})
     if(refusal){
       if(!queue.reserve(job,awaited,when))return reply(400)
       job.waitingText=waitText(job.limitWait)
