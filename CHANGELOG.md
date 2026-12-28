@@ -4,6 +4,9 @@
 
 ### Added
 
+- The unsigned Anthias desktop app for Mac and Windows checks Git and four AI tools, installs Codex or Claude Code and opens a terminal for sign-in. The menu bar or tray controls startup at login, server restarts and remote access. An app-managed tunnel keeps its address across server restarts. Restarting the app or computer gives it a new address.
+- The Windows installer downloads updates for installation on quit. Mac and portable builds link to the new release. Turn off the six-hour update checks in the tray.
+
 - **Extend Talk** starts up to three more rounds when an open discussion reaches its limit without unanimous agreement. Use the button in the conversation or task details, or run `node bridge.mjs talk-extend <jobId>`. The same AIs read earlier statements, including yours, and continue from the next round. Each result can be extended once. The quota check allows four calls per AI, including the summary. The completion alert now mentions when an extension is available.
 
 - Three **Work depth** presets (**Lean**, **Standard**, **Thorough**) at the top of **Settings → AI tools** to control cross-review, automatic fix passes (risky-only 1 / 1 / up to 2 with the same reviewer re-checking), Multi-LLM Discuss participant cap (2 / 4 / 4), Talk max rounds (3 / 5 / 5), initial model tier and reasoning effort, and routing strategy (`economy` / `balanced` / `quality`, while preserving `quota` and `custom` strategies).

@@ -1,4 +1,6 @@
 node_modules/
+desktop/.dist/
+desktop/runtime/
 .env
 .env.*
 .DS_Store

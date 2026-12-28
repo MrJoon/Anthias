@@ -7,6 +7,9 @@
   },
   "scripts": {
     "start": "node server.js",
+    "desktop": "node desktop/build.mjs dev",
+    "dist:mac": "node desktop/build.mjs mac",
+    "dist:win": "node desktop/build.mjs win",
     "test": "node --test",
     "doctor": "node doctor.mjs"
   },

@@ -6,6 +6,22 @@ Start with a practice document. You need one computer and an account for one sup
 
 [Windows](#windows) · [Mac](#mac) · [Troubleshooting](#troubleshooting)
 
+## Download the installer
+
+Get the file for your computer from the [latest release](https://github.com/MrJoon/Anthias/releases/latest). The desktop app includes Node.js and npm.
+
+1. **Mac** — Open the `arm64` DMG for Apple Silicon or `x64` for Intel. Drag Anthias into Applications. If you downloaded a ZIP, extract it first. If macOS blocks the unsigned app, right-click it and choose **Open**, or select **System Settings → Privacy & Security → Open Anyway**.
+2. **Windows** — Run the `win` EXE to install or the `portable` EXE to launch directly. If SmartScreen warns about the unsigned app, choose **More info → Run anyway**.
+3. In **설치와 로그인** (Setup and sign-in), set up Git and at least one AI tool. **설치** installs Codex or Claude Code. **설치 안내** opens the official instructions for Gemini CLI (`agy`) and Grok CLI. **로그인** runs the sign-in command in a new terminal. Finish signing in, then select **다시 확인 → 시작하기** (Check again → Start).
+
+Closing the window leaves Anthias in the menu bar or system tray. **종료** (Quit) stops the server and tunnel the app started. Restarting the app-managed server keeps the remote address. Restarting the app or computer gives you a new address. A fixed address requires a Cloudflare account.
+
+The tray menu lets you reopen the window, repeat setup, start or stop remote access, copy the address, schedule a restart and launch at login. Setup uses the existing server on port 4317 if it finds one. Otherwise it starts a server in Anthias-Practice. To install a CLI, Codex and Claude Code use npm under `~/.anthias/tools`. A connection test can use tokens.
+
+Updates are checked at launch and every six hours. Toggle **업데이트 확인** in the tray. The Windows installer downloads updates and installs them on quit. Mac and portable builds show a download link.
+
+## Run from a source ZIP
+
 ## Windows
 
 1. Install [Node.js 24 or newer](https://nodejs.org/en/download). Select **LTS → Windows Installer (.msi)**. This runs Anthias on your PC.
@@ -653,7 +669,7 @@ The uncommitted-change summary is cached for five seconds. Right after you commi
 Simply stopping the server cuts off every running task. `restart` schedules the restart instead, and waits for the tasks already running or queued in any project to finish first. It does not wait for tasks scheduled to start after the deadline.
 
 > [!IMPORTANT]
-> The command only stops the server. launchd is what starts it again. On macOS, stop any server started with `npm start`, then run `python3 install-login.py` in the Anthias folder to have launchd start the server at login and keep it running. A server started with `npm start` or the launcher stays off until you start it yourself.
+> The desktop app starts its own server again. A standalone server needs a supervisor such as launchd. On macOS, stop any server started with `npm start`, then run `python3 install-login.py` in the Anthias folder to have launchd start the server at login and keep it running. A server started with `npm start` or the launcher stays off until you start it yourself.
 
 | Command | What it does |
 |---|---|
@@ -666,7 +682,7 @@ Simply stopping the server cuts off every running task. `restart` schedules the 
 - **Tasks and chat messages you send in the meantime start after the restart.** They wait in the queue until then. Approve, resume or move a task to the latest source after the restart. You can still review, apply and commit changes while a restart is scheduled.
 - **Tasks set to start later count only if they start before the deadline.** A task scheduled for after the deadline is not waited for or included in the number of tasks left. It stays in the queue and starts at its set time after the restart. Changing the deadline decides this again. Requests waiting for approval are not waited for either and stay as they are.
 - **Tasks waiting for a quota reset are not waited for.** They stay in the queue and [keep checking](#when-quota-runs-out) after the restart.
-- **Work that is not in the task list is not waited for.** Preview servers, design drafts being generated and the temporary tunnel stop when the server restarts.
+- **Work that is not in the task list is not waited for.** Preview servers and design drafts stop on restart. The desktop app keeps its tunnel running. A standalone server stops its tunnel.
 - **The last task's usage is saved before the server stops.** If the reading does not finish, the server waits about 6.5 seconds at most.
 - **Scheduling again only changes the deadline.** Tasks sent after you first scheduled the restart still start after it, even with a later deadline.
 - **A banner appears on the web and remote screens.** It shows how many tasks are left and the latest time of the restart, with a **Cancel restart** button on the host computer and owner devices. You can schedule a restart only from a terminal. [Remote permissions](#server-restarts-and-remote-devices)
@@ -1090,7 +1106,7 @@ The [scheduled restart](#restart-the-server-safely) banner also appears on remot
 
 Restarting right away stops running tasks, so a remote owner device has to confirm it with the password set when the device was registered. Without the right password, the server does not restart. Remote screens have no button for it and `bridge.mjs` cannot send the password, so run `restart --now` on the host computer. From a remote device, use `restart`, which waits for the tasks to finish.
 
-To use `restart` from another computer, set `ANTHIAS_URL` to the HTTPS address and `ANTHIAS_KEY` to an owner key. A tunnel you turned on in Settings closes with the server and gets a new address, so the command cannot see the server come back and ends with exit code 3. In that case, run it on the host computer. Temporary keys and webhook sign-ins expire on restart, while registered device keys keep working.
+To use `restart` from another computer, set `ANTHIAS_URL` to the HTTPS address and `ANTHIAS_KEY` to an owner key. A standalone server closes its Settings tunnel and gets a new address, so the command cannot see the server come back and ends with exit code 3. In that case, run it on the host computer. Temporary keys and webhook sign-ins expire on restart, while registered device keys keep working.
 
 If you turned on the server start and shutdown alert, the shutdown message for a scheduled restart reads **Server stopped · Scheduled restart**.
 

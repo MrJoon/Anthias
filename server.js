@@ -1821,7 +1821,7 @@ function shutdown(scheduled=false){
   limitTimer=null
   queue.close()
   void closeScreens().catch(()=>{})
-  tunnel.stop()
+  tunnel.close()
   void stopAllPreviews(350).catch(()=>{})
   for(const controller of controllers.values())controller.abort()
   const notice=slack.notifyServer('stop',scheduled)
@@ -2483,8 +2483,8 @@ function handler(external){
           return reply(422,{tunnel:{...tunnel.status(),state:'error',error:'터널을 시작하지 못했습니다.'}})
         }
       }
-      if(action==='stop')return reply(200,{tunnel:tunnel.stop()})
-      if(action==='refresh')return reply(200,{tunnel:tunnel.refresh()})
+      if(action==='stop')return reply(200,{tunnel:await tunnel.stop()})
+      if(action==='refresh')return reply(200,{tunnel:await tunnel.refresh()})
       return reply(400)
     }
     if(!remote && req.url==='/providers'){

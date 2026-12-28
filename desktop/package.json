@@ -1,0 +1,77 @@
+{
+  "name": "anthias-desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "author": "Anthias",
+  "description": "Anthias desktop",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "electron-updater": "^6.6.2"
+  },
+  "devDependencies": {
+    "electron": "^42.0.0",
+    "electron-builder": "^26.0.12",
+    "npm": "^11.6.0"
+  },
+  "build": {
+    "appId": "local.anthias.desktop",
+    "productName": "Anthias",
+    "files": [
+      "main.mjs",
+      "setup.html",
+      "setup.js",
+      "preload.cjs",
+      "controller.mjs",
+      "tools.mjs",
+      "tunnel.mjs"
+    ],
+    "extraResources": [
+      {
+        "from": "runtime",
+        "to": "server",
+        "filter": [
+          "**/*",
+          "!**/*.test.*",
+          "!**/test/**",
+          "!**/tests/**",
+          "!**/docs/**"
+        ]
+      },
+      {
+        "from": "node_modules/npm",
+        "to": "npm"
+      }
+    ],
+    "publish": {
+      "provider": "github",
+      "owner": "MrJoon",
+      "repo": "Anthias"
+    },
+    "mac": {
+      "identity": null,
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "artifactName": "Anthias-${version}-mac-${arch}.${ext}",
+      "icon": "runtime/public/icon-512.png"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "signAndEditExecutable": false,
+      "artifactName": "Anthias-${version}-win-${arch}.${ext}",
+      "icon": "runtime/public/icon-512.png"
+    },
+    "portable": {
+      "artifactName": "Anthias-${version}-portable-${arch}.${ext}"
+    },
+    "directories": {
+      "output": ".dist"
+    }
+  }
+}

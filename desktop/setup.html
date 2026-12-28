@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Anthias · 설치와 로그인</title>
+<style>
+  body{margin:0;background:#f4f7fa;color:#142d43;font:15px/1.55 system-ui,sans-serif}
+  main{max-width:640px;margin:auto;padding:32px}
+  h1{font-size:24px;margin:0}
+  section{background:white;border-radius:16px;padding:0 20px;box-shadow:0 2px 8px #1734510b}
+  .row,footer{display:flex;gap:10px;align-items:center;min-height:64px}
+  .row+.row{border-top:1px solid #e4ebef}
+  strong{flex:1}
+  .ready{color:#09694d}
+  button{font:inherit;font-weight:600;border:0;border-radius:9px;padding:8px 14px;background:#e6eef7;color:#164970;cursor:pointer}
+  button:disabled{opacity:.55;cursor:default}
+  footer{justify-content:flex-end;margin-top:16px}
+  #start{color:white;background:#075d9d}
+  #message{min-height:1.5em}
+  pre{background:#162f43;color:white;border-radius:10px;padding:14px;white-space:pre-wrap;overflow:auto;max-height:140px}
+</style>
+<main>
+  <h1>설치와 로그인</h1>
+  <p>Git과 AI 도구 하나를 준비하세요. 로그인 후 다시 확인을 누르세요.</p>
+  <section id="tools" aria-label="도구 상태"></section>
+  <p id="message" role="status"></p>
+  <pre id="log" hidden></pre>
+  <footer><button id="check">다시 확인</button><button id="start" disabled>시작하기</button></footer>
+</main>
+<script src="setup.js"></script>
+</html>

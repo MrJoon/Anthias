@@ -75,15 +75,25 @@ There is no Anthias account or hosted service. It uses each tool's own sign-in a
 - **Session memory** — Passes a short summary of goals and decisions to the next task and the next AI. Anthias works out whether a request continues the conversation or starts a new topic. Continuing allows more context (chat 2,200 → up to 3,500 characters, development 1,400 → up to 2,200), and a new topic leaves out earlier summaries and messages. Returning to an old topic brings its summary back. Existing memory is read as it is. [Automatic context](docs/guide-en.md#automatic-context)
 - **Phone access** — Send tasks, approve them and get notified without installing an app. Your phone and computer can view different projects. After you open a new tab or sign in again, a banner shows whether the requests sent from this device were received, and one that was not can be sent again without creating a duplicate. [Whether a request was received](docs/guide-en.md#whether-a-request-was-received)
 - **Terminal bridge** — Hand work to the current folder's project from another AI coding tool, and pick up a task after a disconnect. If the wait times out, the task keeps running on the server and the terminal shows the command to keep waiting. `ask --repair` turns on project tests with automatic fixes, and `ask --recover` lets a task resume after a server restart. Both are off by default. Tests that run out of time are reported, not fixed automatically. If the original repository has uncommitted changes, `ask` warns and still sends the request; `--quiet-dirty` turns that warning off. [Automatic checks and restart recovery](docs/guide-en.md#automatic-checks-and-restart-recovery-from-a-terminal) · [Uncommitted-change warning](docs/guide-en.md#uncommitted-changes-in-the-original-repository)
-- **Safe restart** — `node bridge.mjs restart [--wait minutes] [--now] [--cancel]` restarts the server once the tasks in progress finish. It waits 30 minutes by default (1 to 120); after that, tasks still running are stopped and the server restarts anyway. It does not wait for tasks scheduled to start after that time. Tasks you send in the meantime are queued and start after the restart. Restarting right away from a remote owner device needs the confirmation password. The server relies on launchd to start it again, so [register automatic start](docs/guide-en.md#restart-the-server-safely) first.
+- **Safe restart** — `node bridge.mjs restart [--wait minutes] [--now] [--cancel]` restarts the server once the tasks in progress finish. It waits 30 minutes by default (1 to 120); after that, tasks still running are stopped and the server restarts anyway. It does not wait for tasks scheduled to start after that time. Tasks you send in the meantime are queued and start after the restart. Restarting right away from a remote owner device needs the confirmation password. The desktop app restarts its own server. For a standalone Mac server, [register automatic start](docs/guide-en.md#restart-the-server-safely) with launchd.
 
 ![Dashboard showing remaining quota and reset times for Codex, Grok and Gemini](docs/dashboard-en.png)
 
 ## Get started
 
-**You need** [Node.js 24 or newer](https://nodejs.org/en/download), [Git](https://git-scm.com/downloads) and at least one AI coding tool you are signed in to.
+### Download the installer
 
-### New to this
+Get the file for your computer from the [latest release](https://github.com/MrJoon/Anthias/releases/latest). The desktop app includes Node.js and npm.
+
+1. **Mac** — Open the `arm64` DMG for Apple Silicon or `x64` for Intel. Drag Anthias into Applications. If you downloaded a ZIP, extract it first. If macOS blocks the unsigned app, right-click it and choose **Open**, or select **System Settings → Privacy & Security → Open Anyway**.
+2. **Windows** — Run the `win` EXE to install or the `portable` EXE to launch directly. If SmartScreen warns about the unsigned app, choose **More info → Run anyway**.
+3. In **설치와 로그인** (Setup and sign-in), set up Git and at least one AI tool. **설치** installs Codex or Claude Code. **설치 안내** opens the official instructions for Gemini CLI (`agy`) and Grok CLI. **로그인** runs the sign-in command in a new terminal. Finish signing in, then select **다시 확인 → 시작하기** (Check again → Start).
+
+Closing the window leaves Anthias in the menu bar or system tray. **종료** (Quit) stops the server and tunnel the app started. Restarting the app-managed server keeps the remote address. Restarting the app or computer gives you a new address. A fixed address requires a Cloudflare account. [Tray and update settings](docs/guide-en.md#download-the-installer)
+
+### Run from a source ZIP
+
+**You need** [Node.js 24 or newer](https://nodejs.org/en/download), [Git](https://git-scm.com/downloads) and at least one AI coding tool you are signed in to.
 
 Try it with a practice project first. The [Windows](docs/guide-en.md#windows) and [Mac](docs/guide-en.md#mac) guides cover every step.
 
@@ -122,7 +132,7 @@ Open **Details** under the answer to see the steps and checks. Read the change u
 - **Never expose port 4317.** Remote access uses the authenticated port 4318. See [Security](SECURITY.md).
 
 **Not confirmed yet**
-- The environment denied local port binding with `EPERM`. We could not verify a full default `npm test` pass or a live server response after restart. Server requests were tested with simulated HTTP over interprocess communication.
+- Desktop app: on 2026-12-28 `npm run dist:mac` built an unsigned dmg and zip (about 160 MB each) on this Apple Silicon Mac. The built app attached to the server that was already running, and its setup screen showed Git and all four AI tools as ready. That server kept answering after the app quit. The login commands it runs (`codex login`, `claude auth login`, `agy login`, `grok login`) exist in the installed tools. Not yet checked: the main window, the menu bar menu, running the install and login buttons, the app starting the server itself, keeping the remote address across a server restart, updates, Intel Mac and Windows builds and devices, and the macOS warning when a downloaded dmg is first opened.
 - Talk extensions and the history-based estimate were checked with synthetic records, a test server using mock AI CLIs and a simulated DOM. The accuracy of the estimate in everyday use remains unverified. Live AI responses to the earlier statements, actual usage, button behavior in browsers and on remote devices, and delivery to Slack or other webhooks remain unconfirmed.
 - When a Talk request is longer than one command-line argument can hold (128 KiB on Linux, about 32,000 characters on Windows), it is handed over as a file in the Talk folder. This was checked with mock CLIs only; whether each AI reads that file on real Linux and Windows is unverified.
 - The per-AI dashboard quota bar colors and the red bar at 20% or less were checked only through CSS rules and contrast math (at least 3:1 against the dark-mode track). They have not been viewed in real Safari or Firefox. In light mode, Claude orange (#ea710c) is about 2.5:1 against the track, though the percentage is shown next to it.

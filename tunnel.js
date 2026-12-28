@@ -3,6 +3,7 @@ import {existsSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {cliEnv} from './runner.js'
+import {tunnelClient} from './desktop/tunnel.mjs'
 
 const URL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/i
 
@@ -13,15 +14,15 @@ export function findCloudflared({
   home = homedir(),
 } = {}) {
   if (binary) return existsSyncImpl(binary) ? binary : null
-  const bundled = join(home, '.anthias', 'cloudflared')
+  const bundled = join(home, '.anthias', process.platform==='win32'?'cloudflared.exe':'cloudflared')
   if (existsSyncImpl(bundled)) return bundled
   try {
-    const found = execFileSyncImpl('which', ['cloudflared'], {
+    const found = execFileSyncImpl(process.platform==='win32'?'where':'which', ['cloudflared'], {
       env: cliEnv(),
       encoding: 'utf8',
       timeout: 3000,
     }).trim()
-    return found || null
+    return found.split(/\r?\n/)[0] || null
   } catch {
     return null
   }
@@ -35,8 +36,10 @@ export function createTunnel({
   execFileSyncImpl = execFileSync,
   home = homedir(),
   timeoutMs = 15000,
+  onChange = () => {},
 } = {}) {
   const target = 'http://127.0.0.1:' + Number(remotePort)
+  if(process.env.ANTHIAS_DESKTOP==='1'&&process.send)return tunnelClient(process,target)
   let binPath = findCloudflared({binary, existsSyncImpl, execFileSyncImpl, home})
   let child = null
   let state = 'stopped'
@@ -182,6 +185,7 @@ export function createTunnel({
           state = 'stopped'
           error = ''
         }
+        onChange(status())
         done()
       })
     })
@@ -190,5 +194,5 @@ export function createTunnel({
     return current
   }
 
-  return {status, refresh, start, stop}
+  return {status, refresh, start, stop, close:stop}
 }
