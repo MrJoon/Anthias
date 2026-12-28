@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-These changes will become 0.2.0. Entries marked v0.1.x are already in a published release.
+## 0.2.0 — 2026-12-29
+
+Entries marked v0.1.x were already in an earlier published release.
 
 - **Every screen is redesigned** in five phases: colors, navigation and the conversation list, the result card, the dashboard with projects and settings, and wording in both languages.
 - **Records on this PC** charts how many tokens each model used, split into Anthias and direct use.
