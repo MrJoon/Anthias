@@ -36,6 +36,7 @@ Install and run Anthias without using a terminal.
 | 2026-12-28 | Turning on remote access at start is off by default | For safety, users turn it on themselves | User request |
 | 2026-12-28 | Release without signing | No reason on record | `949bfea` |
 | 2026-12-28 | Install updates from the release ZIP with our own installer and a SHA-256 check | The app is unsigned and Windows ships as a ZIP, so electron-updater cannot install updates | User request |
+| 2026-12-28 | Keep the bundled npm at 11.21.3 and do not move to 12 | The latest 12.2.3 has the same 29 advisories and blocks install scripts, which leaves Claude Code unable to run. [Impact of each advisory](../verification.en.md) | User request |
 
 ## What must not change
 
