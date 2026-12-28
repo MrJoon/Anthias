@@ -33,6 +33,7 @@
 
 ### Added
 
+- The server now works out token use per model on this PC, split into Anthias and direct use, for the last seven days and four weeks. It reads model IDs and token counts from the local Claude Code, Codex, Grok and Antigravity logs, never message text, and keeps the result on this computer. `GET /state` returns it as `localUsage` to this PC and owner devices only. The chart on the status screen will follow. [How it is counted](docs/spec/usage.en.md)
 - The desktop app is available in English and Korean. It follows the computer's first language until you choose one in the setup window or under **Language** in the menu. The choice also applies to the Anthias window, and changing the language there changes the app.
 - **Settings → Display and installation → Language** on the web offers **Automatic (PC/browser language)**, **English** and **한국어**. The **EN / KO** button still works.
 - The desktop app can turn on remote web access each time it starts. This is off by default. Turn it on in the setup window or the menu.

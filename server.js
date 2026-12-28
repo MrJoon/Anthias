@@ -48,6 +48,7 @@ import {fixUnmet,reReview} from './review-fix.js'
 import {REQUEST_FILES,attachmentSection,requestFiles,requestText} from './review-input.js'
 import {aboutTestsOnly,lowerUntested,validationBrief} from './review-validation.js'
 import {createTunnel} from './tunnel.js'
+import {createLocalUsage} from './local-usage.js'
 import {SERVER_STOPPED,failureGuidance,failureInfo} from './failure-guidance.js'
 
 const view=new AsyncLocalStorage()
@@ -327,6 +328,7 @@ function updateClaude(reading){
 const claudeProjects=new Set()
 const tokenThreshold=Number(process.env.ANTHIAS_CLAUDE_QUOTA_TOKENS)
 let claudeReadFrom=0
+const localUsage=createLocalUsage({path:base+'/local-usage.json'})
 const claudeQuota=createClaudeReader({
   fetchImpl(...args){
     claudeReadFrom=Date.now()
@@ -1794,6 +1796,7 @@ function shutdown(scheduled=false){
   const readings=scheduled?measured:undefined
   if(readings)void readings.then(()=>claudeQuota.stop())
   else claudeQuota.stop()
+  localUsage.stop()
   clearTimeout(limitTimer)
   limitTimer=null
   queue.close()
@@ -2001,6 +2004,8 @@ function handler(external){
         data.creationFolder=current().creation?.root||homedir()+'/Anthias-Projects'
         const pending=viewId()===config.selected&&pendingCreation()
         if(pending)data.creationRequest={name:pending.name,id:pending.id}
+        // Covers every project and direct use on this PC, so only the owner sees it.
+        data.localUsage=localUsage.summary(jobs)
         data.allMetrics=metrics(jobs.filter(j=>config.items.some(p=>p.id===j.projectId)))
         data.projectSummary=config.items.map(p=>{
           const rows=jobs.filter(j=>j.projectId===p.id)
@@ -2976,4 +2981,5 @@ setInterval(tickSchedules,30000).unref()
 tickSchedules()
 console.log('Anthias http://127.0.0.1:'+port)
 void ready.then(()=>{if(!shuttingDown)return claudeQuota.start()})
+localUsage.start()
 void slack.notifyServer('start')

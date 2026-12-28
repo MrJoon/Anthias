@@ -10,6 +10,7 @@ These pages record why each feature works the way it does and what must not chan
 |---|---|
 | [Automatic routing and spreading work](routing.en.md) | Skill scores, development tiers, target shares, load, concurrency limits |
 | [Quota and the reserve floor](quota-reserve.en.md) | Time-scaled floor, estimated use, pauses at a limit, scheduled runs |
+| [Token use per model](usage.en.md) | Anthias and direct use, log sources, what is left out, privacy |
 | [Work depth](work-depth.en.md) | Lean, Standard, Thorough and Custom, difficulty |
 | [Cross-review](cross-review.en.md) | Develop + review, lane reviews, scope of the merged review, push blocking |
 | [Talk](talk.en.md) | Agreement check, rounds, extensions, stepping in, attachments, estimated use |
