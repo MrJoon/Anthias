@@ -34,7 +34,7 @@ function bootDom(t, state, fetchImpl, url = 'http://localhost:4317') {
 }
 
 test('대화 상태 우선순위: 승인 대기 > 실행 중 > 대기 > 보완·검토·미검증 > 반영 대기 > 최근 발췌', () => {
-  const limits = {session: 1, project: 2, server: 3, provider: 2}
+  const limits = {session: 1, project: 3, server: 4, provider: 2}
   const approval = {id: '1', status: '승인 대기', steps: []}
   const running = {id: '2', status: '실행 중', steps: [{name: 'Gemini', role: '개발', status: '실행 중'}]}
   const queuedSession = {id: '3', status: '대기열', waiting: 'session', steps: []}
@@ -52,8 +52,8 @@ test('대화 상태 우선순위: 승인 대기 > 실행 중 > 대기 > 보완·
   assert.equal(threadState([running, approval], limits).kind, 'approval')
   assert.equal(threadState([queuedProject, running], limits).label, '실행 중 · Gemini · 개발')
   assert.equal(threadState([needsFix, queuedSession], limits).label, '대기 · 이 대화의 앞 작업')
-  assert.equal(threadState([queuedProject], limits).label, '대기 · 프로젝트 2개 실행 중')
-  assert.equal(threadState([queuedServer], limits).label, '대기 · 전체 3개 실행 중')
+  assert.equal(threadState([queuedProject], limits).label, '대기 · 프로젝트 3개 실행 중')
+  assert.equal(threadState([queuedServer], limits).label, '대기 · 전체 4개 실행 중')
   assert.equal(threadState([readyApply, needsFix], limits).label, '반영 대기')
   assert.equal(threadState([needsFix, readyApply], limits).label, '보완 필요')
   assert.equal(threadState([unverified, readyApply], limits).label, '미검증')
@@ -68,7 +68,7 @@ test('대화 상태 우선순위: 승인 대기 > 실행 중 > 대기 > 보완·
 test('두 대화 동시 실행 중 전송 가능, 상한 시 대기열 전환, 대기 이유·취소, 승인 버튼 상한 규칙', async t => {
   const requests = []
   const state = {
-    limits: {session: 1, project: 2, server: 3, provider: 2},
+    limits: {session: 1, project: 3, server: 4, provider: 2},
     jobs: [
       {id: 'r1', session: '대화 A', status: '실행 중', mode: 'Auto', date: 300, prompt: 'A 작업', steps: [{name: 'Codex', role: '개발', status: '실행 중'}]},
       {id: 'q1', session: '대화 A', status: '대기열', waiting: 'session', mode: 'Auto', date: 250, prompt: 'A 후속', steps: []},
@@ -114,7 +114,7 @@ test('두 대화 동시 실행 중 전송 가능, 상한 시 대기열 전환, �
   await cancelBtn.onclick()
   assert.deepEqual(requests.at(-1), {url: '/queue/cancel', body: {id: 'q1'}})
 
-  // 대화 B로 전환: 프로젝트 실행 중 1/2이므로 대화 B에서는 바로 전송 가능 + 승인 버튼도 활성화!
+  // 대화 B로 전환하면 세 번째 작업을 바로 시작할 수 있다.
   const threadB = [...window.document.querySelectorAll('#threadList button')].find(b => b.dataset.name === '대화 B')
   threadB.click()
   assert.equal(el('#session').value, '대화 B')
@@ -125,8 +125,9 @@ test('두 대화 동시 실행 중 전송 가능, 상한 시 대기열 전환, �
   const approveBtn = [...window.document.querySelectorAll('#jobs article')].find(a => a.textContent.includes('B 승인 요청')).querySelector('.actions button')
   assert.equal(approveBtn.disabled, false)
 
-  // 두 번째 대화(대화 C)까지 실행 중이 되면 프로젝트 상한 2 도달 -> 대화 B의 작업 전송은 대기열 전환, 승인 버튼 비활성
+  // 세 번째 작업이 실행되면 대화 B의 전송은 대기열로 전환되고 승인은 비활성화된다.
   state.jobs.unshift({id: 'r2', session: '대화 C', status: '실행 중', mode: 'Auto', date: 400, prompt: 'C 작업', steps: [{name: 'Gemini', role: '개발', status: '실행 중'}]})
+  state.jobs.unshift({id: 'r3', session: '대화 D', status: '실행 중', mode: 'Auto', date: 500, prompt: 'D 작업', steps: [{name: 'Claude', role: '개발', status: '실행 중'}]})
   // A refresh already in flight ignores the event, so ask again until the new state is drawn.
   for(let i = 0; i < 50 && !el('#startWork').textContent.startsWith('대기열'); i++){
     window.dispatchEvent(new window.Event('online'))
@@ -138,19 +139,19 @@ test('두 대화 동시 실행 중 전송 가능, 상한 시 대기열 전환, �
   // Light chat does not count towards the project limit; work does.
   assert.equal(el('#composeQueueHint').hidden, true)
   el('#workIntent').click()
-  assert.match(el('#composeQueueHint').textContent, /프로젝트 2개 실행 중/)
+  assert.match(el('#composeQueueHint').textContent, /프로젝트 3개 실행 중/)
   const approveBtnFull = [...window.document.querySelectorAll('#jobs article')].find(a => a.textContent.includes('B 승인 요청')).querySelector('.actions button')
   assert.equal(approveBtnFull.disabled, true)
-  assert.match(window.document.querySelector('#approve-reason-p1').textContent, /프로젝트에서 2개 작업이 실행 중/)
+  assert.match(window.document.querySelector('#approve-reason-p1').textContent, /프로젝트에서 3개 작업이 실행 중/)
 
   // 대시보드 멀티 실행 표시 확인
   assert.equal(el('#monitor .orbit'), null)
-  assert.equal(window.document.querySelectorAll('#monitor .monitor-job').length, 2)
+  assert.equal(window.document.querySelectorAll('#monitor .monitor-job').length, 3)
 })
 
 test('확인 필요 개수 필터, 모바일 배지 및 aria-label', async t => {
   const state = {
-    limits: {session: 1, project: 2, server: 3, provider: 2},
+    limits: {session: 1, project: 3, server: 4, provider: 2},
     jobs: [
       {id: 'j1', session: '승인 대화', status: '승인 대기', mode: 'Auto', date: 400, prompt: '승인', steps: []},
       {id: 'j2', session: '반영 대화', status: '완료', changed: true, applied: false, mode: 'Auto', date: 300, prompt: '반영', steps: [{name: 'Codex', role: '개발', status: '완료', text: '변경'}]},

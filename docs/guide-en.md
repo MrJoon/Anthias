@@ -544,7 +544,7 @@ node bridge.mjs status <task ID>
 
 ## Running several conversations at once
 
-Give each conversation its own job and they run together: **one per conversation**, **two per project** and **three across the server**. Extra requests queue and start in order. Each AI handles up to **two calls** at a time across all projects. Light chat does not count toward the project limit.
+Give each conversation its own job and they run together: **one per conversation**, **three per project** and **four across the server**. Extra requests queue and start in order. Each AI handles up to **two calls** at a time across all projects. Light chat does not count toward the project limit.
 
 - The conversation list shows what is running, queued and why, waiting for approval, needing fixes or ready to apply. **Needs attention** shows only conversations that need you, and phones show the count on the list button.
 - **Cancel queued** removes a waiting request. The server holds up to 20. A scheduled request holds up later requests in the same conversation.

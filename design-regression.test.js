@@ -20,7 +20,7 @@ async function boot(t,{count,lang,jobs=[],quota={},quotaReasons={},checkedAt,dif
   window.HTMLDialogElement.prototype.close=function(){this.open=false}
   const names=NAMES.slice(0,count)
   const state={jobs,quota,quotaReasons,checkedAt,remote:false,available:names,order:names,projectId:'p',project:'demo',projects:[],
-    limits:{session:1,project:2,server:3,provider:2},preferred:{},stats:{},slack:{},
+    limits:{session:1,project:3,server:4,provider:2},preferred:{},stats:{},slack:{},
     providers:NAMES.map((name,i)=>i<count
       ?{name,installed:true,enabled:true,ready:true,status:'사용 가능'}
       :{name,installed:OFFLINE[i-1]!=='미설치',enabled:OFFLINE[i-1]!=='사용 안 함',ready:false,status:OFFLINE[i-1]})}

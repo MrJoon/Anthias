@@ -78,7 +78,7 @@ function formatForecast(result) {
 
 export function slotBlockReason(state, {session = '기본', chat = false, includeQueued = true} = {}) {
   if (!state || !Array.isArray(state.jobs)) return null
-  const lim = {session: 1, project: 2, server: 3, provider: 2, ...(state.limits || {})}
+  const lim = {session: 1, project: 3, server: 4, provider: 2, ...(state.limits || {})}
   const targetSession = (session || '기본').trim() || '기본'
   let sessionCount = 0
   let projectCount = 0
@@ -244,7 +244,7 @@ export function isQueuedForRestart(job, restart) {
 }
 
 export function waitReasonText(reason, limits, job, restart) {
-  const lim = {session: 1, project: 2, server: 3, ...(limits || {})}
+  const lim = {session: 1, project: 3, server: 4, ...(limits || {})}
   const en = globalThis.document?.documentElement?.lang === 'en'
   if (reason === 'limit') return job?.limitWait ? limitWaitText(job.limitWait) : tr(job?.waitingText || '사용량 리셋 대기')
   if (isQueuedForRestart(job, restart)) return en ? 'Starts after restart' : '재시작 후 시작'

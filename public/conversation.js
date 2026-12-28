@@ -339,7 +339,7 @@ function updateMode(){
   btn.title=btn.getAttribute('aria-label')||btn.textContent
   const hint=$('#composeQueueHint')
   if(hint){
-    const lim={session:1,project:2,server:3,...(data.limits||{})}
+    const lim={session:1,project:3,server:4,...(data.limits||{})}
     const canShow=!$('#compose')?.hidden&&!pendingApproval&&(Boolean(slotReason)||(!data.remote&&Boolean(data.restart)))
     if(!canShow){
       hint.hidden=true

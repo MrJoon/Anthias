@@ -1,4 +1,4 @@
-export const limits=Object.freeze({session:1,project:2,server:3,provider:2})
+export const limits=Object.freeze({session:1,project:3,server:4,provider:2})
 
 export function blocked(jobs,job){
   let session=0,project=0,server=0

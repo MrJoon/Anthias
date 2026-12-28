@@ -49,7 +49,7 @@ test('a heading underline is not a conflict marker and an AI does not need Git t
   assert(!unresolved(job))
 })
 test('limits count other projects and resumed tasks',()=>{
-  const state={jobs:[],limits:{session:1,project:2,server:3},projectSummary:[{active:2},{active:1}]}
+  const state={jobs:[],limits:{session:1,project:3,server:4},projectSummary:[{active:2},{active:2}]}
   assert.equal(slotBlockReason(state,{session:'a'}),'server')
   const resumed={id:'1',status:'실행 중',mode:'Codex',steps:[{name:'Codex',status:'완료'}]}
   assert.equal(allowance({Codex:{five:50}},[resumed]).Codex.five,48)

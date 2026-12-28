@@ -30,7 +30,7 @@ async function boot(t,{lang='ko',state={},onPost}={}){
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
   window.HTMLDialogElement.prototype.close=function(){this.open=false}
   const ready=name=>({name,installed:true,enabled:true,ready:true,status:'사용 가능'})
-  Object.assign(state,{projectId:'p',project:'demo',jobs:[],quota:{},limits:{session:1,project:2,server:3},
+  Object.assign(state,{projectId:'p',project:'demo',jobs:[],quota:{},limits:{session:1,project:3,server:4},
     available:['Claude','Gemini'],order:['Claude','Gemini'],...state})
   if(!state.remote)Object.assign(state,{remote:false,projects:[],preferred:{},stats:{},slack:{},
     routingPolicy:{auto:true,fallback:true,crossReview:false,strategy:'balanced',weights:{},excluded:[],remoteExcluded:[],queueExcluded:[]},
@@ -133,7 +133,7 @@ test('대기 사유와 예약 안내 문구를 만들고 서버의 한국어 문
   // A scheduled restart is not what this task waits for.
   assert.equal(waitReasonText('limit',{},job,{scheduledAt:today-1000}),text)
   assert.equal(waitReasonText('limit',{},{waitingText:'서버 사유'}),'서버 사유')
-  assert.equal(waitReasonText('server',{},{...job,waiting:'server'}),'전체 3개 실행 중')
+  assert.equal(waitReasonText('server',{},{...job,waiting:'server'}),'전체 4개 실행 중')
   assert.equal(threadState([job],{}).label,'대기 · '+text)
 
   assert.deepEqual(limitReservation({...limit('Codex',['five'],at(10,23,10)),nextCheckAt:at(10,23,10)},NOW),

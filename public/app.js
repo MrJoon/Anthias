@@ -1318,7 +1318,7 @@ function draw(data){
       actions.className='actions'
       const blockReason=slotBlockReason(data,{session:j.session||'기본',chat:Boolean(j.chat),includeQueued:false})
       const blockedNow=Boolean(blockReason)
-      const lim={session:1,project:2,server:3,...(data.limits||{})}
+      const lim={session:1,project:3,server:4,...(data.limits||{})}
       const approve=element(actions,'button',uiLabel('승인 및 실행'))
       approve.disabled=blockedNow
       approve.onclick=()=>post('/decision',{id:j.id,action:'approve'})

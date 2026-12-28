@@ -99,6 +99,8 @@
 
 ### Changed
 
+- Anthias now runs up to three tasks per project and four across the server. Each conversation can run one task at a time and each AI can handle two calls at once.
+
 - Automatic assignment now avoids an AI that is already running a task more strongly (penalty 0.22 per running task, up to 0.44, was 0.14 up to 0.32). An idle AI of the same tier is chosen before a busy one, so two tasks started together no longer both go to the same AI when another is free.
 - **Talk quota estimates** now use up to 20 recent completed open discussions in the project. Anthias averages the highest per-AI call count in each Talk and rounds up. With fewer than five records, it uses the maximum. The estimate ranges from 2 to 5 calls in Lean and 2 to 7 in other presets. Extensions stay at 4 calls and are excluded from the sample.
 - **Extend Talk** skips empty replies when selecting participants, masks recognized credentials and home paths in earlier statements, and hides the button on read-only devices.
