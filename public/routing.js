@@ -619,7 +619,7 @@ export function balance(rows,job={},quota={},main=null,jobs=[],tiers={}){
     }
 
     const ld=loads[row.name]||{active:0,recent:0}
-    const loadPenalty=Math.min(.32,ld.active*.14+ld.recent*.04)
+    const loadPenalty=Math.min(.44,ld.active*.22+ld.recent*.04)
     const capPenalty=capable(row.name)?0:.35
     const baseScore=Number.isFinite(row.score)?row.score:(Number.isFinite(row.quality)?row.quality:0)
 
