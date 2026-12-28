@@ -8,7 +8,7 @@
 
 ### Distribution
 
-- The first desktop release is v0.1.0. Windows x64 ships as a ZIP that opens through Anthias.exe after extraction. Mac and Windows check GitHub for newer stable packages and offer a download.
+- The first desktop release is v0.1.0. Windows x64 ships as a ZIP that opens through Anthias.exe after extraction. Mac and Windows check GitHub for newer stable versions.
 
 ### Security
 
@@ -37,7 +37,7 @@
 - Release builds check Windows ZIP extraction, the desktop window, bundled Node.js and both server listeners before drafting a release. The draft includes SHA-256 checksums for the downloads.
 
 - The unsigned Anthias desktop app for Mac and Windows checks Git and four AI tools, installs Codex or Claude Code and opens a terminal for sign-in. The menu bar or tray controls startup at login, server restarts and remote access. An app-managed tunnel keeps its address across server restarts. Restarting the app or computer gives it a new address.
-- Turn off the six-hour GitHub update checks in the tray.
+- The desktop app updates itself on Mac and Windows. It downloads a newer release in the background, checks its SHA-256 and asks whether to restart now or later. **Later** installs the update when you quit, then opens the app again. **Install update now** in the menu installs a downloaded update at any time. If the new version does not open, the old one is put back. If the app cannot be replaced where it is, it offers the release page instead. Clear **Check for updates** in the menu to turn this off.
 - **Lane reviews for split tasks**: when a task that gets a cross-review is split, an AI that did not develop the lane reviews it as soon as its development ends, while the other lanes go on. Idle AIs are picked first, within the usual concurrency and reserve limits.
   - Unmet findings are fixed inside the lane and re-checked by the same reviewer, within the Work depth's fix limit. Findings still open go to the review of the merged result and block pushing until they are resolved.
   - Without an available reviewer, the lane goes on unreviewed and records why.
@@ -239,7 +239,7 @@
 
 ### Distribution
 
-- The first desktop release is v0.1.0. Windows x64 ships as a ZIP that opens through Anthias.exe after extraction. Mac and Windows check GitHub for newer stable packages and offer a download.
+- The first desktop release is v0.1.0. Windows x64 ships as a ZIP that opens through Anthias.exe after extraction. Mac and Windows check GitHub for newer stable versions.
 
 ### Security
 

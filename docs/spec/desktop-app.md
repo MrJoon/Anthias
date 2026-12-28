@@ -14,7 +14,11 @@
 - **시작할 때 외부 접속** — `remoteOnStart`를 켜면 앱을 시작하고 처음 서버가 준비됐을 때 한 번 외부 접속을 켭니다. 기본값은 꺼짐입니다. 이미 켜진 터널은 건드리지 않고, 실행 중에 끈 외부 접속을 서버 재시작 뒤 다시 켜지 않습니다.
 - **언어** — 한국어와 영어를 지원합니다. 저장한 선택이 없으면 컴퓨터의 첫 번째 언어를 따르고, 한국어가 아니면 영어로 표시합니다. 설치 창이나 메뉴에서 바꾸면 본 창의 웹 언어(`anthias.language`, `anthias.guide.language`)도 바꾸고 새로고침합니다. 본 창이 없으면 다음에 열 때 적용합니다. 웹에서 바꾼 언어는 본 창을 불러올 때 앱에 저장하며, 웹에서 **자동**을 고르면 앱의 저장값도 지웁니다.
 - **종료** — 창을 닫아도 메뉴 막대나 트레이에 남습니다. **종료**는 앱이 시작한 서버와 터널만 끕니다.
-- **업데이트** — 앱을 열 때와 6시간마다 확인합니다. GitHub 정식 릴리스에 맞는 DMG 또는 ZIP이 올라오면 다운로드를 안내합니다.
+- **업데이트** — 앱을 열 때와 6시간마다 확인합니다. GitHub 정식 릴리스에 이 플랫폼과 CPU용 ZIP이 있으면 앱 데이터 폴더의 `updates/<버전>/`에 내려받습니다. DMG는 첫 설치에만 씁니다.
+  - **검사** — 이 저장소의 `releases/download/` 아래 HTTPS 주소와, 리디렉션된 GitHub 파일 저장소만 허용합니다. 크기는 600MB까지입니다. ZIP의 SHA-256이 `SHA256SUMS`와 맞아야 압축을 풀고, 푼 앱의 버전이 릴리스와 같아야 합니다.
+  - **설치** — **지금 다시 시작**은 바로, **나중에**는 다음에 종료할 때 설치합니다. 별도 도우미가 앱이 끝나기를 기다렸다가 교체하고 다시 엽니다. 중간에 실패하면 이전 앱으로 되돌리고 그 버전은 다시 시도하지 않습니다. Mac을 종료하는 중에는 **나중에**로 미룬 설치를 하지 않습니다.
+  - **설치할 수 없을 때** — 검사에 실패했거나 앱을 안전하게 교체할 수 없으면 릴리스 페이지를 안내합니다. Windows는 폴더를 통째로 바꾸고 이전 폴더를 지우므로, 다른 파일이 섞인 폴더도 교체하지 않습니다. 연결이 끊긴 경우에는 다음 확인 때 다시 시도합니다.
+  - **끄기** — **업데이트 확인**을 해제하면 확인, 다운로드와 종료 시 설치를 멈춥니다. 준비된 업데이트는 **지금 업데이트 설치**로 설치할 수 있습니다.
 - 배포 파일에는 서명이 없습니다. 화면은 `contextIsolation`과 샌드박스를 켜고 실행합니다.
 - **설정 IPC** — 현재 설정 창의 메인 프레임이 앱에 포함된 `setup.html`의 정확한 URL을 열었을 때만 설정 명령을 받습니다. 같은 파일을 연 하위 프레임도 거부합니다.
 - **알림** — 본 창의 메인 프레임과 요청 문서가 모두 `http://127.0.0.1:4317` 출처일 때만 알림 권한을 허용합니다. 권한 조회 시에는 요청 출처도 확인합니다. 설정 창과 하위 프레임에는 권한을 주지 않습니다.
@@ -31,11 +35,13 @@
 | 2026-12-28 | 언어는 기본으로 PC 언어를 따르고 바꿀 수 있다 | 한국어로만 표시됐다 | 사용자 요청 |
 | 2026-12-28 | 시작할 때 외부 접속 켜기는 기본으로 끈다 | 안전을 위해 사용자가 직접 켜게 한다 | 사용자 요청 |
 | 2026-12-28 | 서명 없이 배포한다 | 근거 기록 없음 | `949bfea` |
+| 2026-12-28 | 업데이트는 릴리스 ZIP을 SHA-256으로 확인해 자체 설치기로 설치한다 | 앱에 서명이 없고 Windows는 ZIP으로 배포해 electron-updater로 설치할 수 없다 | 사용자 요청 |
 
 ## 바꾸면 안 되는 것
 
 - 실행 중인 서버 옆에 두 번째 서버를 띄우지 않습니다.
 - 앱을 종료해도 앱이 시작하지 않은 서버는 끄지 않습니다.
+- 내려받은 업데이트는 SHA-256이 맞기 전에 아무것도 실행하지 않으며, 경로를 셸 명령 문자열에 넣지 않습니다.
 - AI 도구의 로그인 정보를 앱이 대신 받거나 저장하지 않습니다.
 
 ## 관련 코드 파일
@@ -43,12 +49,13 @@
 - [desktop/main.mjs](../../desktop/main.mjs), [desktop/controller.mjs](../../desktop/controller.mjs) — 창, 메뉴, 서버 관리
 - [desktop/tools.mjs](../../desktop/tools.mjs), [desktop/setup.js](../../desktop/setup.js) — 도구 점검과 설치
 - [desktop/i18n.mjs](../../desktop/i18n.mjs) — 문구와 언어 선택
+- [desktop/updates.mjs](../../desktop/updates.mjs), [desktop/installer.mjs](../../desktop/installer.mjs) — 업데이트 확인, 다운로드와 설치
 - [desktop/tunnel.mjs](../../desktop/tunnel.mjs) — 외부 주소
 - [desktop/build.mjs](../../desktop/build.mjs), [release.yml](../../.github/workflows/release.yml) — 빌드와 배포
 
 ## 관련 테스트
 
-- [desktop/controller.test.mjs](../../desktop/controller.test.mjs), [desktop/i18n.test.mjs](../../desktop/i18n.test.mjs), [i18n.test.js](../../i18n.test.js), [tunnel.test.js](../../tunnel.test.js), [release.test.js](../../release.test.js)
+- [desktop/controller.test.mjs](../../desktop/controller.test.mjs), [desktop/i18n.test.mjs](../../desktop/i18n.test.mjs), [desktop/updates.test.mjs](../../desktop/updates.test.mjs), [desktop/installer.test.mjs](../../desktop/installer.test.mjs), [i18n.test.js](../../i18n.test.js), [tunnel.test.js](../../tunnel.test.js), [release.test.js](../../release.test.js)
 
 ## 확인하지 못한 것
 
@@ -57,5 +64,5 @@ Apple Silicon Mac에서 DMG를 설치하고 도구 점검 화면과 **시작하�
 - 메뉴 막대 메뉴, 개별 도구 설치·로그인 버튼, 실제 알림
 - 앱이 서버를 직접 띄우는 경우와 서버 재시작 뒤 주소 유지
 - 실제 앱 창에서의 언어 전환과 웹 화면 동기화, 시작할 때 외부 접속 켜기
-- 업데이트, Intel Mac과 Windows 빌드·실기기
+- Mac과 Windows에서의 실제 업데이트, Intel Mac과 Windows 빌드·실기기
 - 내려받은 파일을 처음 열 때의 macOS 경고

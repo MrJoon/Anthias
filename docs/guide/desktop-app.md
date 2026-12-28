@@ -29,7 +29,8 @@ If an Anthias server is already running on port 4317, the app connects to it. Ot
 | **Restart server** | Restart the server once running tasks finish |
 | **Language** | Choose [English or 한국어](#language) |
 | **Start at login** | Start the app when you sign in to the computer |
-| **Check for updates** | Turn update checks on or off |
+| **Check for updates** | Turn [automatic updates](#updates) on or off |
+| **Install update now** | Install a downloaded update. Shown only when one is ready |
 | **Quit** | Quit, and stop the server and tunnel the app started |
 
 Closing the window leaves Anthias in the menu bar or tray. Restarting only the server the app manages keeps the remote address. Restarting the app or computer gives you a new one. A fixed address requires a Cloudflare account.
@@ -50,6 +51,20 @@ If you turn remote access off while the app is running, it stays off until the n
 
 ## Updates
 
-The app checks GitHub for a published stable release at launch and every six hours. Use **Check for updates** in the tray to turn it off. When a newer download is available for your computer, choose **Download**. On Windows, quit the app, extract the new ZIP into a separate folder, and run the new Anthias.exe. On Mac, copy the app from the new DMG to Applications.
+The app checks GitHub for a published stable release at launch and every six hours. It downloads a newer version in the background, shows the progress when you point at the menu bar or tray icon, and checks the file against the release’s `SHA256SUMS`. Then it asks when to install:
 
-Once the files are public, use the release’s `SHA256SUMS` to verify your download. Windows release checks cover ZIP extraction, app launch and authentication responses.
+- **Restart now** — Quits, installs the update and opens the app again. The server the app started and any running tasks stop, so wait for important tasks to finish.
+- **Later** — Installs the update the next time you quit, then opens the app again. To install it sooner, choose **Install update now** in the menu.
+
+If the new version does not open, the app puts the old one back.
+
+To turn automatic updates off, clear **Check for updates** in the menu. An update that is already downloaded is then installed only if you choose **Install update now**.
+
+### When the app cannot update itself
+
+**Download** opens the release page instead if the file does not match its checksum, the last installation failed, or the app cannot be replaced where it is:
+
+- **Mac** — The app is running from the DMG or from a folder you cannot change, or is on a different disk from your home folder. Move Anthias into Applications and open it from there.
+- **Windows** — The folder with Anthias.exe also has other files in it, you cannot change its parent folder, or a folder with the same name ending in `.old` is next to it. Keep Anthias in a folder of its own. If a `.old` folder was left behind, check what is in it before you delete it.
+
+To install by hand on Windows, quit the app, extract the new ZIP into a separate folder, and run the new Anthias.exe. On Mac, copy the app from the new DMG to Applications. On Windows the folder keeps its name after an automatic update, even if the name includes an older version number.

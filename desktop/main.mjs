@@ -1,14 +1,21 @@
-import {app,BrowserWindow,clipboard,dialog,ipcMain,Menu,nativeImage,shell,Tray} from 'electron'
-import {spawn} from 'node:child_process'
+import {app,BrowserWindow,clipboard,dialog,ipcMain,Menu,nativeImage,powerMonitor,shell,Tray} from 'electron'
+import {execFile,spawn} from 'node:child_process'
 import {readFileSync,writeFileSync} from 'node:fs'
+import {createRequire} from 'node:module'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
+import {setTimeout as delay} from 'node:timers/promises'
 import {pathToFileURL} from 'node:url'
+import {promisify} from 'node:util'
 import {isSetupSender,navigation,origin,permissionPolicy,probe,remoteOnce,request,setupUrl,supervise} from './controller.mjs'
 import {explain,fault,isLanguage,languageSync,pickLanguage,strings,t} from './i18n.mjs'
+import {cleanUpdates,installedApp,installFailed,onlyAppFiles,replaceable,stagedUpdate,stageUpdate,swapPlan} from './installer.mjs'
 import {hasGit,install,installPlan,login,summarize,toolPath} from './tools.mjs'
 import {tunnelHost} from './tunnel.mjs'
-import {availableUpdate} from './updates.mjs'
+import {availableUpdate,download,releasePage,UpdateRejected} from './updates.mjs'
+
+// Electron's own fs treats app.asar as a folder, which breaks moving or deleting an app.
+const files=createRequire(import.meta.url)('original-fs')
 
 const mac=process.platform==='darwin'
 const root=app.isPackaged?join(process.resourcesPath,'server'):join(import.meta.dirname,'..')
@@ -246,23 +253,118 @@ function menu(){
     {label:tr('menu.login'),type:'checkbox',checked:app.getLoginItemSettings(loginItem).openAtLogin,
       click:run(item=>app.setLoginItemSettings({...loginItem,openAtLogin:item.checked}))},
     {label:tr('menu.updates'),type:'checkbox',checked:settings.updates,
-      click:run(item=>{save({updates:item.checked});scheduleUpdates()})},
+      click:run(item=>setUpdates(item.checked))},
+    ...staged?[{label:tr('menu.install'),click:run(installNow)}]:[],
     {label:tr('menu.quit'),click:()=>app.quit()}
   ])
 }
-let updateInFlight=false,lastOfferedVersion
+const updates=join(app.getPath('userData'),'updates')
+const installed=installedApp(process.platform,app.getPath('exe'))
+let updateInFlight=false,lastOfferedVersion,staged,updateStop,installer
+let installOnQuit=false
+
+function showProgress(progress){
+  tray?.setToolTip('Anthias '+app.getVersion()+(progress?' · '+tr('update.progress',progress):''))
+}
+function restoreUpdate(){
+  if(!app.isPackaged)return
+  const version=cleanUpdates(updates,app.getVersion(),files)
+  staged=version?stagedUpdate(updates,process.platform,version,files):null
+  // Never leave a swap half done when the computer is shutting down.
+  powerMonitor.on('shutdown',()=>{installOnQuit=false})
+  refreshMenus()
+}
+function setUpdates(on){
+  save({updates:on})
+  if(!on){
+    installOnQuit=false
+    updateStop?.abort()
+  }
+  scheduleUpdates()
+}
+function canInstall(){
+  return replaceable(process.platform,installed,updates,files)&&
+    (mac||!staged||onlyAppFiles(files.readdirSync(installed),files.readdirSync(staged.app)))
+}
+async function stage(update){
+  if(installFailed(updates,update.version,files)||!canInstall())return null
+  updateStop=new AbortController()
+  const {signal}=updateStop
+  let shown
+  try{
+    return await stageUpdate({update,folder:updates,platform:process.platform,fs:files,
+      download:(release,path)=>download(release,path,{signal,onProgress:percent=>{
+        if(percent===shown)return
+        shown=percent
+        showProgress({version:release.version,percent})
+      }}),
+      run:({command,args,env})=>promisify(execFile)(command,args,{env,signal,timeout:10*60*1000,windowsHide:true})
+    })
+  }catch(error){
+    if(error instanceof UpdateRejected)return null
+    throw error
+  }finally{
+    updateStop=null
+    showProgress()
+  }
+}
+// Resolves once the helper runs on its own and waits for this app to quit.
+function startInstaller(){
+  installer??=(async()=>{
+    if(!canInstall())throw Error('This app cannot be replaced.')
+    const plan=swapPlan({platform:process.platform,pid:process.pid,app:installed,staged,folder:updates})
+    files.rmSync(plan.paths.ready,{force:true})
+    files.writeFileSync(plan.script,plan.text,{mode:0o600})
+    const child=spawn(plan.command,plan.args,
+      {cwd:updates,env:plan.env,detached:plan.detached,stdio:'ignore',windowsHide:true})
+    let failed=false
+    child.once('error',()=>{failed=true})
+    child.unref()
+    for(let i=0;i<200&&!failed;i++){
+      if(files.existsSync(plan.paths.ready))return
+      await delay(100)
+    }
+    throw Error('The update helper did not start.')
+  })()
+  installer.catch(()=>{installer=null})
+  return installer
+}
+async function installNow(){
+  if(closing||!staged)return
+  try{await startInstaller()}
+  catch{
+    installOnQuit=false
+    return offerDownload(staged.version)
+  }
+  app.quit()
+}
+async function offerDownload(version){
+  const {response}=await dialog.showMessageBox({
+    message:tr('update.message',{version}),detail:tr('update.manual'),
+    buttons:[tr('update.download'),tr('update.later')],cancelId:1
+  })
+  if(response===0&&!closing)await shell.openExternal(releasePage(version))
+}
 async function checkUpdate(){
   if(updateInFlight||closing||!settings.updates)return
   updateInFlight=true
   try{
     const update=await availableUpdate({version:app.getVersion(),platform:process.platform,arch:process.arch})
     if(!update||closing||!settings.updates||lastOfferedVersion===update.version)return
+    const ready=await stage(update)
+    if(closing||!settings.updates)return
     lastOfferedVersion=update.version
+    staged=ready
+    if(!canInstall())staged=null
+    refreshMenus()
+    if(!staged)return await offerDownload(update.version)
     const {response}=await dialog.showMessageBox({
-      message:tr('update.message',{version:update.version}),
-      buttons:[tr('update.download'),tr('update.later')],cancelId:1
+      message:tr('update.ready',{version:update.version}),detail:tr('update.readyDetail'),
+      buttons:[tr('update.restart'),tr('update.later')],cancelId:1
     })
-    if(response===0&&!closing)await shell.openExternal(update.url)
+    if(closing)return
+    if(response===0)await installNow()
+    else installOnQuit=settings.updates
   }finally{updateInFlight=false}
 }
 function scheduleUpdates(){
@@ -298,11 +400,12 @@ async function start(){
   registerSetup()
   const icon=nativeImage.createFromPath(join(root,'public','icon-192.png')).resize({width:18,height:18})
   tray=new Tray(icon)
-  tray.setToolTip('Anthias '+app.getVersion())
+  showProgress()
   tray.setContextMenu(menu())
   tray.on('click',run(open))
   if(mac)Menu.setApplicationMenu(Menu.buildFromTemplate([{role:'appMenu'},{role:'editMenu'},{role:'windowMenu'}]))
   else Menu.setApplicationMenu(null)
+  restoreUpdate()
   scheduleUpdates()
   await open()
 }
@@ -322,8 +425,10 @@ else{
     clearInterval(updateTimer)
     installation?.kill()
     host?.close()
+    updateStop?.abort()
     const cleanup=externalTunnel?tunnel('stop'):server?.stop()
-    void Promise.resolve(cleanup).catch(()=>{}).finally(()=>{
+    const install=installOnQuit?startInstaller():null
+    void Promise.allSettled([cleanup,install]).then(()=>{
       finished=true
       app.quit()
     })

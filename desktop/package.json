@@ -23,6 +23,7 @@
       "preload.cjs",
       "controller.mjs",
       "i18n.mjs",
+      "installer.mjs",
       "tools.mjs",
       "tunnel.mjs",
       "updates.mjs"
