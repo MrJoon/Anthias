@@ -25,6 +25,6 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run doctor
       - if: runner.os != 'Windows'
-        run: node --test --test-concurrency=3
+        run: node --test --test-concurrency=3 "test/*.test.*" "desktop/*.test.*"
       - if: runner.os == 'Windows'
-        run: node --test platform.test.js release.test.js design.test.js routing.test.js allocation.test.js savings.test.js
+        run: node --test test/platform.test.js test/release.test.js test/design.test.js test/routing.test.js test/allocation.test.js test/savings.test.js

@@ -40,7 +40,7 @@
 
 ## 관련 테스트
 
-- [orchestration-memory.test.js](../../orchestration-memory.test.js), [depth.test.js](../../depth.test.js)
+- [orchestration-memory.test.js](../../test/orchestration-memory.test.js), [depth.test.js](../../test/depth.test.js)
 
 ## 확인하지 못한 것
 

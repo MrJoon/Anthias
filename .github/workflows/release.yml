@@ -22,7 +22,7 @@ jobs:
           version=$(node -p "require('./desktop/package.json').version")
           [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "Tag $GITHUB_REF_NAME does not match desktop/package.json $version"; exit 1; }
       - run: npm ci --ignore-scripts
-      - run: node --test --test-concurrency=3
+      - run: node --test --test-concurrency=3 "test/*.test.*" "desktop/*.test.*"
       - run: |
           git archive --format=zip --prefix=Anthias/ -o Anthias.zip HEAD
           sha256sum Anthias.zip > SHA256SUMS

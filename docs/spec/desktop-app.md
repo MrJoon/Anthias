@@ -56,7 +56,7 @@
 
 ## 관련 테스트
 
-- [desktop/controller.test.mjs](../../desktop/controller.test.mjs), [desktop/i18n.test.mjs](../../desktop/i18n.test.mjs), [desktop/updates.test.mjs](../../desktop/updates.test.mjs), [desktop/installer.test.mjs](../../desktop/installer.test.mjs), [i18n.test.js](../../i18n.test.js), [tunnel.test.js](../../tunnel.test.js), [release.test.js](../../release.test.js)
+- [desktop/controller.test.mjs](../../desktop/controller.test.mjs), [desktop/i18n.test.mjs](../../desktop/i18n.test.mjs), [desktop/updates.test.mjs](../../desktop/updates.test.mjs), [desktop/installer.test.mjs](../../desktop/installer.test.mjs), [i18n.test.js](../../test/i18n.test.js), [tunnel.test.js](../../test/tunnel.test.js), [release.test.js](../../test/release.test.js)
 
 ## 확인하지 못한 것
 

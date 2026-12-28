@@ -6,7 +6,7 @@ Adapters are source modules. The server loads only modules imported by [index.js
 2. Add Windows executable resolution in [platform.js](../platform.js) and a simulated path test. Keep the existing environment allowlist and pass argv arrays without shell interpolation.
 3. Add model choices in [planner.js](../public/planner.js) and [catalog.js](../catalog.js). Parse final responses, errors, tool refusals, and optional usage inside the adapter. [usage.js](../usage.js) handles line framing and normalization. Only emit labels in progress logs. Do not log thought content, tool arguments, paths, generated text, or account identifiers there.
 4. Add verified provider quota readings in [quota.js](../quota.js). Keep plan-specific units separate from 5-hour and weekly windows. Missing usage stays unknown.
-5. Run `node --test provider-policy.test.js providers.test.js usage.test.js release.test.js server.test.js`. Add mock output fixtures and a temporary project. If an authorized account is available, use a minimal request with synthetic data. Document the scope and known limitations.
+5. Run `node --test test/provider-policy.test.js test/providers.test.js test/usage.test.js test/release.test.js test/server.test.js`. Add mock output fixtures and a temporary project. If an authorized account is available, use a minimal request with synthetic data. Document the scope and known limitations.
 
 | Field | Contract |
 | --- | --- |

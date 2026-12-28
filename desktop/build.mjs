@@ -28,7 +28,7 @@ else{
   rmSync(runtime,{recursive:true,force:true})
   mkdirSync(runtime)
   for(const name of readdirSync(root)){
-    if((name.endsWith('.js')&&!name.endsWith('.test.js'))||
+    if(name.endsWith('.js')||
       ['providers','public','start.mjs','bootstrap.mjs','package.json','package-lock.json','LICENSE'].includes(name)){
       cpSync(join(root,name),join(runtime,name),{recursive:true})
     }

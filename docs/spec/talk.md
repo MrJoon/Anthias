@@ -80,10 +80,10 @@
 
 ## 관련 테스트
 
-- [talk.test.js](../../talk.test.js), [talk-server.test.js](../../talk-server.test.js), [talk-ui.test.js](../../talk-ui.test.js), [talk-chat-ui.test.js](../../talk-chat-ui.test.js), [talk-bridge.test.js](../../talk-bridge.test.js)
-- [talk-quota.test.js](../../talk-quota.test.js), [talk-quota-server.test.js](../../talk-quota-server.test.js)
-- [talk-steer.test.js](../../talk-steer.test.js), [talk-steer-server.test.js](../../talk-steer-server.test.js), [talk-steer-ui.test.js](../../talk-steer-ui.test.js)
-- [talk-attachment-flow.test.js](../../talk-attachment-flow.test.js), [office-text.test.js](../../office-text.test.js), [pdf-text.test.js](../../pdf-text.test.js), [talk-critique-memory.test.js](../../talk-critique-memory.test.js)
+- [talk.test.js](../../test/talk.test.js), [talk-server.test.js](../../test/talk-server.test.js), [talk-ui.test.js](../../test/talk-ui.test.js), [talk-chat-ui.test.js](../../test/talk-chat-ui.test.js), [talk-bridge.test.js](../../test/talk-bridge.test.js)
+- [talk-quota.test.js](../../test/talk-quota.test.js), [talk-quota-server.test.js](../../test/talk-quota-server.test.js)
+- [talk-steer.test.js](../../test/talk-steer.test.js), [talk-steer-server.test.js](../../test/talk-steer-server.test.js), [talk-steer-ui.test.js](../../test/talk-steer-ui.test.js)
+- [talk-attachment-flow.test.js](../../test/talk-attachment-flow.test.js), [office-text.test.js](../../test/office-text.test.js), [pdf-text.test.js](../../test/pdf-text.test.js), [talk-critique-memory.test.js](../../test/talk-critique-memory.test.js)
 
 ## 확인하지 못한 것
 

@@ -101,10 +101,10 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 
 ## Related tests
 
-- [routing.test.js](../../routing.test.js), [allocation.test.js](../../allocation.test.js), [allocation-untrained.test.js](../../allocation-untrained.test.js)
-- [providers.test.js](../../providers.test.js), [provider-policy.test.js](../../provider-policy.test.js), [sequential-order.test.js](../../sequential-order.test.js)
-- [preview-parity.test.js](../../preview-parity.test.js), [slots.test.js](../../slots.test.js), [concurrency.test.js](../../concurrency.test.js)
-- [judgment.test.js](../../judgment.test.js), [reaction-server.test.js](../../reaction-server.test.js)
+- [routing.test.js](../../test/routing.test.js), [allocation.test.js](../../test/allocation.test.js), [allocation-untrained.test.js](../../test/allocation-untrained.test.js)
+- [providers.test.js](../../test/providers.test.js), [provider-policy.test.js](../../test/provider-policy.test.js), [sequential-order.test.js](../../test/sequential-order.test.js)
+- [preview-parity.test.js](../../test/preview-parity.test.js), [slots.test.js](../../test/slots.test.js), [concurrency.test.js](../../test/concurrency.test.js)
+- [judgment.test.js](../../test/judgment.test.js), [reaction-server.test.js](../../test/reaction-server.test.js)
 
 ## Not yet verified
 

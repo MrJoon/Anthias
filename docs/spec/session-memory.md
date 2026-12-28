@@ -45,8 +45,8 @@
 
 ## 관련 테스트
 
-- [session-memory.test.js](../../session-memory.test.js), [context-delivery.test.js](../../context-delivery.test.js), [context-info-ui.test.js](../../context-info-ui.test.js)
-- [memory.test.js](../../memory.test.js), [memory-advanced.test.js](../../memory-advanced.test.js), [talk-critique-memory.test.js](../../talk-critique-memory.test.js)
+- [session-memory.test.js](../../test/session-memory.test.js), [context-delivery.test.js](../../test/context-delivery.test.js), [context-info-ui.test.js](../../test/context-info-ui.test.js)
+- [memory.test.js](../../test/memory.test.js), [memory-advanced.test.js](../../test/memory-advanced.test.js), [talk-critique-memory.test.js](../../test/talk-critique-memory.test.js)
 
 ## 확인하지 못한 것
 

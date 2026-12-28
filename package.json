@@ -10,7 +10,7 @@
     "desktop": "node desktop/build.mjs dev",
     "dist:mac": "node desktop/build.mjs mac",
     "dist:win": "node desktop/build.mjs win",
-    "test": "node --test",
+    "test": "node --test \"test/*.test.*\" \"desktop/*.test.*\"",
     "doctor": "node doctor.mjs"
   },
   "devDependencies": {

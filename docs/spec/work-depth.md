@@ -52,7 +52,7 @@
 
 ## 관련 테스트
 
-- [depth.test.js](../../depth.test.js), [plan-rules.test.js](../../plan-rules.test.js), [quality.test.js](../../quality.test.js)
+- [depth.test.js](../../test/depth.test.js), [plan-rules.test.js](../../test/plan-rules.test.js), [quality.test.js](../../test/quality.test.js)
 
 ## 확인하지 못한 것
 

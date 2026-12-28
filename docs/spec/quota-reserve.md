@@ -86,10 +86,10 @@ P75와 기본값(2%p·1%p), 조회 간격(2·5·10·30분)과 200,000 토큰을 
 
 ## 관련 테스트
 
-- [reserve-window.test.js](../../reserve-window.test.js), [reserve-server.test.js](../../reserve-server.test.js), [reserve-ui.test.js](../../reserve-ui.test.js), [reserve-bridge.test.js](../../reserve-bridge.test.js)
-- [usage-estimate.test.js](../../usage-estimate.test.js), [quota.test.js](../../quota.test.js), [grok-plan-sample.test.js](../../grok-plan-sample.test.js)
-- [exhaustion.test.js](../../exhaustion.test.js), [exhaustion-server.test.js](../../exhaustion-server.test.js)
-- [limit-pause.test.js](../../limit-pause.test.js), [limit-pause-server.test.js](../../limit-pause-server.test.js), [auth-release.test.js](../../auth-release.test.js)
+- [reserve-window.test.js](../../test/reserve-window.test.js), [reserve-server.test.js](../../test/reserve-server.test.js), [reserve-ui.test.js](../../test/reserve-ui.test.js), [reserve-bridge.test.js](../../test/reserve-bridge.test.js)
+- [usage-estimate.test.js](../../test/usage-estimate.test.js), [quota.test.js](../../test/quota.test.js), [grok-plan-sample.test.js](../../test/grok-plan-sample.test.js)
+- [exhaustion.test.js](../../test/exhaustion.test.js), [exhaustion-server.test.js](../../test/exhaustion-server.test.js)
+- [limit-pause.test.js](../../test/limit-pause.test.js), [limit-pause-server.test.js](../../test/limit-pause-server.test.js), [auth-release.test.js](../../test/auth-release.test.js)
 
 ## 확인하지 못한 것
 

@@ -40,7 +40,7 @@ Before a development decision, several AIs read the project code, give opinions,
 
 ## Related tests
 
-- [orchestration-memory.test.js](../../orchestration-memory.test.js), [depth.test.js](../../depth.test.js)
+- [orchestration-memory.test.js](../../test/orchestration-memory.test.js), [depth.test.js](../../test/depth.test.js)
 
 ## Not yet verified
 

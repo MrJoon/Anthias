@@ -62,9 +62,9 @@
 
 ## 관련 테스트
 
-- [station.test.js](../../station.test.js), [server.test.js](../../server.test.js), [remote-owner.test.js](../../remote-owner.test.js), [local-auth.test.js](../../local-auth.test.js), [security-hardening.test.js](../../security-hardening.test.js)
-- [request-status-server.test.js](../../request-status-server.test.js), [reconnect.test.js](../../reconnect.test.js), [restart-server.test.js](../../restart-server.test.js), [restart-safety.test.js](../../restart-safety.test.js)
-- [tunnel.test.js](../../tunnel.test.js), [mobile.test.js](../../mobile.test.js)
+- [station.test.js](../../test/station.test.js), [server.test.js](../../test/server.test.js), [remote-owner.test.js](../../test/remote-owner.test.js), [local-auth.test.js](../../test/local-auth.test.js), [security-hardening.test.js](../../test/security-hardening.test.js)
+- [request-status-server.test.js](../../test/request-status-server.test.js), [reconnect.test.js](../../test/reconnect.test.js), [restart-server.test.js](../../test/restart-server.test.js), [restart-safety.test.js](../../test/restart-safety.test.js)
+- [tunnel.test.js](../../test/tunnel.test.js), [mobile.test.js](../../test/mobile.test.js)
 
 ## 확인하지 못한 것
 

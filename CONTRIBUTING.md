@@ -2,7 +2,7 @@
 
 Korean and English contributions are welcome. 한국어와 영어로 제안할 수 있습니다.
 
-1. Start from main. Use Node 24+ and Git. Run `npm ci`, `npm run doctor`, then `node --test --test-concurrency=3` on macOS or Linux. The Windows subset is listed in [Checks](.github/workflows/check.yml).
+1. Start from main. Use Node 24+ and Git. Run `npm ci`, `npm run doctor`, then `node --test --test-concurrency=3 "test/*.test.*" "desktop/*.test.*"` on macOS or Linux. The Windows subset is listed in [Checks](.github/workflows/check.yml).
 2. Servers started by tests set `ANTHIAS_LOCAL_AUTH=off` so fixtures can call the local port. Never set it for normal use. Use a temporary HOME, fake CLIs and private loopback ports in tests. Never require real credentials, webhooks, model calls or external tunnels in CI.
 3. Submit one focused change. Include the operating system and distinguish real runs from simulation. Avoid screenshots of actual accounts and projects. Update the [changelog](CHANGELOG.md) and the English and Korean guides together. State what you could not verify.
 4. Use the [provider guide](providers/README.md) for new CLIs. Add English labels in [language.js](public/language.js) for new controls. Keep user content and command values unchanged.
@@ -10,7 +10,7 @@ Korean and English contributions are welcome. 한국어와 영어로 제안할 �
 ## Documentation languages
 
 - English is the default for the README and the user guide: `README.md`, `docs/guide.md` and `docs/guide/<page>.md`. The Korean version sits next to each file as `<name>.ko.md`.
-- Keep both versions equal. Use the same headings in the same order and link to pages in the same language. `docs-links.test.js` checks this.
+- Keep both versions equal. Use the same headings in the same order and link to pages in the same language. `test/docs-links.test.js` checks this.
 - [Feature specs](docs/spec/README.en.md) and [verification notes](docs/verification.en.md) keep their own rule: Korean in `<name>.md`, which is the reference, and English in `<name>.en.md`.
 - Everyday use is described through the desktop app and a browser over HTTPS. Commands and running from source belong in [Run from source](docs/guide/source.md) and [Use it from a terminal](docs/guide/terminal.md).
 

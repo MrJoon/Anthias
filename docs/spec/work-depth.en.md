@@ -52,7 +52,7 @@ The [Work depth guide](../guide/work-depth.md) explains how difficulty is judged
 
 ## Related tests
 
-- [depth.test.js](../../depth.test.js), [plan-rules.test.js](../../plan-rules.test.js), [quality.test.js](../../quality.test.js)
+- [depth.test.js](../../test/depth.test.js), [plan-rules.test.js](../../test/plan-rules.test.js), [quality.test.js](../../test/quality.test.js)
 
 ## Not yet verified
 

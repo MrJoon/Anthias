@@ -63,9 +63,9 @@ Slack, Discord, Google Chat, Teams, Mattermost, Telegram, 사용자 지정 HTTPS
 
 ## 관련 테스트
 
-- [notifications.test.js](../../notifications.test.js), [webhook-events.test.js](../../webhook-events.test.js), [notify-language.test.js](../../notify-language.test.js)
-- [slack-access.test.js](../../slack-access.test.js), [slack-server.test.js](../../slack-server.test.js), [slack-project-names.test.js](../../slack-project-names.test.js)
-- [talk-notify.test.js](../../talk-notify.test.js), [talk-webhook-server.test.js](../../talk-webhook-server.test.js)
+- [notifications.test.js](../../test/notifications.test.js), [webhook-events.test.js](../../test/webhook-events.test.js), [notify-language.test.js](../../test/notify-language.test.js)
+- [slack-access.test.js](../../test/slack-access.test.js), [slack-server.test.js](../../test/slack-server.test.js), [slack-project-names.test.js](../../test/slack-project-names.test.js)
+- [talk-notify.test.js](../../test/talk-notify.test.js), [talk-webhook-server.test.js](../../test/talk-webhook-server.test.js)
 
 ## 확인하지 못한 것
 

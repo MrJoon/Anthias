@@ -75,9 +75,9 @@
 
 ## 관련 테스트
 
-- [review-input.test.js](../../review-input.test.js)
-- [lane-review.test.js](../../lane-review.test.js), [review-gate.test.js](../../review-gate.test.js), [review-validation.test.js](../../review-validation.test.js)
-- [final-review.test.js](../../final-review.test.js), [quality.test.js](../../quality.test.js), [dag.test.js](../../dag.test.js), [verify.test.js](../../verify.test.js)
+- [review-input.test.js](../../test/review-input.test.js)
+- [lane-review.test.js](../../test/lane-review.test.js), [review-gate.test.js](../../test/review-gate.test.js), [review-validation.test.js](../../test/review-validation.test.js)
+- [final-review.test.js](../../test/final-review.test.js), [quality.test.js](../../test/quality.test.js), [dag.test.js](../../test/dag.test.js), [verify.test.js](../../test/verify.test.js)
 
 ## 확인하지 못한 것
 

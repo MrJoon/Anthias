@@ -45,8 +45,8 @@ There is **no reason on record** for the overlap thresholds (60%, 10%) or the ch
 
 ## Related tests
 
-- [session-memory.test.js](../../session-memory.test.js), [context-delivery.test.js](../../context-delivery.test.js), [context-info-ui.test.js](../../context-info-ui.test.js)
-- [memory.test.js](../../memory.test.js), [memory-advanced.test.js](../../memory-advanced.test.js), [talk-critique-memory.test.js](../../talk-critique-memory.test.js)
+- [session-memory.test.js](../../test/session-memory.test.js), [context-delivery.test.js](../../test/context-delivery.test.js), [context-info-ui.test.js](../../test/context-info-ui.test.js)
+- [memory.test.js](../../test/memory.test.js), [memory-advanced.test.js](../../test/memory-advanced.test.js), [talk-critique-memory.test.js](../../test/talk-critique-memory.test.js)
 
 ## Not yet verified
 

@@ -143,6 +143,7 @@
 
 ### Changed
 
+- Root-level tests and their helper files moved to `test/`, and `npm test` now names the `test/` and `desktop/` test files. App behavior is unchanged.
 - The README is shorter: what Anthias does, its main features, how to install it and what to know first. The list of things not yet confirmed moved to `docs/verification.md` (`docs/verification.en.md` in English).
 - The long Korean and English guides are split into topic pages under `docs/guide`, and `docs/spec` now records the agreed decisions and reasons for each feature.
 - Anthias now runs up to three tasks per project and four across the server. Each conversation can run one task at a time and each AI can handle two calls at once.
