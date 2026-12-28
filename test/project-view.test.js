@@ -7,7 +7,7 @@ import {join,resolve} from 'node:path'
 import {Readable} from 'node:stream'
 import {pathToFileURL} from 'node:url'
 import {runBridge} from '../bridge.mjs'
-import {git} from '../workspace.js'
+import {git} from '../server/projects/workspace.js'
 
 test('프로젝트 보기, 소유자 대화, 대기열과 브리지 작업이 프로젝트별로 유지된다',{timeout:20000},async t=>{
   const home=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'anthias-view-')))

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {existsSync,readdirSync} from 'node:fs'
 import {designTools,validDesign} from '../server/design/design.js'
 import {ownerAction,needsPin} from '../server/remote/devices.js'
-import {backup} from '../management.js'
+import {backup} from '../server/projects/management.js'
 
 test('디자인 기본값은 기본 대화와 독립적이며 소유자만 원격 접근한다',()=>{
   assert(!validDesign('codex'))

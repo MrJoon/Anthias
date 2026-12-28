@@ -3,9 +3,9 @@ import {join} from 'node:path'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {randomUUID} from 'node:crypto'
-import {agents} from './providers/index.js'
-import {categories} from './public/routing.js'
-import {command} from './server/platform/platform.js'
+import {agents} from '../../providers/index.js'
+import {categories} from '../../public/routing.js'
+import {command} from '../platform/platform.js'
 const exec=promisify(execFile)
 function check(ok){if(!ok)throw Error('입력 및 작업 상태 확인 필요')}
 function text(v,n,min=1){

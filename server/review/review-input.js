@@ -3,8 +3,8 @@ import {isUtf8} from 'node:buffer'
 import {homedir} from 'node:os'
 import {basename,isAbsolute,join,relative,sep} from 'node:path'
 import {isSecretPath} from './verify.js'
-import {readPatch,reviewDiff} from './workspace.js'
-import {reviewRequest} from './public/planner.js'
+import {readPatch,reviewDiff} from '../projects/workspace.js'
+import {reviewRequest} from '../../public/planner.js'
 
 // What every AI of a task gets to read besides the work copy: files the request names outside of it,
 // and the whole change when it is too long to go inline.

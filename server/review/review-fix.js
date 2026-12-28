@@ -1,7 +1,7 @@
-import {run,stepLog} from './runner.js'
+import {run,stepLog} from '../jobs/runner.js'
 import {REVIEW_ACCESS,UNCONFIRMED_RULE,attachmentOf,reviewMaterial} from './review-input.js'
 import {mergeVerdicts} from './verify.js'
-import {plan,reviewRequest} from './public/planner.js'
+import {plan,reviewRequest} from '../../public/planner.js'
 
 // Re-review and fix passes shared by a whole task and by one lane of a split task.
 

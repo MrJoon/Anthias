@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
-import {git} from '../workspace.js'
+import {git} from '../server/projects/workspace.js'
 
 // The real page (simulated DOM) talks to the real server, and mock CLIs record what each AI is given.
 // Only the HTTP transport is replaced, so no port is opened and no AI is called.

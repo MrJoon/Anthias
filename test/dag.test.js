@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,writeFileSync,readFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {git,prepare,changes,apply} from '../workspace.js'
-import {AgentHealth} from '../runner.js'
-import {workflow,parsePlan,buildWaves,assignWave,shouldPlan,over} from '../workflow.js'
+import {git,prepare,changes,apply} from '../server/projects/workspace.js'
+import {AgentHealth} from '../server/jobs/runner.js'
+import {workflow,parsePlan,buildWaves,assignWave,shouldPlan,over} from '../server/jobs/workflow.js'
 
 function setupRepo(){
   const base=mkdtempSync(join(tmpdir(),'dag-test-'))

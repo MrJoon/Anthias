@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {priority,decision,allowance,displayStatus,statusLabel,deniedRecently,deferDenied} from '../public/allocation.js'
-import {assignWave} from '../workflow.js'
-import {run,AgentHealth} from '../runner.js'
-import {conclude,prioritize} from '../autonomy.js'
+import {assignWave} from '../server/jobs/workflow.js'
+import {run,AgentHealth} from '../server/jobs/runner.js'
+import {conclude,prioritize} from '../server/jobs/autonomy.js'
 import {metrics} from '../server/ai/metrics.js'
 import {quotaChange} from '../server/ai/quota.js'
 

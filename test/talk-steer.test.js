@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {CHECK,runTalk,SYNTHESIS,talkSummary,TALK_ROLE,USER_ROLE} from '../server/talk/talk.js'
-import {AgentHealth} from '../runner.js'
-import {over} from '../workflow.js'
+import {AgentHealth} from '../server/jobs/runner.js'
+import {over} from '../server/jobs/workflow.js'
 
 const usage={input:1,output:1,usd:.01}
 // The check after round 1 finds a difference, so every discussion here goes on.

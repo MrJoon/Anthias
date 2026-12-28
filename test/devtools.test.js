@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { after, afterEach, before, describe, test } from 'node:test';
-import { LIMITS, devAction, stopAllPreviews } from '../devtools.js';
+import { LIMITS, devAction, stopAllPreviews } from '../server/projects/devtools.js';
 
 function git(cwd, args) {
   return execFileSync('git', args, {

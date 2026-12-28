@@ -5,7 +5,7 @@ import {existsSync,mkdtempSync,readFileSync,renameSync,rmSync,writeFileSync} fro
 import {tmpdir} from 'node:os'
 import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
-import {ACTIONS,REASON_LIMIT,SERVER_STOPPED,cleanReason,failureGuidance,failureInfo,noticeReason} from '../failure-guidance.js'
+import {ACTIONS,REASON_LIMIT,SERVER_STOPPED,cleanReason,failureGuidance,failureInfo,noticeReason} from '../server/jobs/failure-guidance.js'
 import {SlackAccess} from '../server/notify/slack-access.js'
 import {freePort} from './free-port.js'
 

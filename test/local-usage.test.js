@@ -10,7 +10,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {createLocalUsage,modelId} from '../server/ai/local-usage.js'
 import {outputReader} from '../server/ai/usage.js'
 import {devices} from '../server/remote/devices.js'
-import {git} from '../workspace.js'
+import {git} from '../server/projects/workspace.js'
 
 const SECRET='이 문장은 저장되거나 전송되면 안 된다'
 // A Wednesday at noon, so the week holds two earlier days and no day changes during a test.

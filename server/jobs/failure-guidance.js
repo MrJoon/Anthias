@@ -1,4 +1,4 @@
-import {agents} from './providers/index.js'
+import {agents} from '../../providers/index.js'
 import {over} from './workflow.js'
 
 export const ACTIONS=Object.freeze(['retry','continue','raise-budget','switch-agent','check-connection'])

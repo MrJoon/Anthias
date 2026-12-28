@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import * as rules from '../public/plan-rules.js'
-import {shouldPlan} from '../workflow.js'
+import {shouldPlan} from '../server/jobs/workflow.js'
 import {forecast,fileScope} from '../public/planner.js'
 
 const cases=[

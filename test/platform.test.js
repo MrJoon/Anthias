@@ -5,7 +5,7 @@ import {practice} from '../start.mjs'
 import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {git} from '../workspace.js'
+import {git} from '../server/projects/workspace.js'
 
 test('Windows npm CLI는 공백이 있는 경로와 특수 문자를 셸 해석 없이 전달한다',()=>{
   const path=String.raw`C:\My Apps\npm`

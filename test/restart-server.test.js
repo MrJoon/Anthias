@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {createRestart} from '../restart.js'
+import {createRestart} from '../server/jobs/restart.js'
 import {SlackAccess} from '../server/notify/slack-access.js'
 import {runBridge} from '../bridge.mjs'
 

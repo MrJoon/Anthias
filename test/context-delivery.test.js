@@ -8,8 +8,8 @@ import {homedir,tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {devices} from '../server/remote/devices.js'
-import {git} from '../workspace.js'
-import {AgentHealth,recentDialogue,run,sentChars,sessionContext} from '../runner.js'
+import {git} from '../server/projects/workspace.js'
+import {AgentHealth,recentDialogue,run,sentChars,sessionContext} from '../server/jobs/runner.js'
 import {buildContext} from '../server/memory/session-memory.js'
 
 const count=(text,part)=>text.split(part).length-1

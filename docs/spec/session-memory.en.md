@@ -41,7 +41,7 @@ There is **no reason on record** for the overlap thresholds (60%, 10%) or the ch
 
 - [session-memory.js](../../server/memory/session-memory.js) — decision, limits and summaries
 - [memory.js](../../server/memory/memory.js) — shared project memory and repository information
-- [server.js](../../server.js) — adds context to requests
+- [server/state.js](../../server/state.js), [server/routes/state.js](../../server/routes/state.js) — adds context to requests and serves the memory endpoints
 
 ## Related tests
 

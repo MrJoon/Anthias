@@ -5,10 +5,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
-import { AgentHealth, run } from '../runner.js';
-import { evaluateQuality, verifyChanges } from '../verify.js';
-import { selectAgentCount, shouldPlan, workflow } from '../workflow.js';
-import { git, prepare } from '../workspace.js';
+import { AgentHealth, run } from '../server/jobs/runner.js';
+import { evaluateQuality, verifyChanges } from '../server/review/verify.js';
+import { selectAgentCount, shouldPlan, workflow } from '../server/jobs/workflow.js';
+import { git, prepare } from '../server/projects/workspace.js';
 
 function gitSync(cwd, args) {
   return execFileSync('git', args, {

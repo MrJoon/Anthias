@@ -66,10 +66,10 @@
 
 ## 관련 코드 파일
 
-- [workflow.js](../../workflow.js) — 검토, 레인별 검토, 통합 검토
-- [review-input.js](../../review-input.js) — 요청 첨부 자료와 전체 변경 파일
-- [review-fix.js](../../review-fix.js) — 지적 수정과 재검토
-- [review-validation.js](../../review-validation.js), [verify.js](../../verify.js) — 자동 검증 반영
+- [workflow.js](../../server/jobs/workflow.js) — 검토, 레인별 검토, 통합 검토
+- [review-input.js](../../server/review/review-input.js) — 요청 첨부 자료와 전체 변경 파일
+- [review-fix.js](../../server/review/review-fix.js) — 지적 수정과 재검토
+- [review-validation.js](../../server/review/review-validation.js), [verify.js](../../server/review/verify.js) — 자동 검증 반영
 - [public/planner.js](../../public/planner.js) — 검토 여부와 푸시 차단
 - [providers/index.js](../../providers/index.js) — 수정 담당 배정
 

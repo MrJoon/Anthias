@@ -90,8 +90,8 @@ test('검증 결과·시간 초과·즉시 재시작 문구가 빠짐없이 영�
   const labels=[...reasons.matchAll(/(\w+):'([^']+)'/g)]
   assert.ok(labels.length>=15)
   for(const [,code,text] of labels)assert.doesNotMatch(translate(text),hangul,code)
-  const note=source('../server.js').match(/job\.note='(테스트가 제한 시간[^']+)'/)[1]
-  const pin=source('../server.js').match(/reason:'(바로 재시작[^']+)'/)[1]
+  const note=source('../server/state.js').match(/job\.note='(테스트가 제한 시간[^']+)'/)[1]
+  const pin=source('../server/routes/remote.js').match(/reason:'(바로 재시작[^']+)'/)[1]
   const prompt=source('../public/auth.js').match(/textContent='(소유자 확인[^']+)'/)[1]
   for(const text of [note,pin,prompt])assert.doesNotMatch(translate(text),hangul,text)
 
@@ -206,7 +206,7 @@ test('설정의 언어 선택은 자동·영어·한국어를 저장하고 EN/KO
 })
 
 test('데스크톱 앱에도 표시되는 터널 오류가 모두 영어로 바뀐다',()=>{
-  const messages=['../server/remote/tunnel.js','../server.js'].flatMap(name=>{
+  const messages=['../server/remote/tunnel.js','../server/routes/remote.js'].flatMap(name=>{
     const text=fs.readFileSync(new URL(name,import.meta.url),'utf8')
     return [...text.matchAll(/'([^'\n]*(?:cloudflared|임시 주소|터널)[^'\n]*[.])'/g)].map(match=>match[1])
   }).filter(text=>/[가-힣]/.test(text))

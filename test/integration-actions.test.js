@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {branch,git,prepare} from '../workspace.js'
+import {branch,git,prepare} from '../server/projects/workspace.js'
 import {runBridge} from '../bridge.mjs'
 
 test('반영 관문과 최신 원본 옮기기',async t=>{

@@ -80,7 +80,7 @@ The five-hour and weekly balances and reset times for the quota cards (Codex, Cl
 ## Related code
 
 - [local-usage.js](../../server/ai/local-usage.js) — Reading the logs and adding them up
-- [server.js](../../server.js) — `localUsage` in `/state`
+- [server/routes/state.js](../../server/routes/state.js) — `localUsage` in `/state`
 - [metrics.js](../../server/ai/metrics.js) — Tokens used on the dashboard
 - [usage.js](../../server/ai/usage.js), [providers](../../providers/README.md) — Usage of task steps and launch arguments
 

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {prioritize} from '../autonomy.js'
+import {prioritize} from '../server/jobs/autonomy.js'
 import {decision,priority,sequentialOrder,sequentialPreset} from '../public/allocation.js'
 import {previewAssignment} from '../public/assignment.js'
 import {balance,learn,recommend,reserveAllows} from '../public/routing.js'

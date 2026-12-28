@@ -4,7 +4,7 @@ import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,realpathSync
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {execFileSync} from 'node:child_process'
-import {sharePackages} from '../workspace.js'
+import {sharePackages} from '../server/projects/workspace.js'
 
 const repo=(ignore)=>{
   const dir=realpathSync(mkdtempSync(join(tmpdir(),'anthias-pkg-')))

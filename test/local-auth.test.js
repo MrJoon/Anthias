@@ -7,10 +7,10 @@ import http from 'node:http'
 import {execFileSync,spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {ensureLocalKey,localCodes,localKeyPath} from '../server/remote/local-auth.js'
-import {isolatedCommand} from '../verify.js'
+import {isolatedCommand} from '../server/review/verify.js'
 import {publishBlock} from '../public/planner.js'
 import {runBridge} from '../bridge.mjs'
-import {run} from '../runner.js'
+import {run} from '../server/jobs/runner.js'
 import {freePort} from './free-port.js'
 
 function temp(t){

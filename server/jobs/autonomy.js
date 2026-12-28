@@ -1,6 +1,6 @@
-import {priority} from './public/allocation.js'
-import {expectsPatch} from './public/planner.js'
-import {effectiveReserve,reserveAllows,tightestWindow} from './public/routing.js'
+import {priority} from '../../public/allocation.js'
+import {expectsPatch} from '../../public/planner.js'
+import {effectiveReserve,reserveAllows,tightestWindow} from '../../public/routing.js'
 import {over} from './workflow.js'
 
 export {effectiveReserve,reserveAllows}

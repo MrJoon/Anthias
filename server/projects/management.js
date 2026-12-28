@@ -1,15 +1,15 @@
-import {designOptions} from './server/design/design-board.js'
-import {agents,policy as routingPolicy} from './providers/index.js'
-import {validDesign} from './server/design/design.js'
-import {command as cliCommand} from './server/platform/platform.js'
+import {designOptions} from '../design/design-board.js'
+import {agents,policy as routingPolicy} from '../../providers/index.js'
+import {validDesign} from '../design/design.js'
+import {command as cliCommand} from '../platform/platform.js'
 import fs from 'node:fs'
 import {basename,dirname,isAbsolute,join,resolve} from 'node:path'
 import {homedir} from 'node:os'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {git,project} from './workspace.js'
-import {categories} from './public/routing.js'
-import {models,efforts} from './public/planner.js'
+import {categories} from '../../public/routing.js'
+import {models,efforts} from '../../public/planner.js'
 
 const execute=promisify(execFile)
 const check=ok=>{if(!ok)throw Error('입력값을 확인하세요.')}

@@ -32,10 +32,10 @@ test('사용자 지정과 대기열, 원격, 수동 지정의 허용 범위를 �
 
 import {priority} from '../public/allocation.js'
 import {recommend} from '../public/routing.js'
-import {canSpend} from '../autonomy.js'
-import {run} from '../runner.js'
-import {workflow} from '../workflow.js'
-import {AgentHealth} from '../runner.js'
+import {canSpend} from '../server/jobs/autonomy.js'
+import {run} from '../server/jobs/runner.js'
+import {workflow} from '../server/jobs/workflow.js'
+import {AgentHealth} from '../server/jobs/runner.js'
 import {invocation} from '../providers/index.js'
 
 test('사용자 지정 우선순위는 동점 시 균형 배정을 적용하고 한도 소진은 제외한다',()=>{

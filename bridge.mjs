@@ -9,9 +9,9 @@ import {canContinue,readOnlyRequest,talkLevels} from './public/planner.js'
 import {CHECK,TALK_QUOTA_REASON,talkStyles} from './server/talk/talk.js'
 import {statusLabel} from './public/allocation.js'
 import {excludedLine,heldLine,laneReviewLine,laneReviews} from './public/detail.js'
-import {evaluateQuality} from './verify.js'
+import {evaluateQuality} from './server/review/verify.js'
 import {agents} from './providers/index.js'
-import {failureGuidance} from './failure-guidance.js'
+import {failureGuidance} from './server/jobs/failure-guidance.js'
 import {limitLabel,pauseLabel,waitText} from './server/ai/exhaustion.js'
 
 const AI_NAMES=Object.keys(agents)

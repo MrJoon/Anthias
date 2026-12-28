@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
-import {prioritize} from '../autonomy.js'
+import {prioritize} from '../server/jobs/autonomy.js'
 import {candidates} from '../providers/index.js'
 import {allowance,deferDenied,deniedRecently} from '../public/allocation.js'
 import {

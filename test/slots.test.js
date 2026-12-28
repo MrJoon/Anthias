@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {blocked,limits} from '../slots.js'
+import {blocked,limits} from '../server/jobs/slots.js'
 
 const job=(session,projectId='a',chat=false)=>({session,projectId,chat,status:'실행 중'})
 test('실행 중인 작업만 대화, 프로젝트, 서버 순으로 제한한다',()=>{

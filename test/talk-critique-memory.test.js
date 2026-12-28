@@ -6,8 +6,8 @@ import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {git} from '../workspace.js'
-import {AgentHealth} from '../runner.js'
+import {git} from '../server/projects/workspace.js'
+import {AgentHealth} from '../server/jobs/runner.js'
 import {createSessionMemory,extract} from '../server/memory/session-memory.js'
 import {
   CRITIC,

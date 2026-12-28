@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {upload,includeUploads} from '../server/files/uploads.js'
-import {prepare,changes} from '../workspace.js'
-import {createProject} from '../management.js'
+import {prepare,changes} from '../server/projects/workspace.js'
+import {createProject} from '../server/projects/management.js'
 
 test('파일은 지정한 작업에만 복사되고 Git 변경에 섞이지 않는다',async t=>{
   const base=fs.mkdtempSync(tmpdir()+'/upload-')

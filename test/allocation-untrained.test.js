@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {prioritize} from '../autonomy.js'
+import {prioritize} from '../server/jobs/autonomy.js'
 import {allowance,decision,deferDenied,deniedRecently,priority,REVIEW_ROLE_REASON,SHARE_REASON,SPARE_REASON,TIER_REASON} from '../public/allocation.js'
 import {previewAssignment} from '../public/assignment.js'
 import {translate} from '../public/language.js'

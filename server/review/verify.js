@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { constants as fsConstants, realpathSync } from 'node:fs';
 import { lstat, open, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { hasIndependentReview } from './public/planner.js';
+import { hasIndependentReview } from '../../public/planner.js';
 import { aboutTestsOnly, lowerUntested, onlyUntested } from './review-validation.js';
 
 const SUPPORTED_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.json']);

@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {devices} from '../server/remote/devices.js'
-import {git} from '../workspace.js'
+import {git} from '../server/projects/workspace.js'
 
 // Real server and authentication with in-memory HTTP transport, like continuation.test.js.
 // The clock can be moved, because sign-in codes are limited to one per minute.

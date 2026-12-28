@@ -322,7 +322,7 @@ test('푸시 언어는 등록한 언어, 최근 요청 언어, 시스템 언어 
 })
 
 test('서버는 메모리의 최근 작업에서 사용자가 쓴 요청만 최신순으로 20개까지 넘긴다',()=>{
-  const source=readFileSync(new URL('../server.js',import.meta.url),'utf8')
+  const source=readFileSync(new URL('../server/state.js',import.meta.url),'utf8')
   const body=source.match(/^function recentPrompts\(limit=20\)\{\n[\s\S]*?^\}/m)[0]
   const generated=source.match(/^const RESOLVE_PROMPT='(.+)'$/m)[1]
   const collect=log=>new Function('requestLog','RESOLVE_PROMPT',body+'\nreturn recentPrompts()')(log,generated)

@@ -27,6 +27,7 @@
 
 - Reorganized the first batch of server modules under `server/` (`platform/`, `files/`, `design/`, `notify/`, plus `server/ai/provider-slots.js`), extracted `cliEnv` and per-provider slot limits from `runner.js`, and updated desktop packaging verification to check the moved files. No user-facing behavior changed.
 - Moved the second batch of server modules into `server/memory/`, `server/talk/`, `server/ai/` and `server/remote/`. The desktop app loads its key, tool check and tunnel modules from the new paths, and the package check covers every moved file plus `desktop/tunnel.mjs`. No user-facing behavior changed.
+- Completed the server restructure: moved the remaining domain modules into `server/projects/`, `server/review/` and `server/jobs/`, moved the HTTP server to `server/app.js` behind a permanent root `server.js` shim, extracted shared runtime state into `server/state.js` and grouped route handlers under `server/routes/`, and expanded desktop package checks to cover all moved and split files. No user-facing behavior changed.
 
 ### Documentation
 

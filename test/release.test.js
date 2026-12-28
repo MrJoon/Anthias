@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {SlackAccess} from '../server/notify/slack-access.js'
 import {deliver,endpoint} from '../server/notify/webhooks.js'
-import {run} from '../runner.js'
+import {run} from '../server/jobs/runner.js'
 import {invocation,policy} from '../providers/index.js'
 import {translate} from '../public/language.js'
 

@@ -4,7 +4,7 @@ import {existsSync,mkdirSync,writeFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {git} from './workspace.js'
+import {git} from './server/projects/workspace.js'
 import {localLink,openBrowser} from './server/remote/local-auth.js'
 
 export async function practice(home){

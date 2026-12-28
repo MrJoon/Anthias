@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {git} from '../workspace.js'
+import {git} from '../server/projects/workspace.js'
 
 // Real server with mock CLIs, in-memory HTTP transport and a mock webhook, like talk-server.test.js.
 // Nothing leaves this computer: `mode` decides how the webhook answers.

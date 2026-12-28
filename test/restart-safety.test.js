@@ -7,10 +7,10 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
-import {createRestart} from '../restart.js'
+import {createRestart} from '../server/jobs/restart.js'
 import {needsPin} from '../server/remote/devices.js'
 import {authorized,connectSession} from '../public/auth.js'
-import {git} from '../workspace.js'
+import {git} from '../server/projects/workspace.js'
 
 // Real server and authentication with in-memory HTTP transport, like remote-owner.test.js.
 // Only the three-minute limit of `npm test` is shortened, and only where a test asks for it.

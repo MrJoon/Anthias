@@ -8,8 +8,8 @@ import {JSDOM} from 'jsdom'
 import {needsPin} from '../server/remote/devices.js'
 import {allowance} from '../public/allocation.js'
 import {slotBlockReason} from '../public/conductor.js'
-import {apply,changes,prepare,settle,unresolved,prepareContinuation} from '../workspace.js'
-import {undo} from '../delivery.js'
+import {apply,changes,prepare,settle,unresolved,prepareContinuation} from '../server/projects/workspace.js'
+import {undo} from '../server/projects/delivery.js'
 
 const git=(cwd,...args)=>execFileSync('git',['-c','core.hooksPath=/dev/null',...args],{cwd,encoding:'utf8'})
 function repo(t,files){
@@ -63,7 +63,7 @@ sleep 30 &
 exit 0
 `,{mode:0o700})
   process.env.PATH=dir+':/usr/bin:/bin'
-  const {invoke}=await import('../runner.js')
+  const {invoke}=await import('../server/jobs/runner.js')
   const started=Date.now(),result=await invoke('Claude','x',dir,{effort:'low'},{})
   assert.equal(result.text,'done')
   assert(result.ok)

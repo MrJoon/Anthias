@@ -1,4 +1,4 @@
-import {PROVIDER_LIMIT} from './server/ai/provider-slots.js'
+import {PROVIDER_LIMIT} from '../ai/provider-slots.js'
 
 export const limits=Object.freeze({session:1,project:3,server:4,provider:PROVIDER_LIMIT})
 

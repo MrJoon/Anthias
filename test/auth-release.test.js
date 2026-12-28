@@ -5,7 +5,7 @@ import {mkdtempSync,readFileSync,realpathSync,writeFileSync,rmSync} from 'node:f
 import {tmpdir} from 'node:os'
 import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
-import {AgentHealth} from '../runner.js'
+import {AgentHealth} from '../server/jobs/runner.js'
 import {freePort} from './free-port.js'
 
 const MIN=60000

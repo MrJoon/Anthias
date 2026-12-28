@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {devices} from '../server/remote/devices.js'
-import {git} from '../workspace.js'
+import {git} from '../server/projects/workspace.js'
 import {CHECK,CRITIC,SYNTHESIS,USER_ROLE,USER_SPEAKER} from '../server/talk/talk.js'
 
 // Real server and authentication with mock CLIs and in-memory HTTP transport, like talk-server.test.js.

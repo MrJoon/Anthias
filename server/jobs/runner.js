@@ -1,23 +1,23 @@
-import {command as cliCommand,cliEnv} from './server/platform/platform.js'
-import {interrupted,withProvider} from './server/ai/provider-slots.js'
-import {RETRY_MS,exhaustedWindows,openWindows,pauseEnd,pauseLabel,pauseMessage} from './server/ai/exhaustion.js'
+import {command as cliCommand,cliEnv} from '../platform/platform.js'
+import {interrupted,withProvider} from '../ai/provider-slots.js'
+import {RETRY_MS,exhaustedWindows,openWindows,pauseEnd,pauseLabel,pauseMessage} from '../ai/exhaustion.js'
 export {pauseLabel,pauseMessage}
-import {imageArgs} from './server/files/attachments.js'
-import {stamp} from './workspace.js'
-import {openPrompt} from './verify.js'
-import {validationBrief} from './review-validation.js'
-import {REVIEW_ACCESS,UNCONFIRMED_RULE,argumentRoom,attachmentOf,reviewMaterial} from './review-input.js'
+import {imageArgs} from '../files/attachments.js'
+import {stamp} from '../projects/workspace.js'
+import {openPrompt} from '../review/verify.js'
+import {validationBrief} from '../review/review-validation.js'
+import {REVIEW_ACCESS,UNCONFIRMED_RULE,argumentRoom,attachmentOf,reviewMaterial} from '../review/review-input.js'
 import { spawn, spawnSync } from 'node:child_process'
 import {homedir} from 'node:os'
 import {writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 
-import {authorsOf,reviewRequest,plan,needsReview,smallTalk,explainOnly,followUp} from './public/planner.js'
-import {reactionInstruction,parseReaction,resolveReaction} from './public/routing.js'
-import {argumentsFor,outputReader} from './server/ai/usage.js'
+import {authorsOf,reviewRequest,plan,needsReview,smallTalk,explainOnly,followUp} from '../../public/planner.js'
+import {reactionInstruction,parseReaction,resolveReaction} from '../../public/routing.js'
+import {argumentsFor,outputReader} from '../ai/usage.js'
 
-import {invocation,adapters} from './providers/index.js'
-export {agents} from './providers/index.js'
+import {invocation,adapters} from '../../providers/index.js'
+export {agents} from '../../providers/index.js'
 
 export function stepLog(step,save){
   return message=>{

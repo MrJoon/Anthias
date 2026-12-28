@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import http from 'node:http'
 import {once} from 'node:events'
-import {hub,template,resource,connectorPort,github,environment,localModel} from '../hub.js'
+import {hub,template,resource,connectorPort,github,environment,localModel} from '../server/projects/hub.js'
 import {phone,pushEndpoint} from '../server/notify/phone.js'
 import {distribute} from '../public/station.js'
 import {needsPin} from '../server/remote/devices.js'
@@ -121,7 +121,7 @@ test('미측정 모델의 프로젝트별 일일 상한은 재시작 후 유지�
   assert(h.charge('p','day2'))
 })
 test('GitHub CI 실패 단계만 가져오고 임의 실행 인수를 거부한다',async()=>{
-  const {githubDetail}=await import('../hub.js')
+  const {githubDetail}=await import('../server/projects/hub.js')
   await assert.rejects(githubDetail('.','ci','--help'))
   const r=await githubDetail('.','ci',41,async(cmd,args)=>{
     assert.deepEqual(args,['run','view','41','--json','jobs'])

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {run, AgentHealth, fitArgument, REQUEST_FILE} from '../runner.js'
+import {run, AgentHealth, fitArgument, REQUEST_FILE} from '../server/jobs/runner.js'
 import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'

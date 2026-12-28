@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
-import { verifyChanges } from '../verify.js';
+import { verifyChanges } from '../server/review/verify.js';
 
 function git(cwd, args) {
   return execFileSync('git', args, {
@@ -218,7 +218,7 @@ test('import·export를 쓰는 깨진 .js 파일을 구문 오류로 잡는다',
   writeFileSync(dir+'/good.js','export const ok = 1;\n')
   writeFileSync(dir+'/cjs.js','module.exports = { ok: 1 };\n')
   writeFileSync(dir+'/bad.js','export const broken = (;\n')
-  const {verifyChanges}=await import('../verify.js')
+  const {verifyChanges}=await import('../server/review/verify.js')
   const result=await verifyChanges(dir,base)
   assert.equal(result.ok,false)
   assert.match(result.summary,/bad\.js/)

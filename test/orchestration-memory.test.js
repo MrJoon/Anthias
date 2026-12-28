@@ -8,8 +8,8 @@ import {once} from 'node:events'
 import {createSessionMemory} from '../server/memory/session-memory.js'
 import {runDiscussion} from '../server/talk/discuss.js'
 import {runBridge} from '../bridge.mjs'
-import {AgentHealth} from '../runner.js'
-import {evaluateQuality} from '../verify.js'
+import {AgentHealth} from '../server/jobs/runner.js'
+import {evaluateQuality} from '../server/review/verify.js'
 import {freePort} from './free-port.js'
 
 const tempDir = t => {

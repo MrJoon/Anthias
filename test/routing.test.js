@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {reactionView,reactionTarget,reactionInstruction,parseReaction,resolveReaction,classify,learn,devTiers,recommend,balance,skillMargin,peerScores,forecast as routingForecast,weeklyRoom,windowEffectiveReserve,effectiveReserve,reserveAllows,recoveryCandidates} from '../public/routing.js'
 import {priority,decision,SHARE_REASON,TIER_REASON,REVIEW_ROLE_REASON} from '../public/allocation.js'
 import {translate} from '../public/language.js'
-import {canSpend,prioritize,effectiveReserve as autonomyEffectiveReserve,reserveAllows as autonomyReserveAllows} from '../autonomy.js'
+import {canSpend,prioritize,effectiveReserve as autonomyEffectiveReserve,reserveAllows as autonomyReserveAllows} from '../server/jobs/autonomy.js'
 import {plan,forecast,fixRequest,followUpKind} from '../public/planner.js'
 
 test('모델별 재작업률과 실패 이력을 학습해 품질 점수에 반영',()=>{
@@ -657,7 +657,7 @@ test('forecast는 사전 예상 토큰과 비용을 산출하고 관측 이력�
 })
 
 test('단순 대화와 설명은 권한 거부 후에도 저비용으로 처리하고 직접 선택과 검증 실패는 구분한다',async()=>{
-  const {run,AgentHealth}=await import('../runner.js')
+  const {run,AgentHealth}=await import('../server/jobs/runner.js')
   for(const prompt of ['넌 뭘 할 수 있니','프로젝트의 구조와 주요 실행 흐름을 설명해 줘.','뭐가 대기야?']){
     const job={prompt,mode:'Auto',steps:[]}
     const status=await run(job,()=>{},['Gemini','Codex'],async(name,text,dir,selection,opts)=>{
@@ -677,7 +677,7 @@ test('단순 대화와 설명은 권한 거부 후에도 저비용으로 처리�
 })
 
 test('후속 질문은 같은 프로젝트와 접속 범위에서 직전 완료 답변만 참조한다',async()=>{
-  const {recentDialogue,run}=await import('../runner.js')
+  const {recentDialogue,run}=await import('../server/jobs/runner.js')
   const job={id:'new',date:20,remote:true,projectId:'a',session:'one',prompt:'그래서?',resuming:true,mode:'Auto',steps:[]}
   const prior={...job,date:10,id:'old',prompt:'처음',status:'완료',steps:[{text:'정상 답변',status:'완료'}]}
   const context=recentDialogue(job,[{...prior,remote:false,prompt:'비공개'},{...prior,projectId:'b',prompt:'다른 프로젝트'},{...prior,session:'two',prompt:'별도 대화'},prior])
@@ -693,7 +693,7 @@ test('후속 질문은 같은 프로젝트와 접속 범위에서 직전 완료 
 })
 test('보존선 아래의 예비 도구는 명시한 하한을 초과하고 일반 후보 실패 시에만 한 번 호출한다',async()=>{
   const {recoveryCandidates}=await import('../public/routing.js')
-  const {run}=await import('../runner.js')
+  const {run}=await import('../server/jobs/runner.js')
   const pick=(five,week,floor,paused={})=>recoveryCandidates(['Codex'],{Codex:{five,week}},{Codex:30},{Codex:floor},paused)
   assert.deepEqual(pick(25,65,10),['Codex'])
   for(const args of [[25,65,undefined],[25,10,10],[10,65,10],[31,65,10],[25,undefined,10],[25,65,10,{Codex:true}]]){
@@ -736,7 +736,7 @@ test('recoveryCandidates는 정상 보존 기준과 복구 기준 모두에 창�
 })
 
 test('대화 모드에서 기본 LLM이 한도 도달일 때만 사용 가능한 다른 CLI로 대체한다',async()=>{
-  const {run,AgentHealth}=await import('../runner.js')
+  const {run,AgentHealth}=await import('../server/jobs/runner.js')
   const limitedJob={chat:true,mode:'Codex',prompt:'안녕',steps:[]}
   const calls=[]
   const status=await run(limitedJob,()=>{},['Codex','Gemini'],async(name,text,dir,selection,opts)=>{

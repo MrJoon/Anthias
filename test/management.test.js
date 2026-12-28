@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createProject,environment,install,backup,storage,policy,manageThread,repositories} from '../management.js'
-import {git} from '../workspace.js'
+import {createProject,environment,install,backup,storage,policy,manageThread,repositories} from '../server/projects/management.js'
+import {git} from '../server/projects/workspace.js'
 
 test('새 Git 저장소, npm 설치, 모의 gh 조회·복제, 변경된 복제본 보존',async t=>{
  const home=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'anthias-project-')))

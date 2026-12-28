@@ -7,10 +7,10 @@ import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {setTimeout as delay} from 'node:timers/promises'
-import {git,prepare,prepareContinuation,changes,reviewDiff,unresolved} from '../workspace.js'
+import {git,prepare,prepareContinuation,changes,reviewDiff,unresolved} from '../server/projects/workspace.js'
 import {hasIndependentReview} from '../public/planner.js'
-import {workflow} from '../workflow.js'
-import {AgentHealth} from '../runner.js'
+import {workflow} from '../server/jobs/workflow.js'
+import {AgentHealth} from '../server/jobs/runner.js'
 
 const write=(dir,file,value)=>fs.writeFileSync(join(dir,file),value)
 const read=(dir,file)=>fs.readFileSync(join(dir,file),'utf8')

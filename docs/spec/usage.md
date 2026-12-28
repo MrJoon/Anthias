@@ -80,7 +80,7 @@ Anthias는 Claude를 `--no-session-persistence`로, Codex를 `--ephemeral`로 �
 ## 관련 코드 파일
 
 - [local-usage.js](../../server/ai/local-usage.js) — 로그 읽기와 합계
-- [server.js](../../server.js) — `/state`의 `localUsage`
+- [server/routes/state.js](../../server/routes/state.js) — `/state`의 `localUsage`
 - [metrics.js](../../server/ai/metrics.js) — 대시보드의 사용 토큰
 - [usage.js](../../server/ai/usage.js), [providers](../../providers/README.md) — 작업 단계의 사용량과 실행 인자
 

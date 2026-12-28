@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { LIMITS, browse, repoInfo } from '../explorer.js';
+import { LIMITS, browse, repoInfo } from '../server/projects/explorer.js';
 
 function git(cwd, args) {
   return execFileSync('git', args, {

@@ -1,7 +1,7 @@
 import {TALK_ROLE,USER_ROLE,SYNTHESIS,talkConsensus} from '../talk/talk.js'
 import {messagesFor} from './notify-language.js'
 import {agents} from '../../providers/index.js'
-import {cleanReason,noticeReason} from '../../failure-guidance.js'
+import {cleanReason,noticeReason} from '../jobs/failure-guidance.js'
 
 const limit=(text,max=140)=>text.length<=max?text:text.slice(0,max-1).replace(/[\uD800-\uDBFF]$/,'').trimEnd()+'…'
 const currentSteps=job=>Array.isArray(job.steps)?job.steps.slice(job.resumes?.at(-1)??0):[]

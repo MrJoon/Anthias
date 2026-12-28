@@ -5,14 +5,14 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
 import {finalStep,stepTitle} from '../public/detail.js'
 import {translate} from '../public/language.js'
-import {AgentHealth} from '../runner.js'
+import {AgentHealth} from '../server/jobs/runner.js'
 import {SYNTHESIS,TALK_ROLE,USER_ROLE,USER_SPEAKER,runTalk} from '../server/talk/talk.js'
 
 // The real page script on a simulated DOM and a mocked server. No AI is called.
 const HTML=readFileSync('public/index.html','utf8')
 const HANGUL=/[가-힣]/
 // Every reason the server gives for not taking a message to a Talk, read from its source so that a new one is not missed.
-const REFUSALS=[...readFileSync('server.js','utf8').matchAll(/error:'(?:talk_steer_\w+|invalid_steer)',reason:'([^']+)'/g)].map(m=>m[1])
+const REFUSALS=[...readFileSync('server/state.js','utf8').matchAll(/error:'(?:talk_steer_\w+|invalid_steer)',reason:'([^']+)'/g)].map(m=>m[1])
 assert.equal(REFUSALS.length,6)
 let bootSeq=0
 

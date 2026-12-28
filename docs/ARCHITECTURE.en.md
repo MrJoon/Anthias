@@ -2,26 +2,27 @@
 
 [한국어](ARCHITECTURE.md) · [README](../README.md) · [Feature specs](spec/README.en.md) · [Changelog](../CHANGELOG.md)
 
-This page describes the target folder layout for the Anthias server, naming and dependency rules, and what has moved so far. The restructure runs in steps without changing runtime behavior.
+This page describes the folder layout for the Anthias server, naming and dependency rules, and root entrypoints.
 
-## Folder map and migration status
+## Folder map
 
-Server domain modules live under `server/`. Never name a subfolder under `server/` `docs`, `test` or `tests`, because `desktop/package.json` excludes those directory names when packaging the desktop app.
+The HTTP layer and all server domain modules live under `server/`. Never name a subfolder under `server/` `docs`, `test` or `tests`, because `desktop/package.json` excludes those directory names when packaging the desktop app.
 
-| Area | Status | Files | Responsibility |
-|---|---|---|---|
-| `server/platform/` | **Moved** | [platform.js](../server/platform/platform.js) | Windows executable resolution (`command`) and CLI environment allowlist (`cliEnv`) |
-| `server/files/` | **Moved** | [uploads.js](../server/files/uploads.js), [attachments.js](../server/files/attachments.js), [office-text.js](../server/files/office-text.js), [pdf-text.js](../server/files/pdf-text.js), [pdf-text-worker.js](../server/files/pdf-text-worker.js) | Project uploads, message and Talk attachments, Office and PDF text extraction |
-| `server/design/` | **Moved** | [design.js](../server/design/design.js), [design-board.js](../server/design/design-board.js), [design-render.js](../server/design/design-render.js) | Stitch and Claude design tool integration, design board storage, static preview rendering |
-| `server/notify/` | **Moved** | [webhooks.js](../server/notify/webhooks.js), [slack-access.js](../server/notify/slack-access.js), [notify-language.js](../server/notify/notify-language.js), [talk-notify.js](../server/notify/talk-notify.js), [phone.js](../server/notify/phone.js) | Webhook delivery and sign-in, notification language selection, Talk progress summaries, passkeys and phone push |
-| `server/ai/` | **Moved** | [provider-slots.js](../server/ai/provider-slots.js), [providers.js](../server/ai/providers.js), [quota.js](../server/ai/quota.js), [usage.js](../server/ai/usage.js), [usage-estimate.js](../server/ai/usage-estimate.js), [local-usage.js](../server/ai/local-usage.js), [catalog.js](../server/ai/catalog.js), [metrics.js](../server/ai/metrics.js), [savings.js](../server/ai/savings.js), [exhaustion.js](../server/ai/exhaustion.js) | Per-provider concurrency slots, tool discovery, quota and local token usage, catalog, exhaustion and savings tracking |
-| `server/memory/` | **Moved** | [memory.js](../server/memory/memory.js), [session-memory.js](../server/memory/session-memory.js) | Repository index, shared project memory, rolling session memory and context delivery |
-| `server/talk/` | **Moved** | [talk.js](../server/talk/talk.js), [discuss.js](../server/talk/discuss.js), [council-call.js](../server/talk/council-call.js) | Talk discussions, Multi-LLM Discuss, shared multi-AI call helper |
-| `server/remote/` | **Moved** | [devices.js](../server/remote/devices.js), [local-auth.js](../server/remote/local-auth.js), [tunnel.js](../server/remote/tunnel.js) | Device keys and permissions, local auth key, Cloudflare tunnel |
-| `server/projects/` | Planned | `workspace.js`, `management.js`, `explorer.js`, `delivery.js`, `devtools.js`, `hub.js` | Disposable Git workspaces, project management, file explorer, preview/delivery and workspace hub |
-| `server/review/` | Planned | `verify.js`, `review-fix.js`, `review-input.js`, `review-validation.js` | Automatic verification, cross-review materials, fix passes and re-reviews |
-| `server/jobs/` | Planned | `workflow.js`, `runner.js`, `queue.js`, `slots.js`, `autonomy.js`, `failure-guidance.js`, `restart.js` | Task runner and DAG workflow, queue, concurrency limits, autonomy, failure guidance and scheduled restarts |
-| `server/app.js`, `server/routes/` | Planned | Currently root [server.js](../server.js) | HTTP entrypoint and route modules (split after domain moves complete) |
+| Area | Files | Responsibility |
+|---|---|---|
+| `server/` entry & shared state | [app.js](../server/app.js), [state.js](../server/state.js) | HTTP server setup, authentication, static files and route dispatch; shared runtime state and job execution coordination |
+| `server/routes/` | [state.js](../server/routes/state.js), [jobs.js](../server/routes/jobs.js), [talk.js](../server/routes/talk.js), [projects.js](../server/routes/projects.js), [settings.js](../server/routes/settings.js), [remote.js](../server/routes/remote.js), [uploads.js](../server/routes/uploads.js), [design.js](../server/routes/design.js) | HTTP API route handlers grouped by area |
+| `server/platform/` | [platform.js](../server/platform/platform.js) | Windows executable resolution (`command`) and CLI environment allowlist (`cliEnv`) |
+| `server/files/` | [uploads.js](../server/files/uploads.js), [attachments.js](../server/files/attachments.js), [office-text.js](../server/files/office-text.js), [pdf-text.js](../server/files/pdf-text.js), [pdf-text-worker.js](../server/files/pdf-text-worker.js) | Project uploads, message and Talk attachments, Office and PDF text extraction |
+| `server/design/` | [design.js](../server/design/design.js), [design-board.js](../server/design/design-board.js), [design-render.js](../server/design/design-render.js) | Stitch and Claude design tool integration, design board storage, static preview rendering |
+| `server/notify/` | [webhooks.js](../server/notify/webhooks.js), [slack-access.js](../server/notify/slack-access.js), [notify-language.js](../server/notify/notify-language.js), [talk-notify.js](../server/notify/talk-notify.js), [phone.js](../server/notify/phone.js) | Webhook delivery and sign-in, notification language selection, Talk progress summaries, passkeys and phone push |
+| `server/ai/` | [provider-slots.js](../server/ai/provider-slots.js), [providers.js](../server/ai/providers.js), [quota.js](../server/ai/quota.js), [usage.js](../server/ai/usage.js), [usage-estimate.js](../server/ai/usage-estimate.js), [local-usage.js](../server/ai/local-usage.js), [catalog.js](../server/ai/catalog.js), [metrics.js](../server/ai/metrics.js), [savings.js](../server/ai/savings.js), [exhaustion.js](../server/ai/exhaustion.js) | Per-provider concurrency slots, tool discovery, quota and local token usage, catalog, exhaustion and savings tracking |
+| `server/memory/` | [memory.js](../server/memory/memory.js), [session-memory.js](../server/memory/session-memory.js) | Repository index, shared project memory, rolling session memory and context delivery |
+| `server/talk/` | [talk.js](../server/talk/talk.js), [discuss.js](../server/talk/discuss.js), [council-call.js](../server/talk/council-call.js) | Talk discussions, Multi-LLM Discuss, shared multi-AI call helper |
+| `server/remote/` | [devices.js](../server/remote/devices.js), [local-auth.js](../server/remote/local-auth.js), [tunnel.js](../server/remote/tunnel.js) | Device keys and permissions, local auth key, Cloudflare tunnel |
+| `server/projects/` | [workspace.js](../server/projects/workspace.js), [management.js](../server/projects/management.js), [explorer.js](../server/projects/explorer.js), [delivery.js](../server/projects/delivery.js), [devtools.js](../server/projects/devtools.js), [hub.js](../server/projects/hub.js) | Disposable Git workspaces, project management, file explorer, preview/delivery and workspace hub |
+| `server/review/` | [verify.js](../server/review/verify.js), [review-fix.js](../server/review/review-fix.js), [review-input.js](../server/review/review-input.js), [review-validation.js](../server/review/review-validation.js) | Automatic verification, cross-review materials, fix passes and re-reviews |
+| `server/jobs/` | [workflow.js](../server/jobs/workflow.js), [runner.js](../server/jobs/runner.js), [queue.js](../server/jobs/queue.js), [slots.js](../server/jobs/slots.js), [autonomy.js](../server/jobs/autonomy.js), [failure-guidance.js](../server/jobs/failure-guidance.js), [restart.js](../server/jobs/restart.js) | Task runner and DAG workflow, queue, concurrency limits, autonomy, failure guidance and scheduled restarts |
 
 ## Naming and import rules
 
@@ -36,10 +37,10 @@ Dependencies point in one direction:
 `app · routes → domain → platform`
 
 - `server/platform/` does not depend on any other server domain.
-- The HTTP layer (`server.js`, and later `server/app.js` and `server/routes/`) wires domain modules together.
+- The HTTP layer ([server/app.js](../server/app.js), [server/state.js](../server/state.js) and `server/routes/`) wires domain modules together.
 - Two pre-existing cycles remain documented exceptions and should not be expanded:
-  1. `jobs ↔ review`: `workflow.js` and `runner.js` depend on `verify.js`, `review-fix.js`, `review-input.js` and `review-validation.js`, while `review-fix.js` depends on `runner.js`.
-  2. `design ↔ projects`: [server/design/design-render.js](../server/design/design-render.js) depends on `delivery.js`, while `management.js` depends on [server/design/design.js](../server/design/design.js) and [server/design/design-board.js](../server/design/design-board.js).
+  1. `jobs ↔ review`: [server/jobs/workflow.js](../server/jobs/workflow.js) and [server/jobs/runner.js](../server/jobs/runner.js) depend on [server/review/verify.js](../server/review/verify.js), [server/review/review-fix.js](../server/review/review-fix.js), [server/review/review-input.js](../server/review/review-input.js) and [server/review/review-validation.js](../server/review/review-validation.js), while [server/review/review-fix.js](../server/review/review-fix.js) depends on [server/jobs/runner.js](../server/jobs/runner.js).
+  2. `design ↔ projects`: [server/design/design-render.js](../server/design/design-render.js) depends on [server/projects/delivery.js](../server/projects/delivery.js), while [server/projects/management.js](../server/projects/management.js) depends on [server/design/design.js](../server/design/design.js) and [server/design/design-board.js](../server/design/design-board.js).
 
 ## Shared browser code and companion folders
 
@@ -49,11 +50,11 @@ Dependencies point in one direction:
 
 ## What stays at the root and why
 
-Even after all server domains move under `server/`, these entrypoints stay at the repository root:
+These entrypoints stay at the repository root. [server.js](../server.js) is the only `.js` file left at the root.
 
 | File | Why it stays at the root |
 |---|---|
-| [server.js](../server.js) | Launched directly by `package.json`, `start.mjs`, `setup.mjs`, `install-login.py` and `desktop/main.mjs`. Remains as a permanent root shim once the body moves to `server/app.js`. |
+| [server.js](../server.js) | Launched directly by `package.json`, `start.mjs`, `setup.mjs`, `install-login.py`, `desktop/main.mjs` and installed desktop apps. Remains as a permanent shim that only imports [server/app.js](../server/app.js). |
 | [start.mjs](../start.mjs), [setup.mjs](../setup.mjs), [bootstrap.mjs](../bootstrap.mjs) | Entrypoints for source ZIP launchers (`Start-Mac.command`, `Start-Windows.cmd`), local launcher install and runtime dependency checks. |
 | [bridge.mjs](../bridge.mjs) | Terminal and external-agent CLI invoked as `node bridge.mjs`. |
 | [doctor.mjs](../doctor.mjs) | Environment check run by `npm run doctor`. |

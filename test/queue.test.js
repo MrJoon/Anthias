@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createQueue, waiting, STATUS } from '../queue.js';
+import { createQueue, waiting, STATUS } from '../server/jobs/queue.js';
 
 function createHarness(options = {}) {
   const jobs = options.jobs ?? [];

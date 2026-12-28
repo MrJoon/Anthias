@@ -19,7 +19,7 @@ import {
 } from '../public/depth.js'
 import {plan,models,needsReview,workLevel,workProfile,autoReview} from '../public/planner.js'
 import {runDiscussion} from '../server/talk/discuss.js'
-import {backup} from '../management.js'
+import {backup} from '../server/projects/management.js'
 import {freePort} from './free-port.js'
 
 test('놓치기 쉬운 영역은 어려움, 영어는 단어 일부로 일치하지 않는다',()=>{

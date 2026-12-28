@@ -66,10 +66,10 @@ Pushing is blocked while an item is unmet, or when risky work has no independent
 
 ## Related code
 
-- [workflow.js](../../workflow.js) — reviews, lane reviews and the merged review
-- [review-input.js](../../review-input.js) — request attachments and the full change file
-- [review-fix.js](../../review-fix.js) — fixes and rechecks
-- [review-validation.js](../../review-validation.js), [verify.js](../../verify.js) — automatic checks in reviews
+- [workflow.js](../../server/jobs/workflow.js) — reviews, lane reviews and the merged review
+- [review-input.js](../../server/review/review-input.js) — request attachments and the full change file
+- [review-fix.js](../../server/review/review-fix.js) — fixes and rechecks
+- [review-validation.js](../../server/review/review-validation.js), [verify.js](../../server/review/verify.js) — automatic checks in reviews
 - [public/planner.js](../../public/planner.js) — whether to review and push blocking
 - [providers/index.js](../../providers/index.js) — who fixes
 

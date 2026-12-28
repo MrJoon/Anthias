@@ -7,9 +7,9 @@ import {CHECK,critiquePair,critiqueTarget,CRITIC,isTalk,parseStance,REVISER,runT
 import {efforts,models,plan,rivalModel,talkPlan} from '../public/planner.js'
 import {translate} from '../public/language.js'
 import {depthBehavior} from '../public/depth.js'
-import {AgentHealth} from '../runner.js'
+import {AgentHealth} from '../server/jobs/runner.js'
 import {invocation} from '../providers/index.js'
-import {failureGuidance} from '../failure-guidance.js'
+import {failureGuidance} from '../server/jobs/failure-guidance.js'
 import {extract} from '../server/memory/session-memory.js'
 
 const talk=(extra={})=>({id:'t',mode:'Talk',prompt:'이름을 어떻게 지을까',steps:[],...extra})

@@ -7,12 +7,12 @@ import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {setTimeout as delay} from 'node:timers/promises'
-import {lowerUntested,onlyUntested,validationBrief} from '../review-validation.js'
-import {evaluateQuality,mergeVerdicts,parseVerdicts} from '../verify.js'
+import {lowerUntested,onlyUntested,validationBrief} from '../server/review/review-validation.js'
+import {evaluateQuality,mergeVerdicts,parseVerdicts} from '../server/review/verify.js'
 import {publishBlock} from '../public/planner.js'
-import {git} from '../workspace.js'
-import {workflow} from '../workflow.js'
-import {AgentHealth} from '../runner.js'
+import {git} from '../server/projects/workspace.js'
+import {workflow} from '../server/jobs/workflow.js'
+import {AgentHealth} from '../server/jobs/runner.js'
 
 const passed={ok:true,summary:'검증 통과: 프로젝트 테스트(npm test)를 통과했습니다.',tests:{ran:true,ok:true,summary:'통과'}}
 const failed={ok:false,summary:'검증 실패: 프로젝트 테스트(npm test) 실패 (종료 코드 1)\nnot ok 3',

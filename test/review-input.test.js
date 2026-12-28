@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {changes,git,prepare} from '../workspace.js'
-import {AgentHealth,run} from '../runner.js'
-import {workflow} from '../workflow.js'
-import {fixUnmet,reReview} from '../review-fix.js'
-import {MAX_SPEC_BYTES,REQUEST_FILES,argumentRoom,attachmentSection,requestFiles,requestText,reviewMaterial} from '../review-input.js'
+import {changes,git,prepare} from '../server/projects/workspace.js'
+import {AgentHealth,run} from '../server/jobs/runner.js'
+import {workflow} from '../server/jobs/workflow.js'
+import {fixUnmet,reReview} from '../server/review/review-fix.js'
+import {MAX_SPEC_BYTES,REQUEST_FILES,argumentRoom,attachmentSection,requestFiles,requestText,reviewMaterial} from '../server/review/review-input.js'
 
 function setup(t){
   const base=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'review-input-')))

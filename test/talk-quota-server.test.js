@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {translate} from '../public/language.js'
-import {git} from '../workspace.js'
+import {git} from '../server/projects/workspace.js'
 
 // Real server integration tests for Talk ("opinions") participation thresholds.
 const serve=`

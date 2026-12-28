@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,writeFileSync,readFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {git,prepare,branch,combine,holdReport,lanePatch,changes,comparison,apply,project,parseDirtyStatus,dirtySummary,clearDirtyCache} from '../workspace.js'
+import {git,prepare,branch,combine,holdReport,lanePatch,changes,comparison,apply,project,parseDirtyStatus,dirtySummary,clearDirtyCache} from '../server/projects/workspace.js'
 
 test('미커밋 요약은 이름 변경·복사마다 한 건을 세고 앞의 다섯 경로만 보존한다',()=>{
   assert.deepEqual(parseDirtyStatus(''),{count:0,files:[]})
@@ -152,8 +152,8 @@ test('레인이 설정한 병합 드라이버는 실행하지 않는다',t=>{
   assert(!existsSync(job.dir+'/ran'))
 })
 
-import {workflow,over} from '../workflow.js'
-import {AgentHealth} from '../runner.js'
+import {workflow,over} from '../server/jobs/workflow.js'
+import {AgentHealth} from '../server/jobs/runner.js'
 test('자동 분할 후 독립 개발을 동시에 시작하고 통합',async t=>{
   const dir=mkdtempSync(tmpdir()+'/anthias-split-')
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -183,7 +183,7 @@ test('토큰과 비용 한도 도달 시 다음 호출 차단',()=>{
 })
 
 test('검토한 변경만 현재 브랜치로 커밋하고 로컬 bare 원격에 푸시한다',async t=>{
-  const {destination,publish}=await import('../workspace.js')
+  const {destination,publish}=await import('../server/projects/workspace.js')
   const dir=mkdtempSync(tmpdir()+'/anthias-publish-')
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   git(dir,['init','-q','-b','main','source'])

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
-import {SERVER_STOPPED,failureGuidance,failureInfo} from '../failure-guidance.js'
+import {SERVER_STOPPED,failureGuidance,failureInfo} from '../server/jobs/failure-guidance.js'
 import {
   GUIDANCE_ACTIONS,
   GUIDANCE_LABELS,

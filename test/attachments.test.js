@@ -5,8 +5,8 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {JSDOM} from 'jsdom'
 import {attachmentPrompt,deliver,discard,imageArgs,imagePaths,readTalkAttachments,resolveAttachments,share,stage} from '../server/files/attachments.js'
-import {prepare,changes} from '../workspace.js'
-import {createProject} from '../management.js'
+import {prepare,changes} from '../server/projects/workspace.js'
+import {createProject} from '../server/projects/management.js'
 
 const data=text=>Buffer.from(text).toString('base64')
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
