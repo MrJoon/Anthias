@@ -1,0 +1,74 @@
+# Notifications
+
+[Contents](README.en.md) · [한국어](notifications.md) · How to use it: [Remote access and webhooks](../guide/remote.en.md#mobile-access-and-notifications), [Talk alerts](../guide/talk.en.md#progress-alerts-by-webhook)
+
+## Purpose
+
+Tell the user that a task is done or needs attention, even when the screen is not open.
+
+## Current behavior
+
+### Channels and events
+
+Slack, Discord, Google Chat, Teams, Mattermost, Telegram and custom HTTPS webhooks, plus phone push. Job alerts can go to a different channel from sign-in codes.
+
+| Alert | Default |
+|---|---|
+| Task completed, failed or needs review, remote approval requested | On |
+| Summary of each Talk round, Talk completed or stopped | On |
+| Quota warning and limit reached, server started or stopped | Off |
+
+- The quota warning (10% or less) and the limit alert are each sent once per AI, and again only after a recovery or reset.
+- Talk summaries are sent once per round and ending. A failed delivery never holds up the Talk.
+- The request text is never sent. The alert for a completed Talk includes up to two lines of the consensus. Push messages carry only the status.
+- Webhook delivery does not follow redirects.
+
+### How the language is chosen
+
+1. The screen language saved from the web. For push, the language saved for each device.
+2. The main language of about the last 20 requests, ignoring code blocks, paths and URLs.
+3. The host computer's system language, also used when there is too little text to tell.
+
+### Project and session names
+
+Off by default. When on, an alias of up to 60 characters can replace the folder name.
+
+## Agreed decisions and reasons
+
+| Date | Decision | Reason | Source |
+|---|---|---|---|
+| 2026-12-22 | Send alerts in the user's language | They were always in Korean | `0e17bc4` |
+| 2026-12-22 | Without a saved language, look at recent requests before the system language | Some people write in Korean on an English system | `8a240ea` |
+| 2026-12-22 | Separate the quota warning from the limit alert, once per AI | No reason on record | `b2ba361` |
+| 2026-12-25 | Names are off by default | They leave this computer for an outside service | `6c9aa89` |
+| 2026-12-27 | Summarize Talk progress without extra AI calls | No reason on record | `3b0a184` |
+| 2026-12-27 | Round 1 reports only the number of opinions, and only top-level disagreements are counted | Summaries of four real Talks were misleading, including one that showed 7 disagreements when the conclusion was unanimous | `0c5b48c` |
+
+## What must not change
+
+- The order in which the language is chosen
+- Names are off by default
+- Request text and full statements are never sent
+- Sign-in codes and block alerts go only to the sign-in channel
+- A failed alert never stops a task or Talk
+- Real webhook addresses are never written in documents or records
+
+## Related code
+
+- [webhooks.js](../../webhooks.js) — delivery for each channel
+- [slack-access.js](../../slack-access.js) — webhook settings, sign-in codes and events
+- [notify-language.js](../../notify-language.js) — language choice
+- [talk-notify.js](../../talk-notify.js) — Talk summaries
+- [phone.js](../../phone.js) — phone push
+
+## Related tests
+
+- [notifications.test.js](../../notifications.test.js), [webhook-events.test.js](../../webhook-events.test.js), [notify-language.test.js](../../notify-language.test.js)
+- [slack-access.test.js](../../slack-access.test.js), [slack-server.test.js](../../slack-server.test.js), [slack-project-names.test.js](../../slack-project-names.test.js)
+- [talk-notify.test.js](../../talk-notify.test.js), [talk-webhook-server.test.js](../../talk-webhook-server.test.js)
+
+## Not yet verified
+
+- Receiving Korean and English alerts, limit alerts and Talk summaries in a real webhook channel
+- How alerts with names and aliases look in Slack
+- The push language on physical devices

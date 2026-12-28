@@ -1,0 +1,114 @@
+# Automatic routing and spreading work
+
+[Contents](README.en.md) · [한국어](routing.md) · How to use it: [Automatic routing](../guide/routing.en.md), [Reactions to results](../guide/reactions.en.md)
+
+## Purpose
+
+Pick an AI likely to do each task well, and spread quota and work among similarly skilled AIs so that one does not take everything.
+
+## Current behavior
+
+AIs that [cannot be used](quota-reserve.en.md) because of a reserve, a pause or being turned off are removed first. The rest are ranked.
+
+### Skill score
+
+Recent records count for more: each step back multiplies the weight by 0.94, up to the last 30 steps in a category.
+
+- Task fit `fit = (pass + 2.1) / (weightSum + 3)`
+- Feedback `feedback = signal / (votes + 2)`
+- Rework rate `reworkRate = rework / (weightSum + 2)`
+- Quality `quality = fit × 0.42 + feedback × 0.34 - reworkRate × 0.25`. A category preference set by the user adds 0.19, and peer ratings from Discuss also count.
+
+`weightSum` is the weighted total of all records, `pass` of successes, `rework` of rework, and `signal` and `votes` of feedback scores and their number.
+
+A reaction read from the conversation is worth ±0.5 and is the weakest evidence. Rating buttons, outside grades, undo, apply, commit and passing tests take precedence. A reaction the user corrected counts as much as a rating button.
+
+### Range of similar skill
+
+AIs count as similar when their quality is within 0.04 of the best for hard work, 0.1 for normal work and 0.15 for easy work. Quality halves the range, Economy multiplies it by 1.5, and the maximum is 0.18.
+
+Within the range, an AI with plenty of quota about to reset gains up to 0.3 points. Leftover five-hour quota counts only as far as the weekly quota has room.
+
+### Target share
+
+- In `room = max(5, remaining ?? 45)`, `remaining` is the percentage of quota left. An unknown balance counts as 45.
+- In `target = room / Σroom`, the denominator covers only the similar AIs. The actual `share` comes from the latest 20 development and fix steps within 24 hours, excluding sign-in, permission and network errors.
+- The penalty is `clamp((share - target) / (1 - target), 0, 1) × 0.15`. AIs outside the group or alone in it pay nothing.
+
+With 60% and 20% left, the targets are 75% and 25%. An AI that handled 18 of the last 20 steps (90%) against a 75% target loses 0.09 points.
+
+### Development tiers
+
+Development quality uses records from every category except review (`review`) and design (`architecture`). An AI with fewer than 8 records stays at `lead`, with no penalty and no review bonus. `gap` is the distance from the best development quality among AIs with at least 8 records.
+
+| Tier | Condition with at least 8 records | Normal or hard development penalty | Easy development penalty |
+|---|---|---:|---:|
+| `lead` | `gap ≤ 0.1` and rework rate ≤ 0.3 | 0 | 0 |
+| `light` | `0.1 < gap ≤ 0.2` and rework rate ≤ 0.3 | 0.20 | 0 |
+| `support` | `gap > 0.2` or rework rate > 0.3 | 0.35 | 0.15 |
+
+- For normal and hard development, only `lead` AIs set the skill range and target shares. For easy work, or when no `lead` is available, all candidates are compared.
+- `light` and `support` gain 0.06 points on reviews when their review quality is similar.
+- Review and design assignments and chat replies carry no development penalty. The AI that plans a split is chosen by the original task's category.
+
+### Load and concurrency limits
+
+- The load penalty is `min(0.44, running × 0.22 + recent × 0.04)`. The default chat AI gains 0.09.
+- One task runs per conversation, 3 per project and 4 across the server. Each AI takes up to 2 calls at once, and the queue holds 20 tasks.
+
+### Tokens used for routing
+
+`max(0, input - cached) + max(0, output)`. Input already includes cache reads, so they are subtracted once. Missing or invalid cache counts are treated as 0, and output still counts when cache reads exceed the input.
+
+### Strategies
+
+Balanced, Quality, Economy, Remaining quota and Custom. **Use one AI at a time, in order** fills the Custom weights with 5, 4, 3 and 2. With fewer than 5 records in a category, the assignment reason says the AI is not yet trained.
+
+## Agreed decisions and reasons
+
+| Date | Decision | Reason | Source |
+|---|---|---|---|
+| 2026-12-22 | Among similar AIs, use quota about to reset first. Reserves and pauses come before that | Quota left at a reset is lost | `7071574` |
+| 2026-12-22 | The reset bonus follows an S-shaped curve | A capped bonus gave every AI the same maximum and stopped telling them apart | `bc3f203` |
+| 2026-12-22 | Five-hour quota counts only as far as the weekly quota has room | Spending five-hour quota also spends the week | `474d307` |
+| 2026-12-23 | Only follow-ups that report a defect lower the score | No reason on record | `919b9d2` |
+| 2026-12-24 | Target shares follow remaining quota, and the penalty cap rises from 0.06 to 0.15 | The default AI bonus (0.09) no longer keeps one AI first, while the cap stays below the user's preference (0.19) | `d8d43f5` |
+| 2026-12-24 | AIs with weaker development records take reviews first | No reason on record | `d8d43f5` |
+| 2026-12-24 | Tiers start at 8 records | About twice the starting estimate (worth 3 records) is needed before real records outweigh it | `d8d43f5` |
+| 2026-12-25 | Offer a preset for using AIs in order | Custom could already do this, but nothing on screen said so | `c8f8d60` |
+| 2026-12-25 | Mark assignments made with few records as not yet trained | A pick from default scores looks like a skill-based choice | `f026527` |
+| 2026-12-25 | The preview and the server use the same rules | The preview ignored tiers and the time-scaled floor, so it differed from the actual assignment | `43c28bd` |
+| 2026-12-28 | The penalty per running task rises from 0.14 to 0.22, and its cap from 0.32 to 0.44 | Two tasks both went to Codex while Claude was idle | `160fb8a` |
+| 2026-12-28 | The project limit rises from 2 to 3 and the server limit from 3 to 4 | Four AIs can work side by side | `d567c5a` |
+
+There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the tier boundaries (0.1, 0.2, 0.3).
+
+## What must not change
+
+- The user's preference bonus stays larger than the target share penalty.
+- An AI or model the user picks directly takes precedence over automatic routing.
+- Tiers only affect rank. A `support` AI still develops when no other AI can.
+- Steps that failed because of sign-in, permission or network problems are not skill records.
+- The preview and the server use the same functions.
+
+## Related code
+
+- [public/routing.js](../../public/routing.js) — scores, tiers, target shares and ranking
+- [public/allocation.js](../../public/allocation.js) — candidates and assignment reasons
+- [public/planner.js](../../public/planner.js) — difficulty and task planning
+- [providers.js](../../providers.js), [workflow.js](../../workflow.js) — actual assignment and handoffs
+- [slots.js](../../slots.js), [queue.js](../../queue.js) — concurrency limits and the queue
+
+## Related tests
+
+- [routing.test.js](../../routing.test.js), [allocation.test.js](../../allocation.test.js), [allocation-untrained.test.js](../../allocation-untrained.test.js)
+- [providers.test.js](../../providers.test.js), [provider-policy.test.js](../../provider-policy.test.js), [sequential-order.test.js](../../sequential-order.test.js)
+- [preview-parity.test.js](../../preview-parity.test.js), [slots.test.js](../../slots.test.js), [concurrency.test.js](../../concurrency.test.js)
+- [judgment.test.js](../../judgment.test.js), [reaction-server.test.js](../../reaction-server.test.js)
+
+## Not yet verified
+
+- Whether work spreads more evenly in real use, and whether the tier thresholds fit
+- Whether less quota is wasted, and whether the range of similar skill fits
+- Four real AIs running together
+- How accurately reactions are read in real conversations

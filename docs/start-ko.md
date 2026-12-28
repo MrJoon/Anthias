@@ -1,6 +1,6 @@
 # 처음 쓰는 Anthias · Windows와 Mac
 
-[English](guide-en.md) · [저장소 첫 화면](../README.md) · [한국어 상세 가이드](guide.md)
+[English](guide/start.en.md) · [저장소 첫 화면](../README.md) · [한국어 상세 가이드](guide.md)
 
 첫 목표는 **내 파일을 건드리지 않고 AI에게 연습용 문서의 내용을 물어보는 것**입니다. 컴퓨터 한 대와 AI 계정 하나가 필요합니다. 휴대폰 연결, GitHub 계정, 별도 프로젝트는 나중에 준비해도 됩니다.
 

@@ -106,6 +106,7 @@
 
 ### Changed
 
+- The long Korean and English guides are split into topic pages under `docs/guide`, and `docs/spec` now records the agreed decisions and reasons for each feature.
 - Anthias now runs up to three tasks per project and four across the server. Each conversation can run one task at a time and each AI can handle two calls at once.
 
 - Automatic assignment now avoids an AI that is already running a task more strongly (penalty 0.22 per running task, up to 0.44, was 0.14 up to 0.32). An idle AI of the same tier is chosen before a busy one, so two tasks started together no longer both go to the same AI when another is free.
