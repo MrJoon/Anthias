@@ -19,7 +19,7 @@
 | [작업 강도](guide/work-depth.ko.md) | 절약·표준·꼼꼼 |
 | [자동 배정](guide/routing.ko.md) | 배정 전략, 순서대로 쓰기, 배정 이유, 미리보기 |
 | [반응 읽기와 정정](guide/reactions.ko.md) | 결과에 대한 반응을 배정에 반영하고 바로잡기 |
-| [사용량과 한도](guide/quota.ko.md) | 대시보드, 보존 한도, 빠진 AI, 한도 소진과 예약 |
+| [사용량과 한도](guide/quota.ko.md) | 현황 화면, 보존 한도, 빠진 AI, 한도 소진과 예약 |
 | [토의(Talk)](guide/talk.ko.md) | 자유 토의, 적대적 검토, 연장 논의, 첨부 |
 | [세션 기억](guide/memory.ko.md) | 대화 맥락이 전달되는 방식 |
 | [프로젝트와 도구](guide/projects.ko.md) | 프로젝트 관리, 파일 첨부와 업로드, 작업 보드, 디자인 |

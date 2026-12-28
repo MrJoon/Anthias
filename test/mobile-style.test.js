@@ -89,6 +89,18 @@ test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 �
     check('완료 칩',style('#requestBanner #requestFold:not([hidden])',narrow).color,'var(--paper)',strip)
     check('요청 닫기',style('#requestList .request-close',narrow).color,'var(--paper)',strip)
     check('토의 켜짐',style('#dock footer #talkStart[aria-pressed=true]').color,style('#dock footer #talkStart[aria-pressed=true]').background)
+    for(const [label,rule] of [['탭','#destinations button[aria-current=true]'],['선택 칩','#modeChips button[aria-pressed=true]']]){
+      const on=style(rule),off=style(rule.replace(/\[.*/,''))
+      check(label+' 켜짐',on.color,'var(--paper)',on.background)
+      check(label,off.color,'var(--paper)','var(--mist)')
+    }
+    check('쓸 수 없는 칩',style('#modeChips button[aria-disabled=true]').color,'var(--paper)','var(--mist)')
+    check('새로 시작하기',style('#room #rail #fresh').color,style('#room #rail #fresh').background)
+    const guide=style('#firstRunGuide .first-run-go')
+    check('첫 실행 버튼',guide.color,'var(--paper)',guide.background)
+    for(const kind of ['running','queued','warn','failed'])for(const row of ['var(--mist)','var(--pill)'])
+      check('목록 '+kind,style('#threadList .thread-status.is-'+kind).color,'var(--canvas)',row)
+    check('목록 쉬운 말',style('#threadList .thread-plain').color,'var(--canvas)','var(--pill)')
     check('옵션 버튼',style('#dock footer #activeModel').color,'var(--paper)','var(--mist)')
     check('토의 수준',style('#dock #talkLevelPick').color,'var(--paper)','var(--mist)')
     for(const status of ['ok','bad']){

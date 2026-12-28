@@ -144,6 +144,11 @@
 
 ### Changed
 
+- The interface has a new layout for getting around and starting work (phase 2 of the redesign):
+  - **Chat**, **Dashboard**, **Projects** and **Settings** are large tabs in the header. On phones they are a bar at the bottom that stays in place, so you no longer open the conversation list to switch screens. The Korean name of the dashboard is now **현황**.
+  - The conversation list starts with a **Start something new** button. Each conversation says in plain words what is happening, such as **AI at work**, **2 things left to fix** or **Your turn to check**, next to the status name. Unverified results show the actual reason.
+  - Three chips above the message box choose what to do: **Build or fix**, **Ask** and **Talk it over**. They change the same settings as the existing Chat / Task and Talk buttons, which still work.
+  - On first run, three cards lead through **Connect an AI**, **Choose a folder** and **Send your first request**. Their buttons open the matching step, and the welcome window no longer opens on top of them.
 - The web interface has a new ink-teal color palette in light and dark mode. Every screen now shares the same colors, and the dashboard follows the theme instead of using its own dark blue. Completed, caution and failed labels, buttons and dashboard status colors keep a contrast of at least 4.5:1, and the keyboard focus ring is 2px in the accent color everywhere. Layout and behavior are unchanged. This is phase 1 of 5 of the redesign described in [Interface design](docs/spec/ui.en.md).
 - Root-level tests and their helper files moved to `test/`, and `npm test` now names the `test/` and `desktop/` test files. App behavior is unchanged.
 - The README is shorter: what Anthias does, its main features, how to install it and what to know first. The list of things not yet confirmed moved to `docs/verification.md` (`docs/verification.en.md` in English).

@@ -17,7 +17,7 @@ Install Anthias on one computer, then reach it from any browser. The first goal 
 
 ## Get your first reply
 
-1. Select **English** in the welcome guide. At least one tool should say **Ready**. After signing in, click **Check again**.
+1. Select **Connect** on the first **Getting started** card, then **English** in the welcome window if needed. At least one tool should say **Ready**. After signing in, click **Check again**.
 2. Click **Choose a project**. Keep **Anthias-Practice** selected and leave the path blank. If a different project appears, Anthias may have connected to a server that was already running. Check the project before you continue.
 3. Click **Preview first task** and read the question. **Run first task** sends your request and project information to the selected AI provider and uses tokens.
 4. Click **View reply**. An explanation of the practice README means the app is working.

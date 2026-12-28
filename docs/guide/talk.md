@@ -20,7 +20,7 @@ There are two styles.
 
 ## Turning Talk on and off in a conversation
 
-The **Talk** button next to the message box switches Talk on, and pressing it again switches it off. While it is on, the text and files you send in this conversation go straight into an open discussion as its topic and material, with no dialog. Switch it off and your next message is a normal chat or task again. The consensus of a finished Talk carries over through [session memory](#rules-and-session-memory).
+The **Talk it over** chip above the message box or the **Talk** button next to it switches Talk on. Choosing another chip or pressing **Talk** again switches it off. While it is on, the text and files you send in this conversation go straight into an open discussion as its topic and material, with no dialog. Switch it off and your next message is a normal chat or task again. The consensus of a finished Talk carries over through [session memory](#rules-and-session-memory).
 
 - **Level** — Pick **Auto** (default), **Light**, **Balanced** or **Deep** in the **Level · Auto** picker. It is next to the button on a PC and at the start of the participants line on a phone, and is hidden while a Talk runs.
 - **Message box on a phone** — **＋**, **Talk** and the message box share one line. The model name shows while the box is empty; once you type or switch Talk on, a **⋯** button takes its place. Both open the options. Very narrow screens always show **⋯**.

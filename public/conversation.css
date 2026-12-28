@@ -7,7 +7,7 @@
   --code-bg:var(--ink);--code-text:var(--canvas);--code-quiet:var(--line);--code-accent:#7dcdd8;
   --glass:rgba(255,255,255,.81);--blur:blur(22px) saturate(155%);
   --rim:inset 0 1px 1px #fff,inset 0 -1px 1px #ffffffb0,0 0 0 .5px #15151a15,0 3px 13px #15151a12;
-  --head:62px;--safe:env(safe-area-inset-top,0px);--bottom:max(12px,env(safe-area-inset-bottom));
+  --head:62px;--safe:env(safe-area-inset-top,0px);--bottom:max(12px,env(safe-area-inset-bottom));--tabs:0px;--rail:276px;
 }
 :root[data-theme=dark]{
   --paper:#1a2027;--canvas:#101418;--ink:#e7edf2;--quiet:#b0bac4;
@@ -24,12 +24,12 @@ body{font:16px/1.48 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",syste
 html:has(#room:not([hidden])),body:has(#room:not([hidden])){overflow:hidden;overscroll-behavior:none}
 body:has(#room:not([hidden])){position:fixed;inset-inline:0;top:var(--view-y,0px);height:var(--view-h,100dvh)}
 main:has(#room:not([hidden])){max-width:none;width:100%;padding:0;margin:0}
-#room:not([hidden]){display:grid;grid-template-columns:276px minmax(0,1fr);height:calc(var(--view-h,100dvh) - var(--head) - var(--safe))}
+#room:not([hidden]){display:grid;grid-template-columns:var(--rail) minmax(0,1fr);height:calc(var(--view-h,100dvh) - var(--head) - var(--safe) - var(--tabs))}
 #surface{display:flex;flex-direction:column;min-width:0;overflow:auto;background:var(--paper)}
 #surface>section:not(#chatPage){width:min(100% - 48px,920px);margin-inline:auto;padding:20px 0 calc(42px + var(--bottom))}
 #surface>section>h1{font-size:32px;letter-spacing:-1px;line-height:1.2;margin:0 0 20px}
 body>header,:root[data-theme=dark] body>header{background:var(--paper);border:0;padding-top:var(--safe)}
-body>header>div{height:var(--head);width:100%;padding:0;display:grid;grid-template-columns:276px 1fr auto;gap:0}
+body>header>div{height:var(--head);width:100%;padding:0;display:grid;grid-template-columns:var(--rail) minmax(0,1fr) auto auto;gap:0}
 header>div>b{height:100%;padding-left:22px;background:var(--canvas);font-size:19px;letter-spacing:-.7px;border-right:1px solid var(--line)}
 header b img{width:28px;height:28px}
 #topline{display:grid;grid-template-columns:minmax(0,1fr);width:100%;padding:0 28px;margin:0;gap:1px;min-width:0;height:auto;line-height:1.3;font-size:17px;font-weight:600;letter-spacing:-.3px}
@@ -37,26 +37,40 @@ header b img{width:28px;height:28px}
 #project,#connection{font-size:12px;letter-spacing:0;text-transform:none;font-weight:400;color:var(--quiet)}
 #connection{padding-right:24px}
 #menuToggle,#newThread,#dismissLibrary,#rail h1,#scrim{display:none}
+/* Tabs for the four screens: pills in the header, a bar at the bottom on phones. */
+#destinations{display:flex;align-items:center;gap:6px;padding:0 16px}
+body:not(:has(#room:not([hidden]))) #destinations{display:none}
+#destinations button{display:flex;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:44px;padding:8px 18px;border:0;border-radius:999px;background:transparent;box-shadow:none;color:var(--ink);font-size:15px;font-weight:600;letter-spacing:-.2px}
+#destinations svg{flex:none}
+#destinations button:hover{background:var(--mist)}
+#destinations button[aria-current=true]{background:var(--pill);color:var(--brand)}
+@media(min-width:761px) and (max-width:1100px){
+ :root{--rail:232px}
+ #topline{padding:0 12px}
+ #destinations{gap:2px;padding:0 6px}
+ #destinations button{padding:8px 12px}
+ #destinations svg{display:none}
+ #connection{max-width:84px;padding-right:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
 #rail{display:flex;flex-direction:column;min-height:0;background:var(--canvas);border-right:1px solid var(--line);padding:8px 12px var(--bottom);gap:12px}
 #rail button,#messages button,#dock footer button,#goBack{background:none;color:var(--ink);padding:0;border:0;box-shadow:none;font-weight:500;letter-spacing:-.2px}
 #rail button{font-size:15px;display:flex;text-align:left;align-items:center;gap:11px;width:100%;min-height:42px;padding:8px 12px;border-radius:11px}
 #rail svg{flex:none}
-#rail #fresh{color:var(--brand);font-weight:600}
 #rail #dismissLibrary{display:none}
 #rail h3{color:var(--quiet);font-size:13px;margin:8px 10px 0;letter-spacing:-.2px}
 #rail button:hover{background:var(--mist)}
 #rail button[aria-current=true]{background:var(--pill)}
-#rail [data-screen][aria-current=true]{color:var(--brand)}
 #findThread{background:var(--mist);display:flex;gap:7px;align-items:center;color:var(--quiet);padding:0 11px;border-radius:13px}
 #findThread input{font-size:16px;background:none;padding:8px 0;border:none;outline:none;box-shadow:none}
 #findThread:focus-within{outline:2px solid var(--brand)}
 #threadList{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #rail .thread{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding:12px;margin-bottom:2px}
-.thread strong,.thread span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.thread :is(strong,span){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .thread strong{font-weight:560;font-size:15px}
 .thread time,.thread span,#noThreads{font-weight:400;font-size:13px;color:var(--quiet)}
-.thread span,.thread small{grid-column:1/-1}
-.thread small{color:var(--brand);letter-spacing:0}
+.thread>span{grid-column:1/-1}
+#threadList .thread-line{display:flex;align-items:baseline;gap:7px}
+#threadList .thread-plain{flex:0 1 auto;min-width:0;color:var(--ink);font-weight:500}
 #noThreads{margin:8px 12px}
 #chatPage{display:flex;flex-direction:column;flex:1;min-height:0}
 #messages{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:28px max(28px,calc((100% - 708px)/2)) 12px}
@@ -99,9 +113,17 @@ header b img{width:28px;height:28px}
 #dock footer #activeModel{grid-area:1/1;justify-self:end;margin:0 47px 0 0;color:var(--quiet);max-width:168px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px;min-height:48px;position:relative}
 #dock footer #activeModel.is-low{color:var(--warn-text);font-weight:600}
 #activeModel::after{content:" ⌄"}
-#dock footer #attachFile,#menuToggle,#newThread,#rail #fresh,#rail #dismissLibrary{
+#dock footer #attachFile,#menuToggle,#newThread,#rail #dismissLibrary{
  background:var(--glass);box-shadow:var(--rim);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:0;color:var(--ink)
 }
+#modeChips:not([hidden]){display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin:0 0 8px}
+#modeChips button{display:flex;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:48px;padding:6px 10px;border:1px solid var(--line);border-radius:14px;background:var(--paper);box-shadow:none;color:var(--ink);font-size:15px;font-weight:600;letter-spacing:-.2px;white-space:normal;line-height:1.25}
+#modeChips svg{flex:none}
+#modeChips button:hover{background:var(--mist)}
+#modeChips button[aria-disabled=true]{color:var(--quiet);border-style:dashed}
+#modeChips button[aria-pressed=true]{background:var(--pill);border-color:var(--brand);color:var(--brand)}
+#dock textarea::placeholder{color:var(--quiet);opacity:1}
+#dock textarea:placeholder-shown{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #dock footer #attachFile{position:absolute;left:0;bottom:max(21px,calc(var(--bottom) + 1px));width:46px;height:46px;border-radius:50%;font-size:28px;line-height:1;font-weight:350}
 #dock #compose:has(#talkStart:not([hidden])){padding-left:108px}
 #dock footer #talkStart{position:absolute;left:52px;bottom:max(21px,calc(var(--bottom) + 1px));display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--glass);box-shadow:var(--rim);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
@@ -222,23 +244,30 @@ body:has(#login:not([hidden])) header{visibility:hidden}
 #login{background:var(--paper);border-radius:20px}
 #surface #prefsPage .cd-summary{flex-wrap:wrap}
 #rail .libraryHead{flex:none}
-#room #rail #fresh{background:var(--paper);box-shadow:0 1px 3px var(--line);border-radius:14px}
+#room #rail #fresh{justify-content:center;gap:8px;min-height:48px;border-radius:14px;background:var(--bubble);color:#fff;font-weight:650}
 @media(max-width:760px){
- :root{--head:56px}
+ :root{--head:56px;--tabs:calc(56px + env(safe-area-inset-bottom,0px))}
+ /* The bar already keeps clear of the home indicator. */
+ #room{--bottom:8px}
  body>header>div{grid-template-columns:44px minmax(0,1fr) auto;padding:0 14px;gap:8px}
  header>div>b,#connection{display:none}
+ #destinations{position:fixed;z-index:30;inset:auto 0 0;height:var(--tabs);gap:0;align-items:stretch;padding:0 6px env(safe-area-inset-bottom,0px);background:var(--paper);border-top:1px solid var(--line)}
+ #destinations button{flex:1 1 0;flex-direction:column;gap:2px;min-height:55px;padding:5px 2px 4px;border-radius:12px;font-size:12px;line-height:1.25;white-space:nowrap}
+ #destinations svg{width:22px;height:22px}
+ /* Drawn inside, so the edge of the screen does not cut it off. */
+ #destinations button:focus-visible{outline-offset:-3px}
+ :root[data-keyboard] #destinations{display:none}
  .head-right{padding-right:0;gap:6px}
  #topline{padding:0;text-align:center;justify-content:stretch}
- #menuToggle,#newThread,#rail #dismissLibrary,#room #rail #fresh{
+ #menuToggle,#newThread,#rail #dismissLibrary{
    display:grid;place-items:center;width:44px;height:44px;min-height:44px;border-radius:50%;padding:0;box-shadow:var(--rim);background:var(--glass)
  }
  #room:not([hidden]){display:flex}
  #surface{flex:1}
  #rail{display:none}
- #room.drawer #rail{position:fixed;z-index:51;inset:0;display:flex;gap:0;padding:var(--safe) 18px var(--bottom);border:0;background:var(--paper)}
- #rail .libraryHead{display:flex;align-items:center;justify-content:space-between;height:56px}
- #rail #dismissLibrary{font-size:26px;line-height:1;font-weight:400}
- #rail #fresh span{display:none}
+ #room.drawer #rail{position:fixed;z-index:51;inset:0 0 var(--tabs);display:flex;gap:0;padding:var(--safe) 18px var(--bottom);border:0;background:var(--paper)}
+ #rail .libraryHead{display:flex;align-items:center;justify-content:space-between;gap:10px;height:60px}
+ #rail #dismissLibrary{flex:none;font-size:26px;line-height:1;font-weight:400}
  #rail h1{display:block;letter-spacing:-1.2px;font-size:32px;margin:6px 0 12px;line-height:1.16}
  #findThread{flex:none;border-radius:19px;padding:0 12px;background:var(--pill)}
  #rail h3{margin:23px 0 3px;font-size:14px;color:var(--quiet)}
@@ -249,14 +278,6 @@ body:has(#login:not([hidden])) header{visibility:hidden}
  #rail .thread strong{font-size:17px}
  #rail .thread span{font-size:15px}
  #rail .thread time{align-self:center}
- #destinations{
-   order:10;display:flex;align-self:center;flex:none;gap:2px;padding:4px;margin:10px auto 0;
-   width:min(100%,372px);background:var(--glass);box-shadow:var(--rim);border-radius:34px;
-   backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)
- }
- #rail [data-screen]{flex:1;display:flex;flex-direction:column;gap:2px;padding:6px 0;border-radius:27px;font-size:11px;line-height:1.24;min-height:48px}
- #destinations button svg{width:22px;height:22px}
- #rail [data-screen][aria-current=true]{background:var(--mist);color:var(--brand)}
  #messages{padding:20px 19px 6px}
  .exchange{margin-bottom:22px}
  .request{max-width:88%;padding:10px 15px;border-radius:19px}
@@ -264,7 +285,10 @@ body:has(#login:not([hidden])) header{visibility:hidden}
  .prose{font-size:17px;line-height:1.55;letter-spacing:-.3px}
  .footnote{gap:0 9px}
  #messages .footnote button{min-height:44px}
- #dock{width:calc(100% - 28px);padding:7px 0 var(--bottom)}
+ #dock{width:calc(100% - 28px);padding:4px 0 var(--bottom)}
+ #modeChips:not([hidden]){gap:6px;margin-bottom:4px}
+ #modeChips button{min-height:44px;padding:4px 6px;border-radius:12px;font-size:14px;line-height:1.2}
+ #modeChips svg{display:none}
  /* One line: attach, Talk, then the message box with the options and send buttons inside it. */
  #dock #compose{padding-left:50px}
  #dock textarea{height:46px;min-height:46px;padding:12px 92px 12px 14px;font-size:16px;border-radius:23px}
@@ -283,7 +307,7 @@ body:has(#login:not([hidden])) header{visibility:hidden}
  .talk-info{flex:1 1 0;min-width:0;margin-left:0;max-height:2.9em}
  /* A reason nothing can be sent, or a button, must not be scrolled out of sight. */
  .talk-info:has(.talk-blocked,button){max-height:7.25em}
- #quickOptions{position:fixed;bottom:0;left:0;width:100%;max-height:80%;padding:0 18px var(--bottom);border-radius:28px 28px 0 0}
+ #quickOptions{--bottom:max(12px,env(safe-area-inset-bottom));position:fixed;bottom:0;left:0;width:100%;max-height:80%;padding:0 18px var(--bottom);border-radius:28px 28px 0 0}
  #quickOptions .option-title{touch-action:none;user-select:none;height:66px;padding-top:9px}
  .option-title::before{content:"";width:36px;height:5px;background:var(--line);border-radius:5px;position:absolute;top:6px;left:calc(50% - 18px)}
  #surface>section:not(#chatPage){width:calc(100% - 32px);padding-top:16px}
@@ -302,7 +326,8 @@ body:has(#login:not([hidden])) header{visibility:hidden}
  #activeModel::after{content:"⋯";font-size:22px;line-height:1}
 }
 /* The home indicator is behind the on-screen keyboard, so its space goes to the conversation. */
-:root[data-keyboard]{--bottom:8px}
+:root[data-keyboard]{--bottom:8px;--tabs:0px}
+:root[data-keyboard] #quickOptions{--bottom:8px}
 @media(prefers-reduced-transparency:reduce){:root,:root[data-theme=dark]{--glass:var(--paper);--blur:none}}
 @media(prefers-reduced-motion:no-preference){
  .drawer #rail{animation:library-in .2s ease-out}
@@ -318,7 +343,7 @@ body:has(#login:not([hidden])) header{visibility:hidden}
 #quickOptions .x-draft-badge{display:none}
 #quickOptions :is(input:not([type=checkbox]),select){font-size:16px;background:var(--mist);color:var(--ink)}
 #quickOptions .choices label{color:var(--quiet)}
-#rail #fresh span{font-size:15px}
+#rail #fresh span{font-size:16px}
 #quickOptions .x-tool-btn{color:var(--brand);background:var(--mist);border:0}
 #quickOptions .x-meter{accent-color:var(--brand)}
 @media(max-width:760px){
@@ -771,12 +796,15 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 .menu-badge{position:absolute;top:-3px;right:-3px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--brand);color:var(--on-brand);font-size:11px;font-weight:700;display:grid;place-items:center;line-height:1;pointer-events:none}
 #rail #attentionFilter{display:inline-flex;align-items:center;justify-content:center;width:auto;align-self:flex-start;min-height:36px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;color:var(--brand);background:var(--pill);margin:0 4px}
 #rail #attentionFilter[aria-pressed=true]{background:var(--bubble);color:#fff}
-.thread-status{text-transform:none;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;line-height:1.4}
-.thread-status.is-approval,.thread-status.is-apply{color:var(--brand)}
-.thread-status.is-running{color:var(--ok-text)}
-.thread-status.is-queued{color:var(--quiet)}
-.thread-status.is-warn{color:var(--warn-text)}
-.thread-status.is-failed{color:var(--bad-text)}
+#threadList .thread-status{flex:none;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-transform:none;font-size:12px;font-weight:600;letter-spacing:0;line-height:1.4}
+/* These two name the AIs or the reason to wait, so they give way first. */
+#threadList .thread-status:is(.is-running,.is-queued){flex:0 1 auto;min-width:0}
+#threadList .thread-plain:has(+.is-running){flex:none}
+#threadList .thread-status:is(.is-approval,.is-apply){color:var(--brand)}
+#threadList .thread-status.is-running{color:var(--ok-text)}
+#threadList .thread-status.is-queued{color:var(--quiet)}
+#threadList .thread-status.is-warn{color:var(--warn-text)}
+#threadList .thread-status.is-failed{color:var(--bad-text)}
 .compose-queue-hint{margin:0 0 6px 56px;font-size:13px;color:var(--warn-text);line-height:1.4;overflow-wrap:anywhere}
 #messages .footnote :is(.cancelQueue,.stopTalk){color:var(--bad-text);font-weight:600}
 .default-llm-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -923,18 +951,23 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #firstRunGuide:not([hidden]){display:grid;gap:10px;flex:none;padding:14px 20px;background:var(--mist);border-bottom:1px solid var(--line);color:var(--ink);min-width:0;overflow-wrap:anywhere}
 #firstRunGuide .first-run-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 #firstRunGuide h2{margin:0;font-size:15px;font-weight:650;letter-spacing:-.2px;color:var(--ink)}
-#firstRunGuide .first-run-close{flex:none;min-width:44px;min-height:36px;padding:6px 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--brand);background:var(--paper);border:1px solid var(--line)}
+#firstRunGuide .first-run-close{flex:none;min-width:44px;min-height:44px;padding:6px 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--brand);background:var(--paper);border:1px solid var(--line)}
 #firstRunGuide .first-run-close:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 #firstRunGuide .first-run-note{margin:0;font-size:13px;line-height:1.5;color:var(--quiet);word-break:keep-all}
 #firstRunGuide .first-run-steps{margin:0;padding:0;list-style:none;counter-reset:first-run-step;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-#firstRunGuide .first-run-steps li{counter-increment:first-run-step;display:grid;gap:3px;align-content:start;padding:10px 12px;border-radius:12px;background:var(--paper);border:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
-#firstRunGuide .first-run-steps strong{display:flex;align-items:baseline;gap:6px;margin:0;font-size:13px;font-weight:650;color:var(--ink)}
+#firstRunGuide .first-run-steps li{counter-increment:first-run-step;display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:14px;background:var(--paper);border:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+#firstRunGuide .first-run-steps strong{display:flex;align-items:baseline;gap:6px;margin:0;font-size:15px;font-weight:650;color:var(--ink)}
 #firstRunGuide .first-run-steps strong::before{content:counter(first-run-step) ".";color:var(--brand);font-variant-numeric:tabular-nums;flex:none}
-#firstRunGuide .first-run-steps span{font-size:12px;line-height:1.45;color:var(--quiet);word-break:keep-all}
+#firstRunGuide .first-run-steps span{font-size:13px;line-height:1.45;color:var(--quiet);word-break:keep-all}
+#firstRunGuide .first-run-steps .first-run-now{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+#firstRunGuide .first-run-go{align-self:flex-start;min-width:44px;min-height:44px;margin-top:auto;padding:8px 16px;border:0;border-radius:11px;background:var(--pill);color:var(--brand);font-size:14px;font-weight:600;white-space:normal}
 @media(max-width:760px){
   #firstRunGuide:not([hidden]){padding:12px 14px;max-height:42dvh;overflow:auto;overscroll-behavior:contain}
   #firstRunGuide .first-run-close{min-height:44px;min-width:44px}
   #firstRunGuide .first-run-steps{grid-template-columns:1fr}
+  #firstRunGuide .first-run-steps li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding:10px 12px}
+  #firstRunGuide .first-run-steps li>:not(button){grid-column:1}
+  #firstRunGuide .first-run-go{grid-area:1/2/span 3/3;align-self:center;margin:0}
 }
 .talk-extend{margin-top:12px;min-height:44px}
 .talk-log{display:grid;gap:14px;min-width:0}

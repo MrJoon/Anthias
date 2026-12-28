@@ -108,7 +108,7 @@ test('작업 기록을 불러오기 전이나 기록이 1건 이상 있으면 �
   assert.equal(guide.getAttribute('aria-labelledby'),'firstRunTitle')
 
   const stepTitles=all('#firstRunGuide .first-run-steps li strong').map(n=>n.textContent)
-  assert.deepEqual(stepTitles,['연결 검사','첫 요청','결과 반영/되돌리기'])
+  assert.deepEqual(stepTitles,['AI 연결','작업할 폴더 고르기','첫 요청 보내기'])
   assert.match(guide.textContent,/반영하거나 되돌리면.*배정 학습/)
 
   // 작업 기록이 생기면 다음 갱신에서 안내가 사라진다.
@@ -162,7 +162,7 @@ test('소유자 기기에는 안내를 표시하되 연결 검사는 서버 PC�
   assert.equal(step(english.el),'Check your AI tools in Settings on the host computer. Owner devices can run the test themselves with the confirmation password.')
 
   const host=await bootApp(t,{state:baseState([])})
-  assert.equal(step(host.el),'설정에서 사용할 AI 도구의 연결을 확인하세요.')
+  assert.equal(step(host.el),'쓰고 있는 AI 도구를 하나만 연결해도 시작할 수 있습니다.')
 })
 
 test('localStorage를 사용할 수 없어도 화면이 깨지지 않고 닫은 뒤 같은 화면 갱신에서 다시 뜨지 않는다',async t=>{
@@ -207,7 +207,7 @@ test('영문 첫 실행 안내는 한글 없이 번역되고 좁은 화면과 �
   assert.doesNotMatch(el('#dismissFirstRun').getAttribute('aria-label')||'',/[가-힣]/)
   assert.deepEqual(
     all('#firstRunGuide .first-run-steps li strong').map(n=>n.textContent),
-    ['Test connection','First request','Apply or undo results']
+    ['Connect an AI','Choose a folder','Send your first request']
   )
   assert.equal(el('#dismissFirstRun').textContent,'Close')
   assert.equal(el('#dismissFirstRun').getAttribute('aria-label'),'Dismiss first-run guide')
@@ -216,4 +216,49 @@ test('영문 첫 실행 안내는 한글 없이 번역되고 좁은 화면과 �
   assert.match(CSS,/#firstRunGuide \.first-run-close:focus-visible/)
   assert.match(CSS,/@media\(max-width:760px\)\{\n(?: {2}[^\n]*\n)*? {2}#firstRunGuide \.first-run-steps\{grid-template-columns:1fr\}/)
   assert.match(CSS,/@media\(max-width:760px\)\{\n(?: {2}[^\n]*\n)*? {2}#firstRunGuide \.first-run-close\{[^}]*min-height:44px/)
+})
+
+test('카드 버튼은 시작 창의 해당 단계나 입력창을 열고 연결 상태를 바로 보여 준다',async t=>{
+  // Nothing has marked the start dialog as seen, as on a computer that opens Anthias for the first time.
+  const state=baseState([],{available:[]})
+  const {window,el,all}=await bootApp(t,{state,stored:{'anthias.intro.v1':''}})
+  const cards=all('#firstRunGuide .first-run-steps li'),now=i=>cards[i].querySelector('.first-run-now')
+  // The dialog waits for a card instead of covering the cards, and does not turn up on a later visit.
+  assert.equal(Boolean(el('#intro').open),false)
+  assert.equal(window.localStorage.getItem('anthias.intro.v1'),'done')
+  assert.equal(now(0).textContent,'아직 연결된 AI가 없습니다.')
+  assert.equal(now(1).textContent,'지금 폴더 · demo')
+  assert.equal(now(2).hidden,true)
+
+  cards[0].querySelector('button').click()
+  assert.equal(el('#intro').open,true)
+  assert.equal(el('#introTitle').textContent,'설치와 계정 연결')
+  el('#intro button:last-child').click()
+  cards[1].querySelector('button').click()
+  assert.equal(el('#introTitle').textContent,'프로젝트 선택')
+  el('#intro button:last-child').click()
+  assert.equal(el('#intro').open,false)
+
+  el('[data-screen=prefs]').click()
+  cards[2].querySelector('button').click()
+  assert.equal(el('#chatPage').hidden,false)
+  assert.equal(window.document.activeElement,el('#compose textarea'))
+
+  state.available=['Codex']
+  for(let i=0;i<50&&!now(0).textContent.includes('Codex');i++){
+    window.dispatchEvent(new window.Event('online'))
+    await delay(10)
+  }
+  assert.equal(now(0).textContent,'쓸 수 있는 AI · Codex')
+  assert.equal(cards[0].isConnected,true)
+})
+
+test('소유자 기기의 카드는 서버 PC 전용 시작 창 대신 해당 화면을 연다',async t=>{
+  const {el,all}=await bootApp(t,{state:baseState([],{device:{id:'d1',name:'Phone',role:'owner',expires:Date.now()+3600000}})})
+  const [connect,folder]=all('#firstRunGuide .first-run-go')
+  connect.click()
+  assert.equal(el('#prefsPage').hidden,false)
+  folder.click()
+  assert.equal(el('#toolsPage').hidden,false)
+  assert.equal(Boolean(el('#intro').open),false)
 })

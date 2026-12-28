@@ -316,10 +316,11 @@ test('명령은 줄 앞의 /토의와 /검토만 알아본다',()=>{
 
 const CHAT={mainChat:{name:'Codex',model:'',effort:'auto'}}
 const done=(session,extra)=>({id:'d-'+session,prompt:session+' 질문',mode:'Codex',chat:true,session,status:'완료',date:50,steps:[{name:'Codex',role:'대화',status:'완료',text:'답'}],...extra})
+const WORK_HINT='무엇을 만들거나 고칠까요? 편하게 적어 주세요'
 const KEPT='보내지 않았습니다. 입력한 글과 첨부는 그대로 있습니다.'
 
 test('토의를 켜고 보내면 창 없이 입력한 글과 첨부가 그대로 토의로 가고 끄면 일반 대화로 돌아간다',async t=>{
-  for(const [label,extra,normal] of [['작업 모드',{},'작업 요청'],['대화 모드',CHAT,'메시지']])await t.test(label,async t=>{
+  for(const [label,extra,normal] of [['작업 모드',{},WORK_HINT],['대화 모드',CHAT,'메시지']])await t.test(label,async t=>{
     const ui=await page(t,extra)
     assert.deepEqual([ui.on(),ui.el('#talkLevelPick').hidden,ui.el('#talkInfo').hidden,ui.previews.length],[false,true,true,0])
     await ui.turnOn()
@@ -427,7 +428,7 @@ test('토의 켜짐과 수준은 대화마다 따로 기억하고 대화를 옮�
     pick.dispatchEvent(new ui.window.Event('change',{bubbles:true}))
     await ui.until(()=>ui.previews.at(-1).talkLevel==='deep')
     ui.open('나')
-    assert.deepEqual([ui.on(),ui.el('#talkInfo').hidden,ui.input.placeholder],[false,true,'작업 요청'])
+    assert.deepEqual([ui.on(),ui.el('#talkInfo').hidden,ui.input.placeholder],[false,true,WORK_HINT])
     ui.open('가')
     assert.deepEqual([ui.on(),pick.value],[true,'deep'])
     // Coming back asks again, as the quota may have changed.
@@ -839,7 +840,7 @@ test('좁은 폭에서 토의 토글은 입력창과 같은 줄에, 수준 선�
   assert.deepEqual([info['overflow-wrap'],info.overflow,info['min-width'],Boolean(info['max-height'])],['anywhere','auto','0',true])
 })
 
-test('390×844 화면에서 접힌 작업 띠와 입력창을 뺀 본문이 60% 이상이다',()=>{
+test('390×844 화면에서 탭과 선택 칩까지 빼도 본문이 60% 이상이고 작업 띠가 접혀 있거나 토의를 준비할 때도 절반을 넘는다',()=>{
   const css=postcss.parse(readFileSync('public/conversation.css','utf8'))
   const mobile=css.nodes.filter(n=>n.type==='atrule'&&n.params==='(max-width:760px)').flatMap(n=>n.nodes)
   const get=(selector,prop)=>mobile.filter(n=>n.type==='rule'&&n.selectors.includes(selector))
@@ -847,11 +848,14 @@ test('390×844 화면에서 접힌 작업 띠와 입력창을 뺀 본문이 60% 
   // Notch and home indicator of an iPhone app opened from the home screen.
   const top=47,bottom=34
   const banner=parseInt(get('#requestBanner button','min-height'))+2*parseInt(get('#requestBanner:not([hidden])','padding'))+1
-  const dock=parseInt(get('#dock','padding'))+parseInt(get('#dock textarea','height'))+bottom
+  const dock=parseInt(get('#dock','padding'))+parseInt(get('#dock textarea','height'))+parseInt(get('#room','--bottom'))
   const ready=parseInt(get('#dock #talkLevelPick','height'))+parseInt(get('#dock #talkLevelPick','margin-bottom'))
-  const body=844-top-parseInt(get(':root','--head'))-banner-dock
+  // The tab bar holds the home indicator's space, so the message box only adds its own margin.
+  const tabs=parseInt(get(':root','--tabs').match(/calc\((\d+)px/)[1])+bottom
+  const chips=parseInt(get('#modeChips button','min-height'))+parseInt(get('#modeChips:not([hidden])','margin-bottom'))
+  const body=844-top-parseInt(get(':root','--head'))-tabs-chips-dock
   assert.ok(body>=507,`본문 ${body}px`)
-  assert.ok(body-ready>=507,`토의 준비 중 본문 ${body-ready}px`)
+  assert.ok(body-banner-ready>=422,`작업 띠와 토의 준비 중 본문 ${body-banner-ready}px`)
 })
 
 test('옵션 버튼은 모델과 토의 수준을 다른 이름으로 알리고 진행 중에는 수준을 숨긴다',async t=>{

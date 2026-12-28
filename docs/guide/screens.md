@@ -6,15 +6,37 @@ What the conversation screen does, the guide shown on first run and features tha
 
 ## Conversation screen
 
-Pick a conversation under **Recent chats**, or start right away with **New chat**. The first request becomes its title. Overall usage is under **Dashboard**, files and Git under **Projects**, and models and webhooks under **Settings**. Select **EN / KO** at the top to change the language, or choose **Automatic**, **English** or **한국어** under **Settings → Display and installation → Language**. Some messages from checks and reviews still appear in Korean.
+The tabs at the top, **Chat · Dashboard · Projects · Settings**, switch screens. On a phone the same tabs are at the bottom.
+
+Start right away with **Start something new** at the top of the conversation list, or pick a conversation under **Recent chats**. The first request becomes its title. Overall usage is under **Dashboard**, files and Git under **Projects**, and models and webhooks under **Settings**. Select **EN / KO** at the top to change the language, or choose **Automatic**, **English** or **한국어** under **Settings → Display and installation → Language**. Some messages from checks and reviews still appear in Korean.
 
 - **Send** — On a computer, Enter sends and Shift+Enter adds a line. **＋** attaches files or photos.
 - **Search** — Command+K or Ctrl+K searches conversation titles and requests. **Show more** unfolds a long request.
-- **Chat / Task** — The current model label switches between chatting with an AI and asking an agent to work on files, and lets you choose how a task runs. Without a default chat AI, or in remote request mode, only tasks are available. **Task options** holds templates, schedules, budgets and model choices.
+- **Choose what to do** — Use the three large chips above the message box.
+  - **Build or fix** — Ask an AI to create or edit files.
+  - **Ask** — Get an answer without changing files. It needs a default LLM; without one, selecting it tells you why. It is not shown over remote access.
+  - **Talk it over** — Several AIs hold a [Talk](talk.md#talk). It is the same setting as the **Talk** button next to the message box. While a Talk runs this chip stays on, and choosing another one applies once the Talk ends.
+- **Task options** — Select the current model label to open them. Choose how a task runs, switch between **Chat** and **Task**, and find templates, schedules, budgets and model choices.
 - **Talk** — Switch on **Talk** next to the message box and what you send, files included, becomes a [Talk](talk.md#talk) between several AIs. You can also type `/토의 <topic>` or `/검토`. It works on any device that can request tasks, even without a default chat AI.
-- **On a phone** — The arrow at the top left opens the conversation list, and the tabs at the bottom switch screens. Swipe the top of the options window down to close it.
+- **On a phone** — The arrow at the top left opens the conversation list. The tabs at the bottom keep working while the list is open, and hide while the on-screen keyboard is up. Swipe the top of the options window down to close it.
 
 If the original repository has uncommitted changes, a confirmation opens before a task that can edit files is sent. See [Uncommitted changes in the original repository](terminal.md#uncommitted-changes-in-the-original-repository).
+
+### Status in the conversation list
+
+Under each title, one plain line says what is happening, with the name of the status next to it.
+
+| What the list says | Status | Meaning |
+|---|---|---|
+| **AI at work** | Running | The AI doing it is named next to it. |
+| **AIs are talking it over** | Running | A Talk or Multi-LLM Discuss is in progress. |
+| **Approve to start** | Awaiting approval | It starts once you approve it. Devices that can only send requests see **Waiting for approval**. |
+| **N things left to fix** | Needs fixes | The review found N **Unmet** items. |
+| **Your turn to check** | Ready to apply | You can review the changes and apply them. |
+| **Could not finish** | Failed, Checks failed | Open the details to see why. |
+| A reason such as **Tests not run** | Unverified | The actual reason it could not be checked. |
+
+**Queued** and **Needs review** show only the status. A conversation with nothing to report shows the start of its latest answer.
 
 ### Below an answer and in Details
 
@@ -25,13 +47,17 @@ If the original repository has uncommitted changes, a confirmation opens before 
 
 ## First-run guide
 
-When there is no task or chat history at all, **Getting started** appears near the top of the screen.
+When there is no task or chat history at all, three **Getting started** cards appear near the top of the screen.
 
-1. **Test connection** — Check the AI tools you want to use in Settings. On remote devices the guide points you to Settings on the host computer and notes that owner devices can run the test themselves with the confirmation password.
-2. **First request** — Type a task in the chat box and send it.
-3. **Apply or undo results** — Review the change, then apply or undo it. Routing learns from either outcome.
+1. **Connect an AI** — Shows which AIs are ready. **Connect** opens the connection step of the welcome window.
+2. **Choose a folder** — Shows the current folder. **Choose folder** opens the project step of the welcome window.
+3. **Send your first request** — **Write a request** takes you to the message box.
 
-**Close** is remembered in that browser, so the guide does not come back. Other browsers and devices remember it separately, and clearing the browser's site data can bring it back. It also goes away once there is any history, even if you do not close it. It appears only on the host computer and owner devices. The step-by-step welcome window that takes you from setup to a first task is separate; open it from **Settings → Quick start**.
+A note under the cards reminds you to review the changes when a task finishes. Routing learns from applying or undoing them.
+
+On owner devices the buttons open **Settings** and **Projects** instead of the welcome window. The first card points you to Settings on the host computer and notes that owner devices can run the test themselves with the confirmation password.
+
+**Close** is remembered in that browser, so the guide does not come back. Other browsers and devices remember it separately, and clearing the browser's site data can bring it back. It also goes away once there is any history, even if you do not close it. It appears only on the host computer and owner devices. The welcome window does not open by itself while the cards are showing. Open it with the buttons on the cards or from **Settings → Quick start**.
 
 ## Easy-to-miss features
 

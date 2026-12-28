@@ -244,6 +244,13 @@ export function validationDetailParts(validation){
   return parts
 }
 
+// Why a finished task could not be checked, short enough for one line of the conversation list.
+export function unverifiedReason(validation){
+  if(!validation?.ok||!validation.unverified)return ''
+  return validationReasonLabel(validation.reason)||validationReasonLabel(validation.tests?.reason)
+    ||(typeof validation.summary==='string'?validationDetailParts(validation)[0]||'':'')
+}
+
 export function validationStatusLine(validation,{prefix=false}={}){
   if(!validation||typeof validation!=='object')return ''
   const head=validation.ok?(validation.unverified?'미검증':'검증 통과'):'검증 실패'

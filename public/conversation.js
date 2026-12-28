@@ -4,7 +4,7 @@ import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
 import {english,label as tr,translate} from './language.js'
 import {renderReply} from './prose.js'
-import {canSubmitJobs,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,renderFailureGuidance,renderHeld,renderTalk,requestedFrom,talkRefusal} from './detail.js'
+import {canSubmitJobs,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,renderFailureGuidance,renderHeld,renderTalk,requestedFrom,talkRefusal,unverifiedReason} from './detail.js'
 import {mountGraph} from './studio.js'
 import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText,isQueuedForRestart,exhaustedAgents,limitRefusal} from './conductor.js'
 const $=q=>document.querySelector(q)
@@ -35,11 +35,22 @@ export function usageLine(job){
     return [name,values.join(' · ')].filter(Boolean).join(' ')
   }).join('  /  ')
 }
-const labels={chat:'대화',dash:'대시보드',tools:'프로젝트',prefs:'설정',detail:'실행 상세'}
+const labels={chat:'대화',dash:'현황',tools:'프로젝트',prefs:'설정',detail:'실행 상세'}
 let selectView,onRerunHeld,onGuidanceAction,onStartTalk,onTalkControl,onExtendTalk
 let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false
 const session=j=>j.session||'기본'
-export function threadState(threadJobs,limits,restart){
+// What a state means in everyday words, shown next to its name. States left out already read plainly.
+function plainStatus(kind,job,remote){
+  if(kind==='approval')return tr(remote?'승인을 기다리고 있어요':'시작을 승인해 주세요')
+  if(kind==='running')return tr(['Talk','Discuss'].includes(job.mode)?'AI들이 의논 중':'AI가 작업 중')
+  if(kind==='failed')return tr('끝내지 못했어요')
+  if(kind==='apply')return tr('확인할 차례예요')
+  if(statusLabel(job)==='미검증')return unverifiedReason(job.validation)
+  if(statusLabel(job)!=='보완 필요')return ''
+  const left=job.quality?.evidence?.verdicts?.filter?.(v=>v?.status==='미충족').length
+  return tr(left?`고칠 곳이 ${left}개 남았어요`:'고칠 곳이 남았어요')
+}
+export function threadState(threadJobs,limits,restart,remote=false){
   const list=Array.isArray(threadJobs)?threadJobs:[]
   const en=english()
   const recent=list[0]
@@ -54,7 +65,7 @@ export function threadState(threadJobs,limits,restart){
   const hasFail=Boolean(recent&&['실패','검증 실패'].includes(recent.status))
   const attention=Boolean(approvals.length||hasFlag||hasApply||hasFail)
   if(approvals.length){
-    return {kind:'approval',label:en?`${approvals.length} awaiting approval`:`승인 대기 ${approvals.length}건`,attention}
+    return {kind:'approval',label:en?`${approvals.length} awaiting approval`:`승인 대기 ${approvals.length}건`,plain:plainStatus('approval',approvals[0],remote),attention}
   }
   const running=list.find(j=>j.status==='실행 중')
   if(running){
@@ -62,18 +73,18 @@ export function threadState(threadJobs,limits,restart){
     const who=live.length>1
       ?live.map(s=>s.name).join(' + ')+(en?' · Parallel':' · 병렬')
       :live[0]?live[0].name+(live[0].role?' · '+tr(live[0].role):''):(en?'Preparing':'준비 중')
-    return {kind:'running',label:(en?'Running · ':'실행 중 · ')+who,attention}
+    return {kind:'running',label:(en?'Running · ':'실행 중 · ')+who,plain:plainStatus('running',running),attention}
   }
   const queued=list.findLast(j=>j.status==='대기열')
   if(queued){
     return {kind:'queued',label:(en?'Queued · ':'대기 · ')+waitReasonText(queued.waiting,limits,queued,restart),attention}
   }
-  if(flag)return {kind:'warn',label:tr(flag),attention}
+  if(flag)return {kind:'warn',label:tr(flag),plain:plainStatus('warn',open),attention}
   if(hasFail){
-    return {kind:'failed',label:tr(recent.status),attention}
+    return {kind:'failed',label:tr(recent.status),plain:plainStatus('failed',recent),attention}
   }
   if(hasApply){
-    return {kind:'apply',label:en?'Ready to apply':'반영 대기',attention}
+    return {kind:'apply',label:en?'Ready to apply':'반영 대기',plain:plainStatus('apply',open),attention}
   }
   return {kind:'idle',label:'',attention}
 }
@@ -112,7 +123,8 @@ function chooseTool(panel){
 const compact=()=>window.matchMedia?.('(max-width:760px)')?.matches
 function drawer(open){
   if(open)options(false)
-  $('header').inert=open
+  // The tabs stay usable next to the open list on a phone.
+  for(const part of $('header>div').children)if(part.id!=='destinations')part.inert=open
   $('#rail').inert=!open&&compact()
   $('#room').classList.toggle('drawer',open)
   $('#scrim').hidden=!open
@@ -305,6 +317,24 @@ function runningTalk(){
     j.mode==='Talk'&&(j.talkStyle??'opinions')==='opinions')
 }
 let steerPlace='',steering=false
+// The three choices above the message box set the same Chat / Task and Talk controls as before.
+function paintChips(talking,canChat){
+  const now=talking?'talk':asChat?'chat':'work'
+  $('#modeChips').hidden=!canSubmitJobs(data)
+  for(const chip of $('#modeChips').children)chip.setAttribute('aria-pressed',String(chip.dataset.ask===now))
+  // Other devices can only send tasks and Talks. On the host, choosing it says what is missing.
+  const chat=$('#modeChips [data-ask=chat]')
+  chat.hidden=!!data.remote
+  chat.setAttribute('aria-disabled',String(!canChat))
+}
+function chooseAsk(kind){
+  if(kind==='chat'&&$('#modeChips [data-ask=chat]').getAttribute('aria-disabled')==='true')
+    return talkHint('물어보기는 기본 LLM이 있어야 쓸 수 있습니다. 설정 → AI 도구에서 기본 LLM과 연결 상태를 확인하세요.')
+  saveTalk({on:kind==='talk'})
+  if(kind!=='talk')asChat=kind==='chat'
+  talkHint(kind!=='talk'&&runningTalk()?'진행 중인 토의가 끝난 뒤부터 고른 방식으로 보냅니다.':'')
+  updateMode()
+}
 function updateMode(){
   const chat=$('#cd-chat-submit')
   const talk=runningTalk(),place=talkPlace()
@@ -317,6 +347,7 @@ function updateMode(){
   if(!allowed)asChat=false
   else if(asChat==null)asChat=true
   $('#intentSwitch').hidden=!allowed
+  paintChips(toTalk,allowed)
   $('#talkIntent').setAttribute('aria-pressed',String(asChat))
   $('#workIntent').setAttribute('aria-pressed',String(!asChat))
   const btn=asChat&&!toTalk?chat:$('#startWork')
@@ -333,7 +364,7 @@ function updateMode(){
   const pendingApproval=data.remote&&!(data.grant?.direct||data.grant?.remaining)
   const slotReason=slotBlockReason(data,{session:thread||'기본',chat:Boolean(asChat)&&!toTalk})
   const willQueue=!data.remote&&(Boolean(data.restart)||Boolean($('#queue')?.checked)||Boolean(slotReason))
-  $('#compose textarea').placeholder=asChat?'메시지':pendingApproval&&!compact()?'작업 요청 · 승인 필요':$('#queue')?.checked?'예약할 작업':'작업 요청'
+  $('#compose textarea').placeholder=asChat?'메시지':pendingApproval&&!compact()?'작업 요청 · 승인 필요':$('#queue')?.checked?'예약할 작업':'무엇을 만들거나 고칠까요? 편하게 적어 주세요'
   $('#compose textarea').setAttribute('aria-label',asChat?'메시지':'작업 요청')
   btn.setAttribute('aria-label',willQueue?'대기열에 추가':asChat?'메시지 보내기':pendingApproval?'승인 요청 보내기':'작업 시작')
   btn.title=btn.getAttribute('aria-label')||btn.textContent
@@ -955,11 +986,14 @@ function paint(){
     if(recent)add(b,'time','threadTime',when(recent.date))
     b.dataset.name=name
     b.setAttribute('aria-current',String(thread===name&&screen==='chat'))
-    const st=threadState(byThread.get(name)||[],data.limits,data.restart)
+    const st=threadState(byThread.get(name)||[],data.limits,data.restart,data.remote)
     if(st.attention)attentionCount++
     b.dataset.attention=st.attention?'yes':'no'
-    if(st.label)add(b,'small','thread-status is-'+st.kind,st.label)
-    if(recent){
+    if(st.label){
+      const line=add(b,'span','thread-line')
+      if(st.plain)add(line,'span','thread-plain',st.plain)
+      add(line,'small','thread-status is-'+st.kind,st.label)
+    }else if(recent){
       const excerpt=recent.steps.findLast(s=>s.text&&s.role!=='계획')?.text||recent.prompt
       add(b,'span','thread-excerpt',excerpt.replace(/[*#`>]/g,'').trim())
     }
@@ -1088,14 +1122,14 @@ const introLabels={
   "브라우저에서 로그인한 뒤 돌아와 다시 확인을 누르세요. 목록에 없으면 앱을 종료하고 다시 여세요.": "Sign in through the browser, then click Check again. Restart Anthias if the tool is still missing.",
   "연습 프로젝트를 그대로 선택하세요. 아래 경로는 비워 두세요.": "Keep the practice project selected and leave the path blank."
 }
-function wizard(dialog,dismiss,tr,toggle){
+function wizard(dialog,dismiss,tr,toggle,first=0){
   const tools={
     Codex:['codex login','https://developers.openai.com/codex/cli/'],
     Gemini:['agy login','https://antigravity.google/docs/cli/getting-started/'],
     Claude:['claude auth login','https://code.claude.com/docs/en/overview'],
     Grok:['grok --help','https://docs.x.ai/']
   }
-  let page=0, busy=false, jobId
+  let page=first, busy=false, jobId
   const title=['설치와 계정 연결','프로젝트 선택','첫 작업','작업 결과']
   function button(text,fn,primary=false){
     const b=add(dialog,'button',primary?'primary':'light',text)
@@ -1219,6 +1253,8 @@ function wizard(dialog,dismiss,tr,toggle){
   dialog.refreshGuide=()=>{if(page===3&&!busy)render()}
   render()
 }
+// Opens the start dialog at one of its pages. Set once the dialog exists.
+let openIntro
 function setupIntro(){
   const key='anthias.intro.v1'
   const tr=text=>introEnglish?(introLabels[text]||text):text
@@ -1234,7 +1270,7 @@ function setupIntro(){
   ;($('#prefsPage .prefs-head')||$('#prefsPage h1')).after(reopen)
   const remember=()=>{try{window.localStorage.setItem(key,'done')}catch{}}
   dialog.oncancel=remember
-  function open(){
+  function open(first){
     dialog.replaceChildren()
     const dismiss=()=>{remember();dialog.close()}
     const action=(label,fn,cls='light')=>{
@@ -1249,15 +1285,19 @@ function setupIntro(){
       add(dialog,'p','',tr('에이전트 연결과 프로젝트 변경은 서버를 실행한 컴퓨터에서 관리합니다.'))
       action(tr('대화 보기'),()=>show('chat'),'primary')
     }else{
-      wizard(dialog,dismiss,tr,toggle)
+      wizard(dialog,dismiss,tr,toggle,first)
     }
     if(data.remote)action(tr('닫기'))
     if(!dialog.open)dialog.showModal()
   }
-  reopen.onclick=open
+  openIntro=open
+  reopen.onclick=()=>open()
   let seen=false
   try{seen=window.localStorage.getItem(key)==='done'}catch{}
-  if(!seen&&!data.device&&dialog.showModal)open()
+  if(seen||data.device||!dialog.showModal)return
+  // The three first-run cards open this dialog themselves, so the two never show at once.
+  if($('#firstRunGuide').hidden)open()
+  else remember()
 }
 function setupPCs(){
   const form=$('#pcForm'), notice=$('#pcNotice'), list=$('#pcList')
@@ -1406,6 +1446,7 @@ function setup(){
     talkHint(!on&&runningTalk()?'진행 중인 토의가 끝난 뒤부터 일반 대화로 보냅니다.':'')
     updateMode()
   }
+  for(const chip of $('#modeChips').children)chip.onclick=()=>chooseAsk(chip.dataset.ask)
   $('#talkLevelPick').onchange=e=>{saveTalk({level:e.target.value});updateMode()}
   // A renamed conversation keeps its setting, and a deleted one leaves none to a later one with its name.
   window.addEventListener('anthias:thread-changed',({detail:{from,to}})=>{
@@ -1718,12 +1759,14 @@ export function shouldShowFirstRunGuide(state,doc=globalThis.document){
   return !state?.remote&&hasRecordedJobs(state)===false&&!readFirstRunDismissed(doc)
 }
 
-// /providers is refused on owner devices, so their first step points to the host.
+// /providers is refused on owner devices, so their first card points to the host.
 const DEVICE_CONNECTION_STEP='서버 PC의 설정에서 AI 도구의 연결을 확인하세요. 소유자 기기는 확인 암호를 넣고 직접 검사할 수 있습니다.'
-const FIRST_RUN_STEPS=[
-  ['연결 검사','설정에서 사용할 AI 도구의 연결을 확인하세요.'],
-  ['첫 요청','대화창에 작업을 적어 첫 요청을 보내세요.'],
-  ['결과 반영/되돌리기','변경을 확인해 반영하거나 되돌리면 그 결과가 배정 학습에 반영됩니다.']
+// Owner devices cannot use the start dialog, so their buttons open the matching screen.
+const firstRunCards=device=>[
+  device?{title:'AI 연결',text:DEVICE_CONNECTION_STEP,button:'설정 열기',go:()=>openProvidersPanel()}
+    :{title:'AI 연결',text:'쓰고 있는 AI 도구를 하나만 연결해도 시작할 수 있습니다.',button:'연결하기',go:()=>openIntro?.(0)},
+  {title:'작업할 폴더 고르기',text:'AI는 이 폴더의 마지막 커밋을 복사해서 작업합니다. 원본은 바로 바뀌지 않습니다.',button:'폴더 고르기',go:()=>device?show('tools'):openIntro?.(1)},
+  {title:'첫 요청 보내기',text:'입력창 위에서 무엇을 할지 고르고, 하고 싶은 일을 적어 보내세요.',button:'요청 적기',go(){show('chat');$('#compose textarea').focus()}}
 ]
 
 export function renderFirstRunGuide(root,state){
@@ -1736,19 +1779,20 @@ export function renderFirstRunGuide(root,state){
   const en=doc?.documentElement?.lang==='en'
   const lang=en?'en':'ko'
   const text=value=>en?translate(value):value
-  const steps=state.device?[[FIRST_RUN_STEPS[0][0],DEVICE_CONNECTION_STEP],...FIRST_RUN_STEPS.slice(1)]:FIRST_RUN_STEPS
   if(root.dataset.renderedLang!==lang||!root.querySelector('#dismissFirstRun')){
     root.replaceChildren()
-    const head=doc.createElement('div')
-    head.className='first-run-head'
-    const title=doc.createElement('h2')
-    title.id='firstRunTitle'
-    title.textContent=text('처음 시작하는 순서')
-    const close=doc.createElement('button')
+    const node=(parent,tag,cls,value='')=>{
+      const n=doc.createElement(tag)
+      if(cls)n.className=cls
+      n.textContent=value
+      parent.append(n)
+      return n
+    }
+    const head=node(root,'div','first-run-head')
+    node(head,'h2','',text('처음 시작하는 순서')).id='firstRunTitle'
+    const close=node(head,'button','light first-run-close',text('닫기'))
     close.type='button'
     close.id='dismissFirstRun'
-    close.className='light first-run-close'
-    close.textContent=text('닫기')
     close.setAttribute('aria-label',text('첫 실행 안내 닫기'))
     close.onclick=()=>{
       const hadFocus=doc.activeElement===close
@@ -1759,27 +1803,30 @@ export function renderFirstRunGuide(root,state){
         fallback?.focus?.()
       }
     }
-    head.append(title,close)
-
-    const note=doc.createElement('p')
-    note.className='first-run-note'
-    note.textContent=text('작업 기록이 쌓이기 전에는 기본 적합도로 AI를 고릅니다. 결과를 반영하거나 되돌리면 그 기록이 다음 배정 학습에 쓰입니다.')
-
-    const list=doc.createElement('ol')
-    list.className='first-run-steps'
-    for(const [stepTitle,stepDesc] of steps){
-      const item=doc.createElement('li')
-      const strong=doc.createElement('strong')
-      strong.textContent=text(stepTitle)
-      const desc=doc.createElement('span')
-      desc.textContent=text(stepDesc)
-      item.append(strong,desc)
-      list.append(item)
+    const list=node(root,'ol','first-run-steps')
+    for(const card of firstRunCards(state.device)){
+      const item=node(list,'li','')
+      node(item,'strong','',text(card.title))
+      node(item,'span','',text(card.text))
+      node(item,'span','first-run-now').setAttribute('translate','no')
+      const button=node(item,'button','light first-run-go',text(card.button))
+      button.type='button'
+      button.onclick=card.go
     }
-
-    root.append(head,note,list)
+    node(root,'p','first-run-note',text('작업이 끝나면 변경을 확인하세요. 반영하거나 되돌리면 그 결과가 다음 배정 학습에 쓰입니다.'))
     root.dataset.renderedLang=lang
   }
+  // Where things stand now. This changes while the cards stay in place.
+  const ready=Array.isArray(state.available)?state.available:null
+  const now=[
+    !ready?'':ready.length?text('쓸 수 있는 AI')+' · '+ready.join(', '):text('아직 연결된 AI가 없습니다.'),
+    state.project?text('지금 폴더')+' · '+state.project:'',
+    ''
+  ]
+  root.querySelectorAll('.first-run-now').forEach((line,i)=>{
+    if(line.textContent!==now[i])line.textContent=now[i]
+    line.hidden=!now[i]
+  })
   root.hidden=false
   return true
 }

@@ -78,12 +78,13 @@ const said=(steerId,text,round=2)=>({role:USER_ROLE,speaker:USER_SPEAKER,text,ro
   usage:{input:0,output:0,usd:0},events:[{at:95,message:'사용자 발언 반영'}]})
 const pending=(id,text)=>({id,text,at:95,status:'pending'})
 const HINT='토의에 의견 보태기'
+const WORK_HINT='무엇을 만들거나 고칠까요? 편하게 적어 주세요'
 const bubbles=ui=>[...ui.window.document.querySelectorAll('.talk-user')].map(n=>[
   n.querySelector('.talk-said').textContent,n.querySelector('.talk-wait')?.textContent??''])
 
 test('토의가 진행되는 동안만 입력창이 의견 보태기로 바뀌고 끝나거나 중단되면 되돌아온다',async t=>{
   const chat={mainChat:{name:'Codex',model:'',effort:'auto'}}
-  for(const [label,extra,normal,button] of [['작업 모드',{},'작업 요청','#startWork'],['대화 모드',chat,'메시지','#cd-chat-submit']])
+  for(const [label,extra,normal,name,button] of [['작업 모드',{},WORK_HINT,'작업 요청','#startWork'],['대화 모드',chat,'메시지','메시지','#cd-chat-submit']])
     for(const status of ['완료','중단'])await t.test(label+' · '+status,async t=>{
       const job=talk([turn('Codex'),speaking('Claude',1)],{status:'대기열'})
       const ui=await page(t,{jobs:[job],...extra})
@@ -96,7 +97,7 @@ test('토의가 진행되는 동안만 입력창이 의견 보태기로 바뀌�
       // The message does not wait in the queue, so nothing says so.
       assert.equal(ui.el('#composeQueueHint').hidden,true)
       await ui.update(()=>{job.status=status},()=>ui.input.placeholder===normal)
-      assert.equal(ui.input.getAttribute('aria-label'),normal)
+      assert.equal(ui.input.getAttribute('aria-label'),name)
       assert.equal(ui.el(button).hidden,false)
       ui.send('다음 일')
       await ui.until(()=>ui.started.length)
@@ -114,7 +115,7 @@ test('다른 대화의 토의, 적대적 검토, 토의가 아닌 작업에서�
   ])await t.test(label,async t=>{
     const here={id:'c',prompt:'앞 대화',mode:'Codex',chat:true,session:'기본',status:'완료',date:200,steps:[{name:'Codex',role:'대화',status:'완료',text:'답'}]}
     const ui=await page(t,{jobs:[here,job]})
-    assert.equal(ui.input.placeholder,'작업 요청')
+    assert.equal(ui.input.placeholder,WORK_HINT)
   })
 })
 
@@ -124,7 +125,7 @@ test('대화를 옮기면 그 대화의 상태에 맞게 입력창이 바뀐다'
   assert.equal(ui.input.placeholder,HINT)
   const open=name=>[...ui.window.document.querySelectorAll('#threadList button')].find(b=>b.dataset.name===name).click()
   open('다른 대화')
-  assert.equal(ui.input.placeholder,'작업 요청')
+  assert.equal(ui.input.placeholder,WORK_HINT)
   open('기본')
   assert.equal(ui.input.placeholder,HINT)
 })
@@ -232,7 +233,7 @@ test('중단 버튼은 기존 stop을 한 번 보내고 중단된 뒤에도 발�
   },()=>!ui.el('#messages .stopTalk'))
   assert.deepEqual(ui.all('.talk-turn .talk-text'),['Codex 답','Claude 답'])
   assert.deepEqual(bubbles(ui),[['첫 말',''],['늦은 말','토의에 반영되지 않음']])
-  assert.equal(ui.input.placeholder,'작업 요청')
+  assert.equal(ui.input.placeholder,WORK_HINT)
   assert.deepEqual(ui.started,[])
 })
 

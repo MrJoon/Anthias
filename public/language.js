@@ -6,7 +6,7 @@ function group(ko,english){
   if(labels.length!==keys.length)throw Error('Language label count mismatch: '+keys[0])
   keys.forEach((key,i)=>{en[key]=labels[i]})
 }
-group('연결 중|다시 연결|Anthias에 연결|웹훅으로 인증 코드 받기|인증하고 연결|패스키로 로그인|연결|새 대화|대화|대시보드|프로젝트|설정|최근 대화|관리|대화 세션|실행 방식|자동 선택|개발 + 검토|병렬 개발|추론 강도|모델|작업 예산 설정|토큰|USD 환산액|서버 재시작 시 작업 한 번 자동 재개|모델별 예상 비용 비교|작업|작업 시작 ↗|완료 알림 켜기|현재 프로젝트 · 기간별 및 모델별 통계|실행 히스토리와 로그|전환|기존 폴더 등록','Connecting|Reconnect|Connect to Anthias|Get a code via webhook|Verify and connect|Use passkey|Connect|New chat|Chat|Dashboard|Projects|Settings|Recent chats|Manage|Session|Execution|Auto|Develop + review|Parallel|Effort|Model|Task budget|Tokens|USD equivalent|Resume once after restart|Compare estimated costs|Task|Start task ↗|Enable notifications|Project statistics by period and model|History and logs|Switch|Add existing folder')
+group('연결 중|다시 연결|Anthias에 연결|웹훅으로 인증 코드 받기|인증하고 연결|패스키로 로그인|연결|새 대화|대화|현황|프로젝트|설정|최근 대화|관리|대화 세션|실행 방식|자동 선택|개발 + 검토|병렬 개발|추론 강도|모델|작업 예산 설정|토큰|USD 환산액|서버 재시작 시 작업 한 번 자동 재개|모델별 예상 비용 비교|작업|작업 시작 ↗|완료 알림 켜기|현재 프로젝트 · 기간별 및 모델별 통계|실행 히스토리와 로그|전환|기존 폴더 등록','Connecting|Reconnect|Connect to Anthias|Get a code via webhook|Verify and connect|Use passkey|Connect|New chat|Chat|Dashboard|Projects|Settings|Recent chats|Manage|Session|Execution|Auto|Develop + review|Parallel|Effort|Model|Task budget|Tokens|USD equivalent|Resume once after restart|Compare estimated costs|Task|Start task ↗|Enable notifications|Project statistics by period and model|History and logs|Switch|Add existing folder')
 group('디자인 시안 ·|화면 크기|모바일|데스크톱|디자인 요청|시안 요청|화면 및 설치|접속 권한|연결 끊기|키 변경|모델과 도구|에이전트 연결 및 자동 선택|이 컴퓨터의 CLI|다시 확인|AI 자동 배정|실패·한도 도달 시 다른 AI로 전환|배정 설정 저장|작업별 선호 에이전트|디자인|기본 디자인 도구|사용 안 함|기본값 저장|다른 PC|저장한 PC|PC 이름|Anthias 주소|등록|외부 연결','Design draft ·|Screen size|Mobile|Desktop|Design brief|Generate draft|Display and installation|Access|Disconnect|Change key|Models and tools|Agent connections and routing|Local CLIs|Refresh|Automatic routing|Switch AI on failure or quota limit|Save routing|Preferred agents by task|Design|Default design tool|Off|Save default|Other computers|Saved computers|Computer name|Anthias URL|Add|Remote access')
 group('웹훅 · 접속 인증과 작업 알림|인증 채널|작업 알림은 다른 채널로 보내기|작업 채널|외부 접속 시도와 인증 결과 알림|웹훅으로 인증한 기기의 권한|코드 발급 안 함|조회 전용|인증 후 바로 실행 (24시간)|요청마다 승인|기존 사전 승인 한도 공유|테스트 후 저장|연결 회수|웹훅 삭제|Cloudflare 임시 외부 접속 (선택)|주소 복사|임시 터널 시작|터널 중지|설치 다시 확인|외부 접속 · 키 관리|조회 키|조회 키 복사|요청 키|유효 시간|즉시 실행 한도|일반 요청 키 발급|사전 승인 키 발급|요청 키 복사|요청 키 회수|‹ 대화|실행 상세|변경 비교|닫기|검토한 변경 반영|반영 · 커밋 · 푸시','Webhooks · sign-in and jobs|Sign-in channel|Separate job notifications|Job channel|Notify on sign-in attempts and results|Webhook session permissions|Disable codes|Read only|Run immediately for 24 hours|Approve each request|Share existing allowance|Test and save|Revoke sessions|Delete webhook|Temporary Cloudflare tunnel (optional)|Copy URL|Start tunnel|Stop tunnel|Check installation|Remote access keys|Read-only key|Copy read-only key|Request key|Valid for|Immediate run limit|Issue request key|Issue preapproved key|Copy request key|Revoke request key|‹ Chat|Execution details|Compare changes|Close|Apply reviewed changes|Apply, commit and push')
 group('기본 LLM · 메인 대화 설정|기본 LLM 설정|기본 LLM (메인 대화)|기본 LLM|기본 LLM 저장|자동 선택 사용 중|기본값 해제|모델 선택|자동 모델|자동 추론|연결 확인|로그인 필요|미설치|사용 가능|확인 필요|연결 확인 필요|Google 로그인|기본 디자인 도구를 저장했습니다.|프로젝트 조회 확인|응답 확인|로그인됨 · 연결 확인 필요|자동 배정|자동 모드 보존 한도|새 프로젝트 만들기|새 프로젝트|프로젝트 이름|바로 만들기|만들고 등록|파일 업로드|GitHub 가져오기|목록 관리|원격 생성 권한|승인|거절|복사|작업 요청|작업 요청 · 승인 필요|메시지|예약할 작업|작업 옵션|파일 또는 사진 첨부|검색|대화 검색|라이트|다크|앱 설치|앱 업데이트 확인','Default LLM · Chat|Default LLM settings|Default chat LLM|Default LLM|Save default LLM|Auto enabled|Clear default|Select model|Automatic model|Auto effort|Check connection|Sign in required|Not installed|Ready|Check required|Check connection|Google sign-in|Default design tool saved.|Project access verified|Response and verified|Signed in · verify connection|Auto routing|Quota reserve|Create project|New project|Project name|Create now|Create and register|Upload files|Import from GitHub|Manage list|Remote creation|Approve|Reject|Copy|Request a task|Request a task · approval required|Message|Schedule a task|Task options|Attach files or photos|Search|Search chats|Light|Dark|Install app|Check for updates')
@@ -74,7 +74,25 @@ Object.assign(en,{
   '대화와 개발에 쓰는 기본 LLM은 그대로 유지됩니다.':'Your default chat and development LLM stays the same.',
   '또는 접속 키로 연결하세요.':'Or connect using an access key.',
   '서버의 설정 → 외부 접속에서 키를 복사하세요.':'Copy the key from Settings → Remote access on the host.',
-  '무엇을 도와드릴까요?':'How can I help?',
+  '무엇을 만들거나 고칠까요? 편하게 적어 주세요':'What should we build or fix? Use your own words',
+  '새로 시작하기':'Start something new',
+  '주요 화면':'Main screens',
+  '무엇을 할까요?':'What would you like to do?',
+  '만들기·고치기':'Build or fix',
+  '물어보기':'Ask',
+  '여럿이 의논하기':'Talk it over',
+  'AI가 파일을 만들거나 고칩니다':'An AI creates or edits files',
+  '파일을 고치지 않고 답만 받습니다':'Get an answer without changing files',
+  '여러 AI가 의견을 나누고 정리합니다':'Several AIs share opinions and sum them up',
+  '물어보기는 기본 LLM이 있어야 쓸 수 있습니다. 설정 → AI 도구에서 기본 LLM과 연결 상태를 확인하세요.':'Ask needs a default LLM. Check the default LLM and its connection under Settings → AI tools.',
+  '진행 중인 토의가 끝난 뒤부터 고른 방식으로 보냅니다.':'Your choice applies once the running Talk ends.',
+  'AI가 작업 중':'AI at work',
+  'AI들이 의논 중':'AIs are talking it over',
+  '고칠 곳이 남았어요':'Still needs fixing',
+  '확인할 차례예요':'Your turn to check',
+  '시작을 승인해 주세요':'Approve to start',
+  '승인을 기다리고 있어요':'Waiting for approval',
+  '끝내지 못했어요':'Could not finish',
   'Claude 연결 확인은 짧은 모델 요청 1회를 사용합니다. Stitch는 프로젝트 목록 접근만 확인합니다. 시안은 생성하지 않습니다.':'Claude checks use one short model request. Stitch checks only read project access. Neither creates a design.',
   '요청 내용과 화면 크기를 선택한 서비스에 전송합니다. 사용량이 차감될 수 있습니다. Stitch는 새 프로젝트를 만듭니다.':'Your brief and screen size go to the selected service and may consume quota. Stitch creates a project.'
 })
@@ -403,13 +421,21 @@ Object.assign(en,{
   '개발 등급 보조':'Dev tier: Support',
   '첫 실행 안내':'First-run guide',
   '처음 시작하는 순서':'Getting started',
-  '작업 기록이 쌓이기 전에는 기본 적합도로 AI를 고릅니다. 결과를 반영하거나 되돌리면 그 기록이 다음 배정 학습에 쓰입니다.':'Before you have task history, Anthias picks AIs using default fit. Applying or undoing results feeds into routing learning.',
-  '설정에서 사용할 AI 도구의 연결을 확인하세요.':'Check your AI tools in Settings.',
   '서버 PC의 설정에서 AI 도구의 연결을 확인하세요. 소유자 기기는 확인 암호를 넣고 직접 검사할 수 있습니다.':'Check your AI tools in Settings on the host computer. Owner devices can run the test themselves with the confirmation password.',
-  '첫 요청':'First request',
-  '대화창에 작업을 적어 첫 요청을 보내세요.':'Enter a task in the chat box to send your first request.',
-  '결과 반영/되돌리기':'Apply or undo results',
-  '변경을 확인해 반영하거나 되돌리면 그 결과가 배정 학습에 반영됩니다.':'Review and apply or undo changes; both outcomes train future routing.',
+  'AI 연결':'Connect an AI',
+  '쓰고 있는 AI 도구를 하나만 연결해도 시작할 수 있습니다.':'One AI tool you already use is enough to start.',
+  '연결하기':'Connect',
+  '설정 열기':'Open Settings',
+  '쓸 수 있는 AI':'Ready to use',
+  '아직 연결된 AI가 없습니다.':'No AI is connected yet.',
+  '작업할 폴더 고르기':'Choose a folder',
+  'AI는 이 폴더의 마지막 커밋을 복사해서 작업합니다. 원본은 바로 바뀌지 않습니다.':'AIs work on a copy of its last commit. Your original files do not change right away.',
+  '폴더 고르기':'Choose folder',
+  '지금 폴더':'Current folder',
+  '첫 요청 보내기':'Send your first request',
+  '입력창 위에서 무엇을 할지 고르고, 하고 싶은 일을 적어 보내세요.':'Choose what to do above the message box, then describe it.',
+  '요청 적기':'Write a request',
+  '작업이 끝나면 변경을 확인하세요. 반영하거나 되돌리면 그 결과가 다음 배정 학습에 쓰입니다.':'When a task finishes, review its changes. Applying or undoing them trains future routing.',
   '첫 실행 안내 닫기':'Dismiss first-run guide',
   '유형별 평균 토큰 절약':'Lower average tokens by task type',
   'API 환산액 기준 절약':'Lower API-equivalent cost',
@@ -663,6 +689,7 @@ export function translate(value){
   if((m=/^보존 한도 적용 중 \(설정 (\d+(?:\.\d+)?)%, 지금 기준 (\d+(?:\.\d+)?)%, 남은 (\d+(?:\.\d+)?)%, 이번 작업 예상 (\d+(?:\.\d+)?)%p 포함\)$/.exec(value)))return `Quota reserve active (set to ${m[1]}%, now ${m[2]}%, ${m[3]}% left, allowing for an estimated ${m[4]} pp for this task)`
   if((m=/^(.+)[은는] 보존 한도\((\d+(?:\.\d+)?)%, 지금 기준 (\d+(?:\.\d+)?)%, 남은 (\d+(?:\.\d+)?)%\)로 이번 작업에서 빠졌습니다\.$/.exec(value)))return `${m[1]} was skipped for this task due to its quota reserve (${m[2]}%, now ${m[3]}%, ${m[4]}% left).`
   if((m=/^자동 전환 불가 · 보존 한도 적용 중 \((.+)\)$/.exec(value)))return 'Auto failover unavailable · Quota reserve active ('+m[1].replaceAll('지금 기준 ','now ')+')'
+  if((m=/^고칠 곳이 (\d+)개 남았어요$/.exec(value)))return m[1]==='1'?'1 thing left to fix':m[1]+' things left to fix'
   if((m=/^승인 대기 (\d+)건$/.exec(value)))return m[1]+' awaiting approval'
   if((m=/^(\d+)분 (\d+)초 경과$/.exec(value)))return m[1]+'m '+m[2]+'s elapsed'
   if((m=/^최근 작업 · (\d+)분 (\d+)초$/.exec(value)))return 'Last run · '+m[1]+'m '+m[2]+'s'
@@ -799,7 +826,7 @@ export function mountLanguage(){
   }
   document.documentElement.lang='en'
   document.title='Anthias · Workspace'
-  const controls='#fresh>span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage,#firstRunGuide p,#firstRunGuide span,#firstRunGuide strong,#talkStart span'
+  const controls='#fresh>span,#destinations span,#modeChips span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage,#firstRunGuide p,#firstRunGuide span,#firstRunGuide strong,#talkStart span'
   const skip='[translate=no],[data-language],.quota-tasks,#messages .question,#messages .prose,#messages .usageItem,#threads,#threadList,#jobs,#timeline,#intro,pre,code,textarea,.prose,#repo,#quickRepo'
   function convert(node){
     if(node.nodeType===3){
