@@ -37,7 +37,7 @@ Every feature page follows this order and has a `.en.md` version with the same n
 - Ask the user before changing an agreed decision. Afterwards, keep the old entry and add a line with the new date and reason.
 - When a feature changes, update both the Korean and English pages.
 - Write facts only. Mark a decision whose reason cannot be found as **No reason on record**.
-- Separate what mock tests confirmed from what was seen on real devices. The full list is under [Before you rely on it in the README](../../README.en.md#before-you-rely-on-it).
+- Separate what mock tests confirmed from what was seen on real devices. The full list is under [Not confirmed yet](../verification.en.md).
 - Leave out credentials and personal settings such as real webhook addresses, email addresses and keys.
 
 ## Where the decisions come from
