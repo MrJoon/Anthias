@@ -15,7 +15,14 @@ Remote access is off by default. The desktop app can [turn it on at every start]
 2. Copy the address with **Copy address** in the app menu or from Settings, and open it in the browser of the other device.
 3. Sign in with an [owner key for your own device](#work-from-your-own-phone), a [key for someone else](#temporary-access-keys) or a [webhook code](#webhook-alerts-and-sign-in).
 
-A server managed by the desktop app keeps its address when it restarts. Restarting the app or computer, or turning the tunnel off and on, gives you a new address. A fixed address requires a Cloudflare account. A standalone server also closes its tunnel when it stops.
+The address stays the same when the server restarts. Restarting the computer, or turning the tunnel off and on, gives you a new address. So does restarting the desktop app. A fixed address requires a Cloudflare account.
+
+A server run without the desktop app works like this:
+
+- Stopping the server leaves `cloudflared` running and remote access on. The address does not answer until the server is back. To close it completely, turn remote access off in Settings before you stop the server. Do the same before moving to the desktop app, which does not manage this tunnel.
+- If the restarted server cannot confirm the existing tunnel, or the address does not answer, it gets a new address. If your phone cannot connect, check the current address in Settings.
+- If you restart the computer with remote access on, it comes back with a new address when the server starts.
+- On a computer where Anthias cannot check running processes, the tunnel stops with the server.
 
 If you run the server from source, you can also connect it from a terminal. If you changed `PORT`, use the next number for remote access.
 
@@ -218,7 +225,7 @@ The [scheduled restart](terminal.md#restart-the-server-safely) banner also appea
 
 Restarting right away stops running tasks, so a remote owner device has to confirm it with the password set when the device was registered. Without the right password, the server does not restart. Remote screens have no button for it and `bridge.mjs` cannot send the password, so run `restart --now` on the host computer. From a remote device, use `restart`, which waits for the tasks to finish.
 
-To use `restart` from another computer, set `ANTHIAS_URL` to the HTTPS address and `ANTHIAS_KEY` to an owner key. A standalone server closes its Settings tunnel and gets a new address, so the command cannot see the server come back and ends with exit code 3. In that case, run it on the host computer. Temporary keys and webhook sign-ins expire on restart, while registered device keys keep working.
+To use `restart` from another computer, set `ANTHIAS_URL` to the HTTPS address and `ANTHIAS_KEY` to an owner key. The address stays the same after the restart, so the command waits until the server is back. If the address does change, the command cannot see the server come back and ends with exit code 3. In that case, check on the host computer. Temporary keys and webhook sign-ins expire on restart, while registered device keys keep working.
 
 If you turned on the server start and shutdown alert, the shutdown message for a scheduled restart reads **Server stopped · Scheduled restart**.
 

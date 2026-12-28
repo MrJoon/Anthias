@@ -78,7 +78,9 @@ const servers=[],ports=[]
 const minute=Number(process.env.TEST_MINUTE_MS),later=globalThis.setTimeout
 if(minute)globalThis.setTimeout=(fn,ms,...rest)=>later(fn,ms===60000?minute:ms,...rest)
 // Never reach a real webhook. Job alerts answer slower than the 0.5 second exit delay.
-globalThis.fetch=async(_,{body})=>{
+globalThis.fetch=async(url,{body})=>{
+  // The external address answers through the tunnel.
+  if(String(url).includes('.trycloudflare.com'))return new Response('ok')
   const {text}=JSON.parse(body)
   if(text.includes('작업 #'))await new Promise(done=>later(done,1500))
   fs.appendFileSync(process.env.HOME+'/alerts',text+'\\n')
@@ -169,7 +171,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}'
     assert.equal(saved(id).status,status)
   }
   const alerts=()=>fs.readFileSync(join(home,'alerts'),'utf8')
-  return {send,request,state,submit,cancel,boot,stopped,saved,release,finished,alerts}
+  return {home,kill:()=>child.kill(),send,request,state,submit,cancel,boot,stopped,saved,release,finished,alerts}
 }
 // Run the real bridge against the real server; `sleep` drives the server between polls.
 async function bridge(s,args,{secret='',sleep=async()=>{}}={}){
@@ -348,4 +350,39 @@ test('예약 재시작은 마지막 작업의 완료 알림을 보내고 종료 
   assert.equal(s.saved(job.id).status,'완료')
   assert.match(s.alerts(),/서버 종료 · 예약 재시작/)
   assert.ok(s.alerts().includes(job.id.slice(0,8)),s.alerts())
+})
+
+test('예약 재시작과 종료 신호 뒤에도 외부 주소와 cloudflared가 그대로이고 끄면 종료한다',unix,async t=>{
+  const s=await fixture(t)
+  // A stand-in for ps: some test sandboxes refuse to run the real one.
+  fs.writeFileSync(join(s.home,'ps'),'#!/bin/sh\nfor pid do :; done\ni=0\nwhile [ $i -lt 40 ] && [ ! -s "$HOME/ps-$pid" ]; do i=$((i+1)); sleep 0.1; done\ncat "$HOME/ps-$pid"\n',{mode:0o700})
+  fs.writeFileSync(join(s.home,'cloudflared'),`#!/bin/sh
+echo "$0 $*" > "$HOME/ps-$$"
+echo "INF |  https://fake-$$.trycloudflare.com  |" >&2
+trap 'exit 0' TERM
+while [ -d "$HOME" ]; do sleep 0.05; done
+`,{mode:0o700})
+  const {tunnel}=await s.request('/tunnel',{action:'start'})
+  assert.equal(tunnel.state,'running')
+  const pid=Number(/fake-(\d+)/.exec(tunnel.url)[1])
+  const resumed=async()=>{
+    let now
+    for(let i=0;i<100&&(now=(await s.state()).tunnel).state!=='running';i++)await delay(40)
+    assert.deepEqual(now,tunnel)
+    process.kill(pid,0)
+  }
+  await s.request('/restart',{now:true})
+  await s.stopped()
+  await s.boot()
+  await resumed()
+  s.kill()
+  await s.stopped()
+  await s.boot()
+  await resumed()
+  assert.equal((await s.request('/tunnel',{action:'stop'})).tunnel.state,'stopped')
+  for(let i=0;i<100;i++){
+    try{process.kill(pid,0)}catch{break}
+    await delay(40)
+  }
+  assert.throws(()=>process.kill(pid,0))
 })

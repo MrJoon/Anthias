@@ -12,7 +12,7 @@ Anthias 서버 모듈의 폴더 구조, 이름·의존성 규칙과 루트 진�
 |---|---|---|
 | `server/` 진입·공유 상태 | [app.js](../server/app.js), [state.js](../server/state.js) | HTTP 서버 설정·인증·정적 파일·라우트 분기, 서버 공유 상태와 작업 실행 조율 |
 | `server/routes/` | [state.js](../server/routes/state.js), [jobs.js](../server/routes/jobs.js), [talk.js](../server/routes/talk.js), [projects.js](../server/routes/projects.js), [settings.js](../server/routes/settings.js), [remote.js](../server/routes/remote.js), [uploads.js](../server/routes/uploads.js), [design.js](../server/routes/design.js) | 영역별 HTTP API 라우트 핸들러 |
-| `server/platform/` | [platform.js](../server/platform/platform.js) | Windows 실행 경로 해석(`command`), CLI 환경 변수(`cliEnv`) |
+| `server/platform/` | [platform.js](../server/platform/platform.js) | Windows 실행 경로 해석(`command`), CLI 환경 변수(`cliEnv`), 실행 중인 프로세스의 명령줄 확인(`processCommand`) |
 | `server/files/` | [uploads.js](../server/files/uploads.js), [attachments.js](../server/files/attachments.js), [office-text.js](../server/files/office-text.js), [pdf-text.js](../server/files/pdf-text.js), [pdf-text-worker.js](../server/files/pdf-text-worker.js) | 업로드 폴더, 메시지·토의 첨부, Office·PDF 본문 추출 |
 | `server/design/` | [design.js](../server/design/design.js), [design-board.js](../server/design/design-board.js), [design-render.js](../server/design/design-render.js) | 디자인 도구 연동(Stitch·Claude), 시안 보드, 정적 미리보기 렌더링 |
 | `server/notify/` | [webhooks.js](../server/notify/webhooks.js), [slack-access.js](../server/notify/slack-access.js), [notify-language.js](../server/notify/notify-language.js), [talk-notify.js](../server/notify/talk-notify.js), [phone.js](../server/notify/phone.js) | 웹훅 전송·인증, 알림 언어, 토의 진행 요약, 패스키·휴대폰 푸시 |

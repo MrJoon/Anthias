@@ -1,3 +1,4 @@
+import {execFile} from 'node:child_process'
 import {existsSync} from 'node:fs'
 import {win32} from 'node:path'
 
@@ -23,4 +24,16 @@ export function command(cmd,args,platform=process.platform,path=process.env.PATH
     }
   }
   return [cmd,args]
+}
+
+// The full command line of a running process, or '' when it is gone or cannot be read here.
+export function processCommand(pid,{platform=process.platform,exec=execFile}={}){
+  if(!Number.isInteger(pid)||pid<1)return Promise.resolve('')
+  const [cmd,args]=platform==='win32'
+    ?['powershell.exe',['-NoProfile','-NonInteractive','-Command',`(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`]]
+    :['ps',['-ww','-o','args=','-p',String(pid)]]
+  return new Promise(resolve=>{
+    try{exec(cmd,args,{encoding:'utf8',timeout:5000,windowsHide:true},(error,out)=>resolve(error?'':out.trim()))}
+    catch{resolve('')}
+  })
 }

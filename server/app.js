@@ -220,3 +220,5 @@ console.log('Anthias http://127.0.0.1:'+state.port)
 void state.ready.then(()=>{if(!state.shuttingDown)return state.claudeQuota.start()})
 state.localUsage.start()
 void state.slack.notifyServer('start')
+// Only now: a second server that fails to get the ports must not touch the running tunnel.
+void state.tunnel.resume?.()

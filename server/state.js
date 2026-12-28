@@ -1151,7 +1151,7 @@ function ownerOf(device,slackSession,access){
   return (slackSession?'slack:':'grant:')+signInIds.get(session)
 }
 const loginCodes=localCodes()
-const tunnel=createTunnel({remotePort:port+1})
+const tunnel=createTunnel({remotePort:port+1,dataDir:base})
 // Folder paths on this computer stay local.
 const withoutFolders=hold=>hold&&{...hold,lanes:hold.lanes.map(({dir,...lane})=>lane)}
 const integrationActions=new Set(['apply','commit','publish'])
@@ -1795,6 +1795,7 @@ function shutdown(scheduled=false){
   limitTimer=null
   queue.close()
   void closeScreens().catch(()=>{})
+  // Keeps the external address for the next server. Only turning remote access off stops it.
   tunnel.close()
   void stopAllPreviews(350).catch(()=>{})
   for(const controller of controllers.values())controller.abort()

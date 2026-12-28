@@ -152,6 +152,6 @@ To start the local server automatically when you log in to macOS, stop the serve
 python3 install-login.py
 ```
 
-The tunnel is separate. When the server starts again, local tasks with automatic resume on continue once per conversation in their existing folder. Tasks over the limit start as places free up, and the queue is kept. Tasks you stopped yourself, tasks with attachments, light chat, parallel and DAG worktree tasks and ordinary remote requests do not resume. Turn automatic resume off for work that would be risky to run twice.
+The remote access tunnel [keeps running](remote.md#turn-on-remote-access) across server restarts. When the server starts again, local tasks with automatic resume on continue once per conversation in their existing folder. Tasks over the limit start as places free up, and the queue is kept. Tasks you stopped yourself, tasks with attachments, light chat, parallel and DAG worktree tasks and ordinary remote requests do not resume. Turn automatic resume off for work that would be risky to run twice.
 
 Copies for new tasks use a short path under `~/.anthias/work/`. Existing copies continue where they are. A Git clone does not guarantee security isolation, so use it only for requests and repositories you trust. Requests and code can be sent to the provider of the selected model. Task history and copies stay on this computer.

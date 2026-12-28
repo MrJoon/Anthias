@@ -1,11 +1,27 @@
 import {spawn, execFileSync} from 'node:child_process'
-import {existsSync} from 'node:fs'
+import {closeSync, existsSync, openSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
-import {cliEnv} from '../platform/platform.js'
+import {setTimeout as delay} from 'node:timers/promises'
+import {cliEnv, processCommand} from '../platform/platform.js'
 import {tunnelClient} from '../../desktop/tunnel.mjs'
 
 const URL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/i
+const SAVED_URL_RE = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i
+const ARGS = ['tunnel', '--no-autoupdate', '--protocol', 'http2', '--url']
+const OWN_RE = new RegExp(`(?:^|[\\\\/])cloudflared(?:\\.exe)?"? ${ARGS.join(' ')} (http://127\\.0\\.0\\.1:\\d+)$`, 'i')
+
+// The local address a cloudflared started by Anthias connects to, or '' for any other command.
+export const tunnelTarget = command => OWN_RE.exec(command)?.[1] || ''
+
+function alive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
 
 export function findCloudflared({
   binary,
@@ -37,6 +53,13 @@ export function createTunnel({
   home = homedir(),
   timeoutMs = 15000,
   onChange = () => {},
+  // With a data folder, cloudflared outlives this process and the next server takes it over.
+  // Without one it stops with its owner, as in the desktop app.
+  dataDir,
+  commandImpl = processCommand,
+  fetchImpl = (...args) => globalThis.fetch(...args),
+  answerMs = 8000,
+  pollMs = 2000,
 } = {}) {
   const target = 'http://127.0.0.1:' + Number(remotePort)
   if(process.env.ANTHIAS_DESKTOP==='1'&&process.send)return tunnelClient(process,target)
@@ -47,6 +70,46 @@ export function createTunnel({
   let startedAt = 0
   let error = ''
   let starting = null
+  // The process the next server can recognize. Any other one stops with this server.
+  let keepable = null
+  let closed = false
+  // Changes on every stop, so a takeover that is still being checked gives up.
+  let turn = 0
+  let probe = null
+  const recordPath = dataDir && join(dataDir, 'tunnel.json')
+  const logPath = dataDir && join(dataDir, 'tunnel.log')
+
+  function readRecord() {
+    try {
+      const {on, pid, url, port, startedAt} = JSON.parse(readFileSync(recordPath, 'utf8'))
+      if (typeof on !== 'boolean' || !Number.isInteger(pid) || pid < 2 || !Number.isInteger(port)) return null
+      return {on, pid, url: SAVED_URL_RE.test(url) ? url : '', port, startedAt: Number(startedAt) || 0}
+    } catch {
+      return null
+    }
+  }
+
+  function writeRecord({on, pid, url, port, startedAt}) {
+    try {
+      writeFileSync(recordPath + '.tmp', JSON.stringify({on, pid, url, port, startedAt}), {mode: 0o600})
+      renameSync(recordPath + '.tmp', recordPath)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  // A newer tunnel may already have replaced the record.
+  function forget(pid) {
+    if (!dataDir || readRecord()?.pid !== pid) return
+    try {
+      rmSync(recordPath, {force: true})
+    } catch {}
+  }
+
+  function keep(proc) {
+    keepable = writeRecord({on: true, pid: proc.pid, url, port: Number(remotePort), startedAt: startedAt || Date.now()}) ? proc : null
+  }
 
   function status() {
     return {
@@ -67,8 +130,13 @@ export function createTunnel({
 
   function stop(nextState = 'stopped', nextError = '') {
     const proc = child
+    turn++
+    probe?.abort()
     child = null
     starting = null
+    // Written before the signal: if this server dies now, the next one finishes the job.
+    const saved = dataDir && readRecord()
+    if (saved) writeRecord({...saved, on: false})
     url = ''
     startedAt = 0
     error = nextError
@@ -87,8 +155,124 @@ export function createTunnel({
     return status()
   }
 
+  function ended(proc, code, adopted = false) {
+    // After close() the process and its record belong to the next server.
+    if (closed) return
+    forget(proc.pid)
+    if (child !== proc) return
+    child = null
+    url = ''
+    startedAt = 0
+    // The exit code of an adopted process is unknown.
+    if (adopted || state === 'starting' || (code && code !== 0)) {
+      state = 'error'
+      error = '터널이 종료되었습니다.' + (code ? ` (코드 ${code})` : '')
+    } else {
+      state = 'stopped'
+      error = ''
+    }
+    onChange(status())
+  }
+
+  // cloudflared writes to a file: a pipe would break, and stop it, when this server exits.
+  async function followLog(proc, inspect) {
+    if (proc.pid && tunnelTarget(await commandImpl(proc.pid)) === target && child === proc) keep(proc)
+    while (child === proc && state === 'starting' && !closed) {
+      try {
+        inspect(readFileSync(logPath, 'utf8'))
+      } catch {}
+      if (state === 'starting') await delay(100)
+    }
+  }
+
+  async function answers(address, signal) {
+    const limit = AbortSignal.any([signal, AbortSignal.timeout(answerMs)])
+    while (!limit.aborted) {
+      try {
+        const res = await fetchImpl(address + '/', {redirect: 'manual', signal: limit})
+        await res.body?.cancel()
+        if (res.status === 200) return true
+      } catch {}
+      await delay(500, undefined, {signal: limit}).catch(() => {})
+    }
+    return false
+  }
+
+  async function end(pid) {
+    try {
+      process.kill(pid, 'SIGTERM')
+      for (let i = 0; i < 15 && alive(pid); i++) await delay(100)
+      if (alive(pid)) process.kill(pid, 'SIGKILL')
+    } catch {}
+  }
+
+  function adopt({pid, url: address, startedAt: since}) {
+    const proc = {pid, kill: signal => process.kill(pid, signal)}
+    child = keepable = proc
+    url = address
+    startedAt = since
+    state = 'running'
+    error = ''
+    starting = null
+    const watch = setInterval(() => {
+      if (alive(pid)) return
+      clearInterval(watch)
+      ended(proc, null, true)
+    }, pollMs)
+    watch.unref()
+    onChange(status())
+  }
+
+  async function takeOver(saved) {
+    const mine = turn
+    probe = new AbortController()
+    // Only a command line that matches what Anthias starts is ever adopted or stopped.
+    const ours = tunnelTarget(await commandImpl(saved.pid)) === 'http://127.0.0.1:' + saved.port
+    const usable = ours && saved.on && saved.port === Number(remotePort) && saved.url &&
+      await answers(saved.url, probe.signal)
+    if (closed) return status()
+    if (usable && turn === mine && alive(saved.pid)) {
+      adopt(saved)
+      return status()
+    }
+    if (ours) await end(saved.pid)
+    if (closed) return status()
+    forget(saved.pid)
+    if (!saved.on || turn !== mine) return status()
+    starting = null
+    state = 'stopped'
+    return start()
+  }
+
+  // Called once this server is listening, because the address has to answer through it.
+  async function resume() {
+    const saved = dataDir && !child && !starting && readRecord()
+    if (!saved) return status()
+    const current = takeOver(saved)
+    if (saved.on) {
+      state = 'starting'
+      starting = current
+    }
+    return current
+  }
+
+  function close() {
+    if (closed) return status()
+    if (!dataDir || (child && child !== keepable)) return stop()
+    closed = true
+    probe?.abort()
+    // Without an address there is nothing to keep, but the next server still turns access on.
+    if (child && state === 'starting') {
+      try {
+        child.kill('SIGTERM')
+      } catch {}
+    }
+    child?.unref?.()
+    return status()
+  }
+
   async function start() {
-    if (state === 'running' && child) return status()
+    if (closed || (state === 'running' && child)) return status()
     if (starting) return starting
     binPath = findCloudflared({binary, existsSyncImpl, execFileSyncImpl, home})
     if (!binPath) {
@@ -103,12 +287,19 @@ export function createTunnel({
     error = ''
     startedAt = 0
 
-    const args = ['tunnel', '--no-autoupdate', '--protocol', 'http2', '--url', target]
+    const args = [...ARGS, target]
     let proc
+    let log
     try {
+      if (dataDir) {
+        rmSync(logPath, {force: true})
+        log = openSync(logPath, 'wx', 0o600)
+      }
       proc = spawnImpl(binPath, args, {
         env: cliEnv(),
-        stdio: ['ignore', 'pipe', 'pipe'],
+        ...(dataDir
+          ? {cwd: dataDir, detached: true, windowsHide: true, stdio: ['ignore', log, log]}
+          : {stdio: ['ignore', 'pipe', 'pipe']}),
       })
     } catch (err) {
       // Synchronous spawn failures (EACCES, ENOENT, ...) must not become unhandled rejections.
@@ -118,6 +309,8 @@ export function createTunnel({
       startedAt = 0
       error = err?.message || 'cloudflared 실행에 실패했습니다.'
       return {...status(), state: 'error', error}
+    } finally {
+      if (log !== undefined) closeSync(log)
     }
     child = proc
 
@@ -153,6 +346,7 @@ export function createTunnel({
           state = 'running'
           startedAt = Date.now()
           error = ''
+          if (keepable === proc) keep(proc)
           done()
         }
       }
@@ -174,25 +368,15 @@ export function createTunnel({
       })
 
       proc.on('close', code => {
-        if (child !== proc) return done()
-        child = null
-        url = ''
-        startedAt = 0
-        if (state === 'starting' || (code && code !== 0)) {
-          state = 'error'
-          error = '터널이 종료되었습니다.' + (code ? ` (코드 ${code})` : '')
-        } else {
-          state = 'stopped'
-          error = ''
-        }
-        onChange(status())
+        ended(proc, code)
         done()
       })
+      if (dataDir) void followLog(proc, inspect)
     })
     if (!settled) starting = current
 
     return current
   }
 
-  return {status, refresh, start, stop, close:stop}
+  return {status, refresh, start, stop, resume, close}
 }
