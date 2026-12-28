@@ -10,7 +10,7 @@ Download from the [latest release](https://github.com/MrJoon/Anthias/releases/la
 
 The app includes Node.js and npm. It opens in Korean if that is your computer's first language, and in English otherwise. You can [change the language](#language) at the top of the setup window.
 
-1. **Mac** — Open the `arm64` DMG for Apple Silicon or `x64` for Intel. Drag Anthias into Applications. If you downloaded a ZIP, extract it first. If macOS blocks the unsigned app, right-click it and choose **Open**, or select **System Settings → Privacy & Security → Open Anyway**.
+1. **Mac** — Open the `arm64` DMG for Apple Silicon or `x64` for Intel. Drag Anthias into Applications. If you downloaded a ZIP, extract it first. If macOS says it cannot verify the app the first time, choose **Done**, then **System Settings → Privacy & Security → Open Anyway**. If v0.1.0 says **"Anthias is damaged and can't be opened"**, that was a signing problem; download v0.1.1 or later.
 2. **Windows x64** — Extract the full ZIP, then run **Anthias.exe** from the extracted folder. Keep the executable beside its DLLs and resources.
 3. **Setup and sign-in** — Set up Git and at least one AI tool. **Install** installs Codex or Claude Code under `~/.anthias/tools`. **Installation guide** opens the official instructions for Gemini CLI (`agy`) and Grok CLI. **Sign in** runs the sign-in command in a new terminal. Finish signing in, then select **Check again** and **Start**. **Test connection** can use tokens.
 
