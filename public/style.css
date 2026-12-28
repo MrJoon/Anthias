@@ -70,14 +70,14 @@ header b{display:flex;gap:10px;align-items:center}
 .Claude{background:#fff0e6;color:#cc5c30}
 .Gemini{background:#e9eeff;color:#4666de}
 .columns{margin:0;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:28px}
-#jobs summary:has(.badge){display:flex;gap:8px;align-items:center;padding:5px 0}
+:is(#jobs,#jobLog) summary:has(.badge){display:flex;gap:8px;align-items:center;padding:5px 0}
 summary .badge{width:26px;height:26px;border-radius:8px}
 summary em{margin-left:auto;font-size:13px;text-align:right}
 summary:has(.badge):after{content:'⌄'}
 details[open]>summary:has(.badge):after{content:'⌃'}
-#jobs .noText summary:after{content:''}
+:is(#jobs,#jobLog) .noText summary:after{content:''}
 .noText summary{cursor:default}
-#jobs code{display:block;padding:8px 0;font-size:12px}
+:is(#jobs,#jobLog) code{display:block;padding:8px 0;font-size:12px}
 article div{font-size:13px}
 #login{max-width:520px;margin:10vh auto}
 @media(max-width:800px){

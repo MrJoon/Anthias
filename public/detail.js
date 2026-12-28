@@ -1,7 +1,7 @@
 import {renderReply} from './prose.js'
 import {statusLabel,SPARE_REASON} from './allocation.js'
 import {english,label as tr} from './language.js'
-import {efforts,isEditableRequest,models,publishBlock} from './planner.js'
+import {authorsOf,efforts,isEditableRequest,models,publishBlock} from './planner.js'
 export {isEditableRequest}
 import {depthLabel,difficultyLabel} from './depth.js'
 import {formatLocalTime,pauseWindowText,slotBlockReason} from './conductor.js'
@@ -259,14 +259,13 @@ export function validationStatusLine(validation,{prefix=false}={}){
   return [mark+tr(head),...parts].filter(Boolean).join(' · ')
 }
 
-export function renderSummary(card,job,{tokens}={}){
+export function renderSummary(card,job){
   const head=add(card,'div','detail-head')
   add(head,'em','detail-status '+tone(job),tr(statusLabel(job)))
   const facts=[modeLabel(job)]
   if(job.depth&&!job.chat)facts.push(depthLabel(job.depth,english()))
   if(!job.chat)facts.push(difficultyLabel(job,english()))
   if(job.started&&job.finished)facts.push(elapsed(job.finished-job.started))
-  if(tokens)facts.push(tokens)
   facts.push(new Date(job.date).toLocaleString(english()?'en':'ko',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))
   if(job.remote)facts.push(tr('원격'))
   if(job.risky)facts.push(tr('위험 작업'))
@@ -297,7 +296,7 @@ export function renderSummary(card,job,{tokens}={}){
         if(v.item!==v.reason&&name&&name.length<=80)add(li,'b','',name)
         add(li,'span','',plain(v.reason||v.item))
       }
-      if(!job.remote)add(alert,'p','',tr('이어서 작업으로 보완을 요청한 뒤 다시 검토하세요.'))
+      if(!job.remote)add(alert,'p','',tr('고쳐 달라고 요청한 뒤 다시 검토하세요.'))
     }
     if(riskyBlocked&&!open.length){
       add(alert,'b','',tr('푸시 차단 · 독립 검토 필요'))
@@ -406,12 +405,15 @@ export function renderAnswer(card,job,onExtend){
   return step
 }
 
+// The spec verdicts keep their names; these words stand next to them.
+const VERDICT_WORDS={충족:['✓','문제없음'],미충족:['!','고칠 곳'],미확인:['?','직접 확인 필요']}
 export function renderVerdicts(card,job){
   const rows=verdictsOf(job)
   if(!rows.length)return
+  const reviewer=reviewerOf(job)
   const box=add(card,'details','detail-verdicts')
   box.id='verdicts'+job.id
-  const summary=add(box,'summary','',tr('검토 판정'))
+  const summary=add(box,'summary','',tr(reviewer&&!authorsOf(job.steps,job.parentAuthors).has(reviewer)?'다른 AI의 검토':'검토 판정'))
   for(const status of ['충족','미충족','미확인']){
     const n=rows.filter(v=>v.status===status).length
     if(n)add(summary,'span','verdict is-'+status,tr(status)+' '+n)
@@ -419,8 +421,245 @@ export function renderVerdicts(card,job){
   const list=add(box,'ul')
   for(const v of rows){
     const li=add(list,'li')
-    add(li,'span','verdict is-'+v.status,tr(v.status))
-    add(li,'span','',plain(v.reason||v.item))
+    const [icon,word]=VERDICT_WORDS[v.status]||VERDICT_WORDS.미확인
+    add(li,'span','check-icon is-'+v.status,icon).setAttribute('aria-hidden','true')
+    const text=add(li,'div','')
+    const head=add(text,'p','verdict-head')
+    add(head,'b','',tr(word))
+    add(head,'span','verdict is-'+v.status,tr(v.status))
+    if(reviewer)add(head,'small','verdict-by',tr('검토한 AI')+' '+reviewer)
+    add(text,'p','verdict-text',plain(v.reason||v.item))
+  }
+  return box
+}
+
+// One card tells how a development task ended. Everything below reads the job record only, so a check that
+// did not run is never shown as passed.
+const unique=list=>[...new Set(list.filter(Boolean))]
+const REVIEWS=['검토','재검토'],EDITS=['개발','수정']
+const isDevelopment=job=>Boolean(job&&!job.chat&&!job.synced&&!['Talk','Discuss'].includes(job.mode))
+const finishedReviews=job=>(job.steps||[]).filter(s=>s&&REVIEWS.includes(s.role)&&s.status==='완료'&&s.name)
+// The verdicts of a task come from its latest review of the whole result.
+const reviewerOf=job=>finishedReviews(job).findLast(s=>s.lane==null)?.name||''
+
+export function peopleLine(job){
+  if(!isDevelopment(job))return ''
+  const writers=[...authorsOf(job.steps||[])],reviewers=unique(finishedReviews(job).map(s=>s.name))
+  return [writers.length&&tr('작업한 AI')+' '+writers.join(', '),reviewers.length&&tr('검토한 AI')+' '+reviewers.join(', ')].filter(Boolean).join(' · ')
+}
+
+const ENDED=new Set(['실패','중단','시간 종료','예산 도달','한도 도달','검증 실패','인증 필요','통합 보류'])
+// What the owner can do with a task now, in plain words. Returns null when there is nothing to decide.
+export function resultView(job,remote=false){
+  if(!job||job.supersededBy)return null
+  if(job.status==='승인 대기')return {kind:'approval',title:remote?'승인을 기다리고 있어요':'시작을 승인해 주세요',...(isDevelopment(job)?{step:0}:{})}
+  if(!isDevelopment(job))return null
+  if(ENDED.has(job.status))return {kind:'failed',title:'끝내지 못했어요',step:1}
+  if(job.status!=='완료')return null
+  if(job.applied)return {kind:'applied',title:'원본에 반영했어요',step:3}
+  if(job.undone)return {kind:'undone',title:'반영을 되돌렸어요',step:2}
+  if(statusLabel(job)==='보완 필요'){
+    const left=verdictsOf(job).filter(v=>v.status==='미충족').length
+    return {kind:'fix',title:left?`고칠 곳이 ${left}개 남았어요`:'고칠 곳이 남았어요',step:2}
+  }
+  if(job.changed!==true)return null
+  return {kind:'ready',step:2,title:statusLabel(job)==='검토 필요'?'다른 AI의 검토가 더 필요해요. 직접 확인해 주세요'
+    :remote?'다 고쳤어요. 반영은 서버 PC나 소유자 기기에서 할 수 있어요':'다 고쳤어요. 확인하고 반영해 주세요'}
+}
+
+// At most one primary action. The server repeats every check when an action is sent.
+export function resultActions(job,remote=false){
+  const kind=resultView(job,remote)?.kind
+  if(remote||!kind||kind==='approval'||!job.baseCommit||job.commit||job.parts&&!job.merged)return []
+  const has=job.changed!==false
+  const changes=rank=>has?[{id:'changes',label:'무엇이 바뀌었나요?',rank}]:[]
+  const apply=rank=>has?[{id:'apply',label:'반영하기',rank}]:[]
+  const redo=rank=>[{id:'redo',label:'다시 고쳐 줘',rank}]
+  if(kind==='ready')return [...apply('primary'),...changes('secondary'),...redo('quiet')]
+  if(kind==='fix')return [...redo('primary'),...apply('secondary'),...changes('quiet')]
+  if(kind==='undone')return [...changes('secondary'),...redo('quiet')]
+  if(kind==='applied')return changes('secondary')
+  // The possible next steps of a failed task are listed with its reason.
+  return [...(normalizeGuidance(job)?[]:[{id:'redo',label:'이어서 작업',rank:'primary'}]),...(job.changed===true?changes('secondary'):[])]
+}
+export function renderActions(parent,actions,job,onAction){
+  if(!actions.length||!onAction)return null
+  const row=add(parent,'div','result-actions')
+  for(const {id,label,rank} of actions){
+    const button=add(row,'button','is-'+rank,tr(label))
+    button.type='button'
+    button.dataset.result=id
+    button.onclick=async()=>{
+      if(button.disabled)return
+      button.disabled=true
+      try{await onAction(id,job)}
+      finally{button.disabled=false}
+    }
+  }
+  return row
+}
+
+// The number of tests that passed, read from the summary line of common test runners. Returns null when the
+// output names none or more than one, and remote screens never receive the output.
+const PASSED=[/^\s*(?:ℹ|#) pass (\d+)\s*$/gm,/^Tests:\s.*?(\d+) passed/gm,/^\s*Tests\s+(\d+) passed/gm,/^\s*(\d+) passing\b/gm,/^=+ .*?(\d+) passed\b/gm]
+export function passedTests(tests){
+  const output=typeof tests?.output==='string'?tests.output:''
+  const counts=PASSED.flatMap(line=>[...output.matchAll(line)].map(m=>Number(m[1])))
+  return counts.length===1?counts[0]:null
+}
+const clip=text=>{const letters=Array.from(plain(text).replace(/\s+/g,' ').trim());return letters.length>120?letters.slice(0,119).join('')+'…':letters.join('')}
+function verdictText(v){
+  const name=plain(v.item).split(/[:：]\s/)[0]
+  return v.item&&v.item!==v.reason&&name.length<=80?clip(name+(v.reason?' — '+v.reason:'')):clip(v.reason||v.item)
+}
+// state: ok is confirmed, fix is open work, ask is for the owner to check.
+export function resultChecks(job){
+  const kind=resultView(job)?.kind
+  if(!kind||kind==='approval')return []
+  const rows=[],put=(state,text)=>rows.push({state,text})
+  const tests=job.validation?.tests,ended=kind==='failed'
+  if(tests?.ran===true&&tests.ok===true&&job.validation.ok){
+    const count=passedTests(tests)
+    if(count===0)put('ask',tr('실행된 테스트가 없어요'))
+    else put('ok',tr(count?`테스트 ${count}개 모두 통과`:'테스트 모두 통과'))
+  }else if(tests?.ran===true&&tests.ok===false)put('fix',tr(tests.timedOut?'테스트 시간 초과':'테스트 실패'))
+  else if(!ended){
+    const reason=validationReasonLabel(tests?.reason)
+    put('ask',[tr('자동 테스트를 하지 않았어요'),tests?.reason!=='not_enabled'&&reason].filter(Boolean).join(' · '))
+  }
+  const steps=job.steps||[],verdicts=verdictsOf(job),authors=authorsOf(steps,job.parentAuthors)
+  if(verdicts.length&&verdicts.every(v=>v.status==='충족')){
+    // Only reviews of the final result count. An earlier one may have found what was fixed since.
+    const last=steps.findLastIndex(s=>EDITS.includes(s?.role)&&s.status==='완료')
+    const others=unique(finishedReviews({steps:steps.slice(last+1)}).filter(s=>s.lane==null&&s.independent!==false&&!authors.has(s.name)&&
+      !(s.verdicts||[]).some(v=>v?.status==='미충족')&&(s.verdicts||!/\[미충족\]/.test(s.text||''))).map(s=>s.name))
+    if(others.length)put('ok',tr(`다른 AI ${others.length}개가 검토해서 문제없음`))
+    else put('ask',tr('만든 AI가 스스로 검토했고 다른 AI는 검토하지 않았어요'))
+  }else if(!verdicts.length&&!ended){
+    const reviews=finishedReviews(job)
+    if(!reviews.length)put('ask',tr('다른 AI가 검토하지 않았어요'))
+    else if(reviews.every(s=>s.lane!=null))put('ask',tr('나눈 작업만 검토했고 합친 결과는 검토하지 않았어요'))
+    else put('ask',tr('검토 답변에서 판정을 찾지 못했어요'))
+  }
+  for(const v of verdicts)if(v.status==='미충족')put('fix',tr('고칠 곳')+' · '+verdictText(v))
+  for(const v of verdicts)if(v.status==='미확인')put('ask',tr('직접 확인 필요')+' · '+verdictText(v))
+  return rows
+}
+const CHECK_ICONS={ok:'✓',fix:'!',ask:'?'}
+export function renderChecks(parent,job){
+  const rows=resultChecks(job)
+  if(!rows.length)return null
+  const list=add(parent,'ul','result-checks')
+  list.setAttribute('aria-label',tr('확인한 내용'))
+  for(const {state,text} of rows){
+    const li=add(list,'li','is-'+state)
+    add(li,'span','check-icon',CHECK_ICONS[state]).setAttribute('aria-hidden','true')
+    add(li,'span','',text)
+  }
+  return list
+}
+export function renderTracker(parent,view){
+  if(!Number.isInteger(view?.step))return null
+  const list=add(parent,'ol','result-steps')
+  list.setAttribute('aria-label',tr('진행 단계'))
+  for(const [i,label] of ['요청','AI 작업·검토','내가 확인'].entries()){
+    const li=add(list,'li',i<view.step?'is-done':i===view.step?'is-current':'')
+    if(i===view.step)li.setAttribute('aria-current','step')
+    add(li,'span','step-mark',i<view.step?'✓':String(i+1)).setAttribute('aria-hidden','true')
+    add(li,'span','',tr(label))
+    if(i<view.step)add(li,'span','x-sr-only',' '+tr('완료'))
+  }
+  return list
+}
+
+// Title, one plain line and the main actions of the task page.
+export function renderTop(card,job,{remote=false,onAction}={}){
+  const top=add(card,'div','detail-top'),words=add(top,'div','detail-words')
+  const lines=String(job.prompt||'').split('\n').map(line=>line.trim()).filter(Boolean),letters=Array.from(lines[0]||'')
+  add(words,'h1','detail-title',letters.length>72?letters.slice(0,71).join('')+'…':letters.join('')||tr('실행 상세'))
+  const view=resultView(job,remote)
+  add(words,'p','detail-plain',tr(view?.title||(job.status==='실행 중'?['Talk','Discuss'].includes(job.mode)?'AI들이 의논 중':'AI가 작업 중':statusLabel(job))))
+  // The changed files have their own button below.
+  renderActions(top,resultActions(job,remote).filter(a=>a.id!=='changes'),job,onAction)
+  return top
+}
+
+// files: undefined while loading, null when they could not be read.
+export function fillFiles(box,files){
+  box.querySelector('h2').textContent=tr(files?.length?`바뀐 파일 ${files.length}개`:'바뀐 파일')
+  const body=box.querySelector('.detail-file-list')
+  body.replaceChildren()
+  if(!files?.length){
+    add(body,'p','detail-note',tr(files===null?'바뀐 파일을 불러오지 못했습니다.':files?'변경된 파일이 없습니다.':'바뀐 파일을 확인하고 있습니다…'))
+    return
+  }
+  const list=add(body,'ul')
+  for(const {path,added,deleted} of files){
+    const row=add(list,'li')
+    add(row,'span','',path).setAttribute('translate','no')
+    const count=add(row,'small','')
+    if(added===null||deleted===null)count.textContent=tr('바이너리')
+    else{
+      add(count,'span','is-added','+'+added)
+      add(count,'span','is-deleted','−'+deleted)
+    }
+  }
+}
+export function renderFiles(card,job,files,onCompare){
+  const box=add(card,'section','detail-files')
+  box.id='files'+job.id
+  const head=add(box,'div','detail-files-head')
+  add(head,'h2')
+  const button=add(head,'button','light',tr('변경 비교'))
+  button.type='button'
+  button.onclick=()=>onCompare(job)
+  add(box,'div','detail-file-list')
+  fillFiles(box,files)
+  return box
+}
+
+// The stages of a development task with how long each took. The test record has a length but no time of day,
+// so it stands after the last edit it belongs to.
+export function timelineRows(job){
+  if(!isDevelopment(job)||!job.steps?.length)return []
+  const groups=[]
+  for(const step of job.steps){
+    if(!step?.role)continue
+    const laned=step.lane!=null,last=groups.at(-1)
+    const group=laned?groups.find(g=>g.laned&&g.role===step.role):!last?.laned&&last?.role===step.role?last:undefined
+    if(group)group.steps.push(step)
+    else groups.push({role:step.role,laned,steps:[step]})
+  }
+  const rows=groups.map(({role,steps})=>{
+    const live=steps.some(s=>s.status==='실행 중'),bad=steps.findLast(s=>s.status!=='완료')
+    const timed=!live&&steps.every(s=>Number.isFinite(s.started)&&Number.isFinite(s.finished))
+    return {label:role,names:unique(steps.map(s=>s.name)),status:live?'실행 중':bad?.status||'완료',
+      ...(timed?{ms:Math.max(...steps.map(s=>s.finished))-Math.min(...steps.map(s=>s.started))}:{})}
+  })
+  if(job.validation&&job.status!=='실행 중'){
+    const {tests}=job.validation,ran=tests?.ran===true
+    const row={label:'자동 테스트',names:[],status:ran?tests.ok?'통과':tests.timedOut?'테스트 시간 초과':'실패':'실행하지 않음',
+      ...(ran&&Number.isFinite(tests.durationMs)?{ms:tests.durationMs}:{})}
+    rows.splice(groups.findLastIndex(g=>EDITS.includes(g.role))+1||rows.length,0,row)
+  }
+  const kind=resultView(job)?.kind
+  if(['ready','fix','applied','undone'].includes(kind)){
+    const ms=kind==='applied'?job.applied-job.finished:NaN
+    rows.push({label:'내 확인',names:[],status:kind==='applied'?'반영함':kind==='undone'?'되돌림':'기다리는 중',...(ms>=0?{ms}:{})})
+  }
+  return rows
+}
+export function renderTimeline(card,job){
+  const rows=timelineRows(job)
+  if(!rows.length)return null
+  const box=add(card,'section','detail-timeline')
+  add(box,'h2','',tr('진행 기록'))
+  const list=add(box,'ol')
+  for(const {label,names,status,ms} of rows){
+    const li=add(list,'li',['완료','통과','반영함'].includes(status)?'is-done':['실행 중','기다리는 중'].includes(status)?'is-current':'')
+    add(li,'b','',tr(label))
+    if(names.length)add(li,'span','',names.join(', '))
+    add(li,'span','timeline-state',[tr(status),ms>=0&&elapsed(ms)].filter(Boolean).join(' · '))
   }
   return box
 }

@@ -86,7 +86,7 @@ A follow-up development request in the same conversation starts from the earlier
 
 Each task gets a clone of the last commit under `~/.anthias`, with its remotes removed. Uncommitted edits in the original repository are not included, and nothing is applied while they remain. See [Uncommitted changes in the original repository](terminal.md#uncommitted-changes-in-the-original-repository) for the confirmation shown before an editable task is sent.
 
-Open **Details → Compare changes** to see each file’s added and deleted lines above the diff. Above **Apply**, review the original branch, file count and whether applying creates a commit.
+Open **What changed?** on the result card or **Details → Compare changes** to see each file’s added and deleted lines above the diff. Above **Apply**, review the original branch, file count and whether applying creates a commit.
 
 | Button | Result |
 |---|---|
@@ -142,7 +142,7 @@ A banner at the top of the screen shows what became of the requests sent from th
 
 ## Stopping and automatic resume
 
-**Stop** ends the running CLI. **Continue** in Details (**Continue task** for a finished task) carries on in the same folder. A task that was already applied, or a parallel or DAG task with a conflict, cannot be resumed. Tokens and cost are checked between finished calls, so a call in progress and parallel requests can go over the budget. If usage is missing, later steps of a task with a budget are held. Resuming after a stop or a reached budget starts with a new budget.
+**Stop** ends the running CLI. **Continue** in Details (**Fix it again** or **Continue task** for a finished task) carries on in the same folder. A task that was already applied, or a parallel or DAG task with a conflict, cannot be resumed. Tokens and cost are checked between finished calls, so a call in progress and parallel requests can go over the budget. If usage is missing, later steps of a task with a budget are held. Resuming after a stop or a reached budget starts with a new budget.
 
 While the browser is open and allowed to notify you, **Enable notifications** tells you about status changes. Open the history to see the time of each step and the events the CLI reports.
 

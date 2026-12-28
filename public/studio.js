@@ -654,7 +654,8 @@ function delegateJobAction(visibleIndex, labelText) {
   const card = articles[visibleIndex];
   if (!card) return false;
   const target = Array.from(card.querySelectorAll('button')).find(
-    (b) => b.textContent.trim() === labelText
+    // A result ready to check offers the same action under a plainer name.
+    (b) => b.textContent.trim() === labelText || (labelText === '이어서 작업' && b.dataset.result === 'redo')
   );
   if (!target || target.disabled) return false;
   target.click();

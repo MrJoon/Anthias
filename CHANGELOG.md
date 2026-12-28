@@ -150,6 +150,12 @@
 
 ### Changed
 
+- Finished work now ends in a result card, and the task page is easier to read (phase 3 of the redesign):
+  - The card shows the steps **Request → AI work and review → Your check**, one plain line such as **All done. Check it and apply** or **2 things left to fix**, the answer, and a list of what was checked. The AIs that did the work and reviewed it stay visible by name.
+  - **All N tests passed** appears only when the server ran the tests and they passed. Without tests or a review by another AI, the card says so.
+  - Each card has one main button: **Apply**, or **Fix it again** while something is left to fix. **Apply** still opens the comparison window, where you confirm. **What changed?** opens the same window.
+  - Task details start with a title, one line and the main buttons at the top right, including the approve buttons and what you can do about a failed task. Below are the review with each reviewer's name, the changed files with added and deleted lines, and a timeline with durations. Step logs, rating buttons, tokens and the execution graph are folded under **Detailed run record and logs**.
+  - In the desktop app, continuing a task now asks for extra instructions in the page, because that window has no browser `prompt`.
 - The interface has a new layout for getting around and starting work (phase 2 of the redesign):
   - **Chat**, **Dashboard**, **Projects** and **Settings** are large tabs in the header. On phones they are a bar at the bottom that stays in place, so you no longer open the conversation list to switch screens. The Korean name of the dashboard is now **현황**.
   - The conversation list starts with a **Start something new** button. Each conversation says in plain words what is happening, such as **AI at work**, **2 things left to fix** or **Your turn to check**, next to the status name. Unverified results show the actual reason.

@@ -1,4 +1,4 @@
-import {askFolder} from './ask-text.js'
+import {askFolder,askText} from './ask-text.js'
 import {attached,detach,intercept} from './design-flow.js'
 import {mountLanguage,english as inEnglish,label as uiLabel} from './language.js'
 import {mountDesign} from './design-ui.js'
@@ -8,7 +8,7 @@ import {previewAssignment,renderAssignmentMismatch} from './assignment.js'
 import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
 import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch,renderFirstRunGuide} from './conversation.js'
-import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderLaneReviews,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction,isFinalAnswer,isUserTurn,specification,stepTitle,talkRefusal} from './detail.js'
+import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,fillFiles,renderFiles,renderTimeline,renderTop,resultActions,resultView,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderLaneReviews,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction,isFinalAnswer,isUserTurn,specification,stepTitle,talkRefusal} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart,waitReasonText,exhaustedAgents,limitRefusal,limitReservation,limitRetryBody} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
@@ -725,146 +725,181 @@ function controls(card,job,data,running,byId){
     return
   }
   if(job.parts&&!job.merged)return
-  // A council is read-only, so there is no diff to compare.
-  if(!council)element(actions,'button',uiLabel('변경 비교')).onclick=async()=>{
-    const review=$('#review'),patch=$('#patch'),status=$('#reviewStatus'),conflicts=$('#reviewConflicts')
-    const resolve=$('#resolveConflict'),jump=$('#reviewLatest')
-    jump.hidden=!latest||latest===job.id
-    jump.onclick=()=>{review.close();openResult(latest)}
-    const apply=$('#apply'),commit=$('#commit'),publish=$('#publish'),port=$('#port')
-    const accept=$('#acceptUnmet'),message=$('#commitMessage'),publishReason=$('#publishReason')
-    const statusText=(...messages)=>{
-      status.textContent=messages.filter(Boolean).map(uiLabel).join(' ')
-      status.hidden=!status.textContent
-    }
-    message.value=Array.from((job.turns?.[0]||job.prompt||'').split(/\r?\n/,1)[0].trim()).slice(0,72).join('')
-
-    async function loadReview(ported=false){
-      const response=await authorized('/diff/'+job.id)
-      if(!response.ok){
-        const error=await response.json().catch(()=>({}))
-        const reason=uiLabel(error.reason||'비교할 수 없습니다. 작업 폴더와 변경 파일 크기를 확인해 주세요.')
-        if(review.open)statusText(reason)
-        else alert(reason)
-        return
-      }
-      const {hash,diff,files=[],sourceBranch,target,source,appliedDirty,validation=job.validation,quality=job.quality,
-        unmet=quality?.evidence?.verdicts?.filter(v=>v.status==='미충족')||[]}=await response.json()
-      const blocked=publishBlock({...job,validation,quality},{acceptUnverified:true})
-      const needsUnverifiedConfirm=validation?.unverified===true
-      const ready=Boolean(diff)&&job.status==='완료'
-      let moved=Boolean(source?.moved),dirty=job.applied?Boolean(appliedDirty):source?.clean===false
-      let busy=false,stale=false
-      patch.textContent=diff||uiLabel('변경된 파일이 없습니다.')
-      const fileList=$('#reviewFiles ul')
-      fileList.replaceChildren()
-      for(const {path,added,deleted} of files){
-        const row=element(fileList,'li','')
-        element(row,'span',path).translate=false
-        element(row,'small',added===null||deleted===null?uiLabel('바이너리'):`+${added} / −${deleted}`)
-      }
-      $('#reviewFiles').hidden=!files.length
-      apply.hidden=!ready||Boolean(job.applied)
-      const impact=$('#reviewImpact')
-      const branch=sourceBranch===null?uiLabel('분리된 HEAD'):sourceBranch||target?.branch||uiLabel('브랜치 미확인')
-      const fileCount=inEnglish()?`${files.length} ${files.length===1?'file':'files'}`:`파일 ${files.length}개`
-      impact.textContent=[uiLabel('원본 작업 폴더'),branch,fileCount,uiLabel('커밋 생성 안 함')].join(' · ')
-      impact.hidden=apply.hidden
-      commit.hidden=!ready
-      publish.hidden=apply.hidden||Boolean(blocked)||!target||!validation?.ok
-      publishReason.textContent=ready&&blocked?uiLabel(blocked.reason):''
-      publishReason.hidden=!publishReason.textContent
-      $('#reviewMessage').hidden=!ready
-      $('#reviewUnmet').hidden=!unmet.length
-      const list=$('#reviewUnmet ul')
-      list.replaceChildren()
-      for(const {item,reason} of unmet)element(list,'li',item&&item!==reason?item+' — '+reason:item||reason)
-      accept.checked=false
-      conflicts.replaceChildren()
-      conflicts.hidden=resolve.hidden=true
-      statusText(moved&&'작업 이후 원본의 커밋이 바뀌었습니다.',
-        dirty&&'원본에 커밋하지 않은 변경이 있습니다.',
-        validation?.ok===false&&'변경 검증에 실패했습니다. 검증 결과를 확인하세요.',
-        ported&&'최신 원본에 맞췄습니다. 변경을 다시 확인하세요.')
-
-      function updateActions(){
-        const disabled=busy||stale||moved||dirty||validation?.ok===false
-        const needsAcceptance=unmet.length>0&&!accept.checked
-        apply.disabled=commit.disabled=disabled||needsAcceptance
-        publish.disabled=disabled
-        port.hidden=!moved||!ready||Boolean(job.applied)
-        port.disabled=resolve.disabled=busy
-      }
-      accept.onchange=updateActions
-      updateActions()
-
-      async function send(action,payload){
-        if(busy)return
-        busy=true
-        updateActions()
-        if(action==='port')statusText('최신 원본에 옮기고 검증 중입니다.')
-        try{
-          const ok=await post('/control',{id:job.id,action,...payload},error=>{
-            if(port.onclick!==submitPort)return
-            if(error.error==='moved')moved=true
-            if(error.error==='dirty')dirty=true
-            if(error.error==='changed'||error.committed||error.error==='unmet_verdict'||error.error==='validation_failed')stale=true
-            conflicts.replaceChildren()
-            for(const file of error.files||[])element(conflicts,'li',file)
-            conflicts.hidden=!conflicts.childElementCount
-            resolve.hidden=error.error!=='conflict'
-            statusText(error.reason||'요청을 처리하지 못했습니다.')
-          })
-          if(!ok||!review.open||port.onclick!==submitPort)return
-          if(action==='port'){
-            stale=true
-            try{await loadReview(true)}catch{statusText('변경 비교를 불러오지 못했습니다.')}
-          }else review.close()
-        }finally{
-          busy=false
-          if(port.onclick===submitPort)updateActions()
-        }
-      }
-
-      const acceptance=()=>unmet.length&&accept.checked?{acceptUnmet:true}:{}
-      apply.onclick=()=>{
-        if(confirm(uiLabel('검토한 변경을 원본 작업 폴더에 반영할까요? Git 커밋은 생성하지 않습니다.')))
-          return send('apply',{hash,...acceptance()})
-      }
-      commit.onclick=()=>{
-        if(!message.value.trim()){statusText('커밋 메시지를 확인하세요.');message.focus();return}
-        return send('commit',{hash,message:message.value,...acceptance()})
-      }
-      publish.onclick=()=>{
-        if(!message.value.trim()){statusText('커밋 메시지를 확인하세요.');message.focus();return}
-        if(needsUnverifiedConfirm&&!confirm(uiLabel('구문 검사·테스트가 실행되지 않은 미검증 변경입니다. 그래도 푸시할까요?')))return
-        if(confirm(uiLabel('원본에 반영하고 다음 브랜치로 푸시할까요?')+' origin/'+target.branch))
-          return send('publish',{hash,target,message:message.value,...(needsUnverifiedConfirm?{acceptUnverified:true}:{})})
-      }
-      resolve.onclick=async()=>{
-        if(busy)return
-        busy=true
-        updateActions()
-        try{
-          const mode=data.routingPolicy?.auto===false?selection().mode:'Auto'
-          const ok=await post('/jobs',{projectId:data.projectId,session:job.session||'기본',mode,continueFrom:job.id,resolve:true},
-            error=>statusText(error.reason||'요청을 처리하지 못했습니다.'))
-          if(ok&&port.onclick===submitPort)review.close()
-        }finally{busy=false;if(port.onclick===submitPort)updateActions()}
-      }
-      const submitPort=()=>send('port',{})
-      port.onclick=submitPort
-      if(!review.open)review.showModal()
-    }
-    try{await loadReview()}catch{alert(uiLabel('변경 비교를 불러오지 못했습니다.'))}
-  }
   if(job.applied||normalizeGuidance(job)){
     if(!actions.childNodes.length)actions.remove()
     return
   }
+  // The same action already stands at the top of the page.
+  if(resultActions(job).some(a=>a.id==='redo'))return actions.childNodes.length?undefined:actions.remove()
   const resume=element(actions,'button',uiLabel('이어서 작업'))
   resume.className='light'
   resume.onclick=()=>resumeJob(job)
+}
+
+// Shows the change of a task. Applying, committing and pushing happen from here only.
+async function compareChanges(job,{focusApply=false}={}){
+  // The window keeps the project it was opened in.
+  const data=context
+  const latest=job.supersededBy&&latestResult(job,new Map(data.jobs.map(j=>[j.id,j])))
+  const review=$('#review'),patch=$('#patch'),status=$('#reviewStatus'),conflicts=$('#reviewConflicts')
+  const resolve=$('#resolveConflict'),jump=$('#reviewLatest')
+  jump.hidden=!latest||latest===job.id
+  jump.onclick=()=>{review.close();openResult(latest)}
+  const apply=$('#apply'),commit=$('#commit'),publish=$('#publish'),port=$('#port')
+  const accept=$('#acceptUnmet'),message=$('#commitMessage'),publishReason=$('#publishReason')
+  const statusText=(...messages)=>{
+    status.textContent=messages.filter(Boolean).map(uiLabel).join(' ')
+    status.hidden=!status.textContent
+  }
+  message.value=Array.from((job.turns?.[0]||job.prompt||'').split(/\r?\n/,1)[0].trim()).slice(0,72).join('')
+
+  async function loadReview(ported=false){
+    const response=await authorized('/diff/'+job.id)
+    if(!response.ok){
+      const error=await response.json().catch(()=>({}))
+      const reason=uiLabel(error.reason||'비교할 수 없습니다. 작업 폴더와 변경 파일 크기를 확인해 주세요.')
+      if(review.open)statusText(reason)
+      else alert(reason)
+      return
+    }
+    const {hash,diff,files=[],sourceBranch,target,source,appliedDirty,validation=job.validation,quality=job.quality,
+      unmet=quality?.evidence?.verdicts?.filter(v=>v.status==='미충족')||[]}=await response.json()
+    const blocked=publishBlock({...job,validation,quality},{acceptUnverified:true})
+    const needsUnverifiedConfirm=validation?.unverified===true
+    const ready=Boolean(diff)&&job.status==='완료'
+    let moved=Boolean(source?.moved),dirty=job.applied?Boolean(appliedDirty):source?.clean===false
+    let busy=false,stale=false
+    patch.textContent=diff||uiLabel('변경된 파일이 없습니다.')
+    const fileList=$('#reviewFiles ul')
+    fileList.replaceChildren()
+    for(const {path,added,deleted} of files){
+      const row=element(fileList,'li','')
+      element(row,'span',path).translate=false
+      element(row,'small',added===null||deleted===null?uiLabel('바이너리'):`+${added} / −${deleted}`)
+    }
+    $('#reviewFiles').hidden=!files.length
+    apply.hidden=!ready||Boolean(job.applied)
+    const impact=$('#reviewImpact')
+    const branch=sourceBranch===null?uiLabel('분리된 HEAD'):sourceBranch||target?.branch||uiLabel('브랜치 미확인')
+    const fileCount=inEnglish()?`${files.length} ${files.length===1?'file':'files'}`:`파일 ${files.length}개`
+    impact.textContent=[uiLabel('원본 작업 폴더'),branch,fileCount,uiLabel('커밋 생성 안 함')].join(' · ')
+    impact.hidden=apply.hidden
+    commit.hidden=!ready
+    publish.hidden=apply.hidden||Boolean(blocked)||!target||!validation?.ok
+    publishReason.textContent=ready&&blocked?uiLabel(blocked.reason):''
+    publishReason.hidden=!publishReason.textContent
+    $('#reviewMessage').hidden=!ready
+    $('#reviewUnmet').hidden=!unmet.length
+    const list=$('#reviewUnmet ul')
+    list.replaceChildren()
+    for(const {item,reason} of unmet)element(list,'li',item&&item!==reason?item+' — '+reason:item||reason)
+    accept.checked=false
+    conflicts.replaceChildren()
+    conflicts.hidden=resolve.hidden=true
+    statusText(moved&&'작업 이후 원본의 커밋이 바뀌었습니다.',
+      dirty&&'원본에 커밋하지 않은 변경이 있습니다.',
+      validation?.ok===false&&'변경 검증에 실패했습니다. 검증 결과를 확인하세요.',
+      ported&&'최신 원본에 맞췄습니다. 변경을 다시 확인하세요.')
+
+    function updateActions(){
+      const disabled=busy||stale||moved||dirty||validation?.ok===false
+      const needsAcceptance=unmet.length>0&&!accept.checked
+      apply.disabled=commit.disabled=disabled||needsAcceptance
+      publish.disabled=disabled
+      port.hidden=!moved||!ready||Boolean(job.applied)
+      port.disabled=resolve.disabled=busy
+    }
+    accept.onchange=updateActions
+    updateActions()
+
+    async function send(action,payload){
+      if(busy)return
+      busy=true
+      updateActions()
+      if(action==='port')statusText('최신 원본에 옮기고 검증 중입니다.')
+      try{
+        const ok=await post('/control',{id:job.id,action,...payload},error=>{
+          if(port.onclick!==submitPort)return
+          if(error.error==='moved')moved=true
+          if(error.error==='dirty')dirty=true
+          if(error.error==='changed'||error.committed||error.error==='unmet_verdict'||error.error==='validation_failed')stale=true
+          conflicts.replaceChildren()
+          for(const file of error.files||[])element(conflicts,'li',file)
+          conflicts.hidden=!conflicts.childElementCount
+          resolve.hidden=error.error!=='conflict'
+          statusText(error.reason||'요청을 처리하지 못했습니다.')
+        })
+        if(!ok||!review.open||port.onclick!==submitPort)return
+        if(action==='port'){
+          stale=true
+          try{await loadReview(true)}catch{statusText('변경 비교를 불러오지 못했습니다.')}
+        }else review.close()
+      }finally{
+        busy=false
+        if(port.onclick===submitPort)updateActions()
+      }
+    }
+
+    const acceptance=()=>unmet.length&&accept.checked?{acceptUnmet:true}:{}
+    apply.onclick=()=>{
+      if(confirm(uiLabel('검토한 변경을 원본 작업 폴더에 반영할까요? Git 커밋은 생성하지 않습니다.')))
+        return send('apply',{hash,...acceptance()})
+    }
+    commit.onclick=()=>{
+      if(!message.value.trim()){statusText('커밋 메시지를 확인하세요.');message.focus();return}
+      return send('commit',{hash,message:message.value,...acceptance()})
+    }
+    publish.onclick=()=>{
+      if(!message.value.trim()){statusText('커밋 메시지를 확인하세요.');message.focus();return}
+      if(needsUnverifiedConfirm&&!confirm(uiLabel('구문 검사·테스트가 실행되지 않은 미검증 변경입니다. 그래도 푸시할까요?')))return
+      if(confirm(uiLabel('원본에 반영하고 다음 브랜치로 푸시할까요?')+' origin/'+target.branch))
+        return send('publish',{hash,target,message:message.value,...(needsUnverifiedConfirm?{acceptUnverified:true}:{})})
+    }
+    resolve.onclick=async()=>{
+      if(busy)return
+      busy=true
+      updateActions()
+      try{
+        const mode=data.routingPolicy?.auto===false?selection().mode:'Auto'
+        const ok=await post('/jobs',{projectId:data.projectId,session:job.session||'기본',mode,continueFrom:job.id,resolve:true},
+          error=>statusText(error.reason||'요청을 처리하지 못했습니다.'))
+        if(ok&&port.onclick===submitPort)review.close()
+      }finally{busy=false;if(port.onclick===submitPort)updateActions()}
+    }
+    const submitPort=()=>send('port',{})
+    port.onclick=submitPort
+    if(!review.open)review.showModal()
+  }
+  try{
+    await loadReview()
+    // Unmet items have to be accepted before the button works.
+    const next=!$('#apply').disabled?$('#apply'):$('#reviewUnmet').hidden?null:$('#acceptUnmet')
+    if(focusApply&&$('#review').open&&!$('#apply').hidden)next?.focus()
+  }catch{alert(uiLabel('변경 비교를 불러오지 못했습니다.'))}
+}
+const handleResult=(action,job)=>action==='redo'?resumeJob(job):compareChanges(job,{focusApply:action==='apply'})
+
+// A council is read-only, so there is no diff to compare.
+const canCompare=(job,data)=>!data.remote&&Boolean(job.baseCommit)&&!job.chat&&!job.commit&&job.mode!=='Discuss'&&job.status!=='실행 중'&&(!job.parts||job.merged)
+// Changed files of the tasks opened in this tab, read again once the result changes.
+const changedFiles=new Map()
+const filesStamp=job=>JSON.stringify([job.status,job.finished,job.steps.length,job.baseCommit,job.applied,job.undone])
+const knownFiles=job=>{
+  if(job.changed===false)return []
+  const entry=changedFiles.get(job.id)
+  return entry?.stamp===filesStamp(job)?entry.files:undefined
+}
+async function loadFiles(job){
+  const stamp=filesStamp(job)
+  if(!context||!canCompare(job,context)||job.changed===false||changedFiles.get(job.id)?.stamp===stamp)return
+  const entry={stamp,files:undefined}
+  changedFiles.set(job.id,entry)
+  try{
+    const r=await authorized('/diff/'+job.id),answer=r.ok?await r.json():null
+    entry.files=Array.isArray(answer?.files)?answer.files:null
+  }catch{entry.files=null}
+  const box=document.getElementById('files'+job.id)
+  if(box&&changedFiles.get(job.id)===entry)fillFiles(box,entry.files)
 }
 
 function askConfirm(message){
@@ -884,7 +919,9 @@ async function resumeJob(job){
   const used=k=>(job.steps||[]).reduce((n,s)=>n+(k==='usd'?s.usage?.usd||0:(s.usage?.input||0)+(s.usage?.output||0)),0)
   const spent=job.tokens&&used('tokens')>=job.tokens||job.usd&&used('usd')>=job.usd
   if((['예산 도달','중단'].includes(job.status)||spent)&&(job.tokens||job.usd)&&!askConfirm(uiLabel('재개하면 설정한 예산을 새로 배정합니다. 계속할까요?')))return false
-  const next=askPrompt(uiLabel('같은 작업 폴더에서 이어갑니다. 추가 지시가 없으면 그대로 확인하세요.'),'')
+  const question=uiLabel('같은 작업 폴더에서 이어갑니다. 추가 지시가 없으면 그대로 확인하세요.')
+  // The desktop window has no prompt.
+  const next=globalThis.anthiasDesktop?await askText(question):askPrompt(question,'')
   if(next===null)return false
   return post('/control',{id:job.id,action:'resume',prompt:next})
 }
@@ -1300,7 +1337,9 @@ function draw(data){
     :policy+(pending?' · 관리자 승인 후 실행됩니다.':' · 요청 즉시 실행됩니다.')
   if(data.sessionExpires)$('#hint').textContent+=inEnglish()?' · Webhook session expires '+new Date(data.sessionExpires).toLocaleString('en'):' · 웹훅 인증 연결 만료 '+new Date(data.sessionExpires).toLocaleString('ko')
   const list=$('#jobs')
-  const keep=rememberOpen(list)
+  // The log of the open task stands outside its card.
+  const keep=rememberOpen($('#detailPage'))
+  $('#jobLog').replaceChildren()
   list.replaceChildren()
   if(!visible.length) element(list,'div','아직 실행한 작업이 없습니다.').className='empty'
   const byId=new Map(data.jobs.map(j=>[j.id,j]))
@@ -1308,26 +1347,35 @@ function draw(data){
     const card=element(list,'article','')
     const known=j.steps.filter(s=>s.usage)
     const priced=known.filter(s=>s.usage.usd!=null)
-    renderSummary(card,j,{tokens:known.length&&count(known.reduce((sum,s)=>sum+s.usage.input+s.usage.output,0))+' '+uiLabel('토큰')+
-      (priced.length?' · '+money(priced.reduce((sum,s)=>sum+s.usage.usd,0)):'')+(priced.length<j.steps.length?' ('+uiLabel('일부만 집계')+')':'')})
+    const top=renderTop(card,j,{remote:Boolean(data.remote),onAction:handleResult})
+    // Main actions stand at the top right together with the words that explain them.
+    const side=()=>{
+      const box=element(top,'div','')
+      box.className='detail-side'
+      return box
+    }
+    renderSummary(card,j)
     renderAssignmentMismatch(card,j,uiLabel)
     renderHold(card,j)
     renderLaneReviews(card,j)
-    renderFailureGuidance(card,j,{onAction:handleGuidanceAction})
+    renderFailureGuidance(normalizeGuidance(j)?.actions.length?side():card,j,{onAction:handleGuidanceAction})
     if(j.status==='승인 대기')element(card,'p',(j.model||'모델 자동')+' · '+(j.effort||'auto'))
     if(j.status==='승인 대기'&&!data.remote){
-      const actions=element(card,'section','')
-      actions.className='actions'
+      const approval=side()
+      const actions=element(approval,'section','')
+      actions.className='actions result-actions'
       const blockReason=slotBlockReason(data,{session:j.session||'기본',chat:Boolean(j.chat),includeQueued:false})
       const blockedNow=Boolean(blockReason)
       const lim={session:1,project:3,server:4,...(data.limits||{})}
       const approve=element(actions,'button',uiLabel('승인 및 실행'))
+      approve.className='is-primary'
       approve.disabled=blockedNow
       approve.onclick=()=>post('/decision',{id:j.id,action:'approve'})
       const reasonId=blockedNow?'approve-reason-'+j.id:''
       if(reasonId)approve.setAttribute('aria-describedby',reasonId)
       if(j.sessionApprovalUntil){
         const trust=element(actions,'button',uiLabel('실행 및 이 연결 허용'))
+        trust.className='is-secondary'
         trust.disabled=blockedNow
         if(reasonId)trust.setAttribute('aria-describedby',reasonId)
         trust.onclick=()=>{
@@ -1336,15 +1384,15 @@ function draw(data){
         }
       }
       const reject=element(actions,'button',uiLabel('거절'))
-      reject.className='light'
+      reject.className='is-quiet'
       reject.onclick=()=>post('/decision',{id:j.id,action:'reject'})
-      const guide=element(card,'p',approvalImpact())
+      const guide=element(approval,'p',approvalImpact())
       guide.className='detail-note'
       if(blockedNow){
         const reasonText=blockReason==='session'?'이 대화의 앞 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.'
           :blockReason==='project'?`프로젝트에서 ${lim.project}개 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.`
           :`전체 ${lim.server}개 작업이 실행 중이라 끝난 뒤 승인할 수 있습니다.`
-        const reason=element(card,'p',uiLabel(reasonText))
+        const reason=element(approval,'p',uiLabel(reasonText))
         reason.id=reasonId
         reason.className='detail-note detail-reason'
       }
@@ -1364,16 +1412,22 @@ function draw(data){
     renderHeld(card,j,{canRerun:canSubmit,disabled:isRerunBlocked(data,j),onRerun:rerunWithoutReserve})
     renderReaction(card,j,data.jobs,{canCorrect:canCorrectReaction(data,j),onCorrect:correctReaction})
     const verdicts=renderVerdicts(card,j)
-    if(verdicts)keep(verdicts)
+    if(verdicts)keep(verdicts,true)
+    if(canCompare(j,data))renderFiles(card,j,knownFiles(j),compareChanges)
     const tools=element(card,'section','')
     tools.className='detail-actions'
     controls(tools,j,data,running,byId)
     if(!tools.childNodes.length)tools.remove()
-    if(j.steps.length)element(card,'h2',uiLabel('진행 과정'))
+    renderTimeline(card,j)
+    const log=element(card,'div','')
+    log.className='detail-log'
+    if(known.length)element(log,'p',count(known.reduce((sum,s)=>sum+s.usage.input+s.usage.output,0))+' '+uiLabel('토큰')+
+      (priced.length?' · '+money(priced.reduce((sum,s)=>sum+s.usage.usd,0)):'')+(priced.length<j.steps.length?' ('+uiLabel('일부만 집계')+')':'')).className='detail-note'
+    if(j.steps.length)element(log,'h2',uiLabel('진행 과정'))
     let phase
     j.steps.forEach((s,i)=>{
-      if(j.mode==='Discuss'&&s.role!==phase)element(card,'h3',uiLabel(phase=s.role)).className='detail-phase'
-      const row=element(card,'details','')
+      if(j.mode==='Discuss'&&s.role!==phase)element(log,'h3',uiLabel(phase=s.role)).className='detail-phase'
+      const row=element(log,'details','')
       row.id='step'+j.date+'-'+i
       row.className='detail-step'
       keep(row,s.status==='실행 중')
@@ -1389,9 +1443,9 @@ function draw(data){
       if(!s.handoff&&!s.text&&!s.usage&&!s.events?.length) row.className+=' noText'
       renderStageText(row,s,s===final)
       if(s.events?.length){
-        const log=element(row,'section','')
-        log.className='detail-events'
-        for(const item of s.events)element(log,'p',new Date(item.at).toLocaleTimeString(inEnglish()?'en':'ko')+' · '+uiLabel(item.message))
+        const events=element(row,'section','')
+        events.className='detail-events'
+        for(const item of s.events)element(events,'p',new Date(item.at).toLocaleTimeString(inEnglish()?'en':'ko')+' · '+uiLabel(item.message))
       }
       // No AI was called for what the user said, so there is nothing to count or rate.
       if(user)return
@@ -1403,7 +1457,7 @@ function draw(data){
       }else if(s.status==='완료')element(row,'p','토큰 및 비용 정보 없음').className='detail-note'
       if(!data.remote&&s.status==='완료'&&s.role!=='계획'&&j.status!=='실행 중')rate(row,j,s,i)
     })
-    technical(card,j,keep)
+    technical(log,j,keep)
   }
 }
 function technical(card,j,keep){
@@ -1740,7 +1794,7 @@ async function refreshState(){
       for(const mount of [mountConductor,mountAttachments,mountNotifications,mountDevUI]){
         try{mount(data)}catch(error){console.error(error)}
       }
-      try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction,startTalk,controlTalk,extendTalk)}catch(error){console.error(error)}
+      try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction,startTalk,controlTalk,extendTalk,{act:handleResult,opened:loadFiles})}catch(error){console.error(error)}
       mountManagement(data,headers,refresh,post,selectView)
       mountStation(data,post,refresh)
       mountHub(data,refresh)

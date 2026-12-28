@@ -689,6 +689,34 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 .session-memory-actions{display:flex;gap:8px;flex-wrap:wrap}
 .session-memory-status{margin:0;font-size:12px;color:var(--quiet)}
 
+/* Result card: where the task stands, what was checked and one main action. */
+.author .people{color:var(--quiet);font-weight:400;overflow-wrap:anywhere}
+.author .phase+.people::before{content:"· "}
+.author .phase{margin-right:5px}
+.result-card{padding:18px 20px;border:1px solid var(--line);border-radius:20px;background:var(--paper)}
+.result-steps{list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 0 0;padding:0;font-size:13px;color:var(--quiet)}
+.result-steps li{display:flex;align-items:center;gap:7px}
+.step-mark{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:var(--pill);color:var(--ink);font-size:12px;font-weight:700}
+.result-steps .is-done .step-mark{background:var(--ok-bg);color:var(--ok-text)}
+.result-steps .is-current{color:var(--brand);font-weight:700}
+.result-steps .is-current .step-mark{background:var(--bubble);color:#fff}
+.result-title{margin:14px 0 4px;font-size:20px;line-height:1.35;letter-spacing:-.4px;color:var(--ink);word-break:keep-all}
+.result-checks{list-style:none;display:grid;gap:8px;margin:14px 0 0;padding:12px 14px;border-radius:14px;background:var(--mist)}
+.result-checks li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px;font-size:14px;line-height:1.55;color:var(--ink);overflow-wrap:anywhere}
+.check-icon{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;font-size:13px;font-weight:700;line-height:1;background:var(--warn-bg);color:var(--warn-text)}
+.is-ok>.check-icon,.check-icon.is-충족{background:var(--ok-bg);color:var(--ok-text)}
+.is-fix>.check-icon,.check-icon.is-미충족{background:var(--bad-bg);color:var(--bad-text)}
+.result-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#surface .result-actions button{min-width:44px;min-height:44px;padding:10px 18px;border:1px solid transparent;border-radius:12px;box-shadow:none;font-size:15px;font-weight:600}
+#surface .result-actions .is-primary{background:var(--bubble);color:#fff}
+#surface .result-actions .is-secondary{background:var(--pill);color:var(--brand)}
+#surface .result-actions .is-quiet{background:transparent;border-color:var(--line);color:var(--ink)}
+#surface .result-actions button:disabled{opacity:.5;cursor:not-allowed}
+#surface .result-actions button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#messages .result-actions .openDetails{margin-left:0}
+#messages .result-card .guidance-action:first-child{background:var(--bubble);color:#fff;border-color:transparent}
+#messages .result-card .guidance-action{min-height:44px}
+
 /* Task detail: conclusion, then evidence, then technical data */
 .verdict{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.6;white-space:nowrap;background:var(--pill);color:var(--ink)}
 .verdict.is-충족,.verdict.is-해결{background:var(--ok-bg);color:var(--ok-text)}
@@ -696,10 +724,10 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 .verdict.is-결정{background:var(--pill);color:var(--brand)}
 #surface #jobs article{font-size:15px;line-height:1.6}
 #jobs article>:first-child{margin-top:0}
-#jobs h2{font-size:13px;font-weight:600;letter-spacing:0;color:var(--quiet);margin:22px 0 6px}
-#jobs .detail-phase{font-size:13px;font-weight:600;letter-spacing:0;color:var(--ink);margin:14px 0 2px}
-#jobs small{font-size:13px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--quiet)}
-#jobs p,#jobs summary{font-size:14px;color:var(--quiet)}
+:is(#jobs,#jobLog) h2{font-size:13px;font-weight:600;letter-spacing:0;color:var(--quiet);margin:22px 0 6px}
+:is(#jobs,#jobLog) .detail-phase{font-size:13px;font-weight:600;letter-spacing:0;color:var(--ink);margin:14px 0 2px}
+:is(#jobs,#jobLog) small{font-size:13px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--quiet)}
+:is(#jobs,#jobLog) p,:is(#jobs,#jobLog) summary{font-size:14px;color:var(--quiet)}
 #jobs .detail-head{display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:4px 12px;font-size:13px;color:var(--quiet);font-variant-numeric:tabular-nums}
 #jobs .detail-status{padding:2px 10px;border-radius:999px;background:var(--pill);color:var(--ink)}
 #jobs .detail-status.is-ok{background:var(--ok-bg);color:var(--ok-text)}
@@ -719,39 +747,69 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #jobs .detail-prompt.is-clamped{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 #jobs .detail-answer .prose.is-clamped{max-height:320px;overflow:hidden}
 #jobs .detail-answer .prose.is-clamped.is-cut{-webkit-mask-image:linear-gradient(#000 75%,transparent);mask-image:linear-gradient(#000 75%,transparent)}
-#jobs .prose,#jobs .prose>div{display:block}
-#jobs .prose{font-size:15px;line-height:1.65}
-#jobs .prose :is(p,li){font-size:inherit;color:var(--ink)}
-#jobs .prose :is(h1,h2,h3,h4,h5,h6){font-size:16px;color:var(--ink);margin:16px 0 6px}
-#jobs .prose>:first-child{margin-top:0}
-#jobs .prose strong{display:inline;margin:0}
-#jobs .prose code{display:inline;font:.9em ui-monospace,monospace;background:var(--mist);color:inherit;border-radius:5px;padding:2px 4px}
-#jobs .prose pre,#jobs .prose pre code{display:block;background:none;color:inherit;padding:0;margin:0;white-space:pre;overflow:auto}
+:is(#jobs,#jobLog) .prose,:is(#jobs,#jobLog) .prose>div{display:block}
+:is(#jobs,#jobLog) .prose{font-size:15px;line-height:1.65}
+:is(#jobs,#jobLog) .prose :is(p,li){font-size:inherit;color:var(--ink)}
+:is(#jobs,#jobLog) .prose :is(h1,h2,h3,h4,h5,h6){font-size:16px;color:var(--ink);margin:16px 0 6px}
+:is(#jobs,#jobLog) .prose>:first-child{margin-top:0}
+:is(#jobs,#jobLog) .prose strong{display:inline;margin:0}
+:is(#jobs,#jobLog) .prose code{display:inline;font:.9em ui-monospace,monospace;background:var(--mist);color:inherit;border-radius:5px;padding:2px 4px}
+:is(#jobs,#jobLog) .prose pre,:is(#jobs,#jobLog) .prose pre code{display:block;background:none;color:inherit;padding:0;margin:0;white-space:pre;overflow:auto}
 #jobs .detail-more{border:0;background:none;color:var(--brand);padding:6px 0;font-size:14px;min-height:32px}
 #jobs .detail-actions{margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 #jobs .detail-actions>p,#jobs .detail-actions>code{flex-basis:100%;margin:0 0 4px}
 #jobs .detail-actions .actions{display:contents}
 #jobs .detail-actions button{margin:0;min-height:40px;font-size:14px;padding:8px 14px}
-#jobs .detail-step{border-top:1px solid var(--line)}
-#jobs .detail-step>summary{padding:10px 0;color:var(--ink)}
-#jobs .detail-step>summary>span:not(.badge){min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
-#jobs .detail-step b{font-size:15px;letter-spacing:0;font-weight:600}
-#jobs .detail-step i{font-style:normal;font-size:12px;font-weight:600;color:var(--brand)}
-#jobs .detail-step em{flex:none;font-weight:400;color:var(--quiet);white-space:nowrap}
-#jobs .detail-step em.is-bad{color:var(--bad-text)}
-#jobs .detail-step[open]{padding-bottom:12px}
-#jobs .detail-note,#jobs .detail-events p{font-size:13px;margin:8px 0;color:var(--quiet)}
+:is(#jobs,#jobLog) .detail-step{border-top:1px solid var(--line)}
+:is(#jobs,#jobLog) .detail-step>summary{padding:10px 0;color:var(--ink)}
+:is(#jobs,#jobLog) .detail-step>summary>span:not(.badge){min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
+:is(#jobs,#jobLog) .detail-step b{font-size:15px;letter-spacing:0;font-weight:600}
+:is(#jobs,#jobLog) .detail-step i{font-style:normal;font-size:12px;font-weight:600;color:var(--brand)}
+:is(#jobs,#jobLog) .detail-step em{flex:none;font-weight:400;color:var(--quiet);white-space:nowrap}
+:is(#jobs,#jobLog) .detail-step em.is-bad{color:var(--bad-text)}
+:is(#jobs,#jobLog) .detail-step[open]{padding-bottom:12px}
+:is(#jobs,#jobLog) .detail-note,:is(#jobs,#jobLog) .detail-events p{font-size:13px;margin:8px 0;color:var(--quiet)}
 #jobs .detail-context{overflow-wrap:anywhere;word-break:keep-all}
-#jobs .detail-raw pre{white-space:pre-wrap;font-size:13px}
+:is(#jobs,#jobLog) .detail-raw pre{white-space:pre-wrap;font-size:13px}
 #jobs .detail-verdicts{margin-top:16px}
 #jobs .detail-lanes{margin-top:16px}
 #jobs .detail-lanes ul{list-style:none;padding:0;margin:8px 0 0}
 #jobs .detail-lanes li{padding:8px 0;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
 #jobs .detail-verdicts>summary .verdict{margin-left:8px}
 #jobs .detail-verdicts ul{list-style:none;padding:0;margin:8px 0 0}
-#jobs .detail-verdicts li{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
-#jobs .detail-tech{border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
-#jobs .detail-tech p{font-size:13px;margin:6px 0}
+#jobs .detail-verdicts li{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+:is(#jobs,#jobLog) .detail-tech{border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+:is(#jobs,#jobLog) .detail-tech p{font-size:13px;margin:6px 0}
+#jobs .detail-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px 20px;margin-bottom:16px}
+#jobs .detail-words{flex:1 1 280px;min-width:0}
+/* A plain block in a card would otherwise lay its children out in a row. */
+#jobs :is(.detail-words,.detail-file-list,.detail-verdicts li>div){display:block}
+#jobs .detail-verdicts li>div{min-width:0}
+#jobs .detail-title{margin:0;font-size:26px;line-height:1.3;letter-spacing:-.7px;overflow-wrap:anywhere;word-break:keep-all}
+#jobs .detail-plain{margin:6px 0 0;font-size:16px;color:var(--ink)}
+#jobs .detail-top .result-actions{flex:0 1 auto;justify-content:flex-end;margin-top:0}
+#jobs .detail-side{display:block;flex:0 1 420px;min-width:0}
+#jobs .detail-side .detail-note{margin:8px 0 0}
+#jobs .detail-side .failure-guidance{margin-top:0}
+#jobs .detail-side .guidance-action{min-width:44px;min-height:44px}
+#jobs .detail-side .guidance-action:first-child{background:var(--bubble);color:#fff;border-color:transparent}
+#jobs .verdict-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0}
+#jobs .verdict-head b{font-size:14px;letter-spacing:0;color:var(--ink)}
+#jobs .verdict-text{margin:3px 0 0;color:var(--ink);overflow-wrap:anywhere}
+#jobs .detail-files-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;margin-top:18px}
+#jobs .detail-files-head h2{margin:0}
+#jobs .detail-files-head button{min-width:44px;min-height:44px;padding:8px 14px;font-size:14px}
+#jobs .detail-files ul,#jobs .detail-timeline ol{list-style:none;margin:6px 0 0;padding:0}
+#jobs .detail-files li,#jobs .detail-timeline li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px;color:var(--ink)}
+#jobs .detail-files li>span{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+#jobs .detail-files small{display:flex;gap:8px;font-variant-numeric:tabular-nums}
+#jobs .detail-files .is-added{color:var(--ok-text)}
+#jobs .detail-files .is-deleted{color:var(--bad-text)}
+#jobs .detail-timeline li::before{content:"";flex:none;align-self:center;width:9px;height:9px;border-radius:50%;background:var(--line)}
+#jobs .detail-timeline .is-done::before{background:var(--ok-text)}
+#jobs .detail-timeline .is-current::before{background:var(--brand)}
+#jobs .detail-timeline b{font-size:14px;letter-spacing:0}
+#jobs .timeline-state{margin-left:auto;color:var(--quiet);font-variant-numeric:tabular-nums}
 #jobTrace{margin-top:14px}
 #jobTrace>summary{padding:8px 4px;font-size:14px;color:var(--quiet)}
 /* The card above already shows these */

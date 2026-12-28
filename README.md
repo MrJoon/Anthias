@@ -61,7 +61,7 @@ Add a Git repository under **Projects → Add existing folder**, then try:
 
 > Find how to run and test this project, then add a "Quick start" section to README.md. Do not change other files.
 
-Read the change under **Compare changes** below the answer and choose **Apply** to write it to your files.
+Choose **Apply** below the answer, read the change in the window that opens, and choose **Apply** there to write it to your files.
 
 ### For developers and automation
 

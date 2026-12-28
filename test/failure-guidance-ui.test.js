@@ -176,7 +176,7 @@ test('상태별(실패·중단·시간 종료·예산 도달·한도 도달) 표
   assert.equal(exchanges[1].querySelector('.failure-guidance'),null)
   assert.equal(cards[5].querySelector('.detail-alert p').textContent,'기존 메모')
   assert.equal(exchanges[1].querySelector('.prose').textContent,'기존 메모')
-  assert(Array.from(cards[5].querySelectorAll('.detail-actions button')).some(b=>b.textContent==='이어서 작업'))
+  assert(Array.from(cards[5].querySelectorAll('.detail-top button')).some(b=>b.textContent==='이어서 작업'))
 
   // Completed job has no failure guidance.
   assert.equal(cards[6].querySelector('.failure-guidance'),null)

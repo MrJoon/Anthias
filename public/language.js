@@ -89,6 +89,44 @@ Object.assign(en,{
   'AI가 작업 중':'AI at work',
   'AI들이 의논 중':'AIs are talking it over',
   '고칠 곳이 남았어요':'Still needs fixing',
+  '‹ 대화로 돌아가기':'‹ Back to the chat',
+  '자세한 실행 기록과 로그':'Detailed run record and logs',
+  '다 고쳤어요. 확인하고 반영해 주세요':'All done. Check it and apply',
+  '다 고쳤어요. 반영은 서버 PC나 소유자 기기에서 할 수 있어요':'All done. Apply it on the host computer or an owner device',
+  '다른 AI의 검토가 더 필요해요. 직접 확인해 주세요':'Another AI still needs to review this. Check it yourself',
+  '원본에 반영했어요':'Applied to your files',
+  '반영을 되돌렸어요':'The change was undone',
+  '반영하기':'Apply',
+  '무엇이 바뀌었나요?':'What changed?',
+  '다시 고쳐 줘':'Fix it again',
+  '작업한 AI':'Worked on by',
+  '검토한 AI':'Reviewed by',
+  '진행 단계':'Progress',
+  'AI 작업·검토':'AI work and review',
+  '내가 확인':'Your check',
+  '내 확인':'Your check',
+  '확인한 내용':'What was checked',
+  '테스트 모두 통과':'All tests passed',
+  '실행된 테스트가 없어요':'No tests were run',
+  '자동 테스트를 하지 않았어요':'Automatic tests were not run',
+  '만든 AI가 스스로 검토했고 다른 AI는 검토하지 않았어요':'The AI that did the work reviewed it. No other AI did',
+  '다른 AI가 검토하지 않았어요':'No other AI reviewed this',
+  '나눈 작업만 검토했고 합친 결과는 검토하지 않았어요':'Only the split parts were reviewed, not the merged result',
+  '검토 답변에서 판정을 찾지 못했어요':'The review gave no clear verdict',
+  '문제없음':'No problem',
+  '고칠 곳':'Needs a fix',
+  '직접 확인 필요':'Check it yourself',
+  '다른 AI의 검토':'Review by another AI',
+  '바뀐 파일':'Changed files',
+  '바뀐 파일을 확인하고 있습니다…':'Reading the changed files…',
+  '바뀐 파일을 불러오지 못했습니다.':'Could not read the changed files.',
+  '진행 기록':'Timeline',
+  '자동 테스트':'Automatic tests',
+  '실행하지 않음':'Not run',
+  '통과':'Passed',
+  '반영함':'Applied',
+  '되돌림':'Undone',
+  '기다리는 중':'Waiting for you',
   '확인할 차례예요':'Your turn to check',
   '시작을 승인해 주세요':'Approve to start',
   '승인을 기다리고 있어요':'Waiting for approval',
@@ -173,7 +211,7 @@ Object.assign(en,{
   '2회 이상은 종료 시각과 작업 예산이 필요합니다. 한 회차에 여러 호출이 포함될 수 있습니다. 한도 확인이 안 되면 보존 설정이 있는 작업을 멈춥니다. 자동 푸시·배포는 하지 않습니다.':'Multiple rounds require an end time and budget. Reserved jobs pause if quota cannot be read. Never auto-pushes.',
   'PC에 지정된 폴더 안에 새 Git 프로젝트를 만듭니다. 전환은 PC에서 승인합니다.':'Creates a new Git repository in the host folder. Switching requires host approval.'
 })
-group('작업 폴더 화면 검토|최종 답변|합의 결과|검토 판정|충족|미충족|미확인|기술 정보|진행 과정|원문 보기|답변은 위에 표시했습니다.|이어서 작업으로 보완을 요청한 뒤 다시 검토하세요.|최종|실행 흐름과 로그|의견|반박·보완|합의|수정|재검토|일부만 집계|요청|원격','Check workspace screen|Final answer|Consensus|Review verdicts|Met|Unmet|Unverified|Technical details|Progress|View source|The answer is shown above.|Use Continue task to request a fix, then review again.|Final|Run flow and logs|Opinion|Rebuttal|Consensus|Fix|Re-review|partial|Request|Remote')
+group('작업 폴더 화면 검토|최종 답변|합의 결과|검토 판정|충족|미충족|미확인|기술 정보|진행 과정|원문 보기|답변은 위에 표시했습니다.|고쳐 달라고 요청한 뒤 다시 검토하세요.|최종|실행 흐름과 로그|의견|반박·보완|합의|수정|재검토|일부만 집계|요청|원격','Check workspace screen|Final answer|Consensus|Review verdicts|Met|Unmet|Unverified|Technical details|Progress|View source|The answer is shown above.|Ask for a fix, then review again.|Final|Run flow and logs|Opinion|Rebuttal|Consensus|Fix|Re-review|partial|Request|Remote')
 export const english=()=>globalThis.document?.documentElement?.lang==='en'
 export const label=text=>english()?translate(text):text
 group('디자인 작업|기존 디자인 유지 · 직접 요청|필요한 경우 시안 제안|개발 전 시안 먼저 제안|시안 생성 개수|시안 선택 후 개발 시작|웹훅 즉시 실행 세션 모두에 현재 프로젝트의 시안 조회·생성·교체 허용|로컬 시안 지우기','Design workflow|Keep existing design · manual|Suggest designs when relevant|Offer a design before development|Number of proposals|Start development on selection|Allow all direct webhook sessions to view, create and replace this project’s designs|Clear local designs')
@@ -690,6 +728,9 @@ export function translate(value){
   if((m=/^(.+)[은는] 보존 한도\((\d+(?:\.\d+)?)%, 지금 기준 (\d+(?:\.\d+)?)%, 남은 (\d+(?:\.\d+)?)%\)로 이번 작업에서 빠졌습니다\.$/.exec(value)))return `${m[1]} was skipped for this task due to its quota reserve (${m[2]}%, now ${m[3]}%, ${m[4]}% left).`
   if((m=/^자동 전환 불가 · 보존 한도 적용 중 \((.+)\)$/.exec(value)))return 'Auto failover unavailable · Quota reserve active ('+m[1].replaceAll('지금 기준 ','now ')+')'
   if((m=/^고칠 곳이 (\d+)개 남았어요$/.exec(value)))return m[1]==='1'?'1 thing left to fix':m[1]+' things left to fix'
+  if((m=/^테스트 (\d+)개 모두 통과$/.exec(value)))return m[1]==='1'?'The 1 test passed':'All '+m[1]+' tests passed'
+  if((m=/^다른 AI (\d+)개가 검토해서 문제없음$/.exec(value)))return m[1]==='1'?'Another AI reviewed it and found no problem':m[1]+' other AIs reviewed it and found no problem'
+  if((m=/^바뀐 파일 (\d+)개$/.exec(value)))return m[1]==='1'?'1 changed file':m[1]+' changed files'
   if((m=/^승인 대기 (\d+)건$/.exec(value)))return m[1]+' awaiting approval'
   if((m=/^(\d+)분 (\d+)초 경과$/.exec(value)))return m[1]+'m '+m[2]+'s elapsed'
   if((m=/^최근 작업 · (\d+)분 (\d+)초$/.exec(value)))return 'Last run · '+m[1]+'m '+m[2]+'s'
@@ -827,7 +868,7 @@ export function mountLanguage(){
   document.documentElement.lang='en'
   document.title='Anthias · Workspace'
   const controls='#fresh>span,#destinations span,#modeChips span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage,#firstRunGuide p,#firstRunGuide span,#firstRunGuide strong,#talkStart span'
-  const skip='[translate=no],[data-language],.quota-tasks,#messages .question,#messages .prose,#messages .usageItem,#threads,#threadList,#jobs,#timeline,#intro,pre,code,textarea,.prose,#repo,#quickRepo'
+  const skip='[translate=no],[data-language],.quota-tasks,#messages .question,#messages .prose,#messages .usageItem,#threads,#threadList,#jobs,#jobLog,#timeline,#intro,pre,code,textarea,.prose,#repo,#quickRepo'
   function convert(node){
     if(node.nodeType===3){
       if(!node.parentElement?.matches(controls)||node.parentElement.closest(skip))return

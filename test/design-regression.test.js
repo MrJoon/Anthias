@@ -107,7 +107,7 @@ for(const {count,lang,title} of cases)test('요청을 보내면 진행 상태와
   shown(el('#messages .openDetails'),'상세 버튼')
   el('#messages .openDetails').click()
   assert.equal(shown(el('#jobs .detail-status'),'상세 상태'),running)
-  const steps=all('#jobs .detail-step')
+  const steps=all('#detailPage .detail-step')
   assert.equal(steps.length,count)
   steps.forEach((step,i)=>{
     assert(shown(step.querySelector('b'),'단계 담당').includes(names[i]))

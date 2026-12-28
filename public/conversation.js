@@ -4,7 +4,7 @@ import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
 import {english,label as tr,translate} from './language.js'
 import {renderReply} from './prose.js'
-import {canSubmitJobs,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,renderFailureGuidance,renderHeld,renderTalk,requestedFrom,talkRefusal,unverifiedReason} from './detail.js'
+import {canSubmitJobs,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,peopleLine,renderActions,renderChecks,renderFailureGuidance,renderHeld,renderTalk,renderTracker,requestedFrom,resultActions,resultView,talkRefusal,unverifiedReason} from './detail.js'
 import {mountGraph} from './studio.js'
 import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText,isQueuedForRestart,exhaustedAgents,limitRefusal} from './conductor.js'
 const $=q=>document.querySelector(q)
@@ -36,7 +36,7 @@ export function usageLine(job){
   }).join('  /  ')
 }
 const labels={chat:'대화',dash:'현황',tools:'프로젝트',prefs:'설정',detail:'실행 상세'}
-let selectView,onRerunHeld,onGuidanceAction,onStartTalk,onTalkControl,onExtendTalk
+let selectView,onRerunHeld,onGuidanceAction,onStartTalk,onTalkControl,onExtendTalk,onResult
 let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false
 const session=j=>j.session||'기본'
 // What a state means in everyday words, shown next to its name. States left out already read plainly.
@@ -878,9 +878,15 @@ function timeline(rows){
     }
     const reply=add(pair,'div','reply')
     const head=add(reply,'div','author')
-    const status=statusLabel(j)
-    head.hidden=status==='완료'
-    if(!head.hidden)add(head,'span','phase',tr(status))
+    const status=statusLabel(j),people=peopleLine(j),view=resultView(j,Boolean(data.remote))
+    if(status!=='완료')add(head,'span','phase',tr(status))
+    if(people&&j.status!=='실행 중')add(head,'span','people',people)
+    head.hidden=!head.childElementCount
+    if(view){
+      reply.classList.add('result-card','is-'+view.kind)
+      renderTracker(reply,view)
+      add(reply,'h3','result-title',tr(view.title))
+    }
     const last=finalStep(j)
     const guidance=normalizeGuidance(j)
     const running=j.steps.filter(s=>s.status==='실행 중').map(s=>s.role?s.name+' · '+tr(s.role):s.name)
@@ -913,13 +919,16 @@ function timeline(rows){
         const note=typeof j.note==='string'?j.note.trim():''
         if(note&&note!==guidance.reason)renderReply(body,tr(note))
         else body.hidden=true
-      }else renderReply(body,j.note||tr(j.status))
+      }else if(view?.kind==='approval'&&!j.note)body.hidden=true
+      else renderReply(body,j.note||tr(j.status))
     }
     if(!talk&&j.status==='검토 필요'&&j.note&&last?.text)add(reply,'p','footnote',tr(j.note))
     const transfer=j.steps.findLast(s=>s.handoff)
     if(transfer)add(reply,'p','footnote',transfer.handoff.from+' · '+tr(transfer.handoff.reason)+' → '+transfer.name)
     renderHeld(reply,j,{canRerun,disabled:isRerunBlocked(data,j),onRerun:onRerunHeld})
+    if(view)renderChecks(reply,j)
     renderFailureGuidance(reply,j,{onAction:onGuidanceAction})
+    if(view)renderActions(reply,resultActions(j,Boolean(data.remote)),j,onResult?.act)
     const meta=add(reply,'div','footnote')
     const from=requestedFrom(j)
     if(from)add(meta,'span','sourceBadge',from)
@@ -940,7 +949,9 @@ function timeline(rows){
         }finally{cancel.disabled=false}
       }
     }
-    const button=add(meta,'button','light openDetails',tr(j.status==='승인 대기'?(data.remote?'승인 대기':'승인 검토'):'상세'))
+    // Approving happens on the task page, which shows what will run.
+    const approve=view?.kind==='approval'&&!data.remote
+    const button=add(approve?reply.insertBefore(add(reply,'div','result-actions'),meta):meta,'button',approve?'openDetails is-primary':'light openDetails',tr(j.status==='승인 대기'?(data.remote?'승인 대기':'승인 검토'):'상세'))
     button.onclick=()=>show('detail',j.id)
     if(!running.length&&last?.text&&(!talk||j.status!=='실행 중'&&last.status==='완료')&&navigator.clipboard?.writeText){
       const copy=add(meta,'button','light copyReply',tr('복사'))
@@ -1047,12 +1058,20 @@ function paint(){
     if(selected){
       // Follow a running task, then leave the choice to the user until the state changes.
       const trace=$('#jobTrace'),live=selected.id+':'+(selected.status==='실행 중')
-      if(trace.dataset.live!==live){trace.dataset.live=live;trace.open=selected.status==='실행 중'}
+      if(trace.dataset.live!==live){trace.dataset.live=live;trace.open=selected.status==='실행 중'||['Talk','Discuss'].includes(selected.mode)}
       const i=data.jobs.indexOf(selected)
       Array.from($('#jobs').children).forEach((card,k)=>card.hidden=i!==k)
       const card=$('#jobs').children[i]
-      if(card&&selected.quotaUsed&&Object.keys(selected.quotaUsed).length&&!card.querySelector('.quota-note'))
-        add(card.querySelector('.detail-tech')||card,'p','quota-note','%는 실행 전후 5시간 잔여율 차이입니다. 같은 계정의 다른 활동도 포함될 수 있습니다.')
+      // Steps, tokens and logs of the open task sit behind one disclosure together with the graph.
+      const log=card?.querySelector('.detail-log'),before=$('#jobLog').firstElementChild
+      if(log){
+        if(before)before.home.append(before)
+        log.home=card
+        $('#jobLog').append(log)
+      }
+      if(screen==='detail')onResult?.opened(selected)
+      if(card&&selected.quotaUsed&&Object.keys(selected.quotaUsed).length&&!$('#jobLog .quota-note'))
+        add($('#jobLog .detail-tech')||card,'p','quota-note','%는 실행 전후 5시간 잔여율 차이입니다. 같은 계정의 다른 활동도 포함될 수 있습니다.')
     }
   }
   updateMode()
@@ -1831,13 +1850,14 @@ export function renderFirstRunGuide(root,state){
   return true
 }
 
-export function mountConversation(state,changeView,rerun,guidanceAction,startTalk,talkControl,extendTalk){
+export function mountConversation(state,changeView,rerun,guidanceAction,startTalk,talkControl,extendTalk,result){
   selectView=changeView??selectView
   onRerunHeld=rerun??onRerunHeld
   onGuidanceAction=guidanceAction??onGuidanceAction
   onStartTalk=startTalk??onStartTalk
   onTalkControl=talkControl??onTalkControl
   onExtendTalk=extendTalk??onExtendTalk
+  onResult=result??onResult
   const switched=data?.projectId!==state.projectId||!$('#messages').children.length
   data=state
   $("#dock").classList.toggle("remote",state.remote)

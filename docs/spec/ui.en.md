@@ -6,7 +6,7 @@
 
 Let a first-time user see how far a task has come and what they need to check. Every screen uses the same colors and reads equally well in light and dark mode.
 
-The interface changes in five phases. The code currently has phase 1 (color) and phase 2 (navigation, conversation list, mode chips and first run).
+The interface changes in five phases. The code currently has phase 1 (color), phase 2 (navigation, conversation list, mode chips and first run) and phase 3 (result card and task page).
 
 ## Current behavior
 
@@ -77,9 +77,43 @@ A few helper names sit in the same place: `--mist` for light gray areas, `--on-b
 - The welcome window does not open by itself while the cards are showing.
 - The note that applying or undoing a result trains routing is under the cards.
 
+### Result card
+
+The answer of a finished development task, and of a task awaiting approval, is shown as a card: step tracker, title, the AI's answer, checklist, buttons. `resultView` decides the state and `resultActions` the buttons.
+
+| State | Title | Primary button | Others |
+|---|---|---|---|
+| Done with changes | **All done. Check it and apply** | Apply | What changed?, Fix it again |
+| Needs fixes | **N things left to fix** | Fix it again | Apply, What changed? |
+| Needs review (risky task) | **Another AI still needs to review this. Check it yourself** | Apply | Same as Done |
+| Failed, stopped, limit reached, merge on hold and similar | **Could not finish** | The buttons under What you can do; Continue task when there is no guidance | What changed? if files changed |
+| Awaiting approval | **Approve to start** | Review request (goes to the approve button in details) | None |
+| Applied / undone | **Applied to your files** / **The change was undone** | None | What changed?; after an undo also Fix it again |
+
+- A card has at most one primary button.
+- **Apply** and **What changed?** open the existing comparison window (`#review`). Applying, its confirmation and the checkbox for **Unmet** items stay in that window.
+- **Fix it again** does the same as the existing **Continue task**.
+- On remote devices the buttons are hidden and the title says where the change can be applied.
+- The names of the AIs that did the work and reviewed it stay above the answer after the task ends, together with the existing status name.
+- Tasks without changes, chats, Talks, Multi-LLM Discuss and results included in a later task have no card.
+
+The checklist (`resultChecks`) states only what is on record.
+
+- **All N tests passed** is used only when the server really ran the tests and they passed. N is read from the summary line of the test output. If it cannot be read as one value, or there is no output (remote), the line is **All tests passed**; for zero it is **No tests were run**.
+- **Another AI reviewed it and found no problem** (or **N other AIs …**) is used only when every verdict is **Met** and an AI that did not do the work reviewed it after the last edit.
+- Missing tests or a missing review by another AI are listed as items for the owner to check (?). Each **Unmet** item has a ! and each unconfirmed (**미확인**) item a ?.
+
+### Task page
+
+- `#goBack` (**‹ Back to the chat**), the title and a one-line summary come first, with the main buttons at the top right. The approve buttons stand there with what approving changes, and the next steps of a failed task stand there with the reason. Without next steps, such as on remote devices, only the reason appears, in the page body. On narrow screens this moves below the title.
+- **Review by another AI** puts plain words and a mark next to each verdict: **Met** is No problem ✓, **Unmet** is Needs a fix ! and **미확인** (Unverified) is Check it yourself ?. The verdicts come from the latest review of the whole result, so that reviewer is named. If the AI that did the work reviewed it, the title is **Review verdicts**.
+- **N changed files** is read from `/diff/<task ID>` when the page opens. Remote devices do not have it.
+- **Timeline** lists the work, automatic tests, review and the owner's check with their durations. The start time of the tests is not recorded, so they stand after the last edit. The owner's check runs from the end of the task to applying it.
+- Step logs, tokens, technical information and the execution graph are inside `#jobTrace` (**Detailed run record and logs**). It is open for running tasks, Talks and Multi-LLM Discuss. The log of the open task is moved from its card in `#jobs` to `#jobLog`.
+
 ## Agreed decisions and reasons
 
-The source for every row is the request that created this page (2026-12-29), written by the user. Phases 3 to 5 are not built yet. The user set the scope and wording of phase 2 in the phase 2 request (2026-12-29).
+The source for every row is the request that created this page (2026-12-29), written by the user. Phases 4 and 5 are not built yet. The user set the scope and wording of phases 2 and 3 in the request for each phase (2026-12-29).
 
 | Date | Decision | Reason | Phase |
 |---|---|---|---|
@@ -89,6 +123,9 @@ The source for every row is the request that created this page (2026-12-29), wri
 | 2026-12-29 | Show each conversation's status in plain words in the list | No reason on record | 2 |
 | 2026-12-29 | Show progress as **요청 → AI 작업·검토 → 내가 확인** (request → AI work and review → my check) | No reason on record | 3 |
 | 2026-12-29 | Show the result in one card | No reason on record | 3 |
+| 2026-12-29 | One primary button per card; while something is left to fix it is **다시 고쳐 줘** (Fix it again). Applying keeps the existing comparison and confirmation | No reason on record | 3 |
+| 2026-12-29 | Say that tests passed only when they really ran and passed | No reason on record | 3 |
+| 2026-12-29 | Keep logs, tokens and the execution graph in a folded area of the task page | No reason on record | 3 |
 | 2026-12-29 | Put plain wording next to the existing status names **미검증** (Unverified) and **보완 필요** (Needs fixes) | No reason on record | 2 (list), 3 |
 | 2026-12-29 | Choose the mode with the chips **만들기·고치기** (Build or fix), **물어보기** (Ask) and **여럿이 의논하기** (Talk it over) | No reason on record | 2 |
 | 2026-12-29 | Guide the first run with three cards and add no second guide | No reason on record | 2 |
@@ -97,13 +134,13 @@ The source for every row is the request that created this page (2026-12-29), wri
 
 ### The five phases
 
-The user set the scope of phases 1 and 2. The order and grouping of phases 3–5 are a **proposal** that divides up the decisions above. Confirm each phase with the user before starting it.
+The user set the scope of phases 1 to 3. The order and grouping of phases 4 and 5 are a **proposal** that divides up the decisions above. Confirm each phase with the user before starting it.
 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Shared colors, with no change to layout, markup or JS behavior | Built |
 | 2 | Top tabs, phone bottom tabs, conversation list, mode chips, first-run cards | Built |
-| 3 | Step tracker and result card | Planned |
+| 3 | Step tracker, result card, task page | Built |
 | 4 | The rest of the message area (the mode chips were built in phase 2) | Planned |
 | 5 | Usage chart and quota cards | Planned |
 
@@ -119,7 +156,9 @@ The user set the scope of phases 1 and 2. The order and grouping of phases 3–5
 ## Related code
 
 - [index.html](../../public/index.html) — markup of the tabs, list and chips
-- [conversation.js](../../public/conversation.js) — `threadState`, `paintChips`, `chooseAsk`, `renderFirstRunGuide`
+- [conversation.js](../../public/conversation.js) — `threadState`, `paintChips`, `chooseAsk`, `renderFirstRunGuide`, layout of the result card
+- [detail.js](../../public/detail.js) — `resultView`, `resultActions`, `resultChecks`, `renderTop`, `renderVerdicts`, `renderFiles`, `renderTimeline`
+- [app.js](../../public/app.js) — `compareChanges`, `resumeJob`, `loadFiles`
 - [language.js](../../public/language.js) — English wording
 - [conversation.css](../../public/conversation.css) — shared colors and the workspace
 - [style.css](../../public/style.css) — base elements
@@ -133,6 +172,7 @@ The user set the scope of phases 1 and 2. The order and grouping of phases 3–5
 
 - [mobile-style.test.js](../../test/mobile-style.test.js) — contrast, touch targets, AI bar colors, aliases, old colors
 - [redesign-ui.test.js](../../test/redesign-ui.test.js) — tabs, plain wording in the list, mode chips
+- [result-card-ui.test.js](../../test/result-card-ui.test.js) — result card and task page
 - [first-run-guide-ui.test.js](../../test/first-run-guide-ui.test.js) — first-run cards
 - [talk-chat-ui.test.js](../../test/talk-chat-ui.test.js) — how much height the content keeps on a phone
 
@@ -140,4 +180,5 @@ The user set the scope of phases 1 and 2. The order and grouping of phases 3–5
 
 - How the new colors look in real browsers and on real devices. Contrast was computed from the CSS values.
 - The layout of the tabs, chips, conversation list and first-run cards in real browsers and on real devices, and how the bottom bar behaves with the home indicator and the on-screen keyboard. These were checked only on a simulated DOM and from the CSS values.
+- Layout, line breaks and focus movement of the result card and task page in real browsers and on real devices. These were checked only on a simulated DOM and from the CSS values.
 - The box outlines in the task flow diagram (`public/studio.js`) and the theme color of the installed app (`public/manifest.webmanifest`) are set outside the CSS and still use the old colors.

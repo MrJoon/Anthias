@@ -34,6 +34,11 @@ test('모바일 터치 영역과 입력 행 높이를 유지하는 스타일을 
   assert.equal(choice['min-width'],'44px')
   assert.equal(choice['max-width'],'100%')
   assert.equal(choice['overflow-wrap'],'anywhere')
+  for(const selector of ['#surface .result-actions button','#jobs .detail-files-head button']){
+    assert.equal(style(selector)['min-height'],'44px',selector)
+    assert.equal(style(selector)['min-width'],'44px',selector)
+  }
+  assert.match(style('#surface .result-actions button:focus-visible').outline,/^2px solid/)
   const input=style('#dock textarea',rules)
   const send=style('#dock footer :is(#cd-chat-submit,#startWork)',rules)
   assert.equal(send.width,'44px')
@@ -98,6 +103,15 @@ test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 �
     check('새로 시작하기',style('#room #rail #fresh').color,style('#room #rail #fresh').background)
     const guide=style('#firstRunGuide .first-run-go')
     check('첫 실행 버튼',guide.color,'var(--paper)',guide.background)
+    for(const rank of ['is-primary','is-secondary','is-quiet']){
+      const button=style('#surface .result-actions .'+rank)
+      check('결과 버튼 '+rank,button.color,'var(--paper)',button.background==='transparent'?'var(--paper)':button.background)
+    }
+    for(const [label,mark] of [['확인됨','.is-ok>.check-icon'],['고칠 곳','.is-fix>.check-icon'],['직접 확인','.check-icon'],['끝난 단계','.result-steps .is-done .step-mark'],['지금 단계','.result-steps .is-current .step-mark'],['남은 단계','.step-mark']])
+      check(label,style(mark).color,'var(--paper)','var(--mist)',style(mark).background)
+    check('확인 목록',style('.result-checks li').color,'var(--paper)',style('.result-checks').background)
+    for(const selector of ['.author .people','.result-steps','.result-steps .is-current','.result-title','#jobs .detail-plain','#jobs .timeline-state','#jobs .detail-files .is-added','#jobs .detail-files .is-deleted'])
+      check(selector,style(selector).color,'var(--paper)')
     for(const kind of ['running','queued','warn','failed'])for(const row of ['var(--mist)','var(--pill)'])
       check('목록 '+kind,style('#threadList .thread-status.is-'+kind).color,'var(--canvas)',row)
     check('목록 쉬운 말',style('#threadList .thread-plain').color,'var(--canvas)','var(--pill)')

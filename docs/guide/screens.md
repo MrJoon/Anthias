@@ -38,10 +38,31 @@ Under each title, one plain line says what is happening, with the name of the st
 
 **Queued** and **Needs review** show only the status. A conversation with nothing to report shows the start of its latest answer.
 
+### Result card
+
+When a task that edits files ends, its answer appears as a result card. From top to bottom it shows the steps **Request → AI work and review → Your check**, one line about the result, the AI's answer, what was checked, and the buttons. The names of the AIs that did the work and reviewed it stay visible.
+
+| Result line | Main button | Other buttons |
+|---|---|---|
+| **All done. Check it and apply** | **Apply** | **What changed?**, **Fix it again** |
+| **N things left to fix** | **Fix it again** | **Apply**, **What changed?** |
+| **Could not finish** | The buttons under **What you can do**, or **Continue task** when there are none | **What changed?** if files changed |
+| **Approve to start** | **Review request** | None |
+
+- **Apply** — Opens the comparison window instead of applying right away. Your files change only after you choose **Apply** there and confirm. If something is left to fix, tick the box in that window first.
+- **Fix it again** — Continues in the same task folder. You can add instructions.
+- **What was checked** — ✓ is confirmed, ! needs a fix and ? is for you to check. **All N tests passed** appears only when the server really ran `npm test` and it passed. The number is left out when it cannot be read and on remote screens. If there were no tests or no review by another AI, the card says so.
+- Remote screens show the result without buttons. Owner devices work like the host computer. Tasks that changed no files, chats and Talks show only the answer.
+
 ### Below an answer and in Details
 
 - **Usage** — 32k means about 32,000 tokens; **Details** shows the exact number. A ≈ value is the difference in five-hour quota measured before and after the run. It can include other activity on the same account or reporting delays. For parallel runs, resumed tasks, quota resets or missing readings, only the confirmed tokens or the name appear.
-- **Details** — Starts with the conclusion: status and open problems, the final answer, review verdicts and checks. Step logs and technical information are folded. Up to three **Unconfirmed** verdicts are summarized without unfolding.
+- **Details** — Starts with the title, one line about the result and the main buttons at the top right. The approve buttons, and the **Reason** and **What you can do** of a stopped task, are there too. Open problems, the final answer and the parts below follow. **‹ Back to the chat** returns to the conversation.
+  - **Review by another AI** — Each item says **No problem ✓** (Met), **Needs a fix !** (Unmet) or **Check it yourself ?** (Unverified), with the reviewer's name.
+  - **N changed files** — Lines added (+) and deleted (−) per file. **Compare changes** opens the diff. Remote screens do not show it.
+  - **Timeline** — How long the work, automatic tests, review and your check took. A time that was not recorded is left out.
+  - **Detailed run record and logs** — Step logs, rating buttons, tokens, technical information and the execution graph. It is open for running tasks and Talks and folded otherwise.
+- **Unconfirmed summary** — Up to three **Unconfirmed** verdicts are summarized without unfolding.
 - **Needs fixes and Unverified** — A finished task with an **Unmet** verdict shows **Needs fixes** in the conversation, recent tasks, details and alerts. One with nothing that could be checked shows **Unverified**.
 - **Approvals** — The approval inbox and details explain that an approved task runs in a separate work copy, and why something cannot be approved right now.
 
