@@ -22,14 +22,14 @@ Install Anthias on one computer, then reach it from any browser. The first goal 
 3. Click **Preview first task** and read the question. **Run first task** sends your request and project information to the selected AI provider and uses tokens.
 4. Click **View reply**. An explanation of the practice README means the app is working.
 
-Try asking “Add a one-line greeting to the README.” Anthias uses a working copy. Review the changes before applying them to your original files. If you closed the guide, reopen it from **Settings → Quick start**.
+Try asking “Add a one-line greeting to the README.” Anthias works in a copy. Review the changes before applying them to your original files. If you closed the guide, reopen it from **Settings → Quick start**.
 
 ## On your phone or another computer: a browser
 
 The computer running Anthias must stay on. Remote access uses Cloudflare's `cloudflared`, which the app does not include, so install it on that computer first.
 
 1. Turn on remote access from the app menu with **Turn on remote access**, or in **Settings → Phone access & alerts** with **Start remote access**. Copy the HTTPS address.
-2. In **Settings → Advanced · Device access and passkeys**, choose **Register device or issue key** and issue an **Owner** key for your own device.
+2. In **Settings → Advanced → Advanced · Device access and passkeys**, choose **Register device or issue key** and issue an **Owner** key for your own device.
 3. Open the HTTPS address in the browser on your phone or other computer and enter the key.
 
 Never expose port 4317. [Remote access and webhooks](remote.md) covers keys for other people, fixed addresses, alerts and passkeys.

@@ -55,7 +55,7 @@ export function mountDesign(data,refresh){
   function controls(){
     select.disabled=save.disabled=working||generating
     run.disabled=generating||working||current?.busy||current?.state!=='verified'
-    run.textContent=generating?'시안 요청 중…':current?.state==='verified'?'시안 요청':'설정 → 디자인에서 연결 확인 필요'
+    run.textContent=generating?'시안 요청 중…':current?.state==='verified'?'시안 요청':'설정 → 작업 방식 → 디자인에서 연결 확인 필요'
     for(const b of root.querySelectorAll('[data-test-design]')){
       b.disabled=working||generating||design.providers.find(p=>p.name===b.dataset.testDesign)?.busy
     }

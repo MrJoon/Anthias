@@ -78,7 +78,7 @@ test('프로젝트 설정은 작업 규칙을 담은 뒤 예산·원격 허용·
   assert(box.querySelector('button.primary'))
 })
 
-test('한도 카드는 측정 시점과 잔량 유무별 일시중지 문구를 한·영으로 정확히 표시한다',t=>{
+test('한도 카드는 측정 시점과 잔량 유무별 일시정지 문구를 한·영으로 정확히 표시한다',t=>{
   setup(t)
   const root=document.getElementById('meters')
   const now=Date.now()

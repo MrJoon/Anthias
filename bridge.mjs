@@ -361,7 +361,7 @@ function clockTime(at,now){
   return date.toDateString()===new Date(now).toDateString()?time:`${date.getMonth()+1}월 ${date.getDate()}일 ${time}`
 }
 const EXCLUDED_TEXT={
-  auth:()=>'인증 만료 · 설정 → AI 도구에서 연결 검사',
+  auth:()=>'인증 만료 · 설정 → AI 연결에서 연결 검사',
   exhausted:at=>'한도 소진'+(at?' · 초기화 '+at:''),
   paused:at=>'일시정지'+(at?' · 해제 '+at:''),
   denied:()=>'최근 권한 거부로 후순위',

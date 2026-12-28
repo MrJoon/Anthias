@@ -1,3 +1,4 @@
+import {english,label as tr} from './language.js'
 const THEME_STORAGE_KEY = 'anthias:theme';
 const DRAFT_STORAGE_KEY = 'anthias:tab-drafts:v1';
 const DEFAULT_MAX_CHARS = 4000;
@@ -216,8 +217,8 @@ function mountThemeToggle() {
       isDark ? '라이트 모드로 전환' : '다크 모드로 전환'
     );
     button.title = mode === 'system'
-      ? `시스템 테마(${isDark ? '다크' : '라이트'}) · 클릭해 전환`
-      : `${isDark ? '다크' : '라이트'} 모드 · 클릭해 전환`;
+      ? english() ? `System theme (${isDark ? 'dark' : 'light'}) · Click to switch` : `시스템 테마(${isDark ? '다크' : '라이트'}) · 클릭해 전환`
+      : english() ? `${isDark ? 'Dark' : 'Light'} mode · Click to switch` : `${isDark ? '다크' : '라이트'} 모드 · 클릭해 전환`;
 
     iconSlot.replaceChildren(createThemeIcon(isDark));
     labelSpan.textContent = isDark ? '라이트' : '다크';
@@ -409,7 +410,7 @@ function mountComposeTools() {
     if (text.length > 0) {
       store.drafts[sessionKey] = text;
       store.lastSession = sessionKey;
-      draftBadge.textContent = `탭 초안 저장됨 (${nameOf(sessionKey)})`;
+      draftBadge.textContent = `${tr('탭 초안 저장됨')} (${tr(nameOf(sessionKey))})`;
     } else {
       delete store.drafts[sessionKey];
       draftBadge.textContent = '탭 초안 자동 저장';
@@ -433,9 +434,9 @@ function mountComposeTools() {
     if (typeof saved === 'string' && saved.length > 0) {
       textarea.value = saved.slice(0, maxChars);
       dispatchInput();
-      draftBadge.textContent = `탭 초안 복원됨 (${nameOf(sessionKey)})`;
+      draftBadge.textContent = `${tr('탭 초안 복원됨')} (${tr(nameOf(sessionKey))})`;
       if (announce) {
-        showStatus(`"${nameOf(sessionKey)}" 세션의 저장된 초안을 불러왔습니다.`, 'info');
+        showStatus(english() ? `Loaded the draft saved for "${tr(nameOf(sessionKey))}".` : `"${nameOf(sessionKey)}" 세션의 저장된 초안을 불러왔습니다.`, 'info');
       }
       return true;
     }
@@ -461,10 +462,10 @@ function mountComposeTools() {
     templateSelect.value = '';
     if (!tpl) return;
 
-    const result = appendTextWithinLimit(tpl.body);
+    const result = appendTextWithinLimit(tpl.body.split('\n').map(line => tr(line.trimEnd()) + (line.endsWith(' ') ? ' ' : '')).join('\n'));
     if (!result.ok) {
       showStatus(
-        `"${tpl.label}" 템플릿을 넣을 공간이 부족합니다 (남음 ${formatNumber(result.available)}자).`,
+        english() ? `Not enough room for the "${tr(tpl.label)}" template (${formatNumber(result.available)} characters left).` : `"${tpl.label}" 템플릿을 넣을 공간이 부족합니다 (남음 ${formatNumber(result.available)}자).`,
         'error'
       );
       return;
@@ -473,7 +474,7 @@ function mountComposeTools() {
     dispatchInput();
     textarea.focus();
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-    showStatus(`"${tpl.label}" 템플릿을 입력란에 추가했습니다.`, 'info');
+    showStatus(english() ? `Added the "${tr(tpl.label)}" template to the message box.` : `"${tpl.label}" 템플릿을 입력란에 추가했습니다.`, 'info');
   });
 
   clearBtn.addEventListener('click', () => {

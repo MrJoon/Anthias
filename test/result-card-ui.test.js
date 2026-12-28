@@ -193,7 +193,7 @@ test('상세는 요약과 주요 버튼, 검토, 바뀐 파일, 진행 기록을
     assert.match(el('#jobs .detail-verdicts summary').textContent,ko?/^다른 AI의 검토/:/^Review by another AI/)
     assert.deepEqual(all('#jobs .detail-verdicts li').map(li=>[...li.querySelectorAll('.check-icon,b,.verdict,.verdict-by')].map(n=>n.textContent)),ko
       ?[['!','고칠 곳','미충족','검토한 AI Claude'],['✓','문제없음','충족','검토한 AI Claude'],['?','직접 확인 필요','미확인','검토한 AI Claude']]
-      :[['!','Needs a fix','Unmet','Reviewed by Claude'],['✓','No problem','Met','Reviewed by Claude'],['?','Check it yourself','Unverified','Reviewed by Claude']])
+      :[['!','To fix','Unmet','Reviewed by Claude'],['✓','No problem','Met','Reviewed by Claude'],['?','Check it yourself','Unconfirmed','Reviewed by Claude']])
 
     await ui.until(()=>el('#jobs .detail-files li'),'files')
     assert.equal(el('#jobs .detail-files h2').textContent,ko?'바뀐 파일 2개':'2 changed files')

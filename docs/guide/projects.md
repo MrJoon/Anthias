@@ -2,11 +2,11 @@
 
 [Guide contents](../guide.md) · [한국어](projects.ko.md)
 
-Managing projects and conversations, attaching and uploading files, the task board, local tools and design drafts. A few controls are still Korean only; their meaning is shown in parentheses.
+Managing projects and conversations, attaching and uploading files, the task board, local tools and design drafts.
 
 ## Managing projects and conversations
 
-At the top of **Projects**, **Add existing folder** (primary) and **Create project** stand first. The active project appears as a large card showing its name, path, branch, clean or N unsaved changes and running jobs. Other projects appear as cards with **Switch to this project**. You can also switch from the sidebar project picker while tasks run. Temporary copy cleanup, renaming or removing projects, GitHub import, remote access default, remote creation policy and environment check are folded under **Details · Work copies and project management**. People who connect with a temporary key or a webhook see the project marked **Use for remote access**. Changing that one expires all current remote access keys.
+At the top of **Projects**, **Add existing folder** (primary) and **Create project** stand first. The active project appears as a large card showing its name, path, branch, clean or N unsaved changes and running jobs. Other projects appear as cards with **Switch to this project**. You can also switch from the sidebar project picker while tasks run. Cleaning up temporary work copies, renaming or removing projects, GitHub import, remote access default, remote creation policy and environment check are folded under **Details · Temporary work copies and project management**. People who connect with a temporary key or a webhook see the project marked **Use for remote access**. Changing that one expires all current remote access keys.
 
 - **Projects → Add existing folder** takes the absolute path of a repository with at least one commit. **Create project** needs only a name and creates main with an empty commit in the default folder. You can also choose the parent folder.
 - **Import from GitHub** (under **Details**) uses the local gh sign-in. List up to 100 of your own repositories or enter an owner/repository name you can access. The clone target must not overlap an existing folder.
@@ -15,15 +15,15 @@ At the top of **Projects**, **Add existing folder** (primary) and **Create proje
 - **Show project name to remote users** lets remote users who can request tasks ask to switch to that project. After a local administrator approves it at the top of the screen, they reconnect with a key for the new project.
 - **Recent chats → Manage** searches, pins, renames, archives, restores and deletes conversations. Deleting one also deletes its usage records. To remove its temporary folders too, clean them up under Storage before you delete the conversation.
 - **Environment check** (under **Details**) looks at the Node version and npm files. Install packages only in projects you trust. Install scripts are skipped, so a separate build may be needed.
-- **Temporary copies · Storage** (under **Details**) cleans up step logs of finished tasks, or the copies of single tasks without changes. Only unchanged temporary copies are cleaned up, and a task whose copy is deleted cannot be resumed.
+- **Temporary work copies · Storage** (under **Details**) cleans up step logs of finished tasks, or the work copies of single tasks without changes. Only unchanged temporary work copies are cleaned up, and a task whose copy is deleted cannot be resumed.
 - **Settings → Advanced → Back up AI settings** moves only the shared AI choices, on/off states, preferences and limits. Project paths, instructions, keys, accounts and conversations are not included.
 
 ## Creating a project remotely
 
 On your own phone, you can create and switch projects directly after [registering an owner key](remote.md#work-from-your-own-phone). The steps below are for ordinary request keys.
 
-1. On the host, **Settings → Remote project creation → Edit** sets whether people connected to the current project can create projects. **Projects → Remote creation** opens the same setting.
-2. **매번 PC에서 승인** (approve on the host each time) shows the request for up to 10 minutes. **Instant**, the default, creates the folder without approval, and **Blocked** prevents creation. View-only connections cannot create projects.
+1. On the host, **Settings → Advanced → Remote project creation → Edit** sets whether people connected to the current project can create projects. **Projects → Remote creation** opens the same setting.
+2. **Approve each time on the host** shows the request for up to 10 minutes. **Instant**, the default, creates the folder without approval, and **Blocked** prevents creation. View-only connections cannot create projects.
 3. On the phone, open **Projects → Create project** from the menu and enter a name. The folder path can be set only on the host. Existing folders are never overwritten.
 4. When the host approves the creation, a request to switch appears. **Instant** also needs a separate approval to switch. Switching expires the earlier access key, so reconnect with a key for the new project.
 
@@ -65,7 +65,7 @@ Files are kept in the project's `anthias-uploads/` folder, which is left out of 
 
 ### Trying out the screen
 
-Start the development server of a project you trust in **Projects → Preview**. In **Screen review → 실시간 조작** (live control), choose phone, tablet or PC and test clicks and scrolling. To type, press the field first and then send the text. A temporary browser in Chrome on the host refreshes the view about once per second. Content from other origins may be blocked. Before a change is applied to the source, use **Task details → Check workspace screen**. Do not enter sensitive information. After closing the view, stop the preview server too.
+Start the development server of a project you trust in **Projects → Preview**. In **Screen review → Live control**, choose phone, tablet or PC and test clicks and scrolling. To type, press the field first and then send the text. A temporary browser in Chrome on the host refreshes the view about once per second. Content from other origins may be blocked. Before a change is applied to the source, use **Task details → Check workspace screen**. Do not enter sensitive information. After closing the view, stop the preview server too.
 
 [Passkeys and push](remote.md#passkeys-and-device-push) · [Share work across computers](remote.md#share-work-across-computers)
 

@@ -125,7 +125,7 @@ function ensure(panel){
       aliasInput.value=ctrl.projectAlias
       ctrl.forceAliasSync=false
     }
-    showNamesText.textContent=text('Slack에 프로젝트·세션 이름 표시','Show project and session name in Slack')
+    showNamesText.textContent=text('Slack에 프로젝트·세션 이름 표시','Show project and session names in Slack')
     showNamesHint.textContent=text(
       '켜면 프로젝트 별칭(없으면 폴더명)과 세션 이름이 외부 웹훅 서비스로 전송됩니다. 요청 본문은 전송하지 않습니다.',
       'When enabled, the project alias (or folder name) and session name are sent to the external webhook service. Request text is never sent.'

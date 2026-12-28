@@ -35,7 +35,7 @@ export function usageLine(job){
     return [name,values.join(' · ')].filter(Boolean).join(' ')
   }).join('  /  ')
 }
-const labels={chat:'대화',dash:'현황',tools:'프로젝트',prefs:'설정',detail:'실행 상세'}
+const labels={chat:'대화',dash:'현황',tools:'프로젝트',prefs:'설정',detail:'작업 상세'}
 let selectView,onRerunHeld,onGuidanceAction,onStartTalk,onTalkControl,onExtendTalk,onResult
 let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false
 const session=j=>j.session||'기본'
@@ -89,8 +89,9 @@ export function threadState(threadJobs,limits,restart,remote=false){
   return {kind:'idle',label:'',attention}
 }
 function titleFor(name){
+  if(name==='기본')return tr(name)
   if(!/^새 대화 · \d+$/.test(name))return name
-  return data.jobs.findLast(j=>session(j)===name)?.prompt.slice(0,36)||'새 대화'
+  return data.jobs.findLast(j=>session(j)===name)?.prompt.slice(0,36)||tr('새 대화')
 }
 function filterThreads(){
   const query=$('#searchThread').value.trim().toLowerCase()
@@ -329,7 +330,7 @@ function paintChips(talking,canChat){
 }
 function chooseAsk(kind){
   if(kind==='chat'&&$('#modeChips [data-ask=chat]').getAttribute('aria-disabled')==='true')
-    return talkHint('물어보기는 기본 LLM이 있어야 쓸 수 있습니다. 설정 → AI 도구에서 기본 LLM과 연결 상태를 확인하세요.')
+    return talkHint('물어보기는 기본 LLM이 있어야 쓸 수 있습니다. 설정 → AI 연결에서 기본 LLM과 연결 상태를 확인하세요.')
   saveTalk({on:kind==='talk'})
   if(kind!=='talk')asChat=kind==='chat'
   talkHint(kind!=='talk'&&runningTalk()?'진행 중인 토의가 끝난 뒤부터 고른 방식으로 보냅니다.':'')
@@ -343,6 +344,7 @@ function updateMode(){
   if(!talk&&steerPlace===place&&$('#compose textarea').value.trim())talkHint(on?'토의가 끝났습니다. 지금 보내면 새 토의를 시작합니다.':'토의가 끝났습니다. 지금 보내면 새 요청으로 시작합니다.')
   steerPlace=talk?place:''
   $('#dock').dataset.policy=!data.remote?'':!data.grant?'조회 전용':!(data.grant.direct||data.grant.remaining)?'승인 후 실행':'바로 실행'
+  $('#dock').dataset.policyLabel=tr($('#dock').dataset.policy)
   const allowed=!data.remote&&!!data.mainChat?.name&&(data.available.includes(data.mainChat.name)||exhaustedAgents(data).includes(data.mainChat.name))
   if(!allowed)asChat=false
   else if(asChat==null)asChat=true
@@ -621,7 +623,7 @@ function steerTalk(job,text,typed){
   const box=$('#compose textarea')
   if(!text||steering)return
   if(attachedFiles())return talkHint('진행 중인 토의에는 파일을 보탤 수 없습니다. 파일을 빼고 보내거나 토의가 끝난 뒤 보내세요.')
-  if(text.length>STEER_LIMIT)return talkHint(`토의에 보태는 의견은 ${STEER_LIMIT}자까지 보낼 수 있습니다.`)
+  if(text.length>STEER_LIMIT)return talkHint(english()?`A message to a running Talk can be up to ${STEER_LIMIT} characters.`:`토의에 보태는 의견은 ${STEER_LIMIT}자까지 보낼 수 있습니다.`)
   const scope={projectId:data.projectId,session:thread||'기본'},place=talkPlace()
   const here=()=>talkPlace()===place
   talkHint()
@@ -920,7 +922,7 @@ function timeline(rows){
         if(note&&note!==guidance.reason)renderReply(body,tr(note))
         else body.hidden=true
       }else if(view?.kind==='approval'&&!j.note)body.hidden=true
-      else renderReply(body,j.note||tr(j.status))
+      else renderReply(body,tr(j.note||j.status))
     }
     if(!talk&&j.status==='검토 필요'&&j.note&&last?.text)add(reply,'p','footnote',tr(j.note))
     const transfer=j.steps.findLast(s=>s.handoff)
@@ -1071,7 +1073,7 @@ function paint(){
       }
       if(screen==='detail')onResult?.opened(selected)
       if(card&&selected.quotaUsed&&Object.keys(selected.quotaUsed).length&&!$('#jobLog .quota-note'))
-        add($('#jobLog .detail-tech')||card,'p','quota-note','%는 실행 전후 5시간 잔여율 차이입니다. 같은 계정의 다른 활동도 포함될 수 있습니다.')
+        add($('#jobLog .detail-tech')||card,'p','quota-note',tr('%는 실행 전후 5시간 잔여율 차이입니다. 같은 계정의 다른 활동도 포함될 수 있습니다.'))
     }
   }
   updateMode()
@@ -1110,14 +1112,14 @@ const introLabels={
   "첫 작업 실행": "Run first task",
   "첫 작업을 완료했어요.": "Your first task is complete.",
   "답변을 준비하고 있어요.": "Preparing a reply…",
-  " · 실행 상세에서 원인을 확인하세요.": " · See task details for more information.",
+  " · 작업 상세에서 원인을 확인하세요.": " · See task details for more information.",
   "답변 보기": "View reply",
-  "실행 상세": "Task details",
+  "작업 상세": "Task details",
   "연결 확인": "Check connection",
   "이전": "Back",
   "닫기": "Close",
   "Anthias 시작하기": "Get started with Anthias",
-  "외부 접속에서는 대화 목록에서 작업을 선택하고 상세 보기로 결과를 확인하세요.": "Select a task from the conversation list and open its details to see the result.",
+  "외부 접속에서는 대화 목록에서 작업을 선택하고 작업 상세에서 결과를 확인하세요.": "Select a task from the conversation list and open Task details to see the result.",
   "현재는 조회만 가능합니다.": "You have view-only access.",
   "이 연결은 만료까지 별도 승인 없이 실행됩니다.": "Requests run immediately until this session expires.",
   "사전 승인 횟수가 남아 있으면 요청이 즉시 실행됩니다.": "Requests run immediately while pre-approved requests remain.",
@@ -1258,8 +1260,8 @@ function wizard(dialog,dismiss,tr,toggle,first=0){
       const job=data.jobs.find(j=>j.id===jobId)
       const finished=job?.status==='완료'
       const running=!job||job.status==='실행 중'
-      add(dialog,'p','',finished?tr('첫 작업을 완료했어요.'):running?tr('답변을 준비하고 있어요.'):tr(job.status)+tr(' · 실행 상세에서 원인을 확인하세요.'))
-      if(job)button(finished?tr('답변 보기'):tr('실행 상세'),()=>{dismiss();if(finished)changeThread(job.session);else show('detail',job.id)},true)
+      add(dialog,'p','',finished?tr('첫 작업을 완료했어요.'):running?tr('답변을 준비하고 있어요.'):tr(job.status)+tr(' · 작업 상세에서 원인을 확인하세요.'))
+      if(job)button(finished?tr('답변 보기'):tr('작업 상세'),()=>{dismiss();if(finished)changeThread(job.session);else show('detail',job.id)},true)
       if(!running&&!finished)button(tr('연결 확인'),()=>render(0))
     }
     add(dialog,'p','').setAttribute('role','status')
@@ -1281,11 +1283,13 @@ function setupIntro(){
     introEnglish=!introEnglish
     try{window.localStorage.setItem('anthias.guide.language',introEnglish?'en':'ko')}catch{}
   }
-  try{introEnglish=window.localStorage.getItem('anthias.guide.language')==='en'}catch{}
+  // Until someone picks a language inside the guide, it follows the rest of the screen.
+  introEnglish=english()
+  try{introEnglish=(window.localStorage.getItem('anthias.guide.language')||(introEnglish?'en':'ko'))==='en'}catch{}
   const dialog=add(document.body,'dialog','')
   dialog.id='intro'
   dialog.setAttribute('aria-labelledby','introTitle')
-  const reopen=add($('#prefsPage'),'button','light','시작 가이드 다시 보기 · Quick start')
+  const reopen=add($('#prefsPage'),'button','light','시작 가이드 다시 보기')
   ;($('#prefsPage .prefs-head')||$('#prefsPage h1')).after(reopen)
   const remember=()=>{try{window.localStorage.setItem(key,'done')}catch{}}
   dialog.oncancel=remember
@@ -1299,7 +1303,7 @@ function setupIntro(){
     add(dialog,'h2','',tr('Anthias 시작하기')).id='introTitle'
     if(data.remote){
       languageButton(dialog,()=>{toggle();open()})
-      add(dialog,'p','',tr('외부 접속에서는 대화 목록에서 작업을 선택하고 상세 보기로 결과를 확인하세요.'))
+      add(dialog,'p','',tr('외부 접속에서는 대화 목록에서 작업을 선택하고 작업 상세에서 결과를 확인하세요.'))
       add(dialog,'p','',!data.grant?tr('현재는 조회만 가능합니다.'):data.grant.direct?tr('이 연결은 만료까지 별도 승인 없이 실행됩니다.'):data.grant.remaining?tr('사전 승인 횟수가 남아 있으면 요청이 즉시 실행됩니다.'):tr('보낸 요청은 서버에서 승인한 뒤 실행됩니다.'))
       add(dialog,'p','',tr('에이전트 연결과 프로젝트 변경은 서버를 실행한 컴퓨터에서 관리합니다.'))
       action(tr('대화 보기'),()=>show('chat'),'primary')

@@ -10,9 +10,9 @@ Show how many tokens each model used on this PC, and how much of that was Anthia
 
 ### Calculation
 
-`direct = PC total − Anthias` (same model, same day)
+`direct use = records on this PC − Anthias` (same model, same day)
 
-| AI | Are Anthias tasks in the log? | PC total | Direct use |
+| AI | Are Anthias tasks in the log? | Records on this PC | Direct use |
 |---|---|---|---|
 | Grok, Gemini | Yes | Log total | Log total − Anthias |
 | Claude, Codex | No | Log total + Anthias | Log total |
@@ -22,7 +22,7 @@ Anthias runs Claude with `--no-session-persistence` and Codex with `--ephemeral`
 - Tokens are input + output, like **Tokens used** on the dashboard. Cache reads are given separately as `cached`. Input includes cache reads for all four AIs. Anthias records Gemini input as `total_tokens − output_tokens`, which includes cache reads, so the log, which lists them apart, counts `input_tokens + cache_read_tokens` as input.
 - Claude logs list cache reads and writes apart from the input, so they are added. Grok's CLI stream also lists them apart, but `inputTokens` in `usage.json` already includes cache reads, so they are not added again. If `totalTokens` is larger than input + output by no more than the cache reads and writes, the difference is taken as cache left out of the input and `totalTokens` is used.
 - Anthias use comes from the model, usage and finish time stored in the task steps of every project. Steps without a usage reading are counted in `unmeasured`. For Grok and Gemini, their tokens end up in direct use.
-- If Anthias exceeds the PC total, the negative value is kept and marked `mismatch`, not raised to 0. A task that runs past midnight can cause this, because its log entries and its finish fall on different days.
+- If Anthias exceeds the records on this PC, the negative value is kept and marked `mismatch`, not raised to 0. A task that runs past midnight can cause this, because its log entries and its finish fall on different days.
 - Days use this PC's local time, and weeks start on Monday.
 
 ### Data sources
@@ -76,9 +76,9 @@ On the host computer and owner devices, the **Dashboard** shows this data in the
 
 | Date | Decision | Reason | Source |
 |---|---|---|---|
-| 2026-12-29 | Direct use is the PC total minus Anthias. If Anthias is larger, it is marked as a mismatch, not corrected | Do not hide readings that disagree behind a 0 | The request for this feature |
+| 2026-12-29 | Direct use is the records on this PC minus Anthias. If Anthias is larger, it is marked as a mismatch, not corrected | Do not hide readings that disagree behind a 0 | The request for this feature |
 | 2026-12-29 | Read only model and token values, and show them only on this PC and owner devices | The logs also contain conversations and file contents | The request for this feature |
-| 2026-12-29 | For Claude and Codex, the PC total is the log total plus Anthias | Anthias runs them without saving a session, so the logs do not contain it. The number of real log files confirmed this | Found while building it, not yet reviewed by the user |
+| 2026-12-29 | For Claude and Codex, the records on this PC are the log total plus Anthias | Anthias runs them without saving a session, so the logs do not contain it. The number of real log files confirmed this | Found while building it, not yet reviewed by the user |
 
 ## What must not change
 

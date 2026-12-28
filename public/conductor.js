@@ -507,13 +507,13 @@ function renderPolicyLive(state) {
   if (reservedEntries.length) {
     parts.push('보존 한도 적용: ' + reservedEntries.map(([name, pct]) => `${name} ${pct}%`).join(', '))
   } else {
-    parts.push('보존 한도 미설정 (에이전트 연결 패널에서 CLI별 보존 비율 설정 가능)')
+    parts.push('보존 한도 미설정 (고급 → 배정 · 검토 세부 설정에서 AI별로 설정 가능)')
   }
 
   const paused = state?.paused && typeof state.paused === 'object' ? state.paused : {}
   const pausedEntries = Object.entries(paused)
   if (pausedEntries.length) {
-    parts.push('일시 중지: ' + pausedEntries.map(([name, info]) => `${name}(${info?.reason || '제한'})`).join(', '))
+    parts.push('일시정지: ' + pausedEntries.map(([name, info]) => `${name}(${info?.reason || '제한'})`).join(', '))
   }
 
   ui.policyLive.textContent = parts.join(' · ')
@@ -774,7 +774,7 @@ function ensureDom() {
   list.append(
     el('li', '', document.documentElement?.lang==='en'?'Chat uses your default AI. Switching when its limit is reached requires automatic routing and fallback.':'대화는 기본 LLM을 사용합니다. 한도에 도달하면 자동 배정과 전환을 모두 켠 경우에만 다른 AI로 전환합니다.'),
     el('li', '', '자동 워커는 품질·평가가 비슷하고 잔여 한도가 충분하면 기본 LLM에 가중치를 주며, 평가가 낮거나 한도가 부족하면 다른 CLI를 우선합니다.'),
-    el('li', '', '5시간·주간 잔여 한도가 자동 모드 보존 한도 이하이거나 한도 도달·인증 오류가 발생한 CLI는 자동 워커에서 제외·일시 중지하여 쿼터를 보호합니다.'),
+    el('li', '', '5시간·주간 잔여 한도가 자동 모드 보존 한도 이하이거나 한도 도달·인증 오류가 발생한 CLI는 자동 워커에서 제외·일시정지하여 쿼터를 보호합니다.'),
   )
   const policyLive = el('p', 'cd-policy-live')
   policyLive.id = 'cd-policy-live'

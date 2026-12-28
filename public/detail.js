@@ -576,7 +576,7 @@ export function renderTracker(parent,view){
 export function renderTop(card,job,{remote=false,onAction}={}){
   const top=add(card,'div','detail-top'),words=add(top,'div','detail-words')
   const lines=String(job.prompt||'').split('\n').map(line=>line.trim()).filter(Boolean),letters=Array.from(lines[0]||'')
-  add(words,'h1','detail-title',letters.length>72?letters.slice(0,71).join('')+'…':letters.join('')||tr('실행 상세'))
+  add(words,'h1','detail-title',letters.length>72?letters.slice(0,71).join('')+'…':letters.join('')||tr('작업 상세'))
   const view=resultView(job,remote)
   add(words,'p','detail-plain',tr(view?.title||(job.status==='실행 중'?['Talk','Discuss'].includes(job.mode)?'AI들이 의논 중':'AI가 작업 중':statusLabel(job))))
   // The changed files have their own button below.
@@ -716,7 +716,7 @@ export function excludedLine(entry,held,now=Date.now()){
   // Its detail can read like a saved reserve's, so the line says that only the Talk left this AI out.
   if(reason===TALK_QUOTA)return `${name} · 토의에서 제외 · ${detail||'토의에 쓸 한도가 부족함'}`
   if(reason==='auth'){
-    return [name,'인증 만료',clock?`해제 ${clock}`:'','설정 → AI 도구에서 연결 검사'].filter(Boolean).join(' · ')
+    return [name,'인증 만료',clock?`해제 ${clock}`:'','설정 → AI 연결에서 연결 검사'].filter(Boolean).join(' · ')
   }
   if(reason==='exhausted'){
     const pauseText=pauseWindowText(entry,now)

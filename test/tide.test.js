@@ -31,7 +31,7 @@ test('renders meters with accessible SVG rings, weekly quota, active and unknown
   assert.equal(cArc?.getAttribute('stroke'), 'currentColor');
   assert.equal(cArc?.getAttribute('stroke-dasharray'), '76 100');
 
-  assert.equal(codex.querySelector('div > small')?.textContent, '주간 미확인 · 일시중지');
+  assert.equal(codex.querySelector('div > small')?.textContent, '주간 미확인 · 일시정지');
   assert.equal(codex.querySelector('svg')?.getAttribute('aria-valuenow'), '0');
   assert.equal(codex.querySelector('svg text')?.textContent, '0%');
 

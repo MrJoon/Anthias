@@ -109,7 +109,7 @@ When a task fails, stops, runs out of time, reaches its budget or a usage limit,
 | **Continue** | Carries on in the same work folder. You can add instructions. |
 | **Continue with new budget** | Allocates the task's budget again and carries on in the same folder. It replaces **Continue** when the budget is used up. |
 | **Try another AI** | Fills in the original request and selects another AI. Check it, then send it yourself. |
-| **Test connection** | Sends a short request to the AI that had the problem. Passing it lifts that AI's sign-in pause at once. It asks first because this may use quota. If Anthias cannot tell which AI to test, it opens the AI connections in Settings. |
+| **Test connection** | Sends a short request to the AI that had the problem. Passing it lifts that AI's sign-in pause at once. It asks first because this may use quota. If Anthias cannot tell which AI to test, it opens **Settings → Connect an AI**. |
 
 - **A missing button** means the action is not possible now. For example, **Test connection** is hidden while another task runs, and **Continue** is hidden once the result is applied.
 - **Reasons are short sentences.** When an error occurs during a task, the stack trace, file paths, addresses and secrets are removed before it is saved. Unfamiliar system errors become a general message, so check the terminal or log of the server for details.

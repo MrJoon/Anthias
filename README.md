@@ -11,8 +11,6 @@
   <p><strong>English</strong> · <a href="README.ko.md">한국어</a></p>
 </div>
 
-![Chat screen. Conversations that are running, queued or ready to apply are on the left, with a result and a message box to continue from it](docs/chat-en.png)
-
 ## Why Anthias
 
 With two or more AI coding tools, you end up moving between terminals and explaining the same task again. Work stops when one tool runs out of quota. And when an AI says it is done, you still have to find out whether that is true.
@@ -33,12 +31,22 @@ There is no Anthias account or hosted service. It uses each tool's own sign-in a
 - **Cross-review** — One AI builds, another checks each requirement. Findings are fixed and checked again automatically.
 - **Parallel work** — Large tasks are split across AIs, and each part is reviewed by a different AI. Several conversations can run at once.
 - **Talk** — Several AIs discuss a topic and summarize where they agree. It ends right away if first opinions match, and runs up to five rounds, plus an extension, if they don't.
-- **Quota management** — See each tool's remaining quota and reset time, keep a reserve, and schedule work for after a reset.
-- **Phone and notifications** — Ask, approve and check from your phone, and get completion and quota alerts in Slack or other webhooks.
+- **Quota management** — See each tool's remaining quota and reset time and the tokens each model used, keep a reserve, and schedule work for after a reset.
+- **Phone and notifications** — Ask, approve and check from your phone. The address stays the same when the server restarts. Completion and quota alerts go to Slack or other webhooks.
 - **Attachments** — Send images, PDFs, Office and HWPX documents to any AI.
 - **Terminal** — Other AI coding tools can use the same tasks and history through `node bridge.mjs`.
 
-![Task details. The request, Gemini's answer, Claude's review verdicts and the check results in order](docs/detail-en.png)
+## The screens
+
+Four tabs switch screens. They are at the top on a computer and at the bottom on a phone.
+
+- **Chat** — Each conversation says in plain words where it stands, such as **AI at work**, **2 things left to fix** or **Your turn to check**. Choose **Build or fix**, **Ask** or **Talk it over** above the message box. The first time, three cards lead you to your first request.
+- **Result card** — A finished task shows what the AIs did, what was checked and one main button: **Apply**, or **Fix it again** while something is left to fix. **Details** has the review, changed files, timeline and logs.
+- **Dashboard** — How much quota each AI has left and when it refills. **Records on this PC** charts the tokens each model used, split into Anthias and direct use.
+- **Projects** — Your current project as a large card, and the others one click away.
+- **Settings** — Five groups: **Connect an AI**, **How AI works**, **Phone access & alerts**, **Display & language** and **Advanced**.
+
+[Tour of the screens](docs/guide/screens.md)
 
 <a id="시작하기"></a>
 
@@ -83,7 +91,7 @@ In a second terminal, run `node bridge.mjs open` to connect your browser. [Run f
 - **Passing checks does not prove the change is right.** Default checks cover syntax and patch format. Project tests are optional.
 - **Never expose port 4317.** Remote access uses the authenticated port 4318. See [Security](SECURITY.md).
 - Features checked only by mock tests are listed in [Not confirmed yet](docs/verification.en.md).
-- **Parts of the interface are still in Korean.** This includes terminal messages and some messages in the English interface.
+- **Some text is still in Korean.** This includes terminal messages and the detailed text of checks and reviews.
 
 ## FAQ
 
@@ -94,7 +102,7 @@ Yes. Only cross-review, Talk and fallback need two or more.
 Anthias is free. Your AI tools' limits and prices still apply, and cross-review and Talk use more quota.
 
 **A tool I connected does not appear.**<br>
-Check that you are signed in to it on the computer running the server, then select **Refresh** in Settings. `npm run doctor` also checks your setup.
+Check that you are signed in to it on the computer running the server, then select **Refresh** under **Settings → Connect an AI**. `npm run doctor` also checks your setup.
 
 ## Documentation
 

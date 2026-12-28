@@ -318,13 +318,13 @@ test('제외 이유별 한국어·영어 문구와 until 유무, 알 수 없는 
   const cases=[
     [
       {name:'Claude',reason:'auth',detail:'로그인 확인 필요'},
-      'Claude · 인증 만료 · 설정 → AI 도구에서 연결 검사',
-      'Claude · Sign-in expired · Test connection in Settings → AI tools'
+      'Claude · 인증 만료 · 설정 → AI 연결에서 연결 검사',
+      'Claude · Sign-in expired · Test connection in Settings → Connect an AI'
     ],
     [
       {name:'Claude',reason:'auth',until:at1430,detail:'인증 실패로 일시정지'},
-      'Claude · 인증 만료 · 해제 14:30 · 설정 → AI 도구에서 연결 검사',
-      'Claude · Sign-in expired · Resumes 14:30 · Test connection in Settings → AI tools'
+      'Claude · 인증 만료 · 해제 14:30 · 설정 → AI 연결에서 연결 검사',
+      'Claude · Sign-in expired · Resumes 14:30 · Test connection in Settings → Connect an AI'
     ],
     [
       {name:'Codex',reason:'exhausted',until:at0905,detail:'사용 한도 소진'},
@@ -413,7 +413,7 @@ test('reserve 중복 제거, 예전 held 전용 작업 호환, 이름·detail HT
   }
   assert.deepEqual(excludedLines(both),[
     'Codex는 보존 한도(30%, 지금 기준 26%, 남은 24%)로 이번 작업에서 빠졌습니다.',
-    'Claude · 인증 만료 · 설정 → AI 도구에서 연결 검사'
+    'Claude · 인증 만료 · 설정 → AI 연결에서 연결 검사'
   ])
   const bothBox=renderExcluded(root,both,{canRerun:true})
   assert.equal(bothBox.getAttribute('aria-label'),'제외된 AI 안내')
@@ -509,7 +509,7 @@ test('채팅 답변 아래와 작업 상세에 모든 excluded 이유를 한국�
 
     const mixedKo=[
       'Codex는 보존 한도(30%, 지금 기준 26%, 남은 24%)로 이번 작업에서 빠졌습니다.',
-      'Claude · 인증 만료 · 설정 → AI 도구에서 연결 검사',
+      'Claude · 인증 만료 · 설정 → AI 연결에서 연결 검사',
       'Grok · 일시정지 · 해제 14:30',
       'Gemini · 배정 정책으로 제외 · 설정에서 배정 정책 확인'
     ]
@@ -548,7 +548,7 @@ test('채팅 답변 아래와 작업 상세에 모든 excluded 이유를 한국�
 
     const mixedEn=[
       'Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).',
-      'Claude · Sign-in expired · Test connection in Settings → AI tools',
+      'Claude · Sign-in expired · Test connection in Settings → Connect an AI',
       'Grok · Paused · Resumes 14:30',
       'Gemini · Excluded by routing policy · Check routing policy in Settings'
     ]

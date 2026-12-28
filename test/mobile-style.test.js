@@ -82,7 +82,7 @@ test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 �
     const chip=style('#meters .tide-status')
     check('대기',chip.color,'var(--st-card)',chip.background)
     check('미측정 대기',chip.color,'var(--canvas)','var(--mist)',chip.background)
-    check('일시중지',style('#meters .tide-meter.paused .tide-status').color,'var(--st-card)',chip.background)
+    check('일시정지',style('#meters .tide-meter.paused .tide-status').color,'var(--st-card)',chip.background)
     check('개발 중',style('#meters .tide-meter.active .tide-status').color,'var(--st-card)',chip.background)
     const dashSurface=style(theme+' #surface:has(#dashPage:not([hidden]))').background||'var(--canvas)'
     check('승인 요청함',style('#approvalBox summary').color,dashSurface,'var(--mist)')
@@ -137,7 +137,7 @@ test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 �
     check('집계 불일치 배지',mismatchBadge.color,'var(--paper)',mismatchBadge.background)
     check('사용량 툴팁',style('#localUsage .lu-tooltip').color,'var(--paper)',style('#localUsage .lu-tooltip').background)
     const cleanWarn=style('.project-clean-warn')
-    check('임시 복제본 경고',cleanWarn.color,'var(--paper)',cleanWarn.background)
+    check('임시 작업본 경고',cleanWarn.color,'var(--paper)',cleanWarn.background)
     const prefsNavOn=style('#surface #prefsPage #prefsNav button[aria-current=true]')
     check('설정 선택 항목',prefsNavOn.color,'var(--paper)',prefsNavOn.background)
     check('설정 기본 항목',style('#surface #prefsPage #prefsNav button').color,'var(--paper)')

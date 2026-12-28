@@ -8,7 +8,7 @@ What the conversation screen does, the guide shown on first run and features tha
 
 The tabs at the top, **Chat · Dashboard · Projects · Settings**, switch screens. On a phone the same tabs are at the bottom.
 
-Start right away with **Start something new** at the top of the conversation list, or pick a conversation under **Recent chats**. The first request becomes its title. Remaining quota and this PC's usage records are under **Dashboard**, project cards and Git tools under **Projects**, and five grouped sections (**Connect an AI · How AI works · Phone access & alerts · Display & language · Advanced**) under **Settings**. Select **EN / KO** at the top to change the language, or choose **Automatic**, **English** or **한국어** under **Settings → Display & language → Language**. Some messages from checks and reviews still appear in Korean.
+Start right away with **Start something new** at the top of the conversation list, or pick a conversation under **Recent chats**. The first request becomes its title. Remaining quota and **Records on this PC** are under **Dashboard**, project cards and Git tools under **Projects**, and five grouped sections (**Connect an AI · How AI works · Phone access & alerts · Display & language · Advanced**) under **Settings**. Select **EN / KO** at the top to change the language, or choose **Automatic**, **English** or **한국어** under **Settings → Display & language → Language**. The detailed text of checks and reviews can still appear in Korean.
 
 - **Send** — On a computer, Enter sends and Shift+Enter adds a line. **＋** attaches files or photos.
 - **Search** — Command+K or Ctrl+K searches conversation titles and requests. **Show more** unfolds a long request.
@@ -51,14 +51,14 @@ When a task that edits files ends, its answer appears as a result card. From top
 
 - **Apply** — Opens the comparison window instead of applying right away. Your files change only after you choose **Apply** there and confirm. If something is left to fix, tick the box in that window first.
 - **Fix it again** — Continues in the same task folder. You can add instructions.
-- **What was checked** — ✓ is confirmed, ! needs a fix and ? is for you to check. **All N tests passed** appears only when the server really ran `npm test` and it passed. The number is left out when it cannot be read and on remote screens. If there were no tests or no review by another AI, the card says so.
+- **What was checked** — ✓ is confirmed, ! is something to fix and ? is for you to check. **All N tests passed** appears only when the server really ran `npm test` and it passed. The number is left out when it cannot be read and on remote screens. If there were no tests or no review by another AI, the card says so.
 - Remote screens show the result without buttons. Owner devices work like the host computer. Tasks that changed no files, chats and Talks show only the answer.
 
 ### Below an answer and in Details
 
 - **Usage** — 32k means about 32,000 tokens; **Details** shows the exact number. A ≈ value is the difference in five-hour quota measured before and after the run. It can include other activity on the same account or reporting delays. For parallel runs, resumed tasks, quota resets or missing readings, only the confirmed tokens or the name appear.
 - **Details** — Starts with the title, one line about the result and the main buttons at the top right. The approve buttons, and the **Reason** and **What you can do** of a stopped task, are there too. Open problems, the final answer and the parts below follow. **‹ Back to the chat** returns to the conversation.
-  - **Review by another AI** — Each item says **No problem ✓** (Met), **Needs a fix !** (Unmet) or **Check it yourself ?** (Unverified), with the reviewer's name.
+  - **Review by another AI** — Each item says **No problem ✓** (Met), **To fix !** (Unmet) or **Check it yourself ?** (Unconfirmed), with the reviewer's name.
   - **N changed files** — Lines added (+) and deleted (−) per file. **Compare changes** opens the diff. Remote screens do not show it.
   - **Timeline** — How long the work, automatic tests, review and your check took. A time that was not recorded is left out.
   - **Detailed run record and logs** — Step logs, rating buttons, tokens, technical information and the execution graph. It is open for running tasks and Talks and folded otherwise.

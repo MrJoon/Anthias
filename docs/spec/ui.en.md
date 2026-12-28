@@ -6,7 +6,7 @@
 
 Let a first-time user see how far a task has come and what they need to check. Every screen uses the same colors and reads equally well in light and dark mode.
 
-The interface changes in five phases. The code currently has phase 1 (color), phase 2 (navigation, conversation list, mode chips and first run), phase 3 (result card and task page) and phase 4 (dashboard, projects and settings).
+The interface was changed in five phases, and all five are built. [The five phases](#the-five-phases) lists what each one changed.
 
 ## Current behavior
 
@@ -51,7 +51,7 @@ A few helper names sit in the same place: `--mist` for light gray areas, `--on-b
 |---|---|
 | Running | **AI at work**; for Talk and Multi-LLM Discuss, **AIs are talking it over** |
 | Awaiting approval | **Approve to start**; on remote devices that sent the request, **Waiting for approval** |
-| Needs fixes | **N things left to fix**, where N is the number of **Unmet** verdicts; **Still needs fixing** if they cannot be counted |
+| Needs fixes | **N things left to fix**, where N is the number of **Unmet** verdicts; **Some things left to fix** if they cannot be counted |
 | Ready to apply | **Your turn to check** |
 | Failed, Checks failed | **Could not finish** |
 | Unverified | The actual reason from the check record; only the status name if there is none |
@@ -106,7 +106,7 @@ The checklist (`resultChecks`) states only what is on record.
 ### Task page
 
 - `#goBack` (**‹ Back to the chat**), the title and a one-line summary come first, with the main buttons at the top right. The approve buttons stand there with what approving changes, and the next steps of a failed task stand there with the reason. Without next steps, such as on remote devices, only the reason appears, in the page body. On narrow screens this moves below the title.
-- **Review by another AI** puts plain words and a mark next to each verdict: **Met** is No problem ✓, **Unmet** is Needs a fix ! and **미확인** (Unverified) is Check it yourself ?. The verdicts come from the latest review of the whole result, so that reviewer is named. If the AI that did the work reviewed it, the title is **Review verdicts**.
+- **Review by another AI** puts plain words and a mark next to each verdict: **Met** is No problem ✓, **Unmet** is To fix ! and **미확인** (Unconfirmed) is Check it yourself ?. The verdicts come from the latest review of the whole result, so that reviewer is named. If the AI that did the work reviewed it, the title is **Review verdicts**.
 - **N changed files** is read from `/diff/<task ID>` when the page opens. Remote devices do not have it.
 - **Timeline** lists the work, automatic tests, review and the owner's check with their durations. The start time of the tests is not recorded, so they stand after the last edit. The owner's check runs from the end of the task to applying it.
 - Step logs, tokens, technical information and the execution graph are inside `#jobTrace` (**Detailed run record and logs**). It is open for running tasks, Talks and Multi-LLM Discuss. The log of the open task is moved from its card in `#jobs` to `#jobLog`.
@@ -114,7 +114,7 @@ The checklist (`resultChecks`) states only what is on record.
 ### Dashboard
 
 - Opens with a heading (**Dashboard**), a one-line summary (`#dashLead`) and one quota card per AI (`#meters`).
-  - Claude, Codex and Gemini show two rows (**5 hours** and **Weekly**), each with remaining %, a per-AI colored bar (red at 20% or less) and refill times (`Refills at HH:MM`, or `Refills Mon D, HH:MM` on another day) from `/state` `quota` (`five`/`fiveResetAt`, `week`/`weekResetAt`).
+  - Claude, Codex and Gemini show two rows (**5-hour** and **Weekly**), each with remaining %, a per-AI colored bar (red at 20% or less) and refill times (`Refills at HH:MM`, or `Refills Mon D, HH:MM` on another day) from `/state` `quota` (`five`/`fiveResetAt`, `week`/`weekResetAt`).
   - Grok shows one row (**Plan limit**, `planRemaining`/`planResetAt`) and notes that it has no 5-hour limit.
   - Each card shows a status chip: **Room to spare** when available, **Resting** when exhausted or held by its reserve, **Paused** when paused, **Idle** when nothing has been measured, and existing offline states for uninstalled, sign-in required or disabled AIs.
 - The **Records on this PC** usage card (`#localUsage`, from `/state` `localUsage`) appears only on the host computer and owner devices and hides when `localUsage` is absent.
@@ -131,7 +131,7 @@ The checklist (`resultChecks`) states only what is on record.
 - Starts with **Add existing folder** (primary button, `#addRepo`) and **Create project** (`#newProjectTop`) at the top.
 - Shows the active project as a large card (`.project-current-card`) with name, path, branch, clean or N unsaved changes, running jobs count, and upload / project settings buttons. The branch is read from `/files` each time this screen opens; other screens never request it.
 - Lists other projects as cards with **Switch to this project**.
-- Folds temporary work copies cleanup (keeping the warning that cleaned tasks cannot be resumed), registered project rename/favorite/remove controls, GitHub import, remote access default, remote creation policy and environment check behind **Details · Work copies and project management** (`#projectAdvanced`), and folds task management/preview/deploy behind **Details · Work management and deployment tools** (`#projectToolsDetails`).
+- Folds temporary work copies cleanup (keeping the warning that cleaned tasks cannot be resumed), registered project rename/favorite/remove controls, GitHub import, remote access default, remote creation policy and environment check behind **Details · Temporary work copies and project management** (`#projectAdvanced`), and folds task management/preview/deploy behind **Details · Work management and deployment tools** (`#projectToolsDetails`).
 
 ### Settings
 
@@ -142,9 +142,31 @@ The checklist (`resultChecks`) states only what is on record.
   4. **Display & language** — theme, language picker and access permissions.
   5. **Advanced** — access keys (`#access`), device permissions and passkeys (`#advancedDevices`), routing & review details (`#routingAdvanced`, `#reserveAdvanced`), other PCs (`#pcPanel`), remote creation and backup.
 
+### Wording and languages
+
+- Every text on the four tabs, the task page, the first-run cards and the windows they open exists in Korean and English. This includes remote screens, owner devices and confirmation questions. A text without a translation fails [screen-language.test.js](../../test/screen-language.test.js).
+- One thing has one name on every screen and in the guides and specs.
+
+| Korean | English | Meaning |
+|---|---|---|
+| **이 PC 기록** | **Records on this PC** | Tokens counted from this PC's CLI logs |
+| **Anthias** / **직접 사용** | **Anthias** / **Direct use** | The two parts of those records |
+| **확인할 차례예요** | **Your turn to check** | Ready to look at and apply |
+| **고칠 곳** | **To fix** | A finding with an **Unmet** verdict |
+| **미확인** | **Unconfirmed** | An item the reviewer could not check |
+| **미검증** | **Unverified** | A result nothing could be checked for |
+| **일시정지** | **Paused** | An AI that is not used for now |
+| **작업 상세** | **Task details** | The page of one task |
+| **임시 작업본** | **Temporary work copies** | Folders of finished tasks that can be cleaned up |
+| **화면 검토** | **Screen review** | Preview review screen for the project or task workspace |
+| **소유자** / **협업자** / **게스트** | **Owner** / **Collaborator** / **Guest** | Device role labels in the device list and permission summary |
+
+- This also covers the windows under **Work management and deployment tools** on Projects, developer tool messages, remote blocked-request notices, unavailable step costs (**Cost unavailable**), and dashboard failover step statuses (**Failed** / **Stopped**). Sentences that rarely appear, such as errors, are read from the interface code and checked for an English version.
+- Raw output from a check or an AI and terminal messages are outside this rule.
+
 ## Agreed decisions and reasons
 
-The source for every row is the request that created this page (2026-12-29), written by the user. The user set the scope and wording of phases 2 to 4 in the request for each phase (2026-12-29). Phase 5 is not built yet.
+The source for every row is the request that created this page (2026-12-29), written by the user. The user set the scope of phases 2 to 5, and the wording of phases 2 to 4, in the request for each phase (2026-12-29).
 
 | Date | Decision | Reason | Phase |
 |---|---|---|---|
@@ -165,15 +187,15 @@ The source for every row is the request that created this page (2026-12-29), wri
 
 ### The five phases
 
-The user set the scope of phases 1 to 4. Confirm phase 5 with the user before starting it.
+The user set the scope of every phase.
 
-| Phase | Scope | Status |
+| Phase | What it changed | Status |
 |---|---|---|
-| 1 | Shared colors, with no change to layout, markup or JS behavior | Built |
-| 2 | Top tabs, phone bottom tabs, conversation list, mode chips, first-run cards | Built |
-| 3 | Step tracker, result card, task page | Built |
-| 4 | Dashboard (quota cards, local usage charts/table, This week, Notifications, Details), Projects, five-group Settings | Built |
-| 5 | Remaining message area polish and final adjustments | Planned |
+| 1 | One set of shared colors for light and dark on every screen, and the same focus ring. Layout, markup and JS behavior stayed the same | Done |
+| 2 | Tabs at the top on a computer and at the bottom on a phone, plain wording in the conversation list, three mode chips, three first-run cards | Done |
+| 3 | Steps from request to your check, one result card with one main button, a task page that starts with the result and folds the logs | Done |
+| 4 | Dashboard (quota cards, **Records on this PC** charts and table, This week, Notifications, Details), project cards, five-group Settings | Done |
+| 5 | English for everything added in phases 1 to 4, one name for each thing across screens, guides and specs in both languages, README and guides for the new screens. No new features | Done |
 
 ## What must not change
 
@@ -215,6 +237,7 @@ The user set the scope of phases 1 to 4. Confirm phase 5 with the user before st
 - [design-regression.test.js](../../test/design-regression.test.js) — regression checks for 1-, 2- and 4-AI setups
 - [depth.test.js](../../test/depth.test.js) — Work depth and advanced settings structure
 - [i18n.test.js](../../test/i18n.test.js) — static and dynamic English translations
+- [screen-language.test.js](../../test/screen-language.test.js) — no Korean left on the English screens and no English left on the Korean ones: four tabs, every conversation status, task details (including unavailable step cost), dashboard failover rows (Failed / Stopped), first run, windows and questions, work management and deployment tools, remote screens (including blocked-request notices), owner devices (including the Screen review preview path), and device role labels in the device list and permission summary. Also that every Korean sentence in the interface code has an English version
 
 ## Not yet verified
 
@@ -222,4 +245,6 @@ The user set the scope of phases 1 to 4. Confirm phase 5 with the user before st
 - The layout of the tabs, chips, conversation list and first-run cards in real browsers and on real devices, and how the bottom bar behaves with the home indicator and the on-screen keyboard. These were checked only on a simulated DOM and from the CSS values.
 - Layout, line breaks and focus movement of the result card and task page in real browsers and on real devices. These were checked only on a simulated DOM and from the CSS values.
 - Layout, contrast, hover/focus tooltips and phone views of phase 4 (dashboard quota cards, **Records on this PC** SVG charts and table, project cards, five-group settings) in real browsers and on real devices.
+- How the English wording fits in real browsers and on real devices (line breaks, cut-off text). Phase 5 was checked only on a simulated DOM.
+- New screenshots. Those of the previous design were removed from the README.
 - The box outlines in the task flow diagram (`public/studio.js`) and the theme color of the installed app (`public/manifest.webmanifest`) are set outside the CSS and still use the old colors.

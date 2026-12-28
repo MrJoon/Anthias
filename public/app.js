@@ -6,9 +6,9 @@ import {mountHub,setupPasskey} from './hub-ui.js'
 import {statusLabel,SPARE_REASON,sequentialOrder,sequentialPreset} from './allocation.js'
 import {previewAssignment,renderAssignmentMismatch} from './assignment.js'
 import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
-import {mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
+import {deviceRoleLabel,mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch,renderFirstRunGuide} from './conversation.js'
-import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,fillFiles,renderFiles,renderTimeline,renderTop,resultActions,resultView,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderLaneReviews,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction,isFinalAnswer,isUserTurn,specification,stepTitle,talkRefusal} from './detail.js'
+import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,fillFiles,renderFiles,renderTimeline,renderTop,resultActions,resultView,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderLaneReviews,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction,isFinalAnswer,isUserTurn,modeLabel,specification,stepTitle,talkRefusal} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart,waitReasonText,exhaustedAgents,limitRefusal,limitReservation,limitRetryBody} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
@@ -168,7 +168,8 @@ function badge(parent,name){
 }
 const duration=ms=>{
   const seconds=Math.max(0,Math.floor(ms/1000))
-  return Math.floor(seconds/60)+'분 '+String(seconds%60).padStart(2,'0')+'초'
+  const two=String(seconds%60).padStart(2,'0')
+  return Math.floor(seconds/60)+(inEnglish()?'m '+two+'s':'분 '+two+'초')
 }
 let started
 function tick(){
@@ -250,7 +251,7 @@ function monitor(data){
       element(li,'span',uiLabel(value))
     }
     const previous=job.steps.slice(0,-1).filter(s=>!['완료','실행 중'].includes(s.status))
-    if(previous.length && last) element(signal,'small',previous.map(s=>s.name+' '+s.status).join(' · ')+' → '+last.name)
+    if(previous.length && last) element(signal,'small',previous.map(s=>s.name+' '+uiLabel(s.status)).join(' · ')+' → '+last.name)
   }
 }
 function showAssignment(parent,job){
@@ -259,7 +260,7 @@ function showAssignment(parent,job){
   if(job.routing?.resetsSoon)reasons.push(job.routing.name,uiLabel(SPARE_REASON))
   element(parent,'small',reasons.join(' · '))
 }
-const money=n=>n==null?'비용 미제공':'≈ $'+n.toFixed(4)
+const money=n=>n==null?uiLabel('비용 미제공'):'≈ $'+n.toFixed(4)
 const count=n=>Number.isFinite(n)?n.toLocaleString('ko'):'—'
 const selection=()=>({mode:$('#mode').value,model:$('#model').value,effort:$('#effort').value})
 let context
@@ -285,16 +286,16 @@ function preview(){
     if(!context.remote)factors.push(first.reason)
     if(context.remote){
       if(defaultName)factors.push('기본 LLM · '+defaultName)
-      factors.push('예상 배정 · 실제 배정은 로컬 설정 적용')
+      factors.push(uiLabel('예상 배정 · 실제 배정은 로컬 설정 적용'))
     }else {
       if(first.preferred)factors.push('선호 설정')
       if(first.preferredDefault)factors.push('기본 LLM 가중치')
       if(first.feedback>0)factors.push('좋은 결과 이력')
       if(first.opinion>.02)factors.push('논의 평가 우수')
       if(first.usd!=null&&rows.some(r=>r.usd!=null&&r.usd>first.usd))factors.push('낮은 예상 비용')
-      if(first.n)factors.push('가중 재작업률 '+Math.round(first.reworkRate*100)+'%')
-      if(first.n)factors.push('같은 유형 '+first.n+'건 참고')
-      if(first.remaining!=null)factors.push('최소 잔여 '+first.remaining+'%')
+      if(first.n)factors.push((inEnglish()?'Weighted rework rate ':'가중 재작업률 ')+Math.round(first.reworkRate*100)+'%')
+      if(first.n)factors.push(inEnglish()?'Based on '+first.n+' similar '+(first.n===1?'task':'tasks'):'같은 유형 '+first.n+'건 참고')
+      if(first.remaining!=null)factors.push((inEnglish()?'Lowest quota left ':'최소 잔여 ')+first.remaining+'%')
     }
     element(box,'small',factors.join(' · '))
     if(parallel)element(box,'small','계획 후 세부 작업별로 다시 배정합니다.')
@@ -305,7 +306,7 @@ function preview(){
     const samples=(context.jobs||[]).flatMap(j=>j.steps||[]).filter(s=>s.status==='완료'&&s.role===item.role&&s.name===item.name&&s.effort===item.effort&&s.model===item.model&&s.usage?.usd!=null).slice(0,5)
     if(samples.length){
       const mean=measure=>samples.reduce((sum,s)=>sum+measure(s.usage),0)/samples.length
-      element(box,'small','같은 설정 최근 '+samples.length+'건 평균 · '+count(Math.round(mean(u=>u.input+u.output)))+' 토큰 · '+money(mean(u=>u.usd)))
+      element(box,'small',(inEnglish()?'Average of the last '+samples.length+' with these settings · ':'같은 설정 최근 '+samples.length+'건 평균 · ')+count(Math.round(mean(u=>u.input+u.output)))+' '+uiLabel('토큰')+' · '+money(mean(u=>u.usd)))
     }
   }
   if(!names.length)element(box,'b','자동 선택 가능한 CLI 없음')
@@ -332,9 +333,9 @@ function totals(parent,steps){
   const amount=priced.reduce((sum,s)=>sum+s.usage.usd,0)
   const box=element(parent,'section','')
   box.className='usage'
-  element(box,'b',count(total)+' 토큰')
-  element(box,'span',priced.length?money(amount):'비용 미제공')
-  if(priced.length<steps.length||known.length<steps.length)element(box,'small','일부만 집계')
+  element(box,'b',count(total)+' '+uiLabel('토큰'))
+  element(box,'span',priced.length?money(amount):uiLabel('비용 미제공'))
+  if(priced.length<steps.length||known.length<steps.length)element(box,'small',uiLabel('일부만 집계'))
 }
 let seenJobs=new Set()
 let lastProject
@@ -642,9 +643,9 @@ function rate(parent,job,step,index){
   const section=element(parent,'section','')
   section.className='rating'
   const category=step.category||(step.role==='검토'?'review':classify(job.prompt))
-  element(section,'span',categories[category]+' 결과')
+  element(section,'span',uiLabel(categories[category])+(inEnglish()?' result':' 결과'))
   for(const [rating,text] of [[1,'좋았어요'],[-1,'아쉬워요']]){
-    const button=element(section,'button',text)
+    const button=element(section,'button',uiLabel(text))
     button.setAttribute('aria-pressed',String(step.rating===rating))
     button.onclick=()=>post('/rating',{id:job.id,index,rating:step.rating===rating?0:rating})
   }
@@ -709,14 +710,14 @@ function controls(card,job,data,running,byId){
     info.className=job.validation.unverified?'validation warn':'validation ok'
   }
   if(job.parts)for(const [i,p] of job.parts.entries()){
-    element(card,'p','작업 '+(i+1)+' · '+p.prompt)
+    element(card,'p',uiLabel('레인 '+(i+1))+' · '+p.prompt)
     // A held task already lists each folder with its changed files above.
     if(!job.merged&&!job.hold&&p.dir)element(card,'code',p.dir)
   }
   if(data.remote||!job.baseCommit||job.chat&&job.status!=='실행 중')return
   const council=job.mode==='Discuss'&&job.status!=='실행 중'
   if(!council)stationControls(card,job,context,post)
-  if(job.applied)element(card,'p',job.pushed?'✓ 푸시 완료 '+job.commit.slice(0,8):job.commit?'✓ '+uiLabel('커밋 완료'):'✓ '+uiLabel('원본에 반영됨'))
+  if(job.applied)element(card,'p',job.pushed?'✓ '+uiLabel('푸시 완료')+' '+job.commit.slice(0,8):job.commit?'✓ '+uiLabel('커밋 완료'):'✓ '+uiLabel('원본에 반영됨'))
   if(job.commit)return
   const actions=element(card,'section','')
   actions.className='actions tools'
@@ -1292,7 +1293,7 @@ function draw(data){
   const canSubmit=canSubmitJobs(data)
   const pending=data.remote && grant && !grant.direct && !grant.remaining
   const running=data.jobs.some(j=>j.status==='실행 중')
-  $('#newTitle').textContent=canSubmit?'새 작업':'외부 접속'
+  $('#newTitle').textContent=uiLabel(canSubmit?'새 작업':'외부 접속')
   $('#compose').hidden=!canSubmit
   if($('#schedule'))$('#schedule').hidden=data.remote
   $('#access').hidden=data.remote||!!data.device
@@ -1331,8 +1332,8 @@ function draw(data){
   totals($('#aggregate'),visible.flatMap(j=>j.steps))
   syncSubmit()
   $('#hint').textContent=inEnglish()?
-    (data.device?data.device.name+' · '+data.device.role+' · Expires '+new Date(data.device.expires).toLocaleString('en'):!data.remote?'Tasks run on a copy of the current commit. Changes are not automatically applied.':data.requestsBlocked?'Remote tasks are disabled for this project.':!grant?'Read only. Reconnect with a request key to submit tasks.':policy+(pending?' · Requires approval.':' · Runs immediately.'))
-    :data.device?data.device.name+' · '+data.device.role+' · '+new Date(data.device.expires).toLocaleString('ko')+' 만료':!data.remote?'현재 커밋을 별도 폴더에 복사합니다. 원본에는 자동 반영되지 않습니다.'
+    (data.device?data.device.name+' · '+deviceRoleLabel(data.device.role)+' · Expires '+new Date(data.device.expires).toLocaleString('en'):!data.remote?'Tasks run on a copy of the current commit. Changes are not automatically applied.':data.requestsBlocked?'Remote tasks are disabled for this project.':!grant?'Read only. Reconnect with a request key to submit tasks.':policy+(pending?' · Requires approval.':' · Runs immediately.'))
+    :data.device?data.device.name+' · '+deviceRoleLabel(data.device.role)+' · '+new Date(data.device.expires).toLocaleString('ko')+' 만료':!data.remote?'현재 커밋을 별도 폴더에 복사합니다. 원본에는 자동 반영되지 않습니다.'
     :data.requestsBlocked?'프로젝트 설정에서 외부 작업 요청이 꺼져 있습니다.':!grant?'조회 전용 · 요청 키로 다시 연결하면 작업을 맡길 수 있습니다.'
     :policy+(pending?' · 관리자 승인 후 실행됩니다.':' · 요청 즉시 실행됩니다.')
   if(data.sessionExpires)$('#hint').textContent+=inEnglish()?' · Webhook session expires '+new Date(data.sessionExpires).toLocaleString('en'):' · 웹훅 인증 연결 만료 '+new Date(data.sessionExpires).toLocaleString('ko')
@@ -1341,7 +1342,7 @@ function draw(data){
   const keep=rememberOpen($('#detailPage'))
   $('#jobLog').replaceChildren()
   list.replaceChildren()
-  if(!visible.length) element(list,'div','아직 실행한 작업이 없습니다.').className='empty'
+  if(!visible.length) element(list,'div',uiLabel('아직 실행한 작업이 없습니다.')).className='empty'
   const byId=new Map(data.jobs.map(j=>[j.id,j]))
   for(const j of visible){
     const card=element(list,'article','')
@@ -1359,7 +1360,7 @@ function draw(data){
     renderHold(card,j)
     renderLaneReviews(card,j)
     renderFailureGuidance(normalizeGuidance(j)?.actions.length?side():card,j,{onAction:handleGuidanceAction})
-    if(j.status==='승인 대기')element(card,'p',(j.model||'모델 자동')+' · '+(j.effort||'auto'))
+    if(j.status==='승인 대기')element(card,'p',(j.model||uiLabel('모델 자동'))+' · '+(j.effort||uiLabel('자동')))
     if(j.status==='승인 대기'&&!data.remote){
       const approval=side()
       const actions=element(approval,'section','')
@@ -1379,8 +1380,8 @@ function draw(data){
         trust.disabled=blockedNow
         if(reasonId)trust.setAttribute('aria-describedby',reasonId)
         trust.onclick=()=>{
-          const until=new Date(j.sessionApprovalUntil).toLocaleString('ko')
-          if(confirm('본인이 보낸 요청인지 확인하세요. 이 요청을 실행하고 '+until+'까지 같은 연결의 새 요청을 횟수 제한 없이 즉시 실행합니다. 다른 대기 요청은 유지됩니다. 허용할까요?'))post('/decision',{id:j.id,action:'approveSession'})
+          const until=new Date(j.sessionApprovalUntil).toLocaleString(inEnglish()?'en':'ko')
+          if(confirm(inEnglish()?'Make sure you sent this request. It will run, and new requests from the same connection will run right away without a limit until '+until+'. Other waiting requests stay as they are. Allow this?':'본인이 보낸 요청인지 확인하세요. 이 요청을 실행하고 '+until+'까지 같은 연결의 새 요청을 횟수 제한 없이 즉시 실행합니다. 다른 대기 요청은 유지됩니다. 허용할까요?'))post('/decision',{id:j.id,action:'approveSession'})
         }
       }
       const reject=element(actions,'button',uiLabel('거절'))
@@ -1401,7 +1402,7 @@ function draw(data){
     if(limited)element(card,'p',waitReasonText(j.waiting,data.limits,j)).className='detail-note'
     if(j.status==='대기열'&&!data.remote){
       if(isQueuedForRestart(j,data.restart))element(card,'p',uiLabel('재시작 후 시작됩니다.')).className='detail-note'
-      if(j.when&&!limited)element(card,'p','예약 시각 · '+new Date(j.when).toLocaleString('ko'))
+      if(j.when&&!limited)element(card,'p',uiLabel('예약 시각')+' · '+new Date(j.when).toLocaleString(inEnglish()?'en':'ko'))
       const actions=element(card,'section','')
       actions.className='actions'
       const cancel=element(actions,'button',uiLabel('대기 취소'))
@@ -1451,10 +1452,13 @@ function draw(data){
       if(user)return
       if(s.usage){
         const u=s.usage
-        const cache=u.cached==null&&u.write==null?'캐시 사용량 미제공':u.cached+u.write>u.input?'캐시 수치 불일치 · 비용 계산 제외':'캐시 읽기 '+count(u.cached)+', 쓰기 '+count(u.write)+' 포함'
-        const info=element(row,'p','입력 '+count(u.input)+' ('+cache+') · 출력 '+count(u.output)+(u.reasoning!=null?' (추론 '+count(u.reasoning)+' 포함)':'')+' · '+money(u.usd))
+        const en=inEnglish()
+        const cache=u.cached==null&&u.write==null?uiLabel('캐시 사용량 미제공'):u.cached+u.write>u.input?uiLabel('캐시 수치 불일치 · 비용 계산 제외')
+          :en?'including '+count(u.cached)+' cache read, '+count(u.write)+' cache write':'캐시 읽기 '+count(u.cached)+', 쓰기 '+count(u.write)+' 포함'
+        const reasoning=u.reasoning==null?'':en?' (including '+count(u.reasoning)+' reasoning)':' (추론 '+count(u.reasoning)+' 포함)'
+        const info=element(row,'p',uiLabel('입력')+' '+count(u.input)+' ('+cache+') · '+uiLabel('출력')+' '+count(u.output)+reasoning+' · '+money(u.usd))
         info.className='detail-note'
-      }else if(s.status==='완료')element(row,'p','토큰 및 비용 정보 없음').className='detail-note'
+      }else if(s.status==='완료')element(row,'p',uiLabel('토큰 및 비용 정보 없음')).className='detail-note'
       if(!data.remote&&s.status==='완료'&&s.role!=='계획'&&j.status!=='실행 중')rate(row,j,s,i)
     })
     technical(log,j,keep)
@@ -1466,28 +1470,28 @@ function technical(card,j,keep){
   box.className='detail-tech'
   keep(box)
   element(box,'summary',uiLabel('기술 정보'))
-  element(box,'p',uiLabel('세션')+' · '+(j.session||'기본')+' · '+j.mode)
+  element(box,'p',(inEnglish()?'Conversation':'세션')+' · '+(j.session||uiLabel('기본'))+' · '+modeLabel(j))
   if(j.depth)element(box,'p',(inEnglish()?'Work depth':'작업 강도')+' · '+depthLabel(j.depth,inEnglish()))
-  if(j.trial)element(box,'p','구독 한도 비교 · '+(j.trial.arm==='auto'?'최적화 Auto':'기준 배정'))
+  if(j.trial)element(box,'p',uiLabel('구독 한도 비교')+' · '+uiLabel(j.trial.arm==='auto'?'최적화 Auto':'기준 배정'))
   if(j.routing)element(box,'p',(inEnglish()?'Initial pick ':'최초 추천 ')+j.routing.name+' · '+difficultyLabel(j,inEnglish())+' · '+uiLabel(j.routing.reason)+
-    (j.routing.held?' · 다른 작업 예상 사용량 '+j.routing.held.toFixed(1)+'%p 반영':''))
+    (j.routing.held?inEnglish()?' · '+j.routing.held.toFixed(1)+' pp held for other tasks':' · 다른 작업 예상 사용량 '+j.routing.held.toFixed(1)+'%p 반영':''))
   const rated=(j.steps||[]).filter(step=>step.scores)
   if(rated.length)element(box,'p',uiLabel('논의 상호 평가')+' · '+rated.map(step=>step.name+' → '+Object.entries(step.scores).map(([name,v])=>name+' '+v+'/5').join(', ')).join(' · '))
-  if(j.meter?.reason)element(box,'p','한도 실측 · '+j.meter.reason)
+  if(j.meter?.reason)element(box,'p',uiLabel('한도 실측')+' · '+uiLabel(j.meter.reason))
   for(const name of j.meter?.used||[]){
     const readings=j.meter.rows?.[name]
     if(!readings)continue
-    const show=r=>r?r.reason||r.start+'% → '+r.end+'%':'미측정'
+    const show=r=>r?r.reason?uiLabel(r.reason):r.start+'% → '+r.end+'%':uiLabel('미측정')
     element(box,'p',readings.plan
-      ?name+' · 요금제 '+show(readings.plan)
-      :name+' · 5시간 '+show(readings.five)+' · 주간 '+show(readings.week))
+      ?name+' · '+uiLabel('요금제')+' '+show(readings.plan)
+      :name+' · '+uiLabel('5시간')+' '+show(readings.five)+' · '+uiLabel('주간')+' '+show(readings.week))
   }
-  if(j.tokens||j.usd)element(box,'p','단계 예산 · '+[j.tokens?count(j.tokens)+' 토큰':'',j.usd?'$'+j.usd:''].filter(Boolean).join(' · '))
+  if(j.tokens||j.usd)element(box,'p',uiLabel('작업 예산')+' · '+[j.tokens?count(j.tokens)+' '+uiLabel('토큰'):'',j.usd?'$'+j.usd:''].filter(Boolean).join(' · '))
   if(j.turns?.length){
     const history=element(box,'details','')
     history.id='turns'+j.id
     keep(history)
-    element(history,'summary','이전 요청 '+j.turns.length+'건')
+    element(history,'summary',inEnglish()?j.turns.length+(j.turns.length===1?' earlier request':' earlier requests'):'이전 요청 '+j.turns.length+'건')
     for(const prompt of j.turns) element(history,'p',prompt)
   }
   if(j.dir){
@@ -1523,7 +1527,7 @@ function slackSettings(data){
     $('#splitHook').onchange()
     $('#notifyUrl').value=''
     $('#hook').value=''
-    $('#hook').placeholder=s.registered?'기존 주소 유지 · 교체할 때만 입력':'HTTPS Webhook URL'
+    $('#hook').placeholder=uiLabel(s.registered?'기존 주소 유지 · 교체할 때만 입력':'웹훅 HTTPS 주소')
     $('#slackAlerts').checked=s.alerts
     $('#slackMode').value=s.mode
   }
@@ -1593,10 +1597,10 @@ async function setupSlack(action){
     body.mode=$('#slackMode').value
   }
   if(action==='save'){
-    if(body.mode==='away'&&!confirm('이 채널에 접근 가능한 모든 사람이 사전 승인 키의 남은 횟수로 서버에서 즉시 코드를 실행할 수 있습니다. 허용할까요?'))return
-    if(body.mode==='direct'&&!confirm('웹훅 코드로 인증하면 24시간 동안 별도 승인 없이 서버에서 작업을 실행할 수 있습니다. 이 채널에 허용할까요?'))return
-    if(!['direct','off','away'].includes(body.mode)&&!confirm('이 채널을 읽을 수 있는 사람은 코드를 요청해 프로젝트 기록을 볼 수 있습니다. 이 채널에 허용할까요?'))return
-  }else if(action==='remove'&&!confirm('접속 웹훅을 삭제하고 웹훅 인증 연결을 모두 종료할까요?'))return
+    if(body.mode==='away'&&!confirm(uiLabel('이 채널에 접근 가능한 모든 사람이 사전 승인 키의 남은 횟수로 서버에서 즉시 코드를 실행할 수 있습니다. 허용할까요?')))return
+    if(body.mode==='direct'&&!confirm(uiLabel('웹훅 코드로 인증하면 24시간 동안 별도 승인 없이 서버에서 작업을 실행할 수 있습니다. 이 채널에 허용할까요?')))return
+    if(!['direct','off','away'].includes(body.mode)&&!confirm(uiLabel('이 채널을 읽을 수 있는 사람은 코드를 요청해 프로젝트 기록을 볼 수 있습니다. 이 채널에 허용할까요?')))return
+  }else if(action==='remove'&&!confirm(uiLabel('접속 웹훅을 삭제하고 웹훅 인증 연결을 모두 종료할까요?')))return
   $('#slackResult').textContent='처리 중…'
   if(await post('/slack',body)){
     if(action==='test'){
@@ -1771,7 +1775,7 @@ async function refreshState(){
       return requireKey()
     }
     if(!r.ok){
-      $('#connection').textContent='서버 응답 오류 ('+r.status+')'
+      $('#connection').textContent=uiLabel('서버 응답 오류')+' ('+r.status+')'
       $('#retry').hidden=false
       return
     }
@@ -2002,7 +2006,7 @@ function init(){
   $('#alerts').onclick=async()=>{
     if(alerts.get()==='yes')alerts.set('')
     else if(window.Notification && await Notification.requestPermission()==='granted')alerts.set('yes')
-    else return alert('이 브라우저에서 알림을 허용해 주세요.')
+    else return alert(uiLabel('이 브라우저에서 알림을 허용해 주세요.'))
     preferences(context)
   }
   $('#filter').onchange=()=>{if($('#filter').value)$('#session').value=$('#filter').value;draw(context)}
@@ -2137,7 +2141,7 @@ function init(){
     button.onclick=()=>{
       const action=button.dataset.grant
       const hours=Number($('#hours').value),limit=Number($('#limit').value)
-      if(action==='away'&&!confirm('이 키로 '+hours+'시간 동안 최대 '+limit+'건을 즉시 실행할 수 있습니다. 발급할까요?'))return
+      if(action==='away'&&!confirm(inEnglish()?'This key can run up to '+limit+' tasks right away for '+hours+(hours===1?' hour':' hours')+'. Issue it?':'이 키로 '+hours+'시간 동안 최대 '+limit+'건을 즉시 실행할 수 있습니다. 발급할까요?'))return
       post('/grant',{action,hours,limit})
     }
   }

@@ -1,5 +1,6 @@
 import {statusLabel} from './allocation.js'
 import {english,label as tr} from './language.js'
+import {modeLabel} from './detail.js'
 const VIEW_STORAGE_KEY = 'anthias:studio:view';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const contexts = new WeakMap();
@@ -54,7 +55,7 @@ function formatTime(ms) {
 function formatDateTime(ms) {
   if (!Number.isFinite(ms)) return '';
   try {
-    return new Date(ms).toLocaleString('ko');
+    return new Date(ms).toLocaleString(english() ? 'en' : 'ko');
   } catch {
     return '';
   }
@@ -65,7 +66,7 @@ function formatDuration(ms) {
   const totalSec = Math.floor(ms / 1000);
   const min = Math.floor(totalSec / 60);
   const sec = String(totalSec % 60).padStart(2, '0');
-  return `${min}분 ${sec}초`;
+  return english() ? `${min}m ${sec}s` : `${min}분 ${sec}초`;
 }
 
 function formatCount(n) {
@@ -708,7 +709,7 @@ function renderCollabPanel(ctx, state, allJobs) {
       const short = promptText.length > 26 ? `${promptText.slice(0, 25)}…` : promptText;
       const opt = document.createElement('option');
       opt.value = item.key;
-      opt.textContent = `[${statusLabel(item.job) || '작업'}] ${short}`;
+      opt.textContent = `[${tr(statusLabel(item.job) || '작업')}] ${short}`;
       if (item.key === selectedEntry.key) opt.selected = true;
       select.append(opt);
     }
@@ -725,11 +726,11 @@ function renderCollabPanel(ctx, state, allJobs) {
   const summary = el('div', 'st-collab-summary');
   summary.append(
     el('span', '', `세션: ${job.session || '기본'}`),
-    el('span', '', `방식: ${job.mode || 'Auto'}`)
+    el('span', '', `방식: ${modeLabel({...job, mode: job.mode || 'Auto'})}`)
   );
   if (job.started) {
     const elapsed = formatDuration((job.finished || Date.now()) - job.started);
-    if (elapsed) summary.append(el('span', '', `소요: ${elapsed}`));
+    if (elapsed) summary.append(el('span', '', `${tr('소요')}: ${elapsed}`));
   }
   container.append(summary);
   container.append(el('p', 'st-collab-prompt', job.prompt || ''));
@@ -892,7 +893,7 @@ function renderCollabPanel(ctx, state, allJobs) {
   if (outputs.length) {
     const latestOut = outputs.at(-1);
     const details = el('details', 'st-log-output');
-    details.append(el('summary', '', `최근 단계 출력 · ${latestOut.stage}`));
+    details.append(el('summary', '', `${tr('최근 단계 출력')} · ${latestOut.stage}`));
     details.append(el('pre', '', latestOut.step.text));
     logsBox.append(details);
   }

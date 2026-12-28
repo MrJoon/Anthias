@@ -112,7 +112,7 @@ test('workflow over()는 usage 없는 한도 도달·실패 단계로 예산을 
   assert.equal(over({tokens:5000,steps:[{status:'완료',usage:{input:4000,output:1500}}]}),true)
 })
 
-test('runner.js는 검토자 -1 정렬 역전, 2개 이상 풀 복구 미도달, 한도 일시중지 대화 재호출을 방지한다',async()=>{
+test('runner.js는 검토자 -1 정렬 역전, 2개 이상 풀 복구 미도달, 한도 일시정지 대화 재호출을 방지한다',async()=>{
   // 1. Excluded provider (indexOf === -1) must NOT sort ahead of preferred reviewer
   const reviewOrder=[]
   const job1={mode:'Review',prompt:'검토 요청',steps:[]}

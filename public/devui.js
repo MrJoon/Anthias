@@ -1,4 +1,5 @@
 import {authorized} from './auth.js'
+import {english,label as tr} from './language.js'
 let currentState = null;
 let lastProjectId = null;
 let projectEpoch = 0;
@@ -41,7 +42,7 @@ function safeUrl(raw, loopbackOnly = false) {
 }
 
 function confirmAction(message) {
-  return typeof globalThis.confirm === 'function' ? Boolean(globalThis.confirm(message)) : false;
+  return typeof globalThis.confirm === 'function' ? Boolean(globalThis.confirm(tr(message))) : false;
 }
 
 async function postDev(body) {
@@ -60,7 +61,7 @@ async function postDev(body) {
     data = null;
   }
   if (!res.ok || (data && typeof data.error === 'string')) {
-    throw new Error((data && data.error) || `요청에 실패했습니다. (${res.status})`);
+    throw new Error((data && data.error) || `${tr('요청에 실패했습니다.')} (${res.status})`);
   }
   return data || {};
 }
@@ -133,10 +134,10 @@ function createPanel() {
   function renderPreview(res) {
     previewInfo.replaceChildren();
     if (res.running) {
-      previewInfo.append(document.createTextNode('실행 중 '));
+      previewInfo.append(document.createTextNode(tr('실행 중') + ' '));
       const url = safeUrl(res.url, true);
       if (url) {
-        if(currentState?.device)previewInfo.append('프로젝트의 화면 검토에서 PC와 모바일 화면을 확인하세요.')
+        if(currentState?.device)previewInfo.append(tr('프로젝트의 화면 검토에서 PC와 모바일 화면을 확인하세요.'))
         else previewInfo.append(el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: url }));
       }
     } else {
@@ -173,7 +174,7 @@ function createPanel() {
   saveBtn.addEventListener('click', () => run(saveBtn, async (stale) => {
     const p = pathInput.value.trim() || filePath;
     if (!p || !fileHash) throw new Error('먼저 파일을 불러온 뒤 저장하세요.');
-    if (!confirmAction(`${p} 파일 변경 사항을 저장하시겠습니까?`)) return;
+    if (!confirmAction(english() ? `Save the changes to ${p}?` : `${p} 파일 변경 사항을 저장하시겠습니까?`)) return;
     if (stale()) return;
     const res = await postDev({ action: 'edit', path: p, text: textArea.value, expectedHash: fileHash });
     if (stale()) return;
@@ -186,58 +187,58 @@ function createPanel() {
   createBranchBtn.addEventListener('click', () => run(createBranchBtn, async (stale) => {
     const name = branchName.value.trim();
     if (!name) throw new Error('생성할 브랜치 이름을 입력하세요.');
-    if (!confirmAction(`브랜치 "${name}"을(를) 생성하시겠습니까?`)) return;
+    if (!confirmAction(english() ? `Create the branch "${name}"?` : `브랜치 "${name}"을(를) 생성하시겠습니까?`)) return;
     if (stale()) return;
     const res = await postDev({ action: 'branch.create', name, checkout: branchCheckout.checked });
     if (stale()) return;
     updateBranches(res.branch, res.branches);
     branchName.value = '';
-    showStatus(`브랜치 "${res.name || name}"을(를) 생성했습니다.`);
+    showStatus(english() ? `Created the branch "${res.name || name}".` : `브랜치 "${res.name || name}"을(를) 생성했습니다.`);
   }));
 
   switchBtn.addEventListener('click', () => run(switchBtn, async (stale) => {
     const name = branchSelect.value || branchName.value.trim();
     if (!name) throw new Error('전환할 브랜치를 선택하거나 입력하세요.');
-    if (!confirmAction(`브랜치 "${name}"(으)로 전환하시겠습니까?`)) return;
+    if (!confirmAction(english() ? `Switch to the branch "${name}"?` : `브랜치 "${name}"(으)로 전환하시겠습니까?`)) return;
     if (stale()) return;
     const res = await postDev({ action: 'branch.switch', name });
     if (stale()) return;
     updateBranches(res.branch, res.branches);
-    showStatus(`브랜치 "${res.branch || name}"(으)로 전환했습니다.`);
+    showStatus(english() ? `Switched to the branch "${res.branch || name}".` : `브랜치 "${res.branch || name}"(으)로 전환했습니다.`);
   }));
 
   commitBtn.addEventListener('click', () => run(commitBtn, async (stale) => {
     const files = commitFiles.value.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
     const message = commitMsg.value.trim();
     if (!files.length || !message) throw new Error('커밋할 파일 목록과 메시지를 입력하세요.');
-    if (!confirmAction(`${files.length}개 파일로 커밋하시겠습니까?`)) return;
+    if (!confirmAction(english() ? `Commit ${files.length} ${files.length === 1 ? 'file' : 'files'}?` : `${files.length}개 파일로 커밋하시겠습니까?`)) return;
     if (stale()) return;
     const res = await postDev({ action: 'git.commit', files, message });
     if (stale()) return;
     commitMsg.value = '';
-    showStatus(`커밋 완료: ${res.commit || ''} (${res.branch || ''})`);
+    showStatus(`${tr('커밋 완료')}: ${res.commit || ''} (${res.branch || ''})`);
   }));
 
   pushBtn.addEventListener('click', () => run(pushBtn, async (stale) => {
     const remote = remoteInput.value.trim() || 'origin';
-    if (!confirmAction(`"${remote}" 원격 저장소로 푸시하시겠습니까?`)) return;
+    if (!confirmAction(english() ? `Push to the remote "${remote}"?` : `"${remote}" 원격 저장소로 푸시하시겠습니까?`)) return;
     if (stale()) return;
     const res = await postDev({ action: 'git.push', remote, setUpstream: upstreamCheck.checked });
     if (stale()) return;
-    showStatus(`푸시 완료: ${res.remote || remote}/${res.branch || ''}`);
+    showStatus(`${tr('푸시 완료')}: ${res.remote || remote}/${res.branch || ''}`);
   }));
 
   checkBtn.addEventListener('click', () => run(checkBtn, async (stale) => {
     const r = await postDev({ action: 'git.check' });
     if (stale()) return;
-    showStatus([r.repository, r.branch + ' → ' + (r.base || '기본 브랜치 없음'), 'GitHub @' + r.login, '커밋 작성자 ' + r.author, r.permission].join(' · '));
+    showStatus([r.repository, r.branch + ' → ' + (r.base || tr('기본 브랜치 없음')), 'GitHub @' + r.login, tr('커밋 작성자') + ' ' + r.author, r.permission].join(' · '));
   }));
 
   prBtn.addEventListener('click', () => run(prBtn, async (stale) => {
     const title = prTitle.value.trim();
     const base = prBase.value.trim();
     if (!title) throw new Error('PR 제목을 입력하세요.');
-    if (!confirmAction(`Pull Request "${title}"을(를) 생성하시겠습니까?`)) return;
+    if (!confirmAction(english() ? `Create the pull request "${title}"?` : `Pull Request "${title}"을(를) 생성하시겠습니까?`)) return;
     if (stale()) return;
     const payload = { action: 'git.pr', title, body: prBody.value, draft: prDraft.checked };
     if (base) payload.base = base;

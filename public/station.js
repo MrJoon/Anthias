@@ -1,10 +1,12 @@
-import {label as tr} from './language.js'
+import {english,label as tr} from './language.js'
 import {statusLabel} from './allocation.js'
 import {authorized} from './auth.js'
 import {limitRefusal} from './conductor.js'
 export const approvalImpact=({compact=false}={})=>tr(compact
   ?'승인하면 별도 작업 복사본에서 실행합니다. 원본은 반영할 때 바뀝니다.'
   :'승인하면 별도 작업 복사본에서 AI가 실행합니다. 원본 코드는 변경 비교 후 직접 반영할 때만 바뀝니다.')
+export const DEVICE_ROLES={owner:'소유자',member:'협업자',guest:'게스트'}
+export const deviceRoleLabel=role=>Object.hasOwn(DEVICE_ROLES,role)?tr(DEVICE_ROLES[role]):role
 const $=s=>document.querySelector(s)
 function node(parent,tag,text,cls){
   const n=document.createElement(tag)
@@ -94,7 +96,7 @@ export function executionOptions(){
   const rounds=Number($('#rounds').value),floor=Number($('#minQuota').value)
   const deadline=Date.parse($('#finishAt').value)||0
   if(rounds>1&&(!deadline||!Number($('#tokens').value)&&!Number($('#usd').value))||deadline&&deadline<=Math.max(Date.now(),Date.parse($('#when').value)||0)){
-    window.alert('시작 이후의 종료 시각과 작업 예산을 설정하세요.')
+    window.alert(tr('시작 이후의 종료 시각과 작업 예산을 설정하세요.'))
     return null
   }
   const strategy=$('#strategy').value
@@ -102,9 +104,9 @@ export function executionOptions(){
 }
 export function stationControls(card,job,state,post){
   if(!job.chat&&job.status!=='실행 중'&&(!job.parts||job.merged))review(card,state,job.id)
-  if(job.rounds>1)node(card,'p','자율 실행 · '+(job.round||0)+' / '+job.rounds+'회 · '+new Date(job.deadline).toLocaleString('ko')+' 종료')
-  if(job.directives?.length)node(card,'p','추가 지시 · '+job.directives.at(-1))
-  if(job.instruction)node(card,'p','대기 중인 지시 · '+job.instruction.text)
+  if(job.rounds>1)node(card,'p',document.documentElement.lang==='en'?'Autonomous run · round '+(job.round||0)+' of '+job.rounds+' · ends '+new Date(job.deadline).toLocaleString('en'):'자율 실행 · '+(job.round||0)+' / '+job.rounds+'회 · '+new Date(job.deadline).toLocaleString('ko')+' 종료')
+  if(job.directives?.length)node(card,'p',tr('추가 지시')+' · '+job.directives.at(-1))
+  if(job.instruction)node(card,'p',tr('대기 중인 지시')+' · '+job.instruction.text)
   if(job.status==='실행 중'&&!job.chat&&!job.instruction){
     button(card,'추가 지시 · AI 변경',()=>{
       const box=dialog('다음 회차에 반영')
@@ -115,11 +117,11 @@ export function stationControls(card,job,state,post){
       const effort=select(box,'추론 강도',[['','유지'],['low','낮음'],['medium','보통'],['high','높음']])
       button(box,'지시 추가',async()=>{
         if(!text.value.trim()&&!mode.value&&!effort.value)return
-        if(await post('/control',{action:'steer',id:job.id,text:text.value.trim()||'기존 요청을 이어서 완료하세요.',mode:mode.value,effort:effort.value}))box.close()
+        if(await post('/control',{action:'steer',id:job.id,text:text.value.trim()||tr('기존 요청을 이어서 완료하세요.'),mode:mode.value,effort:effort.value}))box.close()
       })
     })
   }
-  if(job.appliedHash&&!job.commit)button(card,'반영 되돌리기',()=>confirm('이 작업에서 반영한 변경을 되돌릴까요?')&&post('/control',{action:'undo',id:job.id}))
+  if(job.appliedHash&&!job.commit)button(card,'반영 되돌리기',()=>confirm(tr('이 작업에서 반영한 변경을 되돌릴까요?'))&&post('/control',{action:'undo',id:job.id}))
 }
 function team(state,refresh){
   const root=$('#teamSettings')
@@ -152,9 +154,10 @@ function team(state,refresh){
   })
   for(const d of state.devices||[]){
     const row=node(root,'div','','manage-row')
-    node(row,'strong',d.name+' · '+d.role)
-    node(row,'small',new Date(d.expires).toLocaleDateString('ko')+' 만료')
-    button(row,'회수',async()=>{if(confirm(d.name+' 접속 권한을 회수할까요?')){await api('/devices',{action:'revoke',id:d.id});await refresh()}})
+    const en=document.documentElement.lang==='en'
+    node(row,'strong',d.name+' · '+deviceRoleLabel(d.role))
+    node(row,'small',en?'Expires '+new Date(d.expires).toLocaleDateString('en'):new Date(d.expires).toLocaleDateString('ko')+' 만료')
+    button(row,'회수',async()=>{if(confirm(en?'Revoke access for '+d.name+'?':d.name+' 접속 권한을 회수할까요?')){await api('/devices',{action:'revoke',id:d.id});await refresh()}})
   }
 }
 function delivery(state){
@@ -168,7 +171,7 @@ function delivery(state){
     const box=dialog('GitHub Actions 배포')
     node(box,'p',names.length?branch+' · '+commit.slice(0,8):'이름에 deploy가 있고 수동 실행을 지원하는 GitHub Actions 파일이 필요합니다.')
     for(const name of names)button(box,name,async()=>{
-      if(!confirm(name+'을 '+branch+' 브랜치에서 실행할까요?'))return
+      if(!confirm(english()?'Run '+name+' on the '+branch+' branch?':name+'을 '+branch+' 브랜치에서 실행할까요?'))return
       await api('/deploy',{action:'run',name,commit,projectId:state.projectId})
       node(box,'p','실행 요청을 보냈습니다. 완료 여부는 GitHub Actions에서 확인하세요.')
     })
@@ -420,9 +423,10 @@ let listening=false, stationState,stationRefresh
 function connectPeer(pc){
   const url=new URL(pc.origin)
   if(url.origin!==pc.origin||url.protocol!=='https:'||url.origin===location.origin)return
-  if(!confirm(pc.name+' ('+pc.origin+')에서 연결을 승인하면 작업 초안을 전달할 수 있습니다. 신뢰하는 PC인가요?'))return
+  const en=document.documentElement.lang==='en'
+  if(!confirm(en?'Once '+pc.name+' ('+pc.origin+') approves the connection, you can send task drafts to it. Do you trust this computer?':pc.name+' ('+pc.origin+')에서 연결을 승인하면 작업 초안을 전달할 수 있습니다. 신뢰하는 PC인가요?'))return
   const popup=window.open(pc.origin+'/#handoff','_blank')
-  if(!popup)return window.alert('새 창 열기를 허용해 주세요.')
+  if(!popup)return window.alert(tr('새 창 열기를 허용해 주세요.'))
   const peer={popup,name:pc.name}
   peers.set(pc.origin,peer)
   let tries=0
@@ -436,6 +440,7 @@ function peerUI(){
   if(!root)return
   root.replaceChildren()
   if(stationState.remote)return
+  const en=document.documentElement.lang==='en'
   const ready=[...peers].filter(([,p])=>p.ready&&!p.popup.closed)
   if(ready.length)button(root,'독립 작업 자동 분담',()=>{
     const box=dialog('연결된 PC에 작업 나누기')
@@ -459,12 +464,12 @@ function peerUI(){
     if(p.popup.closed||!p.ready)continue
     const row=node(root,'div','','manage-row')
     node(row,'strong',p.name+' · '+p.project)
-    node(row,'small',(p.status||'연결됨')+' · 진행 및 대기 '+(p.load||0)+'건')
+    node(row,'small',tr(p.status||'연결됨')+' · '+(en?'Running and waiting: '+(p.load||0):'진행 및 대기 '+(p.load||0)+'건'))
     button(row,'작업 보내기',()=>{
       const box=dialog(p.name+' · '+p.project)
       const draft=node(box,'textarea')
       draft.maxLength=4000;draft.placeholder='이 PC에서 처리할 독립 작업을 입력하세요'
-      node(box,'p',origin+'에 이 요청문만 전달합니다. 대상 PC에서 확인 후 실행됩니다.')
+      node(box,'p',en?'Only this text is sent to '+origin+'. It runs after confirmation on that computer.':origin+'에 이 요청문만 전달합니다. 대상 PC에서 확인 후 실행됩니다.')
       button(box,'요청 전달',()=>{
         if(!draft.value.trim())return
         p.popup.postMessage({type:'anthias-task',text:draft.value.trim(),project:p.project},origin)
@@ -513,7 +518,7 @@ function setupPeers(state,refresh){
     }
     if(e.data.type==='anthias-connect'&&!asked&&location.hash==='#handoff'&&window.opener===e.source&&/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1):)/.test(e.origin)){
       asked=true
-      if(!confirm(e.origin+'에 현재 프로젝트 이름, 대기 건수와 배정 작업 상태를 공유하고 요청을 받을까요?'))return
+      if(!confirm(document.documentElement.lang==='en'?'Share this project’s name, the number of waiting tasks and the status of received tasks with '+e.origin+', and accept its requests?':e.origin+'에 현재 프로젝트 이름, 대기 건수와 배정 작업 상태를 공유하고 요청을 받을까요?'))return
       source={win:e.source,origin:e.origin,projectId:stationState.projectId}
       update();return
     }
@@ -521,13 +526,13 @@ function setupPeers(state,refresh){
     if(e.data.type==='anthias-close'){source=null;return}
     const text=e.data.text
     if(e.data.type!=='anthias-task'||typeof text!=='string'||!text.trim()||text.length>4000||e.data.project!==stationState.project)return
-    const box=dialog('다른 PC의 요청 · '+stationState.project)
+    const box=dialog(tr('다른 PC의 요청')+' · '+stationState.project)
     const projectId=stationState.projectId
     node(box,'p',e.origin)
     node(box,'pre',text)
     button(box,'자동 배정으로 대기열에 추가',async()=>{
       if(!source||source.win!==e.source||source.origin!==e.origin||projectId!==stationState.projectId)throw Error('대상 프로젝트가 바뀌었습니다.')
-      const result=await api('/jobs',{prompt:text,mode:'Auto',session:'PC 분담 · '+Date.now(),queue:true,projectId})
+      const result=await api('/jobs',{prompt:text,mode:'Auto',session:tr('PC 분담')+' · '+Date.now(),queue:true,projectId})
       task=result.id;box.close();await stationRefresh();update()
     })
   })
@@ -544,7 +549,7 @@ function review(row,state,id){
     if(id){
       const status=node(box,'p','작업 폴더에 npm dev 스크립트와 필요한 패키지가 있어야 합니다.')
       button(bar,'미리보기 시작',async()=>{
-        if(!confirm('변경된 작업 폴더에서 npm run dev를 실행합니다. 코드를 신뢰하고 실행할까요?'))return
+        if(!confirm(tr('변경된 작업 폴더에서 npm run dev를 실행합니다. 코드를 신뢰하고 실행할까요?')))return
         await api('/capture',{id,projectId:state.projectId,action:'preview.start'})
         status.textContent='시작 요청 완료 · 서버가 준비되면 화면을 선택하세요. 검토 후 중지하세요.'
       })
@@ -557,16 +562,18 @@ function review(row,state,id){
     const gallery=node(box,'div')
     const feedback=node(box,'textarea')
     feedback.placeholder='수정할 내용을 입력하세요'
-    for(const [device,label] of [['desktop','PC 화면'],['mobile','모바일 화면']]){
+    for(const [device,text] of [['desktop','PC 화면'],['mobile','모바일 화면']]){
+      const label=tr(text)
       button(bar,label,async()=>{
         const result=await api('/capture',{id,device,projectId:state.projectId})
         const shot=node(gallery,'figure')
-        node(shot,'figcaption',label+' · '+new Date().toLocaleTimeString('ko'))
+        node(shot,'figcaption',label+' · '+new Date().toLocaleTimeString(english()?'en':'ko'))
         const img=node(shot,'img')
         img.src=result.image;img.alt=label
         img.onclick=e=>{
           const r=img.getBoundingClientRect()
-          feedback.value+=label+' 가로 '+Math.round(100*(e.clientX-r.left)/r.width)+'%, 세로 '+Math.round(100*(e.clientY-r.top)/r.height)+'% 지점 '
+          const x=Math.round(100*(e.clientX-r.left)/r.width),y=Math.round(100*(e.clientY-r.top)/r.height)
+          feedback.value+=english()?label+' at '+x+'% across, '+y+'% down ':label+' 가로 '+x+'%, 세로 '+y+'% 지점 '
           feedback.focus()
         }
         if(result.logs){const logs=node(shot,'details');node(logs,'summary','서버 로그');node(logs,'pre',result.logs)}
@@ -595,7 +602,7 @@ function liveScreen(bar,projectId,id){
     const control=node(box,'div','','manage-row')
     const status=node(box,'small','화면을 눌러 조작하세요. 같은 주소의 리소스만 표시됩니다.')
     const image=node(box,'img')
-    image.alt='개발 화면';image.src=first.image
+    image.alt=tr('개발 화면');image.src=first.image
     const logs=node(box,'details')
     node(logs,'summary','콘솔 오류와 서버 로그')
     const pre=node(logs,'pre',first.logs||'')
@@ -608,7 +615,7 @@ function liveScreen(bar,projectId,id){
       try{
         const result=await request(action,extra)
         image.src=result.image;pre.textContent=result.logs||''
-        status.textContent='연결됨 · '+new Date().toLocaleTimeString('ko')
+        status.textContent=tr('연결됨')+' · '+new Date().toLocaleTimeString(english()?'en':'ko')
         if(!closed)timer=setTimeout(()=>send('frame'),1100)
       }catch{status.textContent='세션이 종료되었습니다. 닫고 다시 연결하세요.'}
       finally{busy=false;if(closed)void request('close').catch(()=>{})}

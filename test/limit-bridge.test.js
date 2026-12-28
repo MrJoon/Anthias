@@ -488,7 +488,7 @@ test('status는 정지된 AI의 원인 창·종료 시각·재확인 중 문구�
     '빠진 AI · Codex · 일시정지 · 주간 한도 · 12월 27일 07:01까지',
     '빠진 AI · Gemini · 한도 소진 · 5시간 한도 · 재확인 필요',
     '빠진 AI · Grok · 일시정지 · 해제 09:15',
-    '빠진 AI · Claude · 인증 만료 · 설정 → AI 도구에서 연결 검사',
+    '빠진 AI · Claude · 인증 만료 · 설정 → AI 연결에서 연결 검사',
   ])
 
   const json=await bridge(['status',id,'--json'],{states:{projectId:'p',project:'test',jobs:[job]},startAt:decNow})

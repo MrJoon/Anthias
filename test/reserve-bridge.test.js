@@ -212,8 +212,8 @@ const excludedOf=out=>out.split('\n').filter(line=>line.startsWith('빠진 AI'))
 
 test('status는 빠진 AI마다 이유와 해결 방법을 한 줄로 보여 준다',async()=>{
   for(const [reason,until,text] of [
-    ['auth',undefined,'인증 만료 · 설정 → AI 도구에서 연결 검사'],
-    ['auth',at(5,13,30),'인증 만료 · 설정 → AI 도구에서 연결 검사'],
+    ['auth',undefined,'인증 만료 · 설정 → AI 연결에서 연결 검사'],
+    ['auth',at(5,13,30),'인증 만료 · 설정 → AI 연결에서 연결 검사'],
     ['exhausted',at(5,14,5),'한도 소진 · 초기화 14:05'],
     ['exhausted',at(8,9,0),'한도 소진 · 초기화 1월 8일 09:00'],
     ['exhausted',undefined,'한도 소진'],

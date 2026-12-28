@@ -495,7 +495,7 @@ test('정지 안내는 원인 창과 종료 시각, 재확인 중, 15분 정지,
     [{name:'Grok',reason:'paused',until:dec25_0915,detail:'한도 도달로 일시정지'},
       'Grok · 일시정지 · 해제 09:15','Grok · Paused · Resumes 09:15'],
     [{name:'Claude',reason:'auth',until:dec25_0930,detail:'인증 실패로 일시정지'},
-      'Claude · 인증 만료 · 해제 09:30 · 설정 → AI 도구에서 연결 검사','Claude · Sign-in expired · Resumes 09:30 · Test connection in Settings → AI tools'],
+      'Claude · 인증 만료 · 해제 09:30 · 설정 → AI 연결에서 연결 검사','Claude · Sign-in expired · Resumes 09:30 · Test connection in Settings → Connect an AI'],
   ]
   for(const [entry,ko,en] of excludedCases){
     assert.equal(excludedLine(entry,undefined,decNow),ko)
@@ -538,7 +538,7 @@ test('정지 안내는 원인 창과 종료 시각, 재확인 중, 15분 정지,
   renderMeters(root,state,decNow)
   const card=name=>root.querySelector(`[data-provider="${name}"]`)
   assert.equal(card('Codex').querySelector('.quota-pause').textContent,'주간 한도 · 12월 27일 07:01까지')
-  assert.equal(card('Gemini').querySelector('.tide-status').textContent,'일시중지')
+  assert.equal(card('Gemini').querySelector('.tide-status').textContent,'일시정지')
   assert.equal(card('Gemini').classList.contains('paused'),true)
   assert.equal(card('Gemini').querySelector('.quota-pause').textContent,'5시간 한도 · 재확인 필요')
   assert.equal(card('Gemini').querySelector('.quota-pause').title,'')
@@ -594,13 +594,13 @@ test('대시보드·설정·대화·작업 상세에 정지 안내가 한국어�
       'Codex · 일시정지 · 주간 한도 · 12월 27일 07:01까지',
       'Gemini · 한도 소진 · 5시간 한도 · 재확인 필요',
       'Grok · 일시정지 · 해제 09:15',
-      'Claude · 인증 만료 · 해제 09:30 · 설정 → AI 도구에서 연결 검사',
+      'Claude · 인증 만료 · 해제 09:30 · 설정 → AI 연결에서 연결 검사',
     ]
     assert.deepEqual(ui.all('#messages .held-line').map(n=>n.textContent),expectedLines)
     assert.deepEqual(ui.all('#jobs .held-line').map(n=>n.textContent),expectedLines)
     assert.equal(ui.el('#meters [data-provider="Codex"] .quota-pause').textContent,'주간 한도 · 12월 27일 07:01까지')
     assert.equal(ui.el('#meters [data-provider="Gemini"] .quota-pause').textContent,'5시간 한도 · 재확인 필요')
-    assert.equal(ui.el('#meters [data-provider="Gemini"] .tide-status').textContent,'일시중지')
+    assert.equal(ui.el('#meters [data-provider="Gemini"] .tide-status').textContent,'일시정지')
     assert.deepEqual(ui.all('#connections .quota-pause').map(n=>n.textContent),[
       '주간 한도 · 12월 27일 07:01까지',
       '5시간 한도 · 재확인 필요',
@@ -615,7 +615,7 @@ test('대시보드·설정·대화·작업 상세에 정지 안내가 한국어�
       'Codex · Paused · Weekly limit · until Dec 27, 07:01',
       'Gemini · Exhausted · 5-hour limit · recheck needed',
       'Grok · Paused · Resumes 09:15',
-      'Claude · Sign-in expired · Resumes 09:30 · Test connection in Settings → AI tools',
+      'Claude · Sign-in expired · Resumes 09:30 · Test connection in Settings → Connect an AI',
     ]
     assert.deepEqual(ui.all('#messages .held-line').map(n=>n.textContent),expectedLines)
     assert.deepEqual(ui.all('#jobs .held-line').map(n=>n.textContent),expectedLines)

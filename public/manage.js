@@ -74,7 +74,7 @@ function watchBranch(id,headers){
   }
   if(!branches.has(id))openBranch()
 }
-const CLEAN_WARNING='변경 없는 임시 복제본만 정리합니다. 해당 작업은 재개할 수 없습니다. 원본 프로젝트는 유지됩니다.'
+const CLEAN_WARNING='변경 없는 임시 작업본만 정리합니다. 해당 작업은 재개할 수 없습니다. 원본 프로젝트는 유지됩니다.'
 export function mountManagement(state,headers,refresh,post,selectView){
   const {projectId,projects=[],remote}=state
   const en=english()
@@ -88,7 +88,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
   }
   const change=async id=>{
     if(remote){
-      if(await post('/switch-request',{projectId,id}))window.alert('PC에 전환을 요청했습니다. 승인 후 새 접속 키로 다시 연결하세요.')
+      if(await post('/switch-request',{projectId,id}))window.alert(tr('PC에 전환을 요청했습니다. 승인 후 새 접속 키로 다시 연결하세요.'))
     }else await selectView(id)
   }
   const designate=id=>{
@@ -107,8 +107,8 @@ export function mountManagement(state,headers,refresh,post,selectView){
     return [(p.favorite?'★ ':'')+p.name,...counts].join(' · ')
   }
   function uploadButton(parent,created){
-    button(parent,created?created.name+'에 파일 업로드':'파일 업로드',()=>{
-      const box=dialog((created?.name||state.project)+' · 파일 업로드')
+    button(parent,created?(en?'Upload files to '+created.name:created.name+'에 파일 업로드'):'파일 업로드',()=>{
+      const box=dialog((created?.name||state.project)+' · '+tr('파일 업로드'))
       add(box,'p','PC 프로젝트의 anthias-uploads 폴더에 저장합니다. 파일당 10MB, 전체 100MB·100개까지 가능합니다. 같은 이름은 건너뜁니다.')
       add(box,'p','이 프로젝트에서 요청을 @uploads 로 시작하면 폴더 전체를 AI 작업에 포함합니다. 민감한 자료는 올리지 마세요.')
       const input=field(box,'파일 선택','','file')
@@ -121,8 +121,8 @@ export function mountManagement(state,headers,refresh,post,selectView){
         if(!files.length)throw Error('파일을 선택하세요.')
         results.replaceChildren()
         for(const file of files){
-          const row=add(results,'p',file.name+' · 전송 중')
-          if(file.size>10485760){row.textContent=file.name+' · 10MB 초과';continue}
+          const row=add(results,'p',file.name+' · '+tr('전송 중'))
+          if(file.size>10485760){row.textContent=file.name+' · '+tr('10MB 초과');continue}
           const data=await new Promise((resolve,reject)=>{
             const reader=new FileReader()
             reader.onload=()=>resolve(reader.result.split(',')[1])
@@ -131,14 +131,14 @@ export function mountManagement(state,headers,refresh,post,selectView){
           })
           const r=await authorized('/upload',{method:'POST',headers:{'Content-Type':'application/json',...headers()},
             body:JSON.stringify({projectId,createdId:created?.id,name:file.name,data})})
-          row.textContent=file.name+' · '+(r.ok?'저장 완료':({409:'동일한 파일이 있거나 대상이 바뀌었습니다.',413:'저장 한도 초과',403:'업로드 권한이 없습니다.',401:'다시 로그인하세요.'})[r.status]||'파일 이름과 폴더를 확인하세요.')
+          row.textContent=file.name+' · '+tr(r.ok?'저장 완료':({409:'동일한 파일이 있거나 대상이 바뀌었습니다.',413:'저장 한도 초과',403:'업로드 권한이 없습니다.',401:'다시 로그인하세요.'})[r.status]||'파일 이름과 폴더를 확인하세요.')
         }
       },'primary')
     })
   }
   const quick=$('#quickRepo'), choices=remote?state.choices||[]:sorted(projects)
   quick.hidden=!choices.length
-  quick.replaceChildren(new Option(remote?'전환 요청 · '+state.project:projectLabel(projects.find(p=>p.id===projectId)||{id:projectId,name:state.project}),''),...choices.filter(p=>p.id!==projectId).map(p=>new Option(projectLabel(p),p.id)))
+  quick.replaceChildren(new Option(remote?tr('전환 요청')+' · '+state.project:projectLabel(projects.find(p=>p.id===projectId)||{id:projectId,name:state.project}),''),...choices.filter(p=>p.id!==projectId).map(p=>new Option(projectLabel(p),p.id)))
   quick.onchange=()=>{const id=quick.value;quick.value='';if(id)void change(id)}
   const manager=$('#projectManager'),backup=$('#settingsBackup'),notice=$('#switchNotice')
   const options=$('#creationSettings')
@@ -182,9 +182,9 @@ export function mountManagement(state,headers,refresh,post,selectView){
     },'primary')
     create.disabled=!state.grant||mode==='off'||pending
     if(state.grant?.direct&&!state.device)uploadButton(actions)
-    add(currentCard,'p',state.requestsBlocked?'현재 프로젝트는 외부 작업 요청이 꺼져 있습니다.':!state.grant?'조회 전용입니다. 요청 권한으로 다시 접속하세요.':mode==='off'?'PC의 설정 → 원격 프로젝트 생성에서 허용할 수 있습니다.':mode==='direct'?'PC에 지정된 폴더에 즉시 생성됩니다.':'이름을 입력하면 PC에서 승인한 뒤 생성합니다.')
+    add(currentCard,'p',state.requestsBlocked?'현재 프로젝트는 외부 작업 요청이 꺼져 있습니다.':!state.grant?'조회 전용입니다. 요청 권한으로 다시 접속하세요.':mode==='off'?'PC의 설정 → 고급 → 원격 프로젝트 생성에서 허용할 수 있습니다.':mode==='direct'?'PC에 지정된 폴더에 즉시 생성됩니다.':'이름을 입력하면 PC에서 승인한 뒤 생성합니다.')
     const result=state.creationResult
-    if(result)add(currentCard,'p',result.name+' · '+({pending:'PC 승인 대기 중',created:'생성 완료. PC에서 전환을 승인하면 새 키로 다시 접속하세요.',denied:'PC에서 요청을 거절했습니다.'})[result.status])
+    if(result)add(currentCard,'p',result.name+' · '+tr(({pending:'PC 승인 대기 중',created:'생성 완료. PC에서 전환을 승인하면 새 키로 다시 접속하세요.',denied:'PC에서 요청을 거절했습니다.'})[result.status]))
     if(result?.status==='created'&&mode!=='off')uploadButton(actions,result)
     if(choices.length){
       const otherSection=add(manager,'section','','project-other-section')
@@ -200,7 +200,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
     }
     if(state.requestsBlocked){
       notice.hidden=false
-      notice.textContent='현재 프로젝트는 외부 작업 요청이 꺼져 있습니다.'
+      notice.textContent=tr('현재 프로젝트는 외부 작업 요청이 꺼져 있습니다.')
     }
     return
   }
@@ -227,7 +227,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
     const {name,id}=state.creationRequest
     notice.hidden=false
     notice.replaceChildren()
-    add(notice,'strong','새 프로젝트 생성 요청 · '+name)
+    add(notice,'strong',tr('새 프로젝트 생성 요청')+' · '+name)
     add(notice,'span',state.creationFolder)
     button(notice,'생성 승인',()=>send('creationDecision',{id,approve:true}))
     button(notice,'거절',()=>send('creationDecision',{id,approve:false}))
@@ -236,7 +236,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
   if(requested){
     notice.hidden=false
     notice.replaceChildren()
-    add(notice,'strong','외부 전환 요청 · '+requested.name)
+    add(notice,'strong',tr('외부 전환 요청')+' · '+requested.name)
     button(notice,'외부 접속에 사용할 프로젝트로 지정',()=>designate(requested.id))
     button(notice,'거절',()=>send('dismiss'))
   }
@@ -373,8 +373,8 @@ export function mountManagement(state,headers,refresh,post,selectView){
     const {ids,logs}=await send('storage')
     const box=dialog('저장 공간 정리')
     add(box,'p',CLEAN_WARNING)
-    button(box,english()?'Clean temporary folders ('+ids.length+')':'임시 폴더 '+ids.length+'개 정리',async()=>{if(confirm('복제본을 삭제할까요?')){await send('clean',{ids});box.close()}}).disabled=!ids.length
-    button(box,english()?'Clean step logs ('+logs+')':'단계 로그 '+logs+'개 정리',async()=>{if(confirm('답변과 사용량을 남기고 종료된 작업의 단계 로그를 삭제할까요?')){await send('logs');box.close()}}).disabled=!logs
+    button(box,english()?'Clean temporary work copies ('+ids.length+')':'임시 작업본 '+ids.length+'개 정리',async()=>{if(confirm(tr('임시 작업본을 삭제할까요?'))){await send('clean',{ids});box.close()}}).disabled=!ids.length
+    button(box,english()?'Clean step logs ('+logs+')':'단계 로그 '+logs+'개 정리',async()=>{if(confirm(tr('답변과 사용량을 남기고 종료된 작업의 단계 로그를 삭제할까요?'))){await send('logs');box.close()}}).disabled=!logs
   })
 
   if(projects.length){
@@ -388,7 +388,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
       const update=async(action,extra)=>{await send(action,{id:p.id,...extra})}
       button(row,p.favorite?'★ 해제':'☆ 즐겨찾기',()=>update('favorite'))
       button(row,'이름 변경',async()=>{const name=await askText(tr('표시 이름'),p.name);if(name)return update('rename',{name})})
-      if(p!==current&&p.id!==state.defaultProjectId)button(row,'등록 해제',()=>{if(confirm('목록에서만 제거합니다. 폴더와 기록은 유지됩니다.'))return update('remove')})
+      if(p!==current&&p.id!==state.defaultProjectId)button(row,'등록 해제',()=>{if(confirm(tr('목록에서만 제거합니다. 폴더와 기록은 유지됩니다.')))return update('remove')})
     }
   }
 
@@ -403,7 +403,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
     add(box,'p','Node '+env.node)
     for(const [label,key] of [['package.json','package'],['package-lock.json','lock'],['node_modules','modules']])add(box,'p',label+' · '+(english()?(env[key]?'Found':'Missing'):(env[key]?'있음':'없음')))
     if(env.package)button(box,'npm 의존성 설치',async()=>{
-      if(!confirm('현재 프로젝트에서 npm install --ignore-scripts를 실행합니다. 잠금 파일과 설치 폴더가 변경될 수 있습니다.'))return
+      if(!confirm(tr('현재 프로젝트에서 npm install --ignore-scripts를 실행합니다. 잠금 파일과 설치 폴더가 변경될 수 있습니다.')))return
       await send('install')
       add(box,'p','설치 완료 · 설치 스크립트는 실행하지 않았습니다.')
     })
@@ -432,7 +432,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
       button(row,j.pinned?'고정 해제':'고정',()=>update('pinned',!j.pinned))
       button(row,'이름 변경',async()=>{const name=await askText(tr('새 대화 이름'),label);if(name)return update('rename',null,name.trim())})
       button(row,j.archived?'복원':'보관',()=>update('archived',!j.archived))
-      button(row,'삭제',()=>{if(confirm('대화와 사용량 기록을 삭제합니다. 작업 폴더는 유지됩니다.'))return update('delete')})
+      button(row,'삭제',()=>{if(confirm(tr('대화와 사용량 기록을 삭제합니다. 작업 폴더는 유지됩니다.')))return update('delete')})
     }
     query.oninput=()=>{for(const row of list.children)row.hidden=!row.firstChild.textContent.toLowerCase().includes(query.value.toLowerCase())}
   }
@@ -452,7 +452,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
     try{
       if(!file.files[0]||file.files[0].size>16000)throw Error()
       const backup=JSON.parse(await file.files[0].text())
-      if(confirm('공통 AI 선택, 활성화, 선호도 및 한도 설정을 덮어쓸까요?')){await send('restore',{backup});window.alert('복원 완료')}
-    }catch{window.alert('파일 형식 또는 작업 상태를 확인하세요.')}
+      if(confirm(tr('공통 AI 선택, 활성화, 선호도 및 한도 설정을 덮어쓸까요?'))){await send('restore',{backup});window.alert(tr('복원 완료'))}
+    }catch{window.alert(tr('파일 형식 또는 작업 상태를 확인하세요.'))}
   }
 }

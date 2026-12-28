@@ -1,4 +1,5 @@
 import {authorized} from './auth.js'
+import {english,label as tr} from './language.js'
 const MAX_COMPOSE_LENGTH = 4000;
 const NOTICE_DURATION_MS = 2500;
 
@@ -125,6 +126,15 @@ function getComposeTextarea() {
   return compose.querySelector("textarea");
 }
 
+const PATH_LABELS = {
+  "열기": "Open",
+  "경로 삽입": "Insert the path of",
+  "경로 입력창에 삽입": "Insert into the message box:",
+  "내용": "Contents of",
+};
+const pathLabel = (path, action) =>
+  english() ? `${PATH_LABELS[action]} ${path}` : `${path} ${action}`;
+
 function insertPathReference(filePath) {
   if (!filePath) {
     return false;
@@ -183,7 +193,7 @@ function insertPathReference(filePath) {
   if (inserted.length < rawReference.length) {
     showNotice("4000자 제한으로 경로 일부만 삽입되었습니다.");
   } else {
-    showNotice(`경로 삽입됨: ${filePath}`);
+    showNotice(`${tr("경로 삽입됨")}: ${filePath}`);
   }
   return true;
 }
@@ -550,8 +560,8 @@ function renderTabs() {
   const fileCountLabel = state.loaded ? ` (${state.files.length})` : "";
   const changeCountLabel = state.loaded ? ` (${state.changes.length})` : "";
 
-  dom.tabFilesBtn.textContent = `파일${fileCountLabel}`;
-  dom.tabGitBtn.textContent = `브랜치 / 상태${changeCountLabel}`;
+  dom.tabFilesBtn.textContent = `${tr("파일")}${fileCountLabel}`;
+  dom.tabGitBtn.textContent = `${tr("브랜치 / 상태")}${changeCountLabel}`;
 
   dom.tabFilesBtn.setAttribute("aria-selected", filesActive ? "true" : "false");
   dom.tabGitBtn.setAttribute("aria-selected", filesActive ? "false" : "true");
@@ -616,15 +626,15 @@ function renderFileList() {
 
     const openBtn = createButton(filePath, "exp-file-open", {
       title: filePath,
-      "aria-label": `${filePath} 열기`,
+      "aria-label": pathLabel(filePath, "열기"),
     });
     openBtn.addEventListener("click", () => {
       openFileModal(filePath);
     });
 
     const insertBtn = createButton("참조", "exp-insert-btn", {
-      title: `${filePath} 경로 삽입`,
-      "aria-label": `${filePath} 경로 입력창에 삽입`,
+      title: pathLabel(filePath, "경로 삽입"),
+      "aria-label": pathLabel(filePath, "경로 입력창에 삽입"),
     });
     insertBtn.addEventListener("click", () => {
       insertPathReference(filePath);
@@ -705,7 +715,7 @@ function renderGitView() {
       if (parsed.targetPath && !parsed.deleted) {
         const pathBtn = createButton(parsed.displayPath, "exp-change-path-btn", {
           title: parsed.targetPath,
-          "aria-label": `${parsed.targetPath} 열기`,
+          "aria-label": pathLabel(parsed.targetPath, "열기"),
         });
         pathBtn.addEventListener("click", () => {
           openFileModal(parsed.targetPath);
@@ -713,8 +723,8 @@ function renderGitView() {
         item.append(pathBtn);
 
         const insertBtn = createButton("참조", "exp-insert-btn", {
-          title: `${parsed.targetPath} 경로 삽입`,
-          "aria-label": `${parsed.targetPath} 경로 입력창에 삽입`,
+          title: pathLabel(parsed.targetPath, "경로 삽입"),
+          "aria-label": pathLabel(parsed.targetPath, "경로 입력창에 삽입"),
         });
         insertBtn.addEventListener("click", () => {
           insertPathReference(parsed.targetPath);
@@ -743,27 +753,27 @@ function renderModal() {
     return;
   }
 
-  dom.modalTitle.textContent = state.modalPath || "파일 보기";
+  dom.modalTitle.textContent = state.modalPath || tr("파일 보기");
   dom.modalInsertBtn.disabled = !state.modalPath;
 
   if (state.modalLoading) {
     const loadingEl = createEl(
       "div",
       "exp-modal-state",
-      "파일 내용을 불러오는 중입니다..."
+      tr("파일 내용을 불러오는 중입니다...")
     );
     dom.modalBody.replaceChildren(loadingEl);
     return;
   }
 
   if (state.modalError) {
-    const errorEl = createEl("div", "exp-modal-error", state.modalError);
+    const errorEl = createEl("div", "exp-modal-error", tr(state.modalError));
     dom.modalBody.replaceChildren(errorEl);
     return;
   }
 
   if (state.modalText.length === 0) {
-    const emptyEl = createEl("div", "exp-modal-state", "빈 파일입니다.");
+    const emptyEl = createEl("div", "exp-modal-state", tr("빈 파일입니다."));
     dom.modalBody.replaceChildren(emptyEl);
     return;
   }
@@ -771,7 +781,7 @@ function renderModal() {
   const lines = state.modalText.split(/\r?\n/);
   const codeContainer = createEl("div", "exp-code-view");
   codeContainer.setAttribute("role", "region");
-  codeContainer.setAttribute("aria-label", `${state.modalPath} 내용`);
+  codeContainer.setAttribute("aria-label", pathLabel(state.modalPath, "내용"));
 
   const fragment = document.createDocumentFragment();
   for (let i = 0; i < lines.length; i += 1) {

@@ -298,7 +298,7 @@ export function renderMeters(parent, state, now = Date.now()) {
     const resting = !active && !paused && (usedUp || heldByReserve);
     const unmeasured = five === null && week === null && plan === null;
     const status = active
-      || (paused ? '일시중지'
+      || (paused ? '일시정지'
         : resting ? '쉬는 중이에요'
         : unavailable ? inactiveStatus
         : unmeasured ? '대기'
@@ -315,7 +315,7 @@ export function renderMeters(parent, state, now = Date.now()) {
       meter.setAttribute('aria-disabled','true')
     }
     const info = meterElement(doc, 'div');
-    const weekLabel=week===null?t('미확인'):week+'%'
+    const weekLabel=week===null?(en?'Unknown':'미확인'):week+'%'
     const summary=unavailable&&week===null?t(status):t('주간')+' '+weekLabel+' · '+t(status)
     info.append(meterElement(doc,'strong',null,name),meterElement(doc,'small','tide-summary',summary))
     const statusChip = meterElement(doc,'span','tide-status',t(status));
