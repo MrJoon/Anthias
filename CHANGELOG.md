@@ -23,8 +23,13 @@
 
 - Reviewed the npm bundled in the desktop app, which only installs Codex and Claude Code. It stays at 11.21.3, the newest 11.x: 29 advisories in its dependencies have no fixed npm release yet, and npm 12 leaves Claude Code unable to run. [Not confirmed yet](docs/verification.en.md) lists each advisory and whether it affects the app.
 
+### Internal
+
+- Reorganized the first batch of server modules under `server/` (`platform/`, `files/`, `design/`, `notify/`, plus `server/ai/provider-slots.js`), extracted `cliEnv` and per-provider slot limits from `runner.js`, and updated desktop packaging verification to check the moved files. No user-facing behavior changed.
+
 ### Documentation
 
+- Added [Architecture](docs/ARCHITECTURE.en.md) ([한국어](docs/ARCHITECTURE.md)) documenting the `server/` domain layout, dependency direction, shared `public/` modules and root entrypoints.
 - English is now the default for the README and the whole user guide. Korean versions sit next to each page as `.ko.md`, with the same sections and links in the same language. Moved pages: `README.en.md` → `README.md`, `docs/guide-en.md` → `docs/guide.md`, `docs/guide/<page>.en.md` → `docs/guide/<page>.md`, `docs/remote.md` → `docs/guide/remote.ko.md` and `docs/start-ko.md` → `docs/guide/start.ko.md` and `source.ko.md`. `docs/start-ko.md` remains as a pointer because `npm run doctor` mentions it. Feature specs keep Korean as the reference in `.md` and English in `.en.md`.
 - The guide describes two everyday paths: the Mac or Windows desktop app, and a browser over HTTPS on other devices. The new [Getting started](docs/guide/start.md) page covers both. Running from source and the command line moved to [Run from source](docs/guide/source.md) and [Use it from a terminal](docs/guide/terminal.md) for developers and automation.
 - The documentation now says that no public release includes an installer yet, instead of linking to a download.

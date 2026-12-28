@@ -75,8 +75,8 @@
 
 - [talk.js](../../talk.js) — 라운드, 합의, 연장, 개입, 예상 호출 수
 - [council-call.js](../../council-call.js) — 다중 논의와 함께 쓰는 호출
-- [attachments.js](../../attachments.js), [office-text.js](../../office-text.js), [pdf-text.js](../../pdf-text.js), [pdf-text-worker.js](../../pdf-text-worker.js) — 첨부
-- [talk-notify.js](../../talk-notify.js) — 진행 요약 알림
+- [server/files/attachments.js](../../server/files/attachments.js), [server/files/office-text.js](../../server/files/office-text.js), [server/files/pdf-text.js](../../server/files/pdf-text.js), [server/files/pdf-text-worker.js](../../server/files/pdf-text-worker.js) — 첨부
+- [server/notify/talk-notify.js](../../server/notify/talk-notify.js) — 진행 요약 알림
 
 ## 관련 테스트
 

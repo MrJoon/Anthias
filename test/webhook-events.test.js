@@ -1,11 +1,11 @@
-import {defaultWebhookEvents,webhookEvents,notifyTalkWebhook} from '../webhooks.js'
+import {defaultWebhookEvents,webhookEvents,notifyTalkWebhook} from '../server/notify/webhooks.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import webpush from 'web-push'
-import {phone} from '../phone.js'
-import {SlackAccess} from '../slack-access.js'
+import {phone} from '../server/notify/phone.js'
+import {SlackAccess} from '../server/notify/slack-access.js'
 
 const hook=(...parts)=>['https:','','hooks.slack.com','services',...parts].join('/')
 const otp=hook('TEAM','OTP','CHANNEL')
@@ -112,7 +112,7 @@ test('잔여 한도 경보는 한도 회복 후 재전송하고 미측정은 무
 })
 
 test('7개 서비스의 알림 본문을 구분하고 HTTPS 리디렉션을 거부한다',async()=>{
-  const {deliver}=await import('../webhooks.js')
+  const {deliver}=await import('../server/notify/webhooks.js')
   const channels={
     slack:otp,
     discord:'https://discord.com/api/webhooks/1234/mockToken',

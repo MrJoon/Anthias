@@ -7,8 +7,8 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import {heldEntry} from '../autonomy.js'
 import {exclusion,mergeExcluded} from '../runner.js'
-import {pushPayload} from '../phone.js'
-import {SlackAccess} from '../slack-access.js'
+import {pushPayload} from '../server/notify/phone.js'
+import {SlackAccess} from '../server/notify/slack-access.js'
 import {freePort} from './free-port.js'
 
 const HOUR=3600000,DAY=24*HOUR

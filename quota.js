@@ -1,10 +1,9 @@
-import {command as cliCommand} from './platform.js'
+import {command as cliCommand,cliEnv} from './server/platform/platform.js'
 import { execFile, spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { cliEnv } from './runner.js'
 
 const TIMEOUT_MS = 15000, MAX_BUF = 1048576;
 const okPct = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100;

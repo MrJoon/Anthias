@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import http from 'node:http'
 import {once} from 'node:events'
 import {hub,template,resource,connectorPort,github,environment,localModel} from '../hub.js'
-import {phone,pushEndpoint} from '../phone.js'
+import {phone,pushEndpoint} from '../server/notify/phone.js'
 import {distribute} from '../public/station.js'
 import {needsPin} from '../devices.js'
 

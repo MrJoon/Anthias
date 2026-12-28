@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {TALK_ROLE,USER_ROLE,SYNTHESIS,runTalk} from '../talk.js'
-import {talkRoundSummary,talkDoneSummary} from '../talk-notify.js'
+import {talkRoundSummary,talkDoneSummary} from '../server/notify/talk-notify.js'
 
 const turn=(name,round,text,stance,status='완료')=>({name,role:TALK_ROLE,round,text,stance,status})
 const closing=text=>({...turn('Claude',undefined,text),talkPart:SYNTHESIS})

@@ -29,7 +29,7 @@ else{
   mkdirSync(runtime)
   for(const name of readdirSync(root)){
     if(name.endsWith('.js')||
-      ['providers','public','start.mjs','bootstrap.mjs','package.json','package-lock.json','LICENSE'].includes(name)){
+      ['providers','public','server','start.mjs','bootstrap.mjs','package.json','package-lock.json','LICENSE'].includes(name)){
       cpSync(join(root,name),join(runtime,name),{recursive:true})
     }
   }

@@ -3,8 +3,8 @@ import {promisify} from 'node:util'
 import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {command} from './platform.js'
-import {cliEnv,withProvider} from './runner.js'
+import {command,cliEnv} from '../platform/platform.js'
+import {withProvider} from '../ai/provider-slots.js'
 
 const exec=promisify(execFile)
 const providers=['claude','stitch']

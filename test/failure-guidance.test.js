@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import {ACTIONS,REASON_LIMIT,SERVER_STOPPED,cleanReason,failureGuidance,failureInfo,noticeReason} from '../failure-guidance.js'
-import {SlackAccess} from '../slack-access.js'
+import {SlackAccess} from '../server/notify/slack-access.js'
 import {freePort} from './free-port.js'
 
 const UNKNOWN='작업을 실행하는 중 오류가 발생했습니다. 자세한 내용은 서버 로그를 확인하세요.'

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync,readdirSync} from 'node:fs'
-import {designTools,validDesign} from '../design.js'
+import {designTools,validDesign} from '../server/design/design.js'
 import {ownerAction,needsPin} from '../devices.js'
 import {backup} from '../management.js'
 

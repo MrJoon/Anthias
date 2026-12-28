@@ -1,7 +1,7 @@
-import {command as cliCommand} from './platform.js'
+import {command as cliCommand,cliEnv} from './server/platform/platform.js'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
-import { agents, cliEnv } from './runner.js'
+import { agents } from './providers/index.js'
 import { plan } from './public/planner.js'
 
 const defaultExec = promisify(execFile)

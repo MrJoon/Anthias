@@ -97,7 +97,7 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 - [public/allocation.js](../../public/allocation.js) — candidates and assignment reasons
 - [public/planner.js](../../public/planner.js) — difficulty and task planning
 - [providers.js](../../providers.js), [workflow.js](../../workflow.js) — actual assignment and handoffs
-- [slots.js](../../slots.js), [queue.js](../../queue.js) — concurrency limits and the queue
+- [slots.js](../../slots.js), [server/ai/provider-slots.js](../../server/ai/provider-slots.js), [queue.js](../../queue.js) — concurrency limits and the queue
 
 ## Related tests
 

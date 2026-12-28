@@ -97,7 +97,7 @@
 - [public/allocation.js](../../public/allocation.js) — 배정 이유와 후보
 - [public/planner.js](../../public/planner.js) — 난이도와 작업 계획
 - [providers.js](../../providers.js), [workflow.js](../../workflow.js) — 실제 배정과 인계
-- [slots.js](../../slots.js), [queue.js](../../queue.js) — 동시 실행 상한과 대기열
+- [slots.js](../../slots.js), [server/ai/provider-slots.js](../../server/ai/provider-slots.js), [queue.js](../../queue.js) — 동시 실행 상한과 대기열
 
 ## 관련 테스트
 

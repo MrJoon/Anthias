@@ -1,4 +1,4 @@
-import {notifyTalkWebhook} from '../webhooks.js'
+import {notifyTalkWebhook} from '../server/notify/webhooks.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import childProcess from 'node:child_process'
@@ -7,9 +7,9 @@ import {syncBuiltinESMExports} from 'node:module'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import webpush from 'web-push'
-import {detectConversationLanguage,detectSystemLanguage,normalizeLanguage,notifyMessages,resolveNotifyLanguage} from '../notify-language.js'
-import {phone,pushPayload} from '../phone.js'
-import {SlackAccess} from '../slack-access.js'
+import {detectConversationLanguage,detectSystemLanguage,normalizeLanguage,notifyMessages,resolveNotifyLanguage} from '../server/notify/notify-language.js'
+import {phone,pushPayload} from '../server/notify/phone.js'
+import {SlackAccess} from '../server/notify/slack-access.js'
 
 const hangul=/[ㄱ-ㆎ가-힣]/
 const url=['https:','','hooks.slack.com','services','TEAM','TEST','SECRETHOOK'].join('/')
@@ -86,7 +86,7 @@ async function withDefaults(t,output){
   }
   syncBuiltinESMExports()
   t.after(()=>{childProcess.execFileSync=realExec;syncBuiltinESMExports()})
-  const {detectSystemLanguage:detect}=await import('../notify-language.js?case='+(++seq))
+  const {detectSystemLanguage:detect}=await import('../server/notify/notify-language.js?case='+(++seq))
   return {detect,calls}
 }
 

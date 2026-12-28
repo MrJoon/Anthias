@@ -56,7 +56,7 @@ The host-only actions above are exceptions to this principle. There is **no reas
 
 - [devices.js](../../devices.js) — device keys, rights and actions that need the password
 - [server.js](../../server.js), [local-auth.js](../../local-auth.js) — telling connections apart and local authentication
-- [slack-access.js](../../slack-access.js), [phone.js](../../phone.js) — webhook sign-in, passkeys and push
+- [server/notify/slack-access.js](../../server/notify/slack-access.js), [server/notify/phone.js](../../server/notify/phone.js) — webhook sign-in, passkeys and push
 - [tunnel.js](../../tunnel.js), [desktop/tunnel.mjs](../../desktop/tunnel.mjs) — external address
 - [restart.js](../../restart.js) — scheduled restarts
 

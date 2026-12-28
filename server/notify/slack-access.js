@@ -1,10 +1,10 @@
 import {endpoint,deliver,defaultWebhookEvents as defaults,webhookEvents,notifyTalkWebhook} from './webhooks.js'
 import {createHash,randomBytes,randomInt,timingSafeEqual} from 'node:crypto'
 import fs from 'node:fs'
-import {statusLabel} from './public/allocation.js'
-import {agents} from './providers/index.js'
-import {noticeReason} from './failure-guidance.js'
-import {isTalk} from './talk.js'
+import {statusLabel} from '../../public/allocation.js'
+import {agents} from '../../providers/index.js'
+import {noticeReason} from '../../failure-guidance.js'
+import {isTalk} from '../../talk.js'
 import {detectConversationLanguage,messagesFor,normalizeLanguage,resolveNotifyLanguage} from './notify-language.js'
 
 const minute=60000

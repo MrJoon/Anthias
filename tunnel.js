@@ -2,7 +2,7 @@ import {spawn, execFileSync} from 'node:child_process'
 import {existsSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
-import {cliEnv} from './runner.js'
+import {cliEnv} from './server/platform/platform.js'
 import {tunnelClient} from './desktop/tunnel.mjs'
 
 const URL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/i

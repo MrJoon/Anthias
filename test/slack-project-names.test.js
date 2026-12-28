@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {SlackAccess} from '../slack-access.js'
+import {SlackAccess} from '../server/notify/slack-access.js'
 
 const hangul=/[ㄱ-ㆎ가-힣]/
 const url=['https:','','hooks.slack.com','services','TEAM','TEST','SECRETHOOK'].join('/')

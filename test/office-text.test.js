@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {deflateRawSync} from 'node:zlib'
-import {officeText,officeKind} from '../office-text.js'
+import {officeText,officeKind} from '../server/files/office-text.js'
 
 // A minimal ZIP: each entry stored or deflated, with a central directory.
 function zip(files){

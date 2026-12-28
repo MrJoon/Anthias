@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {createRestart} from '../restart.js'
-import {SlackAccess} from '../slack-access.js'
+import {SlackAccess} from '../server/notify/slack-access.js'
 import {runBridge} from '../bridge.mjs'
 
 test('예약 갱신은 첫 대기 목록과 타이머 하나만 유지하고 새 기한에 강제 종료한다',()=>{

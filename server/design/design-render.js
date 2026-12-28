@@ -1,7 +1,7 @@
 import sanitize from 'sanitize-html'
 import postcss from 'postcss'
 import tailwind from 'tailwindcss'
-import {capture} from './delivery.js'
+import {capture} from '../../delivery.js'
 
 // Generated screens are untrusted. Only render a static subset in a new,
 // offline browser. Never load a provider's JavaScript or Tailwind config.

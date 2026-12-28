@@ -1,7 +1,7 @@
 import {missing} from './bootstrap.mjs'
 import {spawnSync} from 'node:child_process'
 import {agents} from './providers/index.js'
-import {command} from './platform.js'
+import {command} from './server/platform/platform.js'
 const version=Number(process.versions.node.split('.')[0])
 function check(cmd){
   const p=spawnSync(...command(cmd,['--version']),{encoding:'utf8',timeout:10000,windowsHide:true})

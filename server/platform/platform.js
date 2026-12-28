@@ -1,6 +1,13 @@
 import {existsSync} from 'node:fs'
 import {win32} from 'node:path'
 
+export function cliEnv(){
+  const env=Object.fromEntries(['HOME','PATH','LANG','USER','TMPDIR','SHELL',...(process.platform==='win32'?['USERPROFILE','APPDATA','LOCALAPPDATA','SystemRoot','TEMP','TMP','ComSpec','PATHEXT','USERNAME']:[])].map(k => [k,process.env[k]]))
+  // Windows npm shims are executed directly with process.execPath by platform.js.
+  if(process.env.ANTHIAS_DESKTOP==='1')env.ELECTRON_RUN_AS_NODE='1'
+  return env
+}
+
 // Run known npm entry points directly. Never interpolate prompts into cmd.exe.
 export function command(cmd,args,platform=process.platform,path=process.env.PATH,exists=existsSync){
   if(platform!=='win32'||!['codex','claude','grok','agy','npm','stitch'].includes(cmd))return [cmd,args]

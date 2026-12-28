@@ -55,11 +55,11 @@ Slack, Discord, Google Chat, Teams, Mattermost, Telegram, 사용자 지정 HTTPS
 
 ## 관련 코드 파일
 
-- [webhooks.js](../../webhooks.js) — 채널별 전송
-- [slack-access.js](../../slack-access.js) — 웹훅 설정, 인증번호, 알림 종류
-- [notify-language.js](../../notify-language.js) — 언어 결정
-- [talk-notify.js](../../talk-notify.js) — 토의 요약
-- [phone.js](../../phone.js) — 휴대폰 푸시
+- [server/notify/webhooks.js](../../server/notify/webhooks.js) — 채널별 전송
+- [server/notify/slack-access.js](../../server/notify/slack-access.js) — 웹훅 설정, 인증번호, 알림 종류
+- [server/notify/notify-language.js](../../server/notify/notify-language.js) — 언어 결정
+- [server/notify/talk-notify.js](../../server/notify/talk-notify.js) — 토의 요약
+- [server/notify/phone.js](../../server/notify/phone.js) — 휴대폰 푸시
 
 ## 관련 테스트
 

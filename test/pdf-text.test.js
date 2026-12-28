@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {pdf,koreanPdf} from './pdf-fixture.js'
-import {pdfText} from '../pdf-text.js'
+import {pdfText} from '../server/files/pdf-text.js'
 
 const line=text=>`BT /F1 12 Tf 72 700 Td (${text}) Tj ET`
 

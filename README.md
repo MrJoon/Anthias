@@ -104,6 +104,7 @@ Check that you are signed in to it on the computer running the server, then sele
 | [Remote access and webhooks](docs/guide/remote.md) | Phone access, alerts, passkeys |
 | [Run from source](docs/guide/source.md) · [Terminal](docs/guide/terminal.md) | For developers and automation |
 | [Feature specs](docs/spec/README.en.md) | The agreed decisions and reasons for each feature |
+| [Architecture](docs/ARCHITECTURE.en.md) | Server folder layout, dependency rules and entrypoints |
 | [Contributing](CONTRIBUTING.md) · [Add an AI tool](providers/README.md) | Development setup, tests and releases |
 | [Changelog](CHANGELOG.md) · [Security](SECURITY.md) | Recent changes and reporting vulnerabilities |
 

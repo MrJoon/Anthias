@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {withProvider} from '../runner.js'
+import {withProvider} from '../server/ai/provider-slots.js'
 import {freePort} from './free-port.js'
 
 test('AI별 호출은 취소된 순번을 건너뛰고 예외가 발생해도 다음 호출을 시작한다',async()=>{

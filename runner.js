@@ -1,8 +1,8 @@
-import {command as cliCommand} from './platform.js'
-import {limits} from './slots.js'
+import {command as cliCommand,cliEnv} from './server/platform/platform.js'
+import {interrupted,withProvider} from './server/ai/provider-slots.js'
 import {RETRY_MS,exhaustedWindows,openWindows,pauseEnd,pauseLabel,pauseMessage} from './exhaustion.js'
 export {pauseLabel,pauseMessage}
-import {imageArgs} from './attachments.js'
+import {imageArgs} from './server/files/attachments.js'
 import {stamp} from './workspace.js'
 import {openPrompt} from './verify.js'
 import {validationBrief} from './review-validation.js'
@@ -18,50 +18,6 @@ import {argumentsFor,outputReader} from './usage.js'
 
 import {invocation,adapters} from './providers/index.js'
 export {agents} from './providers/index.js'
-
-export function cliEnv(){
-  const env=Object.fromEntries(['HOME','PATH','LANG','USER','TMPDIR','SHELL',...(process.platform==='win32'?['USERPROFILE','APPDATA','LOCALAPPDATA','SystemRoot','TEMP','TMP','ComSpec','PATHEXT','USERNAME']:[])].map(k => [k,process.env[k]]))
-  // Windows npm shims are executed directly with process.execPath by platform.js.
-  if(process.env.ANTHIAS_DESKTOP==='1')env.ELECTRON_RUN_AS_NODE='1'
-  return env
-}
-
-const providers=new Map()
-const interrupted=()=>({ok:false,text:'작업 중단'})
-
-function waitTurn(queue,signal){
-  return new Promise(resolve=>{
-    const cancel=()=>{
-      queue.splice(queue.indexOf(admit),1)
-      resolve(false)
-    }
-    const admit=()=>{
-      signal?.removeEventListener('abort',cancel)
-      resolve(true)
-    }
-    queue.push(admit)
-    signal?.addEventListener('abort',cancel,{once:true})
-  })
-}
-
-export async function withProvider(name,{signal,log},call){
-  if(signal?.aborted)return interrupted()
-  if(!providers.has(name))providers.set(name,{running:0,queue:[]})
-  const slots=providers.get(name)
-  if(slots.running<limits.provider)slots.running++
-  else{
-    log?.(name+' 사용 순서 대기')
-    if(signal?.aborted||!await waitTurn(slots.queue,signal))return interrupted()
-  }
-  try{
-    return signal?.aborted?interrupted():await call()
-  }finally{
-    // Hand the occupied slot directly to the oldest live waiter.
-    const next=slots.queue.shift()
-    if(next)next()
-    else slots.running--
-  }
-}
 
 export function stepLog(step,save){
   return message=>{

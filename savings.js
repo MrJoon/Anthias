@@ -1,5 +1,5 @@
 import {randomInt,randomUUID} from 'node:crypto'
-import {shouldPlan} from './workflow.js'
+import {shouldPlan} from './public/plan-rules.js'
 import {needsReview,smallTalk,explainOnly} from './public/planner.js'
 
 export const providers=['Codex','Gemini']

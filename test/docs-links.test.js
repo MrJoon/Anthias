@@ -116,7 +116,7 @@ test('every relative link and anchor in the documentation exists',t=>{
 // Specs and verification notes keep Korean in .md and English in .en.md.
 const guides=()=>['README.md','docs/guide.md',...pages('docs/guide').filter(f=>!f.endsWith('.ko.md')).map(f=>'docs/guide/'+f)]
 const korean=page=>page.replace(/\.md$/,'.ko.md')
-const paired=page=>/^docs\/(spec\/|verification|design-review)/.test(page)
+const paired=page=>/^docs\/(spec\/|verification|design-review|ARCHITECTURE)/.test(page)
 const language=page=>{
   if(paired(page))return page.endsWith('.en.md')?'en':'ko'
   if(/^(README|docs\/guide)(\/[^/]+)?(\.ko)?\.md$/.test(page))return page.endsWith('.ko.md')?'ko':'en'
@@ -157,7 +157,7 @@ test('pages link to pages in the same language, except for the language switch',
   assert.equal(language('docs/spec/talk.md'),'ko')
   assert.equal(language('CHANGELOG.md'),undefined)
   const specs=pages('docs/spec').map(f=>'docs/spec/'+f)
-  for(const page of [...guides(),...guides().map(korean),...specs,'docs/verification.md','docs/verification.en.md']){
+  for(const page of [...guides(),...guides().map(korean),...specs,'docs/verification.md','docs/verification.en.md','docs/ARCHITECTURE.md','docs/ARCHITECTURE.en.md']){
     const base=f=>f.replace(/\.(?:ko|en)\.md$/,'.md')
     let switched=false
     for(const {url,line} of links(read(page))){

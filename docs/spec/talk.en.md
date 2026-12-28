@@ -75,8 +75,8 @@ Only 1 or 2 lines from the `## 합의` section of a completed open discussion go
 
 - [talk.js](../../talk.js) — rounds, agreement, extensions, added messages and expected calls
 - [council-call.js](../../council-call.js) — calls shared with Discuss
-- [attachments.js](../../attachments.js), [office-text.js](../../office-text.js), [pdf-text.js](../../pdf-text.js), [pdf-text-worker.js](../../pdf-text-worker.js) — attachments
-- [talk-notify.js](../../talk-notify.js) — progress alerts
+- [server/files/attachments.js](../../server/files/attachments.js), [server/files/office-text.js](../../server/files/office-text.js), [server/files/pdf-text.js](../../server/files/pdf-text.js), [server/files/pdf-text-worker.js](../../server/files/pdf-text-worker.js) — attachments
+- [server/notify/talk-notify.js](../../server/notify/talk-notify.js) — progress alerts
 
 ## Related tests
 

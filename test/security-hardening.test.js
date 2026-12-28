@@ -11,7 +11,7 @@ import {contextFor} from '../memory.js'
 import {createTunnel} from '../tunnel.js'
 import {over} from '../workflow.js'
 import {run,AgentHealth} from '../runner.js'
-import {SlackAccess} from '../slack-access.js'
+import {SlackAccess} from '../server/notify/slack-access.js'
 
 function initRepo(t){
   const dir=fs.mkdtempSync(join(tmpdir(),'anthias-sec-'))

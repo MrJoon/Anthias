@@ -4,7 +4,7 @@ import {mkdtempSync,readFileSync,rmSync,statSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import vm from 'node:vm'
 import {JSDOM} from 'jsdom'
-import {SlackAccess} from '../slack-access.js'
+import {SlackAccess} from '../server/notify/slack-access.js'
 
 const HOOK=['https:','','hooks.slack.com','services','T1','B1','SECRET123'].join('/')
 const HTML=readFileSync('public/index.html','utf8')

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {JSDOM} from 'jsdom'
-import {attachmentPrompt,deliver,discard,imageArgs,imagePaths,readTalkAttachments,resolveAttachments,share,stage} from '../attachments.js'
+import {attachmentPrompt,deliver,discard,imageArgs,imagePaths,readTalkAttachments,resolveAttachments,share,stage} from '../server/files/attachments.js'
 import {prepare,changes} from '../workspace.js'
 import {createProject} from '../management.js'
 

@@ -55,11 +55,11 @@ Off by default. When on, an alias of up to 60 characters can replace the folder 
 
 ## Related code
 
-- [webhooks.js](../../webhooks.js) — delivery for each channel
-- [slack-access.js](../../slack-access.js) — webhook settings, sign-in codes and events
-- [notify-language.js](../../notify-language.js) — language choice
-- [talk-notify.js](../../talk-notify.js) — Talk summaries
-- [phone.js](../../phone.js) — phone push
+- [server/notify/webhooks.js](../../server/notify/webhooks.js) — delivery for each channel
+- [server/notify/slack-access.js](../../server/notify/slack-access.js) — webhook settings, sign-in codes and events
+- [server/notify/notify-language.js](../../server/notify/notify-language.js) — language choice
+- [server/notify/talk-notify.js](../../server/notify/talk-notify.js) — Talk summaries
+- [server/notify/phone.js](../../server/notify/phone.js) — phone push
 
 ## Related tests
 

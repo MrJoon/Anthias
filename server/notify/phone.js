@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import {randomBytes} from 'node:crypto'
-import {statusLabel} from './public/allocation.js'
+import {statusLabel} from '../../public/allocation.js'
 import {detectConversationLanguage,messagesFor,normalizeLanguage,resolveNotifyLanguage} from './notify-language.js'
 const token=()=>randomBytes(24).toString('base64url')
 const check=b=>{if(!b)throw Error('등록 정보 확인 필요')}

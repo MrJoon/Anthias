@@ -102,6 +102,7 @@ Anthias는 무료입니다. 쓰는 AI 도구의 한도와 요금은 그대로이
 | [외부 접속과 웹훅](docs/guide/remote.ko.md) | 휴대폰 연결, 알림, 패스키 |
 | [소스에서 실행하기](docs/guide/source.ko.md) · [터미널](docs/guide/terminal.ko.md) | 개발자와 자동화용 |
 | [기능별 기획 위키](docs/spec/README.md) | 기능마다 정한 기준과 이유 |
+| [서버 구조](docs/ARCHITECTURE.md) | 서버 폴더 배치, 의존성 규칙과 진입점 |
 | [기여하기](CONTRIBUTING.md) · [AI 도구 추가](providers/README.md) | 개발 환경, 테스트, 릴리스 |
 | [변경 내역](CHANGELOG.md) · [보안](SECURITY.md) | 최근 변경과 취약점 신고 |
 

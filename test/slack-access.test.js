@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,statSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {SlackAccess} from '../slack-access.js'
+import {SlackAccess} from '../server/notify/slack-access.js'
 const url=['https:','','hooks.slack.com','services','TEAM','TEST','EXAMPLE'].join('/')
 const settings={action:'save',url,mode:'request',alerts:true,language:'ko'}
 async function setup(t){

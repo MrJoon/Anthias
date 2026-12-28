@@ -1,7 +1,7 @@
 import {existsSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
-import {command} from './platform.js'
+import {command} from './server/platform/platform.js'
 
 export function missing(root=import.meta.dirname){
   const lock=JSON.parse(readFileSync(join(root,'package-lock.json'),'utf8')).packages

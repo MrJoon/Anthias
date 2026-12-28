@@ -1,4 +1,6 @@
-export const limits=Object.freeze({session:1,project:3,server:4,provider:2})
+import {PROVIDER_LIMIT} from './server/ai/provider-slots.js'
+
+export const limits=Object.freeze({session:1,project:3,server:4,provider:PROVIDER_LIMIT})
 
 export function blocked(jobs,job){
   let session=0,project=0,server=0
