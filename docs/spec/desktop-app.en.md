@@ -1,6 +1,6 @@
 # Desktop app
 
-[Contents](README.en.md) · [한국어](desktop-app.md) · How to use it: [Desktop app](../guide/desktop-app.en.md)
+[Contents](README.en.md) · [한국어](desktop-app.md) · How to use it: [Desktop app](../guide/desktop-app.md)
 
 ## Purpose
 
@@ -12,8 +12,11 @@ Install and run Anthias without using a terminal.
 - **Setup and sign-in** — Checks Git and four AI tools. Codex and Claude Code are installed to `~/.anthias/tools` with the bundled npm; the others open their official instructions. Sign-in happens in a terminal.
 - **External address** — The app manages the tunnel, so the address survives a restart of the server alone. Restarting the app or computer changes it.
 - **Quitting** — Closing the window leaves the app in the menu bar or tray. **Quit** stops only the server and tunnel the app started.
-- **Updates** — Checked at launch and every 6 hours. The Windows installer updates on quit; Mac and portable builds show a link.
+- **Updates** — Checked at launch and every 6 hours. A published stable GitHub release with the matching DMG or ZIP offers a download.
 - Releases are unsigned. Windows run with `contextIsolation` and the sandbox on.
+- **Setup IPC** — Only the current setup window's main frame at the exact URL of the bundled `setup.html` can invoke setup commands. This excludes subframes even if they load the same file.
+- **Notifications** — The main window's main frame and the requesting document must both use the `http://127.0.0.1:4317` origin. Permission checks also verify the requesting origin. The setup window and subframes receive no permissions.
+- **Release check** — Before drafting, the Windows job checks ZIP extraction, launch, the app window, the bundled Node.js runtime and authentication on both listeners.
 
 ## Agreed decisions and reasons
 
@@ -22,6 +25,7 @@ Install and run Anthias without using a terminal.
 | 2026-12-28 | Offer a desktop app | Install without a terminal | `949bfea` |
 | 2026-12-28 | Reuse a running server | No reason on record | `949bfea` |
 | 2026-12-28 | The app manages the tunnel | The address survives a server restart | `949bfea` |
+| 2026-12-28 | Use a Windows ZIP starting with v0.1.0 | Users can extract and run Anthias.exe | User request |
 | 2026-12-28 | Release without signing | No reason on record | `949bfea` |
 
 ## What must not change
@@ -43,9 +47,9 @@ Install and run Anthias without using a terminal.
 
 ## Not yet verified
 
-On 2026-12-28 an unsigned app was built on an Apple Silicon Mac. It connected to a running server and showed the tool checks. These have not been verified yet:
+On Apple Silicon, we installed the DMG, checked tool setup, and used **Start** to open the app window against the running server. See the [verification notes](../verification.en.md) for the live HTTPS check and remaining items.
 
-- The main window, the menu bar menu and the install and sign-in buttons
+- The menu bar menu, individual tool install and sign-in buttons, and live notifications
 - The app starting the server itself, and the address surviving a server restart
 - Updates, and builds and real devices for Intel Mac and Windows
 - The macOS warning when a downloaded file is first opened

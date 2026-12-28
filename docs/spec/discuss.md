@@ -1,6 +1,6 @@
 # 다중 논의(Discuss)
 
-[위키 목차](README.md) · [English](discuss.en.md) · 사용 방법: [작업 진행과 반영](../guide/work.md), [토의와의 차이](../guide/talk.md)
+[위키 목차](README.md) · [English](discuss.en.md) · 사용 방법: [작업 진행과 반영](../guide/work.ko.md), [토의와의 차이](../guide/talk.ko.md)
 
 ## 목적
 

@@ -1,6 +1,6 @@
 # 세션 기억과 맥락 전달
 
-[위키 목차](README.md) · [English](session-memory.en.md) · 사용 방법: [세션 기억](../guide/memory.md)
+[위키 목차](README.md) · [English](session-memory.en.md) · 사용 방법: [세션 기억](../guide/memory.ko.md)
 
 ## 목적
 

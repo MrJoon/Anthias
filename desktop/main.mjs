@@ -4,15 +4,14 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {navigation,origin,probe,request,supervise} from './controller.mjs'
+import {isSetupSender,navigation,origin,permissionPolicy,probe,request,setupUrl,supervise} from './controller.mjs'
 import {hasGit,install,installPlan,login,summarize,toolPath} from './tools.mjs'
 import {tunnelHost} from './tunnel.mjs'
+import {availableUpdate} from './updates.mjs'
 
 const mac=process.platform==='darwin'
 const root=app.isPackaged?join(process.resourcesPath,'server'):join(import.meta.dirname,'..')
 const load=name=>import(pathToFileURL(join(root,name)).href)
-const release='https://github.com/MrJoon/Anthias/releases/latest'
-const setupFile=join(import.meta.dirname,'setup.html')
 const preferences=join(app.getPath('userData'),'desktop.json')
 let settings={updates:true}
 try{settings={...settings,...JSON.parse(readFileSync(preferences,'utf8'))}}catch{}
@@ -20,7 +19,7 @@ function save(values){
   Object.assign(settings,values)
   writeFileSync(preferences,JSON.stringify(settings),{mode:0o600})
 }
-let tray,window,setup,server,host,installation,updateTimer,updater
+let tray,window,setup,server,host,installation,updateTimer
 let closing=false,finished=false,externalTunnel=false
 const report=error=>dialog.showErrorBox('Anthias',error.message)
 const run=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(report)
@@ -48,8 +47,10 @@ function guard(view,local){
     if(local&&navigation(url)==='local')void view.loadURL(url).catch(report)
     return {action:'deny'}
   })
-  contents.session.setPermissionRequestHandler((sender,permission,callback)=>{
-    callback(local&&sender===contents&&permission==='notifications')
+  const permissions=permissionPolicy(contents,local)
+  contents.session.setPermissionCheckHandler(permissions.check)
+  contents.session.setPermissionRequestHandler((sender,permission,callback,details)=>{
+    callback(permissions.request(sender,permission,details))
   })
 }
 
@@ -79,7 +80,7 @@ function openSetup(){
     webPreferences:{...safeOptions,partition:'setup',preload:join(import.meta.dirname,'preload.cjs')}})
   guard(setup,false)
   setup.on('closed',()=>{setup=null})
-  void setup.loadFile(setupFile).catch(report)
+  void setup.loadURL(setupUrl).catch(report)
 }
 
 async function api(path,body){
@@ -102,8 +103,7 @@ async function check(action='refresh',name){
 
 function setupAction(channel,handler){
   ipcMain.handle(channel,(event,name)=>{
-    if(event.sender!==setup?.webContents||event.senderFrame?.url!==pathToFileURL(setupFile).href)
-      throw Error('잘못된 요청입니다.')
+    if(!isSetupSender(setup?.webContents,event))throw Error('잘못된 요청입니다.')
     return handler(name)
   })
 }
@@ -192,28 +192,27 @@ function menu(){
     {label:'종료',click:()=>app.quit()}
   ])
 }
+let updateInFlight=false,lastOfferedVersion
+async function checkUpdate(){
+  if(updateInFlight||closing||!settings.updates)return
+  updateInFlight=true
+  try{
+    const update=await availableUpdate({version:app.getVersion(),platform:process.platform,arch:process.arch})
+    if(!update||closing||!settings.updates||lastOfferedVersion===update.version)return
+    lastOfferedVersion=update.version
+    const {response}=await dialog.showMessageBox({
+      message:'Anthias '+update.version+'을 내려받을 수 있습니다.',
+      buttons:['다운로드','나중에'],cancelId:1
+    })
+    if(response===0&&!closing)await shell.openExternal(update.url)
+  }finally{updateInFlight=false}
+}
 function scheduleUpdates(){
   clearInterval(updateTimer)
-  if(!updater||!settings.updates)return
-  const checkUpdate=()=>updater.checkForUpdates().catch(()=>{})
-  void checkUpdate()
-  updateTimer=setInterval(checkUpdate,6*60*60*1000)
-}
-async function updates(){
-  if(!app.isPackaged)return
-  const {default:module}=await import('electron-updater')
-  updater=module.autoUpdater
-  const automatic=process.platform==='win32'&&!process.env.PORTABLE_EXECUTABLE_FILE
-  updater.autoDownload=automatic
-  updater.autoInstallOnAppQuit=automatic
-  updater.on('error',()=>{})
-  if(!automatic)updater.on('update-available',run(async ({version})=>{
-    if(!settings.updates||closing)return
-    const {response}=await dialog.showMessageBox({message:'Anthias '+version+'을 내려받을 수 있습니다.',
-      buttons:['다운로드 페이지 열기','나중에'],cancelId:1})
-    if(response===0)await shell.openExternal(release)
-  }))
-  scheduleUpdates()
+  if(!app.isPackaged||!settings.updates)return
+  const tick=()=>void checkUpdate().catch(()=>{})
+  void tick()
+  updateTimer=setInterval(tick,6*60*60*1000)
 }
 async function start(){
   process.env.PATH=toolPath(app.isPackaged?join(root,'bin'):null)
@@ -236,12 +235,12 @@ async function start(){
   registerSetup()
   const icon=nativeImage.createFromPath(join(root,'public','icon-192.png')).resize({width:18,height:18})
   tray=new Tray(icon)
-  tray.setToolTip('Anthias')
+  tray.setToolTip('Anthias '+app.getVersion())
   tray.setContextMenu(menu())
   tray.on('click',run(open))
   if(mac)Menu.setApplicationMenu(Menu.buildFromTemplate([{role:'appMenu'},{role:'editMenu'},{role:'windowMenu'}]))
   else Menu.setApplicationMenu(null)
-  void updates().catch(report)
+  scheduleUpdates()
   await open()
 }
 

@@ -1,6 +1,6 @@
 # Remote access and device rights
 
-[Contents](README.en.md) · [한국어](remote-access.md) · How to use it: [Remote access and webhooks](../guide/remote.en.md)
+[Contents](README.en.md) · [한국어](remote-access.md) · How to use it: [Remote access and webhooks](../guide/remote.md)
 
 ## Purpose
 

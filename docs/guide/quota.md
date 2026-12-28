@@ -1,208 +1,208 @@
-# 사용량과 한도
+# Usage and quota
 
-[가이드 목차](../guide.md) · [English](quota.en.md) · 기획과 결정: [사용 한도와 보존 기준선](../spec/quota-reserve.md)
+[Guide contents](../guide.md) · [한국어](quota.ko.md) · Design and decisions: [Quota and the reserve floor](../spec/quota-reserve.en.md)
 
-남은 한도를 읽는 방법, 보존 한도와 빠진 AI 안내, 한도가 소진됐을 때 할 수 있는 일입니다.
+How to read remaining quota, how reserves work, why an AI was skipped and what to do when quota runs out.
 
-## 모델과 사용량
+## Models and usage
 
-**대시보드**에 각 도구가 보고한 5시간·주간 잔여율과 초기화 시각을 표시합니다. 시각은 브라우저의 현지 시간입니다. 도구가 시각을 제공하지 않으면 생략하고, 지난 시각은 다음 조회까지 갱신 대기로 표시합니다. 보존 한도를 설정한 도구에는 `보존 30% · 지금 2%`처럼 설정값과 [지금 적용되는 기준](#보존-한도)을 함께 표시합니다.
+**Dashboard** shows the five-hour and weekly balances each tool reports and their reset times, in the browser's local time. If a tool gives no time, it is left out, and a time that has passed shows as waiting for an update until the next reading. Tools with a reserve show your setting and the [reserve in effect now](#quota-reserves), such as `Reserve 30% · now 2%`.
 
-작업 화면에서 추론 강도를 자동 또는 low, medium, high, xhigh로 지정합니다. [작업 강도](work-depth.md#작업-강도) 표의 0·1·2단계는 Codex에서 Terra·Sol·Astra, Gemini에서 Hydrogen·Neon·Neon입니다. 실패 이력과 재시도에 따라 자동 모델은 2단계까지, 자동 추론 강도는 xhigh까지 올라갈 수 있습니다. 직접 Codex 또는 Gemini를 선택하면 모델과 강도를 따로 지정할 수 있습니다. Claude는 CLI 기본 모델과 선택한 강도를 사용합니다. 수정 작업의 Claude는 macOS 샌드박스 안에서 테스트 같은 명령을 실행할 수 있습니다(작업 복사본 안 쓰기와 로컬 포트만 허용, 외부 네트워크 차단). 저장소가 무시하는 `node_modules`는 macOS·Linux에서 작업 복사본마다 쓰기 시 복사로 넣어, 패키지가 필요한 테스트도 원본을 건드리지 않고 실행할 수 있습니다. Grok은 모델과 강도 모두 CLI 기본값을 사용합니다. 모델명 및 강도는 요청한 설정이며 CLI 내부에서 실제 적용 여부를 별도로 보고하지 않을 수 있습니다.
+On the task screen, set the effort to automatic or to low, medium, high or xhigh. Tiers 0, 1 and 2 in the [Work depth](work-depth.md#work-depth) table are Terra, Sol and Astra for Codex, and Hydrogen, Neon and Neon for Gemini. Failure history and retries can raise the automatic model up to tier 2 and the automatic effort up to xhigh. If you choose Codex or Gemini yourself, you can set the model and effort separately. Claude uses its CLI's default model and the selected effort. When it edits, Claude can run commands such as tests inside the macOS sandbox (writes only inside the work copy, local ports allowed, external network blocked). On macOS and Linux, a `node_modules` folder the repository ignores is cloned copy-on-write into each work copy, so tests that need packages run without touching the original. Grok uses its CLI's defaults for both. Model names and effort are the requested settings; a CLI may not report whether it applied them.
 
-- 실행 전 비교표는 입력 10,000개와 출력 1,000개를 가정한 1회 호출 예시입니다. 같은 모델·역할·강도의 기록이 있으면 최근 최대 5건의 평균도 표시합니다.
-- 실행 후 사용량은 CLI가 보고한 값입니다. 캐시 읽기와 쓰기는 입력에, 추론 토큰은 출력에 포함해 중복 합산하지 않습니다. 과거 미수집 데이터는 복원하지 않습니다.
-- API 환산액은 2026-12-13에 확인한 [OpenAI](https://developers.openai.com/api/docs/pricing)와 [Google](https://ai.google.dev/gemini-api/docs/pricing)의 표준 텍스트 단가를 사용합니다. Claude는 CLI가 제공하는 USD 금액을 사용합니다. 도구별 추가 비용, 구독, 할인, 세금은 반영하지 않습니다. 가격표는 public/planner.js에 있습니다. 집계 입력 20만 토큰 초과 또는 단가 미상인 경우 자체 추정을 생략합니다.
+- The comparison shown before a run is an example of one call with 10,000 input and 1,000 output tokens. If there are records with the same model, role and effort, the average of up to five recent ones appears too.
+- Usage after a run is what the CLI reports. Cache reads and writes are part of the input and reasoning tokens part of the output, so nothing is counted twice. Data that was not collected in the past is not restored.
+- API-equivalent cost uses the standard text prices of [OpenAI](https://developers.openai.com/api/docs/pricing) and [Google](https://ai.google.dev/gemini-api/docs/pricing) checked on 2026-12-13. For Claude, it uses the USD amount from the CLI. Extra tool costs, subscriptions, discounts and taxes are not included. The price table is in public/planner.js. Anthias makes no estimate of its own above 200,000 input tokens in total or when the price is unknown.
 
-## 대시보드 읽기
+## Reading the dashboard
 
-상단은 Anthias에 남아 있는 요청 기록을 처음 요청한 날짜로 집계합니다. 입력에는 캐시가 포함됩니다. 확인된 단계만 합산하므로 일부 토큰이나 비용이 누락될 수 있습니다. API 환산액은 구독 청구액과 다릅니다. 프로젝트 선택은 통계 범위만 바꾸며 작업 프로젝트에 영향을 주지 않습니다. 하단의 5시간 및 주간 잔여 한도는 CLI 계정 기준이라 다른 앱에서 사용한 양도 영향을 줍니다. 한도 카드에는 마지막 측정 시점이 표시되며, 일시중지된 도구는 사유와 재시도 시각을 안내합니다. 한도 도달로 일시정지된 도구에서 원인 창이 확인되면 `주간 한도 · 12월 27일 07:01까지`처럼 창과 종료 시각을, 리셋 시각 이후 회복 확인을 기다리는 동안에는 `5시간 한도 · 재확인 필요`를 표시합니다. 한도 카드는 조회 수단이 없는 도구의 **한도 조회 미지원**과 이번 요청이 실패한 도구의 **한도 조회 실패**를 구분합니다. 카드의 작은 글씨 `학습 기록 N건 · 개발 등급 …`은 [기록이 적을 때의 배정](routing.md#기록이-적을-때의-배정)에서 설명합니다.
+The top part counts the requests still kept in Anthias by the date they were first made. Input includes cache. Only confirmed steps are added up, so some tokens or costs may be missing. API-equivalent cost is not your subscription bill. Choosing a project changes only the range of the statistics, not the project you work in. The five-hour and weekly balances at the bottom belong to the CLI account, so use in other apps counts too. Each quota card shows when it was last measured, and a paused tool shows the reason and retry time. For a usage-limit pause with a known window, it shows the window and end time, such as `Weekly limit · until Dec 27, 07:01`, or `5-hour limit · recheck needed` while waiting for a recovery reading after the reset. Cards distinguish **Quota check unsupported**, for tools with no way to read quota, from **Quota check failed**, when this reading failed. The small print `Learning: N records · Dev tier: …` is explained under [Routing with few records](routing.md#routing-with-few-records).
 
-Claude의 5시간·주간 잔여율과 초기화 시각은 Claude Code의 유효한 로그인 토큰으로 조회합니다. Anthias는 토큰을 갱신하거나 저장하지 않습니다. Claude 작업이 끝났을 때와 알려진 초기화 시각이 지났을 때 조회하고, 그 외에는 30분마다 조회합니다. 조회가 실패하면 간격을 늘려 다시 시도합니다. [조회 시점과 간격](../spec/quota-reserve.md#claude-한도-조회)
+Claude's five-hour and weekly balances and reset times are read with Claude Code's valid sign-in token. Anthias does not refresh or store the token. It reads them when a Claude task finishes and after a known reset, and otherwise every 30 minutes. Failed checks are retried at growing intervals. [When Anthias checks](../spec/quota-reserve.en.md#reading-claudes-quota)
 
-대시보드에는 마지막 정상값과 그 측정 시각을 표시합니다. 한도 막대는 AI별 색(Codex 파랑, Claude 주황, Gemini 보라, Grok 짙은 회색)으로 표시하고, 남은 양이 20% 이하이면 AI와 관계없이 빨간색으로 바뀝니다. 다크 모드에서는 같은 계열의 밝은 색을 씁니다. Claude의 ≈ 한도 소모는 작업 직후 새 조회에 성공한 경우에만 표시합니다.
+The dashboard shows the last successful reading and its time. Quota bars use each AI's color (Codex blue, Claude orange, Gemini purple, Grok charcoal) and turn red at 20% or less for any AI. Dark mode uses lighter tones of the same colors. Claude's estimated quota use (≈) appears only when a fresh reading succeeds right after the task.
 
-[웹훅 설정](../remote.md)에서 **한도 경고(잔여 10% 이하)·도달**을 켜면 잔여율이 10% 이하일 때와 한도가 소진되거나 실행 중 한도에 걸렸을 때 각각 알립니다. 모든 측정값이 10%를 넘거나 초기화 시각이 지날 때까지 AI별로 각 알림을 한 번만 보냅니다. 초기화 시각은 확인되는 경우 서버 시간으로 표시합니다.
+Turn on **Low quota (10% or less) and limit reached** in the [webhook settings](remote.md#webhook-alerts-and-sign-in) to get separate alerts for a balance of 10% or less and for a limit that is used up or hit during a task. Each alert goes out once per AI until every measured balance exceeds 10% or the reset time passes. Known reset times are shown in the server's local time.
 
-웹훅 알림은 한국어 또는 영어로 전송됩니다. 언어는 웹에서 저장한 언어, 최근 요청(약 20개)에서 주로 쓴 언어, 서버 PC의 시스템 언어 순으로 정합니다. 웹훅을 저장하거나 등록한 뒤 이 PC에서 웹 화면을 열면 화면 언어가 프로젝트별로 저장되며, 화면 언어를 바꾸면 바로 반영됩니다. 저장된 언어가 없으면 시스템이 영어여도 주로 한국어로 요청했을 때 한국어로 보냅니다. 요청의 코드 블록, 파일 경로와 URL은 세지 않으며, 글자 수가 부족해 판단할 수 없으면 시스템 언어를 씁니다. 휴대폰 푸시도 같은 순서를 따르며, 웹에서 저장한 언어로는 푸시를 켤 때 기기별로 저장한 화면 언어를 씁니다.
+Webhook alerts are sent in Korean or English. [How the language is chosen](remote.md#webhook-alerts-and-sign-in)
 
-웹훅 작업 알림에 프로젝트와 세션 이름을 붙이려면 **Slack에 프로젝트·세션 이름 표시**를 켜세요. 이름이 외부 서비스로 전송되므로 기본은 꺼짐이며, 프로젝트별 별칭을 폴더명 대신 쓸 수 있습니다. 켜도 요청 본문은 보내지 않고 원격 승인 링크도 추가하지 않습니다. 자세한 내용은 [알림에 프로젝트·세션 이름 표시](../remote.md#알림에-프로젝트세션-이름-표시)를 보세요.
+To add project and session names to webhook job alerts, turn on **Show project and session names in Slack**. It is off by default because the names go to an outside service. See [Project and session names in alerts](remote.md#project-and-session-names-in-alerts).
 
-### 리셋 시각이 지났는데 사용량을 읽지 못했을 때
+### When a reset has passed but usage was not read
 
-한도 카드의 **리셋 시각 경과 · 사용량 재확인 필요**는 마지막으로 읽은 잔여율이 0%였고, 그 한도의 리셋(초기화) 시각이 지났지만 아직 사용량을 새로 읽지 못했다는 뜻입니다. 이전 0%는 더 이상 근거로 쓰지 않고 미확인으로 처리합니다. Codex, Claude, Gemini, Grok의 5시간·주간·요금제 한도에 같은 규칙을 적용합니다.
+**Reset time passed · usage needs rechecking** on a quota card means the last reading was 0% and the reset time of that limit has passed, but Anthias has not been able to read the usage again. The old 0% is no longer relied on and counts as unknown. The same rule applies to the five-hour, weekly and plan limits of Codex, Claude, Gemini and Grok.
 
-| 상황 | 상태 |
+| Situation | Status |
 |---|---|
-| 0%로 읽혔고 리셋 전 | **한도 소진**. 연결 검사로 풀 수 없습니다. |
-| 0%였던 한도의 리셋 시각이 모두 지났고 새 측정이 없음 | **확인 필요**. 연결 검사로 복구할 수 있습니다. |
-| 리셋 뒤 새로 읽은 값도 0% | 다시 **한도 소진** |
-| 리셋 뒤 새로 읽은 값이 0%보다 큼 | **사용 가능**. 안내 문구도 사라집니다. |
+| Read as 0%, before the reset | **Exhausted**. A connection test cannot lift it. |
+| Every limit that was at 0% has passed its reset, with no new reading | **Check required**. A connection test can bring the AI back. |
+| A new reading after the reset is also 0% | **Exhausted** again |
+| A new reading after the reset is above 0% | Available. The message disappears too. |
 
-0%인 한도가 여러 개면 마지막 리셋 시각까지 **한도 소진**을 유지합니다. 리셋 시각을 모르는 0%도 새로 읽을 때까지 그대로입니다. 새 측정인지는 조회를 보낸 시각으로 판단하므로, 리셋 전에 보낸 조회가 리셋 뒤에 응답해도 새 측정으로 보지 않습니다.
+If several limits are at 0%, the AI stays **Exhausted** until the last of their resets. A 0% with an unknown reset time also stays until a new reading. A reading is dated by when its check was sent, so a check sent before the reset does not count as new even if its answer arrives after it.
 
-사용량을 다시 읽으면 저절로 풀립니다. 기다리지 않고 복구하려면 다음 순서로 하세요.
+A successful new reading clears this by itself. To recover without waiting:
 
-1. 서버 PC에서 **설정 → AI 도구**를 엽니다. 상태가 아직 **한도 소진**이면 **다시 확인**을 누릅니다. 누르지 않아도 5분마다 하는 자동 상태 확인에서 바뀝니다.
-2. **확인 필요**로 표시된 AI의 **연결 검사**를 누릅니다. 짧은 요청을 한 번 보내므로 사용량이 차감될 수 있습니다. Codex는 연결 검사를 지원하지 않아 버튼이 보여도 실패하므로 **다시 확인**으로 사용량을 다시 읽으세요. 작업이 실행 중일 때는 두 버튼을 쓸 수 없습니다.
-3. 통과하면 **사용 가능**으로 돌아옵니다. 실패하면 **확인 필요**가 유지되므로 CLI 로그인과 요금제를 확인한 뒤 다시 검사하세요.
+1. On the computer running the server, open **Settings → AI tools**. If the AI still says **Exhausted**, click **Refresh**. Otherwise the automatic status check, which runs every five minutes, updates it.
+2. Click **Test connection** for the AI marked **Check required**. It sends one short request, which may use quota. Codex does not support the connection test and it fails even if the button is shown, so click **Refresh** to read its usage again. Neither button is available while a task is running.
+3. If the test passes, the AI is available again. If it fails, the AI stays at **Check required**. Check the CLI sign-in and your plan, then test again.
 
-연결 검사는 AI가 응답하는지만 확인하고 잔여율은 읽지 않습니다. 그래서 통과한 뒤에도 새 측정에 성공할 때까지 안내 문구가 남습니다. 그동안 [보존 한도](#보존-한도)를 설정한 AI는 읽을 수 있는 다른 한도가 없으면 잔여량 미확인으로 자동 배정에서 빠질 수 있습니다. AI를 직접 지정하면 사용할 수 있습니다.
+The connection test only confirms that the AI responds. It does not read the remaining quota, so the message stays after a passed test until a new reading succeeds. Until then, an AI with a [quota reserve](#quota-reserves) can be left out of automatic routing for an unknown balance if none of its other limits can be read. You can still use it by choosing it directly.
 
-## 보존 한도
+## Quota reserves
 
-**자동 모드 보존 한도**는 자동 배정이 남겨 둘 한도(%)입니다. 초기화 때 남은 한도는 사라지므로, 실제로 적용하는 기준은 초기화가 가까울수록 낮아집니다.
+**Quota reserve** is the percentage automatic routing keeps back for an AI. Quota left at a reset is lost, so the reserve actually applied shrinks as the reset approaches.
 
-`지금 기준 = 보존 한도 × clamp(초기화까지 남은 시간 / 창 길이, 0, 1)`
+`reserve now = quota reserve × clamp(time until reset / window length, 0, 1)`
 
-| 한도 | 창 길이 | 보존 한도가 30%일 때 |
+| Limit | Window length | With a 30% reserve |
 |---|---|---|
-| 5시간 | 5시간 | 1시간 남으면 6% |
-| 주간 | 7일 | 12시간 남으면 약 2%, 6일 남으면 약 26% |
-| Grok 요금제 | 7일(주간 한도로 계산) | 주간과 같음 |
+| Five-hour | 5 hours | 6% with 1 hour left |
+| Weekly | 7 days | About 2% with 12 hours left, about 26% with 6 days left |
+| Grok plan | 7 days (treated as weekly) | Same as weekly |
 
-예를 들어 주간 한도가 24% 남았고 이번 호출에 1%p를 쓸 것으로 예상하면, 예상 잔여율은 23%입니다. 주간 기준만 보면 초기화 12시간 전에는 호출할 수 있고 6일 전에는 호출할 수 없습니다.
+For example, with 24% of the weekly quota left and an estimated 1 percentage point for this call, the projected balance is 23%. That clears the weekly reserve 12 hours before the reset but falls short 6 days before it.
 
-- **창별 판정** — 실행·대기 중인 다른 작업의 [예상 사용량](#사용량과-한도-예약)을 뺀 뒤, 호출 직전에 이번 호출의 예상 사용량을 한 번만 뺍니다. 확인된 모든 창에서 예상 잔여율이 각 창의 지금 기준보다 높아야 합니다. 한 창이라도 기준 이하이거나 확인된 창이 하나도 없으면 해당 AI를 제외합니다.
-- **이번 호출의 예상 사용량** — 같은 AI가 과거에 호출 한 번에 쓴 양으로 예상합니다. 기록이 3건 미만이면 5시간 창은 2%p, 주간·요금제 창은 1%p를 씁니다. 실제 사용량이 예상보다 크면 실행 중 잔여율이 기준선 아래로 내려갈 수 있습니다. [계산 방법](../spec/quota-reserve.md#이번-호출의-예상-사용량)
-- **초기화 시각을 모를 때** — 시각이 없거나 이미 지났으면 설정값 전체를 적용합니다.
-- **대체 실행** — **다른 도구 실패 시 보존 한도**도 같은 방식으로 계산합니다.
-- **작업별 최소 잔여 한도** — 자율 실행에서 지정한 **최소 잔여 한도 (%)** 는 남은 시간과 관계없이 입력한 값 그대로 적용합니다. 보존 한도도 설정했다면 두 조건을 모두 충족해야 합니다.
-- **표시** — 대시보드의 `보존 30% · 지금 2%`와 보류 안내의 `Codex 30%(지금 기준 2%)`는 여유가 가장 적은 한도의 기준을 정수로 반올림한 값입니다.
+- **Each limit separately** — Anthias subtracts the [estimated use](#usage-and-quota-reservations) of other running and queued jobs, then deducts the estimate for the upcoming call once, just before the call. The projected balance must exceed the current reserve in every known window. Anthias skips the AI if any projected balance is at or below its reserve or if no balance is known.
+- **Estimate for this call** — Based on what the same AI used per call in the past. With fewer than three records, it uses 2 percentage points for the five-hour window and 1 for weekly and plan windows. If actual use exceeds the estimate, the balance can fall below the reserve during the task. [How it is calculated](../spec/quota-reserve.en.md#estimate-for-the-next-call)
+- **Unknown reset time** — If the reset time is missing or already past, the full setting applies.
+- **Fallback** — **Fallback reserve on failure** is calculated the same way.
+- **Per-task minimum** — The **Minimum quota (%)** you set for an autonomous task applies exactly as entered, whatever time is left. If the AI also has a reserve, both conditions must be met.
+- **Display** — `Reserve 30% · now 2%` on the dashboard and `Codex 30%(now 2%)` in the task details notice for a task that could not switch AIs give the reserve for the limit with the smallest margin, rounded to a whole number.
 
-보존 한도가 0이거나, 해당 AI의 보존을 무시하거나, AI를 직접 지정하면 그 AI의 보존 검사를 건너뜁니다. 직접 지정 시의 예외는 새 작업 화면의 실행 방식 아래에도 안내합니다.
+Anthias skips the reserve check for an AI if its reserve is zero, you ignore its reserve or you choose it directly. The new-task form explains the exception for direct selection below the mode options.
 
-### 보존 한도로 빠진 AI 안내와 다시 실행
+### Skipped AIs and rerunning without the reserve
 
-보존 한도 때문에 자동 배정, 다중 논의나 실패 시 전환에서 빠진 AI가 있으면 답변 아래와 작업 상세에 AI마다 한 줄로 알립니다.
+When a reserve keeps an AI out of automatic routing, Discuss or a fallback after a failure, a line for each AI appears below the answer and in task details.
 
-> Codex는 보존 한도(30%, 지금 기준 26%, 남은 24%)로 이번 작업에서 빠졌습니다.
+> Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).
 
-| 표시 | 뜻 |
+| Shown | Meaning |
 |---|---|
-| 보존 한도 30% | 설정에서 정한 값 |
-| 지금 기준 26% | 초기화까지 남은 시간에 맞춰 낮춘 실제 기준. 여유가 가장 적은 한도의 값입니다. |
-| 남은 24% | 같은 창에서 실행·대기 중인 다른 작업의 예상 사용량을 뺀 잔여율입니다. |
+| Quota reserve 30% | The value in your settings |
+| Now 26% | The reserve actually applied, reduced for the time left until the reset. It belongs to the limit with the smallest margin. |
+| 24% left | The balance in that same window after subtracting the estimated use of other running and queued jobs |
 
-위 수치는 AI가 빠질 당시의 값을 정수로 반올림한 것입니다. 이번 호출의 예상 사용량을 빼야 기준 이하가 되는 경우에는 예상치도 표시합니다.
+The figures above are rounded to whole numbers at the time the AI was skipped. When the estimate for the upcoming call brings the balance to or below the reserve, the notice also shows the estimate.
 
-> Codex · 보존 한도 적용 중 (설정 30%, 지금 기준 30%, 남은 32%, 이번 작업 예상 2%p 포함)
+> Codex · Quota reserve active (set to 30%, now 30%, 32% left, allowing for an estimated 2 pp for this task)
 
-여기서 32%는 이번 호출분을 빼기 전의 잔여율입니다. 2%p를 빼면 30%로 지금 기준과 같아져 Codex를 제외합니다.
+Here, 32% is the balance before the call. Subtracting 2 percentage points (pp) leaves 30%, exactly the current reserve, so Anthias skips Codex.
 
-잔여량을 확인하지 못해 보존 한도에 걸린 AI는 수치 대신 `Codex · 잔여량 미확인으로 보존 한도 적용`으로 표시합니다. 인증 만료·한도 소진·일시정지·권한 거부 후순위·설정에서 꺼짐·배정 정책으로 빠진 AI도 같은 위치에 한 줄씩 표시되며, 자세한 기준은 아래 [빠진 AI의 이유와 해결 방법](#빠진-ai의-이유와-해결-방법)을 보세요.
+An AI held back by a reserve with an unknown balance appears as `Codex · Quota reserve active (quota unknown)`. AIs skipped for expired sign-in, exhausted quota, pauses, recent permission denials, being turned off or routing policy exclusions also appear in the same notice with one line per AI; see [Reasons an AI was skipped](#reasons-an-ai-was-skipped) below.
 
-**보존 무시하고 다시 실행**을 누르면 같은 요청을 같은 대화와 실행 방식으로 새 작업에 맡기고, 보존 한도로 빠진 AI를 다시 후보에 넣습니다.
+**Rerun ignoring reserve** sends the same request as a new task, in the same conversation and mode, and makes the reserve-skipped AIs candidates again.
 
-- **보존 한도로 빠진 AI가 있을 때만 표시** — 보존 한도 안내 문구와 이 버튼은 그대로 유지됩니다. 보존 한도가 아닌 이유(인증 만료·한도 소진 등)만 있을 때는 버튼이 나타나지 않으며, 혼합된 경우에도 보존 한도로 빠진 AI만 다시 실행 대상에 포함합니다.
-- **이 작업 하나에만 적용** — 보존 한도 설정은 바뀌지 않으며 다음 작업부터는 다시 보존 한도를 적용합니다. 이 작업에서는 **다른 도구 실패 시 보존 한도**도 무시합니다.
-- **나머지 검사는 그대로** — 한도 소진, 일시정지, 권한과 배정 제외, 새 작업에 지정된 최소 잔여 한도는 계속 적용합니다. 후보로 돌아올 뿐이므로 자동 배정이 다른 AI를 고를 수도 있습니다.
-- **처음부터 실행** — 첨부 파일, 이어서 작업하던 앞 결과, 자율 실행의 종료 시각과 회차는 넘기지 않습니다. 필요하면 새로 요청하세요. 작업 강도는 다시 실행할 때의 설정을 따릅니다. 원격 기기에서 누르면 최소 잔여 한도도 넘기지 않습니다.
-- **지금 쓸 수 없는 AI는 제외** — 그사이 꺼지거나 로그인이 풀린 AI는 빼고 요청합니다. 남는 AI가 없으면 보존 무시 없이 같은 요청을 새 작업으로 보냅니다.
-- **미커밋 변경이 있으면 먼저 확인** — 원본에 커밋하지 않은 변경이 있으면 일반 요청과 같은 [확인 창](terminal.md#원본의-미커밋-변경)이 열립니다.
-- **누를 수 없을 때** — 이 작업이 아직 진행·대기 중이거나 지금 새 작업을 시작할 수 없으면 버튼이 비활성화됩니다.
+- **Shown only for reserve exclusions** — The existing quota reserve notice and this button stay unchanged. When AIs were skipped only for other reasons (such as expired sign-in or exhausted quota), the button does not appear; when mixed, only the reserve-skipped AIs are passed to the rerun.
+- **This task only** — Your reserve settings do not change, and reserves apply again from the next task. **Fallback reserve on failure** is ignored for this task too.
+- **Other checks still apply** — Used-up quota, pauses, permissions, routing exclusions and any minimum quota set on the new task all stay in force. The AI only becomes a candidate again, so automatic routing may still pick another one.
+- **Starts from the beginning** — Attachments, an earlier result the task was continuing from, and the deadline and round limit of an autonomous task are not carried over. Send a new request if you need them. Work depth follows your settings at the time of the rerun. A rerun from a remote device also drops the minimum quota.
+- **AIs you cannot use now are left out** — An AI that has since been turned off or signed out is dropped from the request. If none are left, the same request is sent as a new task without ignoring any reserve.
+- **Uncommitted changes are confirmed first** — If the original repository has uncommitted changes, the same [confirmation](terminal.md#uncommitted-changes-in-the-original-repository) opens as for any other request.
+- **When the button is disabled** — The task is still running or waiting, or a new task cannot start right now.
 
-이 안내는 작업 결과 화면(채팅 답변 아래, 작업 상세)과 `node bridge.mjs status`에만 표시하며 Slack 등 웹훅과 휴대폰 푸시 알림에는 넣지 않습니다. 원격 화면의 버튼 권한은 [외부 접속 안내](../remote.md#보존-한도를-무시하고-다시-실행하기)를, 터미널에서 쓰는 방법은 [터미널에서 함께 쓰기](terminal.md#터미널에서-함께-쓰기)를 보세요.
+The notice appears only with task results (below the chat answer and in task details) and in `node bridge.mjs status`, never in Slack or other webhook messages or in phone push notifications. See [Rerun without the reserve remotely](remote.md#rerun-without-the-reserve-remotely) for who can use the button remotely, and [Use it from a terminal](terminal.md#use-it-from-a-terminal) for the command.
 
-### 빠진 AI의 이유와 해결 방법
+### Reasons an AI was skipped
 
-자동 배정, 다중 논의, 토의, 실패 시 전환에서 설치된 AI가 빠지면 답변 아래, 작업 상세, `node bridge.mjs status`에 AI마다 한 줄로 이유와 해결 방법을 표시합니다.
+When an installed AI is left out of automatic routing, Multi-LLM Discuss, a Talk or a fallback, one line per AI shows the reason and next step below the chat answer, in task details and in `node bridge.mjs status`.
 
-| 이유 | 표시 예시 | 뜻과 해결 방법 |
+| Reason | Example | Meaning and what to do |
 |---|---|---|
-| **보존 한도** | `Codex는 보존 한도(30%, 지금 기준 26%, 남은 24%)로 이번 작업에서 빠졌습니다.` (잔여량 미확인 시 `Codex · 잔여량 미확인으로 보존 한도 적용`) | 현재 또는 이번 호출 후 예상 잔여율이 지금 기준 이하이거나 잔여량을 확인하지 못해 빠졌습니다. **보존 무시하고 다시 실행** 또는 `ask --ignore-reserve`로 그 작업만 무시할 수 있습니다. |
-| **인증 만료** | `Claude · 인증 만료 · 설정 → AI 도구에서 연결 검사` (인증 실패로 일시정지된 경우 웹에는 `해제 HH:MM` 포함) | 로그인 만료, 연결 확인 필요, 또는 인증 실패로 일시정지된 상태입니다. 서버 PC에서 해당 CLI에 다시 로그인한 뒤 **설정 → AI 도구**에서 **연결 검사**를 실행하세요. Codex는 연결 검사가 없으므로 **다시 확인**을 누르세요. [자세히](#다시-로그인한-ai-바로-쓰기) |
-| **한도 소진** | `Codex · 한도 소진 · 주간 한도 · 12월 27일 07:01까지` 또는 `Codex · 한도 소진 · 초기화 09:05` (초기화 시각을 모르면 시각 생략) | 5시간·주간·요금제 잔여 한도가 0이거나 진행 중인 작업의 예상 사용량을 빼면 남은 한도가 없습니다. 소진된 창이 모두 초기화되어 사용량 측정으로 회복이 확인되면 다시 후보에 들어갑니다. 초기화 뒤 사용량을 새로 읽지 못했으면 먼저 [연결 검사로 복구](#리셋-시각이-지났는데-사용량을-읽지-못했을-때)해야 할 수 있으며, 그동안 이 안내에는 **인증 만료**로 표시됩니다. |
-| **일시정지** | `Codex · 일시정지 · 주간 한도 · 12월 27일 07:01까지`, `Gemini · 일시정지 · 5시간 한도 · 재확인 필요` (원인 창 미확인 시 `Grok · 일시정지 · 해제 14:30`) | 실행 중 한도 도달 응답을 받아 일시정지되었습니다. 직후 재측정에서 0%인 창이 확인되면 그 창의 리셋 시각까지 쉬고 측정으로 회복이 확인될 때 풀립니다. 측정 실패·미지원·리셋 시각 미확인·잔량 남음일 때만 15분 뒤 해제됩니다. 연결 검사를 통과해도 먼저 풀리지 않습니다. [자세히](#한도-도달로-일시정지되었을-때) |
-| **토의에서 제외** | `Codex · 토의에서 제외 · 토의 예상 사용량 10%p를 쓰면 보존 기준 아래로 내려감` | 자유 토의에 [필요한 한도](talk.md#참여에-필요한-한도)가 부족합니다. 한도가 초기화된 뒤 다시 요청하거나, 수준을 `가볍게`(`--talk-level light`)로 낮추거나 적대적 검토를 쓰세요. **보존 무시하고 다시 실행** 버튼은 나오지 않습니다. |
-| **권한 거부 후순위** | `Grok · 최근 권한 거부로 후순위` | 최근 같은 프로젝트의 같은 역할에서 도구 권한 거부가 발생해 최대 15분간 다른 후보를 우선합니다. 다른 후보가 없거나 해당 AI가 그 역할에서 성공하면 풀립니다. |
-| **설정에서 꺼짐** | `Gemini · 꺼짐 · 설정에서 켜기` | **설정 → AI 도구**에서 사용 스위치가 꺼져 있습니다. 설정에서 켜면 다시 후보에 들어갑니다. |
-| **배정 정책으로 제외** | `Claude · 배정 정책으로 제외 · 설정에서 배정 정책 확인` | **설정 → 고급 → 배정 · 검토 세부 설정**에서 자동 배정이 꺼져 있거나 자동·원격·예약·대기열 작업에서 제외되어 있습니다. 필요하면 배정 정책에서 허용으로 바꾸세요. |
+| **Quota reserve** | `Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).` (or `Codex · Quota reserve active (quota unknown)` when the balance is unknown) | The current or projected balance is at or below the current reserve, or the balance is unknown. Use **Rerun ignoring reserve** or `ask --ignore-reserve` to ignore it for that task only. |
+| **Sign-in expired** | `Claude · Sign-in expired · Test connection in Settings → AI tools` (on the web, includes `Resumes HH:MM` when paused after a sign-in failure) | Sign-in expired, connection needs verification or the AI is paused after a sign-in failure. Sign in to that CLI again on the host computer, then run **Test connection** in **Settings → AI tools**. Codex has no connection test, so click **Refresh**. [Details](#use-an-ai-again-after-signing-in) |
+| **Exhausted** | `Codex · Exhausted · Weekly limit · until Dec 27, 07:01` or `Codex · Exhausted · Resets 09:05` (reset time omitted when unknown) | Five-hour, weekly or plan quota is 0%, or reaches 0% after subtracting estimated use of running tasks. It becomes eligible again once every exhausted window resets and a fresh reading confirms recovery. If usage could not be read after the reset, you may first need to [recover it with a connection test](#when-a-reset-has-passed-but-usage-was-not-read); until then this notice shows **Sign-in expired**. |
+| **Paused** | `Codex · Paused · Weekly limit · until Dec 27, 07:01`, `Gemini · Paused · 5-hour limit · recheck needed` (or `Grok · Paused · Resumes 14:30` when the cause window is unknown) | Paused after a rate-limit response during a run. When an immediate recheck finds a window at 0%, the pause lasts until that window resets and lifts only when a fresh reading confirms recovery. Otherwise (check failed, unsupported, no reset time, or remaining quota above 0%), it stays at 15 minutes and ends automatically. Passing a connection test does not end it early. [Details](#when-an-ai-is-paused-after-a-usage-limit) |
+| **Left out of the Talk** | `Codex · Left out of the Talk · An estimated 10 pp for this Talk would take it below its quota reserve` | The AI lacks the [quota needed](talk.md#quota-needed-to-take-part) for an open-discussion Talk. Ask again after its quota resets, or choose **Light** (`--talk-level light`) or an adversarial review. **Rerun ignoring reserve** does not appear for this reason. |
+| **Permission denial** | `Grok · Deprioritized after recent permission denial` | A tool permission was recently denied for this role in the same project, so other candidates are favored for up to 15 minutes. Clears if no other AI is available or once it succeeds in that role. |
+| **Off** | `Gemini · Off · Turn on in Settings` | The AI is turned off in **Settings → AI tools**. Turn it back on in Settings to include it again. |
+| **Routing policy** | `Claude · Excluded by routing policy · Check routing policy in Settings` | Automatic routing is off, or the AI is excluded from Auto, remote or queued/scheduled work under **Settings → Advanced → Routing & review details**. Update your routing policy there if needed. |
 
-- **같은 AI는 가장 결정적인 이유 하나만 표시** — 한 AI에 여러 이유가 겹치면 가장 결정적인 이유 하나만 남깁니다. 우선순위는 **설정에서 꺼짐 → 배정 정책으로 제외 → 인증 만료 → 한도 소진 → 일시정지 → 보존 한도 → 토의에서 제외 → 최근 권한 거부로 후순위**입니다. 작업 도중 대체 실행이나 복구로 실제로 실행된 AI는 목록에서 빠집니다.
-- **AI를 직접 지정한 작업에는 표시하지 않음** — 특정 AI를 직접 골라 보낸 작업에는 빠진 AI 안내를 기록하지 않습니다. 가벼운 대화에서는 기본 AI가 일시정지나 한도 소진으로 다른 AI로 대체된 경우에만 기록합니다.
-- **기존 보존 안내·호환 유지** — 보존 한도 안내 문구와 **보존 무시하고 다시 실행** 버튼은 그대로 동작하며, 이전 기록(`held`만 저장된 작업)도 그대로 표시합니다.
+- **One most decisive reason per AI** — When multiple reasons apply to the same AI, Anthias keeps only the most decisive one, in this order: **Off → Excluded by routing policy → Sign-in expired → Exhausted → Paused → Quota reserve → Left out of the Talk → Deprioritized after recent permission denial**. If an AI ends up running via fallback or recovery, it is removed from the list.
+- **Not recorded when you choose an AI directly** — Tasks assigned to a specific AI by name do not record skipped AIs. In light chat, exclusions are recorded only when the default AI had to be replaced because it was paused or exhausted.
+- **Existing reserve notice and compatibility preserved** — The reserve notice text and **Rerun ignoring reserve** button work as before, and older tasks that only saved `held` continue to display.
 
-### 한도 도달로 일시정지되었을 때
+### When an AI is paused after a usage limit
 
-실행 중 AI 호출이 한도 도달 오류로 실패하면 우선 15분 일시정지를 걸고, 다른 AI로의 전환을 막지 않은 채 곧바로 그 AI의 사용량을 다시 측정합니다. 같은 AI에 대해 동시에 요청된 측정은 하나로 합칩니다.
+When an AI call fails with a usage-limit error, Anthias starts a 15-minute pause and immediately re-measures that AI's usage without blocking fallback to another AI. Concurrent measurements for the same AI are merged into one.
 
-| 상황 | 일시정지 기간과 해제 기준 |
+| Result of the usage check | Pause length and release rule |
 |---|---|
-| 0%인 창(5시간·주간·요금제)과 미래 리셋 시각이 확인됨 | 해당 창의 리셋 시각까지 연장. 여러 창이 0%이면 창별 상한을 먼저 적용한 뒤 가장 늦은 리셋 시각을 사용 |
-| 측정 실패, 한도 조회 미지원, 리셋 시각 없음·경과, 모든 창이 0% 초과 | 기존과 같이 15분 유지 후 자동 해제. 측정이 안 되는 AI는 15분 간격 재시도를 유지 |
+| One or more windows (five-hour, weekly or plan) read 0% with a future reset time | Extended until that window's reset time. When multiple windows are at 0%, each window's cap is applied first and the latest capped reset is used |
+| Check failed, quota check unsupported, reset time missing or past, or all windows above 0% | Stays at 15 minutes and expires automatically. AIs whose usage cannot be measured keep retrying at 15-minute intervals |
 
-- **창별 상한** — 잘못되거나 지나치게 먼 리셋 시각으로 너무 오래 묶이지 않도록 상한을 둡니다. **5시간 창은 최대 5시간**, **주간 창은 최대 7일**, **요금제 창(`plan`, 예: Grok)도 주간과 같은 최대 7일**입니다.
-- **리셋 뒤 5분마다 재확인 후 해제** — 소진된 창이 확인된 정지는 리셋 시각이 지났다고 바로 쓸 수 있다고 보지 않습니다. 리셋 시각에 사용량을 다시 측정하고, 아직 0%이면 정지를 유지한 채 **5분마다** 다시 확인합니다. 새 측정에서 소진됐던 모든 창이 0%를 벗어나면(또는 리셋 전 정기 측정에서 이미 회복이 확인되면) 정지가 자동으로 풀립니다. 리셋 후 15분 동안 새 측정값을 전혀 받지 못하면 계속 묶이지 않도록 정지가 만료됩니다.
-- **표시** — 원인 창이 확인되면 대시보드 한도 카드, **설정 → AI 도구**, 채팅 답변 아래, 작업 상세, `bridge.mjs status`에 `주간 한도 · 12월 27일 07:01까지`, `5시간 한도 · 12:05까지`, `요금제 한도 · 12월 27일 07:01까지`, `5시간·주간 한도 · 12월 27일 07:01까지`처럼 표시합니다. 리셋 시각에 도달했거나 리셋 시각 없이 0%를 다시 확인하는 동안에는 `5시간 한도 · 재확인 필요`처럼 표시합니다. 원인 창을 알지 못하는 15분 정지는 기존 문구(`한도 응답을 받아 09:15까지 배정하지 않습니다.` 또는 `해제 09:15`)를 유지합니다.
-- **인증 일시정지는 그대로** — 인증 실패 일시정지(30분)와 해제 규칙은 바뀌지 않습니다.
+- **Per-window caps** — To prevent an invalid or overly distant reset time from pausing an AI too long, each window has a cap: **5 hours for five-hour limits**, **7 days for weekly limits**, and **7 days for plan limits** (`plan`, such as Grok's, sharing the weekly cap).
+- **Five-minute rechecks and recovery-based release** — A pause tied to exhausted windows is not assumed to be over just because its reset time passed. Anthias re-measures the AI at the reset time and every **five minutes** while it remains at 0%, lifting the pause once a fresh reading confirms every exhausted window is above 0% (or earlier if a periodic check observes recovery). If no reading arrives within 15 minutes after the reset time, the pause expires so a failing check does not keep the AI paused indefinitely.
+- **Where and how it is shown** — When the cause window is known, the dashboard quota cards, **Settings → AI tools**, chat notices, task details and `bridge.mjs status` show the window and end time, such as **Weekly limit · until Dec 27, 07:01**, **5-hour limit · until 12:05**, **Plan limit · until Dec 27, 07:01**, or **5-hour and weekly limits · until Dec 27, 07:01**. While waiting for a recovery reading at or after the reset (or when still at 0% with no future reset), they show **5-hour limit · recheck needed** (or the corresponding window). A 15-minute pause without a known cause window keeps the existing wording (**Paused after a rate-limit response until 09:15.** / **Resumes 09:15**).
+- **Sign-in pauses are unchanged** — Sign-in failure pauses (30 minutes) and their release rules stay as before.
 
-### 다시 로그인한 AI 바로 쓰기
+### Use an AI again after signing in
 
-실행 중 인증에 실패한 AI는 30분 동안 배정하지 않습니다. 다시 로그인한 것이 확인되면 30분을 기다리지 않고 바로 후보로 돌아옵니다.
+An AI that fails to sign in during a run is left out of routing for 30 minutes. Once Anthias confirms that you have signed in again, the AI becomes a candidate right away.
 
-1. 서버를 실행한 PC에서 해당 CLI에 다시 로그인합니다.
-2. **설정 → AI 도구**에서 그 AI의 **연결 검사**를 누릅니다. 짧은 요청을 한 번 보내므로 사용량이 차감될 수 있습니다. Codex는 연결 검사가 없으므로 **다시 확인**을 누릅니다. 작업이 실행 중일 때는 두 버튼을 쓸 수 없습니다.
+1. On the computer running the server, sign in to that CLI again.
+2. In **Settings → AI tools**, click **Test connection** for that AI. It sends one short request, which may use quota. Codex has no connection test, so click **Refresh** instead. Neither button is available while a task is running.
 
-직접 누르지 않아도 5분마다 하는 자동 상태 확인에서 인증이 확인되면 풀립니다. 자동 확인은 모델에 요청을 보내지 않으며, 저장된 로그인 정보가 있다는 것만으로는 풀지 않습니다.
+You can also leave it to the automatic status check, which runs every five minutes. It sends no model request, and saved credentials alone are not enough to lift the pause.
 
-| AI | 자동으로 풀리는 때 |
+| AI | Lifted automatically when |
 |---|---|
-| **Codex** | 사용량을 새로 읽었거나, 일시정지 중 로그아웃으로 확인된 뒤 다시 로그인됐을 때 |
-| **Gemini·Grok** | 사용량을 새로 읽었을 때 |
-| **Claude** | 사용량을 새로 읽었거나, 일시정지 중 로그아웃으로 확인된 뒤 다시 로그인됐을 때. 사용량은 [정해진 때](#대시보드-읽기)에만 읽으므로 **연결 검사**가 더 빠를 수 있습니다. |
+| **Codex** | Its usage is read again, or it was seen signed out during the pause and is signed in again |
+| **Gemini, Grok** | Its usage is read again |
+| **Claude** | Its usage is read again, or it was seen signed out during the pause and is signed in again. Usage is read only at [certain times](#reading-the-dashboard), so **Test connection** can be faster. |
 
-- **한도 일시정지는 그대로** — 인증 일시정지만 풀립니다. 한도 도달로도 일시정지된 AI는 대시보드와 작업 안내에 원인 창과 종료 시각(또는 재확인 필요, 원인 창 미확인 시 15분 해제 시각)이 남고, 회복이 확인되거나 해제 시각이 지날 때까지 배정하지 않습니다.
-- **검사에 실패하면 유지** — 일시정지와 해제 시각이 바뀌지 않습니다. CLI 로그인과 요금제를 확인한 뒤 다시 검사하세요.
-- **풀리면 안내도 사라짐** — 대시보드의 일시정지 문구와, 작업에 표시된 인증 일시정지 안내가 함께 사라집니다. 인증에 실패했던 단계의 로그에는 `Claude 인증 확인 · 일시정지 해제`처럼 기록이 남습니다.
+- **Usage-limit pauses stay** — Only the sign-in pause is lifted. If the AI also hit a usage limit, the dashboard and task notice keep showing the limit pause (cause window and end time or recheck state, or the 15-minute end time when the window is unknown), and the AI stays out of routing until recovery is confirmed or the pause expires.
+- **A failed test changes nothing** — The pause and its end time stay the same. Check the CLI sign-in and your plan, then test again.
+- **The notices disappear too** — The pause message on the dashboard and the sign-in pause notice on tasks are removed. The log of the step that failed to sign in records the release.
 
-## 사용량이 소진되었을 때
+## When quota runs out
 
-직접 고른 AI의 사용량이 소진되었거나, 요청을 맡을 수 있는 AI가 모두 소진 또는 [보존 한도](#보존-한도) 때문에 쉬고 있으면 요청을 시작하지 않고 이유를 알립니다. 안내에는 막힌 AI, 한도 종류(5시간·주간·요금제), 다시 쓸 수 있는 시각과 지금 쓸 수 있는 다른 AI가 나옵니다. 입력한 요청과 첨부는 그대로 남습니다. 대화도 기본 AI가 소진되었고 대신 답할 AI가 없거나 전환이 꺼져 있으면 같은 안내를 표시합니다.
+If the AI you chose has used up its quota, or every AI that could take the request is used up or held back by a [quota reserve](#quota-reserves), the request does not start and Anthias tells you why. The notice names the blocked AI, the limit (5-hour, weekly or plan), when it can be used again and which other AIs are available now. Your message and attachments stay where they are. Chat shows the same notice when the default AI is used up and no other AI can answer, or failover is off.
 
-| 버튼 | 하는 일 |
-| --- | --- |
-| **다른 AI로 보내기** | 목록에서 고른 AI로 같은 요청을 바로 보냅니다. 직접 고른 것이므로 그 AI의 보존 한도는 무시합니다. |
-| **리셋 후 실행 예약** | 요청을 대기열에 넣고 사용량이 리셋된 뒤 시작합니다. |
+| Button | What it does |
+|---|---|
+| **Send to another AI** | Sends the same request right away to the AI you pick from the list. Because you chose it yourself, its reserve is ignored. |
+| **Schedule after reset** | Puts the request in the queue and starts it after the quota resets. |
 
-**설정 → 고급 → 배정 · 검토 세부 설정 → 사용량 소진 시**에서 기본 동작을 정합니다. 다른 배정 설정처럼 실행 중인 작업이 없을 때 저장할 수 있습니다.
+Set the default under **Settings → Advanced → Routing & review details → When quota runs out**. Like the other routing settings, it can be saved only while no task is running.
 
-| 설정 | 동작 |
-| --- | --- |
-| **매번 묻기** (기본) | 이유를 알리고 버튼으로 고르게 합니다. |
-| **자동 예약** | 거절하지 않고 바로 예약한 뒤 그 사실을 알립니다. |
-| **예약 안 함** | 이유와 다른 AI만 안내하고 예약 버튼은 표시하지 않습니다. |
+| Setting | Behavior |
+|---|---|
+| **Ask each time** (default) | Explains why and lets you choose with the buttons. |
+| **Schedule automatically** | Schedules the request at once instead of refusing it, and tells you so. |
+| **Do not schedule** | Shows only the reason and the other AIs, without the scheduling button. |
 
-예약한 요청은 다음 순서로 처리합니다.
+A scheduled request is handled in this order.
 
-1. **처음 확인하는 시각** — 소진된 한도의 리셋 시각입니다. 5시간 한도면 5시간 리셋, 주간 한도면 주간 리셋을 쓰고, 둘 다 소진되었으면 더 늦은 시각을 씁니다. **Auto**처럼 AI를 고르지 않은 요청은 가장 먼저 리셋되는 AI를 기준으로 합니다. 리셋 시각을 모르면 5분 뒤에 확인합니다. 시작 시각을 직접 정했고 그 시각이 더 늦으면 그때 확인합니다.
-2. **아직 쓸 수 없을 때** — 실패로 끝내지 않고 5분 뒤에 다시 확인합니다. 쓸 수 있을 때까지 반복합니다.
-3. **쓸 수 있을 때** — 그 시점의 최신 커밋에서 시작합니다. 원본의 미커밋 변경은 다른 작업처럼 포함하지 않으며, 있으면 작업 상세에 개수를 남깁니다.
+1. **First check** — At the reset time of the used-up limit: the 5-hour reset for a 5-hour limit, the weekly reset for a weekly limit, and the later of the two if both are used up. A request that does not name an AI, such as **Auto**, uses the AI that resets first. If the reset time is unknown, the first check is five minutes later. If you set a start time yourself and it is later, that time is used.
+2. **Still not usable** — The task does not fail. Anthias checks again five minutes later and repeats until an AI can be used.
+3. **Usable** — The task starts from the latest commit at that moment. As with any task, uncommitted changes in the original repository are not included; if there are any, task details record how many.
 
-기다리는 동안 대화, 작업 상세, 휴대폰과 `bridge.mjs status`에 이유가 나옵니다.
+While it waits, the reason appears in the conversation, in task details, on phones and in `bridge.mjs status` (in Korean there).
 
-> 사용량 리셋 대기 · Codex 5시간 한도 · 23:10 이후 5분마다 확인
+> Waiting for quota reset · Codex 5-hour limit · checking every 5 min after 23:10
 
-- **취소** — 대화나 작업 상세의 **대기 취소**를 누르거나 `node bridge.mjs cancel <작업 ID>`를 실행합니다. 서버 PC와 소유자 기기에서 할 수 있습니다.
-- **다른 작업을 막지 않습니다** — 같은 대화의 다음 요청도 먼저 시작할 수 있습니다. [서버 재시작 예약](terminal.md#안전하게-서버-재시작하기)도 이 작업을 기다리지 않으며, 재시작한 뒤 예약을 이어 갑니다.
-- **작업 기록** — 예약, 재확인과 시작 시각을 작업 기록에 저장합니다. 작업 상세에는 사용량 리셋을 기다린 뒤 시작했다는 문장과 미룬 횟수가 나옵니다.
-- **예약할 수 없을 때** — 예약·대기열 작업에서 제외한 AI는 리셋되어도 실행할 수 없으므로 예약하지 않고 이유만 알립니다. 대기열은 서버 전체에서 최대 20건입니다.
-- **서버가 켜져 있어야 합니다** — 꺼져 있던 동안 지난 확인은 서버가 다시 켜지면 진행합니다.
+- **Cancel** — Press **Cancel queued** in the conversation or task details, or run `node bridge.mjs cancel <task ID>`. This works on the host computer and owner devices.
+- **It does not hold up other work** — Later requests in the same conversation can start first. A [scheduled server restart](terminal.md#restart-the-server-safely) does not wait for it either, and the schedule continues after the restart.
+- **Task record** — The times it was scheduled, checked again and started are saved with the task. Task details say that it started after waiting for a quota reset and how many times it was postponed.
+- **When it cannot be scheduled** — An AI excluded from queued and scheduled work could not run even after a reset, so the request is refused with the reason only. The queue holds up to 20 tasks across the server.
+- **The server must be running** — Checks missed while it was off are made when it starts again.
 
-원격 기기의 동작은 [외부 접속 문서](../remote.md#사용량이-소진되었을-때)를 참고하세요.
+For remote devices, see [quota on remote devices](remote.md#when-quota-runs-out-on-remote-devices).
 
-## 사용량과 한도 예약
+## Usage and quota reservations
 
-**대시보드 → 작업 효율**에서 재시도를 포함한 완료당 토큰과 대체 성공을 확인합니다. 작업 유형별 AI 성과는 호출 단위입니다. 구독 잔량 변화에는 다른 앱의 사용도 반영될 수 있습니다. 배정 시에는 첫 단계가 생기기 전에도 AI가 정해진 실행 중 작업(1건)과 대기열 작업(0.5건)의 예상 사용량을 예약합니다. 5시간·주간 한도뿐 아니라 Grok처럼 플랜 잔량만 있는 한도에도 주간 사용 표본으로 예약을 적용하며, 유효한 표본이 3건 미만인 구간은 작업당 5시간 2%p, 주간·플랜 잔량 1%p를 예약합니다. 실행이 겹치면 실제 잔여율 변화는 작업별 측정에서 제외합니다.
+**Dashboard → Task efficiency** shows tokens per completion, retries included, and successful failovers. Average tokens include only fully measured tasks. AI results by type of work are counted per call. Changes in a subscription balance can include use in other apps. When routing, Anthias reserves the estimated use of running tasks (counted as 1) and queued tasks (counted as 0.5) that already have an AI, even before their first step. It applies to five-hour and weekly limits and to plan-only limits such as Grok's, using weekly samples. A window with fewer than three valid samples reserves 2 percentage points per task for five hours and 1 for weekly and plan balances. When runs overlap, the actual change in balance is left out of per-task measurements.
 
-권한 거부가 발생하면 Auto가 같은 프로젝트에서 해당 역할을 맡길 다른 후보를 최대 15분간 우선합니다. 원래 모델이 같은 역할에서 성공하면 바로 해제합니다. **검토 필요**라면 요청한 변경이 실제로 있는지 차이를 확인하고 추가 지시를 보냅니다. 응답이 끊긴 경우 [접수 상태 배너](work.md#보낸-요청의-접수-상태)를 확인하고, **미접수**라면 **다시 보내기**를 누르세요.
+After a denied permission, Auto favors other candidates for that role in the same project for up to 15 minutes, and stops as soon as the original model succeeds in the same role. If a task ends as **Needs review**, check the diff for the change you asked for and send further instructions. If the answer was cut off, check the [status banner](work.md#whether-a-request-was-received) and press **Send again** if it says **Not received**.
 
-## 구독 한도는 얼마나 아꼈나요?
+## Measuring subscription quota savings
 
-대시보드 → **구독 한도 실측**에서 프로젝트의 보관 기록을 확인하세요. 기본으로 작업 전후 CLI 잔여율을 기록합니다. 80%에서 79%로 줄었다면 1%p를 쓴 것입니다. 표시가 그대로여도 실제 소비가 있을 수 있습니다.
+Open Dashboard → **Measured quota** to see retained project history. Anthias records CLI balances before and after work by default. A drop from 80% to 79% uses one percentage point (pp). An unchanged display may hide small charges.
 
-**비교 설정**에서 평소 쓰는 방식(기본 점수, Codex 우선, Gemini 우선)을 고르고 **비교 시작**을 누르면 일부 균형 Auto 작업의 첫 AI가 바뀝니다. 두 AI만 후보이고 초기화 시각을 알 수 있는 일반 개발 작업이 대상입니다. 직접 지정, 게스트, 대화, 복잡한 계획 작업 등은 제외됩니다. 같은 프로젝트에서 유형·요청 길이 구간·노력 수준·수리 옵션이 같은 요청을 7일 이내에 짝짓습니다. 첫 요청은 무작위로, 다음 요청은 반대 방식으로 배정합니다. 비교를 위해 요청을 복제하지 않으며 기존 실패 대체 경로는 유지합니다.
+In **Compare**, choose the default score, Codex first or Gemini first, then select **Start comparison**. This optional experiment changes the first AI for eligible balanced Auto development requests with only Codex and Gemini available and known reset times. Manual selections, guests, chat and complex plans are excluded. Requests within seven days are paired by project, category, length band, effort and repair setting. The first request randomly gets Auto or the baseline, and the next gets the other. No request is duplicated for comparison. Normal fallback still applies.
 
-5시간과 주간은 따로 계산합니다. 각 방식의 Codex와 Gemini 잔여율 감소 폭을 같은 비중으로 더하고 검증 완료 건수로 나눕니다. 실패한 시도도 소비에 포함합니다. 기준 방식이 완료당 2%p, Auto가 1.5%p라면 관측 감소율은 25%입니다. 초기화, 동시 실행, 미측정, 사용하지 않은 AI의 잔여율 감소 등이 감지되면 해당 쌍을 제외합니다.
+Five-hour and weekly results are separate. Each strategy’s cost adds both subscriptions’ pp drops with equal weight, including failed attempts, then divides by verified completions. A baseline of 2 pp per completion and Auto at 1.5 pp means a 25% observed reduction. Resets, overlapping runs, missing readings or detectable usage of the idle provider invalidate the pair.
 
-유효 20쌍, 방식별 검증 완료 10건과 누적 감소 10%p 이상, 추천 차이 1건 이상부터 표시합니다. 이는 최소 표시 기준입니다. 작업 난이도, 외부 사용, 반올림, 갱신 지연의 영향이 남습니다. 구독별 소비와 완료율도 함께 보세요. 금액으로 환산하지 않습니다.
+Display requires 20 valid pairs, 10 verified completions and 10 pp consumed per strategy, and at least one differing recommendation. These are minimum reporting thresholds. Difficulty, outside activity, rounding and delayed updates can still affect results. Check individual provider totals and completion rates alongside the estimate. It does not measure money saved.

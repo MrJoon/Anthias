@@ -1,8 +1,8 @@
 # 기능별 기획 위키
 
-[English](README.en.md) · [사용 가이드](../guide.md) · [변경 내역](../../CHANGELOG.md)
+[English](README.en.md) · [사용 가이드](../guide.ko.md) · [변경 내역](../../CHANGELOG.md)
 
-기능마다 왜 지금처럼 정했는지와 바꾸면 안 되는 것을 적습니다. 쓰는 방법은 [사용 가이드](../guide.md)에 있습니다.
+기능마다 왜 지금처럼 정했는지와 바꾸면 안 되는 것을 적습니다. 쓰는 방법은 [사용 가이드](../guide.ko.md)에 있습니다.
 
 ## 목차
 

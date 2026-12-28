@@ -1,6 +1,6 @@
 # 작업 깊이
 
-[위키 목차](README.md) · [English](work-depth.en.md) · 사용 방법: [작업 강도](../guide/work-depth.md)
+[위키 목차](README.md) · [English](work-depth.en.md) · 사용 방법: [작업 강도](../guide/work-depth.ko.md)
 
 화면에서는 **작업 강도**라고 부르며 기록에는 `job.depth`로 남습니다.
 
@@ -25,7 +25,7 @@
 - 요청에서 고른 실행 방식과 모델·추론 강도가 프리셋보다 우선합니다.
 - 위험 작업(인증·결제·보안·마이그레이션 등)은 어느 단계에서나 검토합니다. 쓸 수 있는 AI가 1개면 검토를 생략합니다.
 
-난이도 판단 기준은 [작업 강도 안내](../guide/work-depth.md)에 있습니다.
+난이도 판단 기준은 [작업 강도 안내](../guide/work-depth.ko.md)에 있습니다.
 
 ## 합의된 결정과 이유
 

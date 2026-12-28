@@ -1,8 +1,8 @@
 # Feature specs
 
-[한국어](README.md) · [Guide](../guide-en.md) · [Changelog](../../CHANGELOG.md)
+[한국어](README.md) · [Guide](../guide.md) · [Changelog](../../CHANGELOG.md)
 
-These pages record why each feature works the way it does and what must not change. For how to use a feature, see the [guide](../guide-en.md).
+These pages record why each feature works the way it does and what must not change. For how to use a feature, see the [guide](../guide.md).
 
 ## Contents
 

@@ -1,6 +1,7 @@
 import {setTimeout as delay} from 'node:timers/promises'
 
 export const origin='http://127.0.0.1:4317'
+export const setupUrl=new URL('./setup.html',import.meta.url).href
 
 export function navigation(value){
   try{
@@ -10,6 +11,31 @@ export function navigation(value){
     if(['http:','https:'].includes(url.protocol))return 'external'
   }catch{}
   return 'blocked'
+}
+
+function activeMainFrame(contents){
+  if(!contents||contents.isDestroyed())return null
+  const frame=contents.mainFrame
+  return frame&&!frame.isDestroyed()&&!frame.detached?frame:null
+}
+
+export function isSetupSender(contents,event){
+  if(!contents||event.sender!==contents)return false
+  const frame=event.senderFrame
+  return !!frame&&frame===activeMainFrame(contents)&&frame.url===setupUrl
+}
+
+export function permissionPolicy(contents,local){
+  function request(sender,permission,details){
+    return local===true&&sender===contents&&permission==='notifications'&&
+      details?.isMainFrame===true&&navigation(details.requestingUrl)==='local'&&
+      navigation(activeMainFrame(contents)?.url)==='local'
+  }
+  // Electron supplies a separate requesting origin only for permission checks.
+  function check(sender,permission,requestingOrigin,details){
+    return navigation(requestingOrigin)==='local'&&request(sender,permission,details)
+  }
+  return {check,request}
 }
 
 export async function request(key,path,body,fetchImpl=fetch){

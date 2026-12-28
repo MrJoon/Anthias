@@ -1,6 +1,6 @@
 # 사용 한도와 보존 기준선
 
-[위키 목차](README.md) · [English](quota-reserve.en.md) · 사용 방법: [사용량과 한도](../guide/quota.md)
+[위키 목차](README.md) · [English](quota-reserve.en.md) · 사용 방법: [사용량과 한도](../guide/quota.ko.md)
 
 ## 목적
 

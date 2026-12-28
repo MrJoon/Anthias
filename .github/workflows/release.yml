@@ -1,5 +1,6 @@
 name: Release archive
 on:
+  workflow_dispatch:
   push:
     tags: ['v*']
 permissions:
@@ -15,6 +16,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Check the tag matches the desktop version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./desktop/package.json').version")
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "Tag $GITHUB_REF_NAME does not match desktop/package.json $version"; exit 1; }
       - run: npm ci --ignore-scripts
       - run: node --test --test-concurrency=3
       - run: |
@@ -51,6 +57,13 @@ jobs:
           node-version: 24
           architecture: ${{ matrix.arch }}
       - run: npm run dist:${{ matrix.target }}
+      - name: Verify Windows ZIP
+        if: matrix.target == 'win'
+        shell: pwsh
+        run: |
+          $archive = @(Get-ChildItem desktop/.dist -Filter 'Anthias-*-win-x64.zip')
+          if ($archive.Count -ne 1) { throw 'Expected one Windows ZIP.' }
+          ./desktop/windows-smoke.ps1 -Archive $archive[0].FullName
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.target }}-${{ matrix.arch }}
@@ -60,11 +73,8 @@ jobs:
           path: |
             desktop/.dist/*.dmg
             desktop/.dist/*.zip
-            desktop/.dist/*.exe
-            desktop/.dist/*.blockmap
-            desktop/.dist/latest*.yml
-            ${{ matrix.arch == 'x64' && '!desktop/.dist/latest-mac.yml' || '!desktop/.dist/unused' }}
   draft:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: [package, desktop]
     runs-on: ubuntu-latest
     permissions:
@@ -73,6 +83,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" Anthias.zip SHA256SUMS Anthias-* latest*.yml --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes
+      - name: Checksum release files and create draft
+        run: |
+          sha256sum Anthias.zip Anthias-* > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" Anthias.zip SHA256SUMS Anthias-* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

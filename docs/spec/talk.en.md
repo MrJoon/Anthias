@@ -1,6 +1,6 @@
 # Talk
 
-[Contents](README.en.md) · [한국어](talk.md) · How to use it: [Talk](../guide/talk.en.md)
+[Contents](README.en.md) · [한국어](talk.md) · How to use it: [Talk](../guide/talk.md)
 
 ## Purpose
 

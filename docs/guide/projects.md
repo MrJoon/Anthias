@@ -1,81 +1,81 @@
-# 프로젝트와 도구
+# Projects and tools
 
-[가이드 목차](../guide.md) · [English](projects.en.md)
+[Guide contents](../guide.md) · [한국어](projects.ko.md)
 
-프로젝트와 대화 관리, 파일 첨부와 업로드, 작업 보드, 로컬 도구와 디자인 시안입니다.
+Managing projects and conversations, attaching and uploading files, the task board, local tools and design drafts. A few controls are still Korean only; their meaning is shown in parentheses.
 
-## 프로젝트와 대화 관리
+## Managing projects and conversations
 
-사이드바의 프로젝트 선택기는 이 탭에서 볼 프로젝트를 바꿉니다. 작업이 진행 중이어도 바꿀 수 있고, 다른 프로젝트에서 실행 중이거나 확인이 필요한 작업 수가 함께 표시됩니다. 임시 키와 웹훅으로 접속하는 사람에게는 **외부 접속에 사용할 프로젝트로 지정**한 프로젝트가 보입니다. 이 지정을 바꾸면 현재 외부 접속 키가 모두 만료됩니다.
+The project picker in the sidebar changes the project shown in this tab. You can switch while tasks run, and it shows how many tasks are running or need attention in other projects. People who connect with a temporary key or a webhook see the project marked **Use for remote access**. Changing that one expires all current remote access keys.
 
-- **프로젝트 → 기존 폴더 등록**에서 첫 커밋이 있는 저장소의 절대 경로를 입력합니다. **새 프로젝트 만들기**는 이름만 입력하면 기본 저장 폴더에 main과 빈 커밋을 만듭니다. 저장할 상위 폴더를 직접 지정해도 됩니다.
-- **GitHub 가져오기**는 로컬 gh 로그인을 사용합니다. 본인 저장소 최대 100개를 조회하거나 접근 가능한 소유자/저장소 이름을 입력하세요. 복제 대상은 기존 폴더와 겹치지 않아야 합니다.
-- **목록 관리**에서 표시 이름과 즐겨찾기를 바꿀 수 있습니다. 현재 프로젝트와 대기 작업이 있는 프로젝트는 해제할 수 없습니다. 등록 해제는 폴더와 기록을 남깁니다. 같은 경로를 다시 등록하면 기존 프로젝트로 연결됩니다.
-- **프로젝트 설정**에서 자동 배정 시 선호 AI, 작업 규칙, 작업당 토큰·USD 상한과 외부 요청 허용 여부를 지정합니다. 상한은 새 요청과 프로젝트 설정 중 더 작은 양수로 적용합니다. 진행 중인 호출은 한도를 넘길 수 있습니다. 작업 규칙에는 인증 정보를 넣지 마세요.
-- **외부 전환 요청 목록에 이름 공개**를 켜면 요청 권한이 있는 원격 사용자가 해당 프로젝트로 전환을 요청할 수 있습니다. 로컬 관리자가 상단에서 승인한 후 새 프로젝트의 키로 다시 연결합니다.
-- **최근 대화 → 관리**에서 제목 검색, 고정, 이름 변경, 보관, 복원과 삭제를 지원합니다. 삭제 시 해당 대화의 집계 기록도 삭제됩니다. 임시 폴더를 함께 정리하려면 대화를 삭제하기 전에 저장 공간에서 먼저 정리하세요.
-- **환경 점검**은 Node 버전과 npm 관련 파일 유무를 확인합니다. 설치는 신뢰하는 프로젝트에서만 사용하세요. 설치 스크립트를 생략하므로 별도 빌드가 필요할 수 있습니다.
-- **저장 공간**에서는 종료된 작업의 단계 로그 또는 변경 없는 단일 작업 복제본을 정리합니다. 복제본을 삭제하면 해당 작업을 재개할 수 없습니다.
-- **설정 → 고급 → AI 설정 백업**은 공통 AI 선택, 사용 여부, 선호도와 한도만 이전합니다. 프로젝트 경로, 작업 규칙, 인증 키, 계정과 대화는 포함하지 않습니다.
+- **Projects → Add existing folder** takes the absolute path of a repository with at least one commit. **Create project** needs only a name and creates main with an empty commit in the default folder. You can also choose the parent folder.
+- **Import from GitHub** uses the local gh sign-in. List up to 100 of your own repositories or enter an owner/repository name you can access. The clone target must not overlap an existing folder.
+- **Manage list** changes display names and favorites. The current project and projects with waiting tasks cannot be removed. Removing one keeps its folder and records, and adding the same path again reconnects it.
+- **Project settings** sets the preferred AI for automatic routing, instructions, token and USD limits per task, and whether remote requests are allowed. The smaller positive limit of the request and the project applies. A call in progress can exceed it. Keep credentials out of the instructions.
+- **Show project name to remote users** lets remote users who can request tasks ask to switch to that project. After a local administrator approves it at the top of the screen, they reconnect with a key for the new project.
+- **Recent chats → Manage** searches, pins, renames, archives, restores and deletes conversations. Deleting one also deletes its usage records. To remove its temporary folders too, clean them up under Storage before you delete the conversation.
+- **Environment check** looks at the Node version and npm files. Install packages only in projects you trust. Install scripts are skipped, so a separate build may be needed.
+- **Storage** cleans up step logs of finished tasks, or the copies of single tasks without changes. A task whose copy is deleted cannot be resumed.
+- **Settings → Advanced → Back up AI settings** moves only the shared AI choices, on/off states, preferences and limits. Project paths, instructions, keys, accounts and conversations are not included.
 
-## 원격에서 프로젝트 만들기
+## Creating a project remotely
 
-본인 휴대폰은 [소유자 키 등록](../remote.md#개인-휴대폰으로-개발하기) 후 직접 생성·전환할 수 있습니다. 아래 절차는 일반 요청 키에 적용됩니다.
+On your own phone, you can create and switch projects directly after [registering an owner key](remote.md#work-from-your-own-phone). The steps below are for ordinary request keys.
 
-1. PC의 **설정 → 원격 프로젝트 생성 → 변경**에서 현재 프로젝트에 접속한 사용자의 생성 권한을 정합니다. **프로젝트 → 원격 생성 권한**에서도 같은 설정이 열립니다.
-2. **매번 PC에서 승인**은 요청을 최대 10분 동안 표시합니다. 기본값인 **즉시 생성**은 PC의 승인 없이 새 폴더를 만들며 **차단**은 생성을 막습니다. 조회 전용 접속은 생성할 수 없습니다.
-3. 휴대폰의 메뉴에서 **프로젝트 → 새 프로젝트 만들기**를 누르고 이름을 입력합니다. 폴더 경로는 PC에서만 설정합니다. 기존 폴더는 덮어쓰지 않습니다.
-4. PC에서 생성 요청을 승인하면 전환 요청이 표시됩니다. **즉시 생성**도 프로젝트 전환은 별도로 승인합니다. 전환 시 이전 접속 키가 만료되므로 새 프로젝트의 키로 다시 연결하세요.
+1. On the host, **Settings → Remote project creation → Edit** sets whether people connected to the current project can create projects. **Projects → Remote creation** opens the same setting.
+2. **매번 PC에서 승인** (approve on the host each time) shows the request for up to 10 minutes. **Instant**, the default, creates the folder without approval, and **Blocked** prevents creation. View-only connections cannot create projects.
+3. On the phone, open **Projects → Create project** from the menu and enter a name. The folder path can be set only on the host. Existing folders are never overwritten.
+4. When the host approves the creation, a request to switch appears. **Instant** also needs a separate approval to switch. Switching expires the earlier access key, so reconnect with a key for the new project.
 
-## 대화에 파일과 사진 첨부
+## Attach files and photos to a message
 
-입력창의 **＋**를 누르거나, 파일을 대화 화면에 끌어다 놓거나, 복사한 파일과 스크린샷을 입력창에 붙여 넣으세요. 휴대폰에서는 사진 보관함과 카메라를 고를 수 있습니다. 입력 한도를 넘는 긴 텍스트를 붙여 넣으면 파일로 첨부됩니다. 이때 나오는 안내는 약 3초 뒤 사라지고, 첨부 관련 안내는 메시지를 보내면 모두 지워집니다.
+Click **＋** in the message box, drop files on the conversation, or paste copied files and screenshots. On a phone, **＋** offers the photo library and camera. Pasted text beyond the message limit becomes a file. The notice about it disappears after about three seconds, and sending the message clears any attachment notice.
 
-Anthias를 실행하는 PC에서는 파일 경로(`/Users/...`, `~/...`, `C:\...`)를 붙여 넣으면 경로가 입력되고 그 파일도 첨부됩니다. Finder에서 **경로 이름 복사**는 ⌥⌘C입니다. 브라우저는 끌어다 놓은 파일의 원래 경로를 알려 주지 않으므로 이때는 파일 내용만 첨부합니다.
+On the PC running Anthias, pasting a file path (`/Users/...`, `~/...`, `C:\...`) keeps the path in the message and attaches that file. In Finder, **Copy as Pathname** is Option+Command+C. Browsers do not reveal the original path of a dropped file, so a drop attaches only its content.
 
-한 번에 10개, 파일당 10MiB까지 가능하며 모든 AI와 자동 선택에서 쓸 수 있습니다. 첨부는 그 요청의 작업 복사본에만 들어가고 Git 변경에는 포함되지 않습니다. 토의에서는 [텍스트와 문서에서 뽑은 글이 합계 120,000자](talk.md#토의에-자료-첨부하기)까지입니다. 보내지 않은 첨부는 하루가 지나면 다음 첨부 때 지웁니다. `.env`처럼 점으로 시작하는 파일은 첨부하지 않습니다. 선택한 AI 서비스로 내용이 전송될 수 있으니 민감한 자료는 확인하세요. 일반 요청 키로 접속하면 첨부할 수 없습니다.
+You can attach 10 files of up to 10 MiB each, with any AI or automatic selection. Attachments go only into that task's work copy and stay out of Git changes. In a Talk, [text and the text extracted from documents can total up to 120,000 characters](talk.md#attaching-material-to-a-talk). Unsent files older than a day are removed the next time you attach something. Files starting with a dot, such as `.env`, are refused. The selected AI service may receive the content, so check sensitive material first. Ordinary request keys cannot attach files.
 
-## 프로젝트에 파일 업로드
+## Uploading files to a project
 
-여러 요청에서 계속 쓸 자료는 프로젝트에 올려 두세요.
+Upload material to the project if you will use it in several requests.
 
-새 프로젝트는 기본적으로 PC의 `~/Anthias-Projects/프로젝트명`에 생성됩니다. **프로젝트 → 파일 업로드**에서 여러 파일을 선택하고 **업로드**를 누르세요. PC와 소유자, 웹훅 즉시 실행 세션은 현재 프로젝트에 올릴 수 있습니다. 일반 요청 키로 새 프로젝트를 만들었다면 같은 연결에서 **프로젝트명에 파일 업로드**를 눌러 마지막으로 만든 프로젝트에 전환 전에도 올릴 수 있습니다.
+New projects are created under `~/Anthias-Projects/<name>` on the host by default. In **Projects → Upload files**, choose the files and press **Upload**. The host, owners and webhook sessions that run right away can upload to the current project. If you created a project with an ordinary request key, the button that uploads to that project works from the same connection even before the switch, for the last project you created.
 
-파일은 프로젝트의 `anthias-uploads/`에 보관하며 Git 변경에서 기본 제외합니다. 파일당 10MiB, 프로젝트당 총 100MiB와 100개까지 가능합니다. 기존 파일은 덮어쓰지 않습니다. 삭제는 PC에서 할 수 있습니다. 프로젝트를 선택하고 PC·소유자 또는 즉시 실행 세션에서 `@uploads 첨부 자료를 참고해 소개 페이지 만들어줘`처럼 요청하면 해당 폴더의 모든 파일을 AI 작업 폴더에 복사합니다. 민감한 자료는 올리지 마세요.
+Files are kept in the project's `anthias-uploads/` folder, which is left out of Git changes. Limits are 10 MiB per file, and 100 MiB and 100 files per project. Existing files are never overwritten, and files can be deleted on the host. From the host, an owner device or a session that runs right away, a request such as `@uploads Create an intro page from the attached material` copies every file in that folder into the AI's work folder. Do not upload sensitive material.
 
-## 로컬 작업 도구
+## Local tools
 
-- **읽기 전용 파일 탐색기와 Git 상태**는 로컬 화면에서만 제공됩니다. 현재 프로젝트의 Git 추적 텍스트 파일 목록을 검색·조회하고 경로를 요청 입력창에 바로 넣을 수 있습니다. 숨김 파일, 민감한 파일, 심볼릭 링크, 대용량·바이너리 파일은 제외됩니다. 함께 제공되는 Git 상태 탭에서 현재 브랜치, 브랜치 목록, 작업 트리 변경 내역을 읽기 전용으로 확인합니다.
-- **테마와 템플릿**으로 입력 환경을 맞출 수 있습니다. 밝은 테마와 어두운 테마를 전환해 브라우저에 저장하고, 버그 수정·기능 구현·코드 리뷰·테스트·성능 분석·문서 정리 템플릿을 불러올 수 있습니다.
+- **The read-only file explorer and Git status** are available only on the local screen. Search and read the text files Git tracks in the current project, and put a path straight into the message box. Hidden, sensitive, large and binary files and symbolic links are left out. The Git status tab shows the current branch, the branch list and working tree changes, read-only.
+- **Theme and templates** adjust how you work. Switch between light and dark, which is saved in the browser, and load templates for bug fixes, features, code review, tests, performance analysis and documentation.
 
-## 작업 관리
+## Managing work
 
-**프로젝트 → 작업 관리**는 서버 PC와 원격 소유자에게 표시됩니다. 일반 요청 키로 접속했다면 [소유자 등록 방법](../remote.md#개인-휴대폰으로-개발하기)을 참고하세요.
+**Projects → Manage work** appears on the host and on remote owner devices. With an ordinary request key, see [how to register as an owner](remote.md#work-from-your-own-phone).
 
-| 메뉴 | 사용 방법 |
+| Menu | How to use it |
 | --- | --- |
-| 작업 보드 | 제목과 완료 조건을 등록합니다. 선행 작업을 선택하면 완료 확인 전에 후속 실행을 막습니다. 독립 실행은 현재 커밋에서 시작하므로 필요한 변경을 먼저 반영하고 커밋하세요. |
-| 선택 작업 묶어서 실행 | 미실행 카드 2~5개를 고릅니다. 최대 1시간·10만 토큰으로 선행 변경을 이어받고 독립 작업을 나눠 한 복사본에 통합합니다. 각 요청은 2,000자 이내입니다. 보드에서 최근 AI 계획의 진행 상태도 볼 수 있습니다. |
-| 역할과 공통 기억 | 작업 종류별 AI 선호도, 한도 미측정 AI의 하루 자동 개발 호출 수, 프로젝트 결정을 저장합니다. 0은 호출 수 제한 없음입니다. 공통 기억은 소유자와 PC 작업에 사용되며 선택한 AI로 전송될 수 있습니다. |
-| 반복 예약 | 시간 간격, 반복 횟수와 회당 토큰을 지정합니다. PC가 켜져 있어야 합니다. 놓친 회차는 한 번만 접수합니다. 원격 등록 기기 권한이 만료되면 이후 회차가 중지됩니다. 이미 대기열에 들어간 요청은 별도로 취소하세요. |
-| GitHub · 실행 환경 | 로그인한 GitHub CLI로 이슈·PR 본문과 CI 실패 단계를 조회합니다. 초안을 읽고 전송하세요. 이슈의 브랜치 · PR 준비는 양식만 채웁니다. 실제 생성, 푸시 및 배포는 직접 실행합니다. 개발 도구 진단은 프로젝트 파일과 버전을 확인합니다. |
-| 워크플로 플러그인 | JSON 형식의 작업 템플릿을 등록하고 입력값을 대입해 초안을 만듭니다. 임의의 코드를 실행하지 않습니다. |
-| 로컬 모델 · MCP | PC에서 먼저 연결을 허용하세요. Ollama에서 목록에 표시된 모델로 별도 초안을 만들 수 있습니다. MCP는 127.0.0.1의 지정 포트에서 /mcp 경로를 제공하는 서버의 텍스트 자료를 읽습니다. 도구 실행은 지원하지 않습니다. |
-| 팀 활동 | 최근 200건의 프로젝트 활동과 승인·거절 이력을 확인합니다. 요청과 연결된 항목은 요청 보기를 누르세요. |
+| Task board | Add a title and completion conditions. If you pick a prerequisite, the next task cannot run until it is confirmed done. A separate run starts at the current commit, so apply and commit the changes it needs first. |
+| Running selected tasks together | Pick two to five tasks that have not run. With a limit of one hour and 100,000 tokens, later tasks build on earlier changes, independent ones are split up, and everything is combined in one work copy. Each request can be up to 2,000 characters. The board also shows progress of the latest AI plan. |
+| Roles and shared memory | Saves AI preferences by type of work, the daily number of automatic development calls for AIs without a measured quota, and project decisions. 0 means no limit on calls. Shared memory is used for tasks from owners and the host and may be sent to the selected AI. |
+| Schedules | Set the interval, number of runs and tokens per run. The host must be on. Missed runs are submitted only once. Later runs stop when the rights of the registered remote device expire. Cancel requests that are already queued separately. |
+| GitHub · Environment | Reads issue and PR text and failed CI steps through the signed-in GitHub CLI. Read the draft before you send it. Preparing a branch and PR from an issue only fills in the form; creating, pushing and deploying are up to you. The tool check looks at project files and versions. |
+| Workflow plugins | Registers task templates in JSON and fills in values to make a draft. It does not run arbitrary code. |
+| Local models · MCP | Allow the connection on the host first. You can make a separate draft with a model listed by Ollama. MCP reads text resources from a server that offers the /mcp path on a chosen port of 127.0.0.1. Running MCP tools is not supported. |
+| Team activity | Shows the latest 200 project activities and the approval history. Entries linked to a request can open it. |
 
-### 화면 조작
+### Trying out the screen
 
-**프로젝트 → 미리보기**에서 신뢰하는 프로젝트의 개발 서버를 시작합니다. **화면 검토 → 실시간 조작**에서 모바일·태블릿·PC를 선택해 누르기와 스크롤을 시험하세요. 입력할 칸을 먼저 누른 뒤 텍스트를 전송합니다. 호스트 Chrome의 임시 브라우저에서 약 1초마다 화면을 갱신합니다. 미리보기와 다른 출처의 자료는 차단될 수 있습니다. 작업 원본을 반영하기 전에는 **작업 상세 → 작업 폴더 화면 검토**를 사용합니다. 민감한 정보는 입력하지 마세요. 화면을 닫은 후 미리보기 서버도 중지하세요.
+Start the development server of a project you trust in **Projects → Preview**. In **Screen review → 실시간 조작** (live control), choose phone, tablet or PC and test clicks and scrolling. To type, press the field first and then send the text. A temporary browser in Chrome on the host refreshes the view about once per second. Content from other origins may be blocked. Before a change is applied to the source, use **Task details → Check workspace screen**. Do not enter sensitive information. After closing the view, stop the preview server too.
 
-[패스키와 알림](../remote.md#패스키와-기기-푸시) · [여러 PC에 작업 나누기](../remote.md#여러-pc에-작업-나누기)
+[Passkeys and push](remote.md#passkeys-and-device-push) · [Share work across computers](remote.md#share-work-across-computers)
 
-## 디자인 도구 선택
+## Choosing a design tool
 
-PC 또는 소유자 기기에서 **설정 → 디자인**을 엽니다. 기본값은 **사용 안 함**입니다. 이 컴퓨터의 모든 프로젝트에 적용되며 대화와 개발 에이전트 설정은 바뀌지 않습니다.
+Open **Settings → Design** on the host or an owner device. The default is **Off**. It applies to every project on this computer and does not change chat or development settings.
 
-1. [Google Stitch CLI](https://www.npmjs.com/package/@google/stitch)는 PC에서 `npm install -g @google/stitch`로 설치합니다. PC의 **Google 로그인** 버튼 또는 `stitch login`으로 로그인하세요. Canvas 권한에 따라 별도의 API 키가 필요할 수 있습니다. **연결 확인**은 프로젝트 조회만 시도합니다.
-2. Claude는 PC에서 `claude auth login`으로 로그인하면 쓸 수 있습니다. **연결 확인**은 짧은 모델 요청 1회로 응답을 검사합니다. Claude가 만든 HTML 시안은 스크립트와 외부 자료를 뺀 뒤 이 PC에서 이미지로 보여 주며, claude.ai에 게시하지 않습니다.
-3. 도구를 선택하고 **기본값 저장**을 누르세요. 서버 재시작 후에는 다시 연결을 확인하세요.
-4. **프로젝트 → 디자인 시안**에서 화면 크기와 요청을 입력합니다. 시안 요청은 별도 임시 폴더에서 실행하며 선택한 서비스의 사용량을 소비할 수 있습니다. Stitch는 새 프로젝트를 만듭니다. 받은 시안은 이 PC에 프로젝트별로 저장됩니다. 시안을 골라 첨부하기 전에는 프로젝트 코드를 바꾸거나 다른 도구로 넘기지 않습니다.
+1. Install [Google Stitch CLI](https://www.npmjs.com/package/@google/stitch) on the host with `npm install -g @google/stitch`. Sign in with the **Google sign-in** button on the host or `stitch login`. Depending on Canvas permissions, a separate API key may be needed. **Check connection** only tries to read the project list.
+2. Claude can be used once you sign in on the host with `claude auth login`. **Check connection** sends one short model request. Anthias strips scripts and external resources from the HTML draft Claude makes and renders it as an image on this computer. Nothing is published to claude.ai.
+3. Choose a tool and press **Save default**. Check the connection again after a server restart.
+4. In **Projects → Design draft**, enter the screen size and request. Drafts run in a separate temporary folder and can use quota of the selected service. Stitch creates a new project. Drafts are saved on this computer per project. Nothing changes your code or goes to another tool until you pick a draft and attach it.
 
-일반 원격 요청 키와 Slack 세션에는 디자인 설정이 표시되지 않습니다. 소유자 기기에서 시안 요청과 Claude 연결 확인은 확인 암호가 필요합니다.
+Ordinary request keys and webhook sessions do not see design settings. On an owner device, requesting a draft and testing the Claude connection need the confirmation password.

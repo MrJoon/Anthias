@@ -1,6 +1,6 @@
 # Quota and the reserve floor
 
-[Contents](README.en.md) · [한국어](quota-reserve.md) · How to use it: [Usage and quota](../guide/quota.en.md)
+[Contents](README.en.md) · [한국어](quota-reserve.md) · How to use it: [Usage and quota](../guide/quota.md)
 
 ## Purpose
 

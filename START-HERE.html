@@ -1,6 +1,96 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anthias · Quick start</title>
-<style>body{font:17px/1.7 system-ui,sans-serif;background:#eef4f8;color:#142c40;margin:0}main{max-width:760px;padding:clamp(16px,5vw,54px);margin:auto;background:white}nav{display:flex;gap:16px;align-items:center}nav strong{margin-right:auto}a{color:#005cbd}h1{line-height:1.3;font-size:1.9em}h2{font-size:1.35em;margin-top:2em;border-top:1px solid #dae2ea;padding-top:1em}li{margin:.55em 0}pre{padding:18px;background:#142c40;color:#fff;border-radius:12px;overflow:auto}code{font-size:.91em;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{text-align:left;border-bottom:1px solid #dae2ea;padding:9px}#en{display:none}#en:target{display:block}#en:target~#ko{display:none}section{overflow-wrap:anywhere;scroll-margin-top:96px}nav{position:sticky;top:0;background:white;padding:12px 0}</style>
-<main><nav><strong>Anthias</strong><a href="#ko">한국어</a><a href="#en">English</a></nav><section lang="en" id="en"><h1>Anthias for Windows and Mac</h1>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anthias · Quick start</title>
+<style>body{font:17px/1.7 system-ui,sans-serif;background:#eef4f8;color:#142c40;margin:0}main{max-width:760px;padding:clamp(16px,5vw,54px);margin:auto;background:white}nav{display:flex;gap:16px;align-items:center}nav strong{margin-right:auto}a{color:#005cbd}h1{line-height:1.3;font-size:1.9em}h2{font-size:1.35em;margin-top:2em;border-top:1px solid #dae2ea;padding-top:1em}li{margin:.55em 0}pre{padding:18px;background:#142c40;color:#fff;border-radius:12px;overflow:auto}code{font-size:.91em;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{text-align:left;border-bottom:1px solid #dae2ea;padding:9px}#ko{display:none}#ko:target{display:block}#ko:target~#en{display:none}section{overflow-wrap:anywhere;scroll-margin-top:96px}nav{position:sticky;top:0;background:white;padding:12px 0}</style>
+<main><nav><strong>Anthias</strong><a href="#en">English</a><a href="#ko" lang="ko">한국어</a></nav><section lang="ko" id="ko"><h1>처음 쓰는 Anthias · Windows와 Mac</h1>
+<p>첫 목표는 <strong>내 파일을 건드리지 않고 AI에게 연습용 문서의 내용을 물어보는 것</strong>입니다. 컴퓨터 한 대와 AI 계정 하나가 필요합니다. 휴대폰 연결, GitHub 계정, 별도 프로젝트는 나중에 준비해도 됩니다.</p>
+<h2>1. 처음 한 번만 준비하기</h2>
+<ol>
+<li><a href="https://nodejs.org/en/download">Node.js 다운로드</a>에서 <strong>24 이상 LTS</strong>를 선택합니다. Windows는 Windows Installer(.msi), Mac은 macOS Installer(.pkg)를 받아 설치하세요. Anthias를 실행하는 프로그램입니다.</li>
+<li>Windows는 <a href="https://git-scm.com/download/win">Git for Windows</a>를 기본 옵션으로 설치하세요. Git은 작업 전 파일 상태를 저장하는 도구입니다. Mac에서는 아래 방법으로 터미널을 열고 <code>git --version</code>을 입력합니다. 설치 창이 뜨면 설치를 완료하세요.</li>
+<li>Windows는 시작 메뉴에서 <strong>명령 프롬프트</strong>를 검색해 엽니다. Mac은 <strong>⌘ + 스페이스</strong>를 누르고 <strong>터미널</strong>을 검색해 엽니다. 설치 전에 열어 둔 창은 닫고 새로 여세요.</li>
+<li>이미 Codex 등 지원 도구에 로그인했다면 2단계로 넘어가세요. 처음이라면 아래 명령을 <strong>한 줄씩</strong> 복사해 붙여넣고 Enter를 누릅니다. 첫 줄이 끝난 뒤 다음 줄을 실행하세요.</li>
+</ol>
+<pre><code class="language-text">npm install -g @openai/codex
+codex login
+</code></pre>
+<p>브라우저에서 로그인하고 명령 창으로 돌아옵니다. <a href="https://developers.openai.com/codex/cli/">Codex 공식 안내</a>에서 계정과 설치 방법을 확인할 수 있습니다. 사용하는 계정에 따라 이용 한도나 요금이 적용됩니다.</p>
+<h2>2. 실행하기</h2>
+<p>압축 파일을 받았다면 먼저 <strong>모두 압축 풀기</strong>를 선택하세요. Mac에서는 ZIP을 두 번 클릭합니다. 압축을 푼 폴더에서 아래 파일을 실행합니다.</p>
+<table>
+<thead>
+<tr>
+<th>컴퓨터</th>
+<th>두 번 클릭할 파일</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Windows</td>
+<td><strong>Start-Windows.cmd</strong></td>
+</tr>
+<tr>
+<td>Mac</td>
+<td><strong>Start-Mac.command</strong></td>
+</tr>
+</tbody></table>
+<p>실행 창을 열어 두세요. 브라우저는 로그인된 상태로 자동으로 열립니다. 열리지 않으면 같은 실행 파일을 한 번 더 두 번 클릭하세요.</p>
+<h2>3. 첫 답변 확인하기</h2>
+<ol>
+<li><strong>설치와 계정 연결</strong>에서 도구 하나가 <strong>사용 가능</strong>인지 확인합니다. 필요하면 <strong>다시 확인</strong>을 누르세요.</li>
+<li><strong>프로젝트 선택</strong>에서 <strong>Anthias-Practice</strong>를 그대로 두고 경로 입력란을 비웁니다. 없으면 기존 서버가 열렸을 수 있으니 프로젝트를 확인한 뒤 진행하세요.</li>
+<li><strong>첫 작업 준비</strong>에서 질문을 확인합니다. <strong>첫 작업 실행</strong>을 누르면 요청과 프로젝트 정보가 AI 제공자에게 전송되고 토큰이 사용됩니다.</li>
+<li><strong>답변 보기</strong>를 누르세요. 연습용 README 문서에 대한 설명이 보이면 성공입니다.</li>
+</ol>
+<p>이제 <strong>새 대화</strong>에서 “README에 한국어 인사말을 한 줄 추가해 줘”라고 요청해 보세요. 작업 결과는 복사본에서 확인합니다. 원본에 반영하기 전에는 변경 내용을 읽어 보세요.</p>
+<h2>4. 화면 둘러보기</h2>
+<p>화면 위쪽의 <strong>EN / KO</strong>로 언어를 바꿉니다.</p>
+<table>
+<thead>
+<tr>
+<th>메뉴</th>
+<th>하는 일</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>새 대화</td>
+<td>대화를 시작합니다. Enter로 보내고 Shift+Enter로 줄을 바꿉니다.</td>
+</tr>
+<tr>
+<td>대화 / 작업</td>
+<td>선택한 AI와 대화하거나, 파일을 고치는 작업을 맡깁니다.</td>
+</tr>
+<tr>
+<td>상세</td>
+<td>결과, 검토 판정, 검증과 변경 내용을 봅니다.</td>
+</tr>
+<tr>
+<td>최근 대화 → 관리</td>
+<td>대화를 검색, 고정, 이름 변경, 보관, 복원, 삭제합니다. 삭제하면 그 요청의 사용량 기록도 지워집니다.</td>
+</tr>
+<tr>
+<td>프로젝트 → 새 프로젝트 만들기</td>
+<td>기본 폴더에 이름만으로 프로젝트를 만듭니다.</td>
+</tr>
+<tr>
+<td>프로젝트 → 기존 폴더 등록</td>
+<td>커밋이 하나 이상 있는 Git 프로젝트를 엽니다.</td>
+</tr>
+<tr>
+<td>대시보드</td>
+<td>기록된 토큰과 API 환산액을 봅니다. 계정 한도에는 다른 앱의 사용량도 포함될 수 있습니다.</td>
+</tr>
+<tr>
+<td>설정 → 시작 가이드 다시 보기</td>
+<td>시작 안내를 다시 엽니다.</td>
+</tr></tbody></table>
+<h2>다시 열기와 문제 해결</h2>
+<ul>
+<li><strong>종료와 재실행</strong> — 실행 창에서 Ctrl+C를 누릅니다. 다음에는 같은 실행 파일만 두 번 클릭하세요. 마지막 프로젝트가 다시 열릴 수 있습니다.</li>
+<li><strong>가이드를 닫았다면</strong> — 설정 → 시작 가이드 다시 보기를 누르세요.</li>
+<li><strong>node, npm, git 또는 codex를 찾지 못한다면</strong> — 해당 설치를 마친 뒤 실행 창과 앱을 닫고 다시 여세요. Windows에서는 PowerShell 대신 명령 프롬프트를 사용하세요.</li>
+<li><strong>실행 파일이 열리지 않는다면</strong> — 신뢰하는 배포본인지 확인하세요. Windows는 압축을 푼 폴더의 주소 표시줄에 <code>cmd</code>를 입력해 Enter를 누르세요. Mac은 터미널에서 <code>cd </code> 뒤에 폴더를 끌어 놓고 Enter를 누르세요. 두 환경 모두 <code>node start.mjs</code>를 실행하면 오류를 확인할 수 있습니다.</li>
+<li><strong>이미 실행 중이라면</strong> — 실행기가 켜져 있는 Anthias를 브라우저로 엽니다. 연습 프로젝트를 쓰려면 기존 서버를 먼저 종료하세요. 개발용 <code>npm start</code>와 연습 실행기는 시작 폴더가 달라 작업 기록도 분리됩니다.</li>
+</ul>
+<p>Windows 실행 경로는 모의 테스트를 거쳤으며 실제 Windows PC 확인은 남아 있습니다.</p>
+</section><section lang="en" id="en"><h1>Anthias for Windows and Mac</h1>
 <p>Start with a practice document. You need one computer and an account for one supported AI tool. You can try the app without creating a GitHub account or opening your own project.</p>
 <h2>1. Set up your computer once</h2>
 <ol>
@@ -71,7 +161,7 @@ codex login
 </tr>
 <tr>
 <td>Projects → Add existing folder</td>
-<td>Open an existing Git project with at least one commit. Switching projects ends remote sessions.</td>
+<td>Open an existing Git project with at least one commit.</td>
 </tr>
 <tr>
 <td>Dashboard</td>
@@ -90,53 +180,4 @@ codex login
 <li><strong>Already running</strong> — the launcher opens the server that is already running. Stop it first if you want the practice project. The practice launcher and the developer command <code>npm start</code> keep separate histories because they use different starting folders.</li>
 </ul>
 <p>Windows command handling has been tested with simulated paths. A full run on a Windows PC is still pending.</p>
-</section><section id="ko"><h1>처음 쓰는 Anthias · Windows와 Mac</h1>
-<p>첫 목표는 <strong>내 파일을 건드리지 않고 AI에게 연습용 문서의 내용을 물어보는 것</strong>입니다. 컴퓨터 한 대와 AI 계정 하나가 필요합니다. 휴대폰 연결, GitHub 계정, 별도 프로젝트는 나중에 준비해도 됩니다.</p>
-<h2>1. 처음 한 번만 준비하기</h2>
-<ol>
-<li><a href="https://nodejs.org/en/download">Node.js 다운로드</a>에서 <strong>24 이상 LTS</strong>를 선택합니다. Windows는 Windows Installer(.msi), Mac은 macOS Installer(.pkg)를 받아 설치하세요. Anthias를 실행하는 프로그램입니다.</li>
-<li>Windows는 <a href="https://git-scm.com/download/win">Git for Windows</a>를 기본 옵션으로 설치하세요. Git은 작업 전 파일 상태를 저장하는 도구입니다. Mac에서는 아래 방법으로 터미널을 열고 <code>git --version</code>을 입력합니다. 설치 창이 뜨면 설치를 완료하세요.</li>
-<li>Windows는 시작 메뉴에서 <strong>명령 프롬프트</strong>를 검색해 엽니다. Mac은 <strong>⌘ + 스페이스</strong>를 누르고 <strong>터미널</strong>을 검색해 엽니다. 설치 전에 열어 둔 창은 닫고 새로 여세요.</li>
-<li>이미 Codex 등 지원 도구에 로그인했다면 2단계로 넘어가세요. 처음이라면 아래 명령을 <strong>한 줄씩</strong> 복사해 붙여넣고 Enter를 누릅니다. 첫 줄이 끝난 뒤 다음 줄을 실행하세요.</li>
-</ol>
-<pre><code class="language-text">npm install -g @openai/codex
-codex login
-</code></pre>
-<p>브라우저에서 로그인하고 명령 창으로 돌아옵니다. <a href="https://developers.openai.com/codex/cli/">Codex 공식 안내</a>에서 계정과 설치 방법을 확인할 수 있습니다. 사용하는 계정에 따라 이용 한도나 요금이 적용됩니다.</p>
-<h2>2. 실행하기</h2>
-<p>압축 파일을 받았다면 먼저 <strong>모두 압축 풀기</strong>를 선택하세요. Mac에서는 ZIP을 두 번 클릭합니다. 압축을 푼 폴더에서 아래 파일을 실행합니다.</p>
-<table>
-<thead>
-<tr>
-<th>컴퓨터</th>
-<th>두 번 클릭할 파일</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>Windows</td>
-<td><strong>Start-Windows.cmd</strong></td>
-</tr>
-<tr>
-<td>Mac</td>
-<td><strong>Start-Mac.command</strong></td>
-</tr>
-</tbody></table>
-<p>실행 창을 열어 두세요. 브라우저는 로그인된 상태로 자동으로 열립니다. 열리지 않으면 같은 실행 파일을 한 번 더 두 번 클릭하세요.</p>
-<h2>3. 첫 답변 확인하기</h2>
-<ol>
-<li><strong>설치와 계정 연결</strong>에서 도구 하나가 <strong>사용 가능</strong>인지 확인합니다. 필요하면 <strong>다시 확인</strong>을 누르세요.</li>
-<li><strong>프로젝트 선택</strong>에서 <strong>Anthias-Practice</strong>를 그대로 두고 경로 입력란을 비웁니다. 없으면 기존 서버가 열렸을 수 있으니 프로젝트를 확인한 뒤 진행하세요.</li>
-<li><strong>첫 작업 준비</strong>에서 질문을 확인합니다. <strong>첫 작업 실행</strong>을 누르면 요청과 프로젝트 정보가 AI 제공자에게 전송되고 토큰이 사용됩니다.</li>
-<li><strong>답변 보기</strong>를 누르세요. 연습용 README 문서에 대한 설명이 보이면 성공입니다.</li>
-</ol>
-<p>이제 <strong>새 대화</strong>에서 “README에 한국어 인사말을 한 줄 추가해 줘”라고 요청해 보세요. 작업 결과는 복사본에서 확인합니다. 원본에 반영하기 전에는 변경 내용을 읽어 보세요.</p>
-<h2>다시 열기와 문제 해결</h2>
-<ul>
-<li><strong>종료와 재실행</strong> — 실행 창에서 Ctrl+C를 누릅니다. 다음에는 같은 실행 파일만 두 번 클릭하세요. 마지막 프로젝트가 다시 열릴 수 있습니다.</li>
-<li><strong>가이드를 닫았다면</strong> — 설정 → 시작 가이드 다시 보기를 누르세요.</li>
-<li><strong>node, npm, git 또는 codex를 찾지 못한다면</strong> — 해당 설치를 마친 뒤 실행 창과 앱을 닫고 다시 여세요. Windows에서는 PowerShell 대신 명령 프롬프트를 사용하세요.</li>
-<li><strong>실행 파일이 열리지 않는다면</strong> — 신뢰하는 배포본인지 확인하세요. Windows는 압축을 푼 폴더의 주소 표시줄에 <code>cmd</code>를 입력해 Enter를 누르세요. Mac은 터미널에서 <code>cd </code> 뒤에 폴더를 끌어 놓고 Enter를 누르세요. 두 환경 모두 <code>node start.mjs</code>를 실행하면 오류를 확인할 수 있습니다.</li>
-<li><strong>이미 실행 중이라면</strong> — 실행기가 켜져 있는 Anthias를 브라우저로 엽니다. 연습 프로젝트를 쓰려면 기존 서버를 먼저 종료하세요. 개발용 <code>npm start</code>와 연습 실행기는 시작 폴더가 달라 작업 기록도 분리됩니다.</li>
-</ul>
-<p>Windows 실행 경로는 모의 테스트를 거쳤으며 실제 Windows PC 확인은 남아 있습니다.</p>
 </section></main></html>

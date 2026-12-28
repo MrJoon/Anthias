@@ -1,6 +1,6 @@
 # Cross-review
 
-[Contents](README.en.md) · [한국어](cross-review.md) · How to use it: [Running and applying work](../guide/work.en.md)
+[Contents](README.en.md) · [한국어](cross-review.md) · How to use it: [Running and applying work](../guide/work.md)
 
 ## Purpose
 

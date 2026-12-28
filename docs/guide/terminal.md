@@ -1,110 +1,110 @@
-# 터미널에서 함께 쓰기
+# Use it from a terminal
 
-[가이드 목차](../guide.md) · [English](terminal.en.md)
+[Guide contents](../guide.md) · [한국어](terminal.ko.md)
 
-Claude Code나 Codex 같은 다른 도구에서도 Anthias에 작업을 맡길 수 있습니다. 서버가 켜져 있어야 합니다. 등록된 프로젝트 폴더에서 `node <Anthias 폴더>/bridge.mjs …`로 실행하면 그 프로젝트로 연결됩니다. 다른 곳에서는 `--project <이름|경로>`로 지정하고, 지정하지 않으면 외부 접속에 쓰는 기본 프로젝트를 사용합니다.
+For developers and automation. Other AI coding tools such as Claude Code or Codex can hand work to Anthias while its server is running. Run `node <Anthias folder>/bridge.mjs …` inside a registered project to use that project. Elsewhere, add `--project <name or path>`; without it, the remote access project is used.
 
-| 명령 | 하는 일 |
-| --- | --- |
-| `node bridge.mjs open` | 이 PC의 브라우저를 로그인된 상태로 엽니다. |
-| `node bridge.mjs ask --mode Auto "요청"` | 현재 폴더의 프로젝트에 작업을 맡기고 결과를 기다립니다. `Review`, `Discuss`, `Chat`, `Talk`도 됩니다. 기본 180초를 기다리며, 긴 작업은 `--timeout 1800`처럼 초 단위로 늘리세요. |
-| `node bridge.mjs ask --mode Talk [--talk-style opinions\|critique] [--talk-level auto\|light\|balanced\|deep] "주제"` | 여러 AI와 자유 토의를 하거나 직전 답변(대화·토의 합의·작업)을 적대적으로 검토합니다. [자세히](talk.md#터미널에서-시작하기) |
-| `node bridge.mjs ask --continue "요청"` | 같은 대화의 앞 결과에서 이어서 작업합니다. |
-| `node bridge.mjs ask --ignore-reserve [이름,...] "요청"` | 이 작업에서만 해당 AI의 [보존 한도](quota.md#보존-한도)를 무시합니다. 이름을 생략하면 사용 가능한 모든 AI에 적용합니다. |
-| `node bridge.mjs ask --reserve-on-limit "요청"` | 사용량이 소진되어 시작할 수 없으면 거절하는 대신 이 요청만 리셋 후 실행으로 예약합니다. **사용량 소진 시** 설정과 관계없이 적용됩니다. [자세히](quota.md#사용량이-소진되었을-때) |
-| `node bridge.mjs ask --mode Auto --repair "요청"` | 작업이 끝나면 `npm test`를 실행하고, 실패하면 자동으로 고친 뒤 다시 검사합니다. 시간 초과는 고치지 않습니다. [자세히](#터미널에서-자동-검증과-재시작-복구) |
-| `node bridge.mjs ask --mode Auto --recover "요청"` | 서버가 재시작되면 중단된 작업을 한 번 자동으로 이어서 실행합니다. [자세히](#터미널에서-자동-검증과-재시작-복구) |
-| `node bridge.mjs ask --mode Auto --quiet-dirty "요청"` | 원본에 미커밋 변경이 있어도 경고 없이 요청합니다. [자세히](#원본의-미커밋-변경) |
-| `node bridge.mjs sessions` | 대화별 상태와 최근 작업 ID를 봅니다. |
-| `node bridge.mjs status <작업 ID>` · `wait <작업 ID>` | 진행 상황, 레인별 검토 결과, 빠진 AI와 해결 방법, 멈춘 원인을 보거나 끝날 때까지 기다립니다. 연결이 끊긴 작업도 이렇게 다시 찾습니다. [자세히](#기다리는-시간이-끝났을-때) |
-| `node bridge.mjs cancel <작업 ID>` | 대기열에 있는 작업이나 리셋 후 실행 예약을 취소합니다. 실행 중인 작업은 멈추지 않습니다. |
-| `node bridge.mjs diff <작업 ID>` | 변경과 검증 결과를 봅니다. **통합 보류** 작업이면 보류 이유와 레인별 변경 파일, 폴더를 보여 줍니다. |
-| `node bridge.mjs diff <작업 ID> --lane <번호>` | 나눠 진행한 레인 하나의 패치를 출력합니다. |
-| `node bridge.mjs apply <작업 ID> [--accept-unmet]` | 확인한 변경을 원본에 반영합니다. 커밋하지 않습니다. 미충족 검토 항목을 직접 확인했다면 `--accept-unmet`으로 그대로 반영합니다. |
-| `node bridge.mjs grade <작업 ID> --result pass\|fail` | Anthias 밖에서 확인한 결과를 기록해 배정에 반영합니다. 이유는 `--note "텍스트"`로 남깁니다. |
-| `node bridge.mjs pull` · `sync` | 세션 기억을 읽거나, 다른 도구에서 한 일을 기록합니다. |
-| `node bridge.mjs restart [--wait 분] [--now] [--cancel]` | 진행 중인 작업이 끝나면 서버를 재시작하고, 다시 켜질 때까지 기다립니다. [자세히](#안전하게-서버-재시작하기) |
+| Command | Purpose |
+|---|---|
+| `node bridge.mjs open` | Open this computer's browser already signed in. |
+| `node bridge.mjs ask --mode Auto "request"` | Run a task in the current folder's project and wait for the result. Also accepts `Review`, `Discuss`, `Chat` and `Talk`. It waits 180 seconds by default; add `--timeout 1800` for long tasks. |
+| `node bridge.mjs ask --mode Talk [--talk-style opinions\|critique] [--talk-level auto\|light\|balanced\|deep] "topic"` | Start an open discussion, or challenge a recent answer (chat, Talk consensus or task). [Details](talk.md#start-one-from-a-terminal) |
+| `node bridge.mjs ask --continue "request"` | Continue from the last result in the same conversation. |
+| `node bridge.mjs ask --ignore-reserve [name,...] "request"` | Ignore the [quota reserves](quota.md#quota-reserves) of the named AIs for this task only. Without names, it covers every available AI. |
+| `node bridge.mjs ask --reserve-on-limit "request"` | If quota keeps the request from starting, schedule this one request after the reset instead of refusing it. It applies whatever **When quota runs out** is set to. [Details](quota.md#when-quota-runs-out) |
+| `node bridge.mjs ask --mode Auto --repair "request"` | Run `npm test` when the task finishes. If it fails, fix it automatically and check again. A timeout is not fixed. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
+| `node bridge.mjs ask --mode Auto --recover "request"` | Resume the interrupted task once if the server restarts. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
+| `node bridge.mjs ask --mode Auto --quiet-dirty "request"` | Send the request without the uncommitted-change warning. [Details](#uncommitted-changes-in-the-original-repository) |
+| `node bridge.mjs sessions` | List conversations with their state and latest task ID. |
+| `node bridge.mjs status <task ID>` · `wait <task ID>` | Check progress, lane review results, skipped AIs with next steps, and why a task stopped, or wait for the end, also after a disconnect. [Details](#when-the-wait-times-out) |
+| `node bridge.mjs cancel <task ID>` | Cancel a queued task or one scheduled after a quota reset. It does not stop a running task. |
+| `node bridge.mjs diff <task ID>` | Show the change and its checks. For a task with its merge on hold, show the reason and each lane's changed files and folder. |
+| `node bridge.mjs diff <task ID> --lane <number>` | Print the patch of one lane of a split task. |
+| `node bridge.mjs apply <task ID> [--accept-unmet]` | Apply a change you have read. It does not commit. Add `--accept-unmet` when you have checked the open review items yourself. |
+| `node bridge.mjs grade <task ID> --result pass\|fail` | Record a result you checked outside Anthias, so routing learns from it. Add `--note "text"` for a reason. |
+| `node bridge.mjs pull` · `sync` | Read session memory, or record work done in another tool. |
+| `node bridge.mjs restart [--wait minutes] [--now] [--cancel]` | Restart the server once the tasks in progress finish, and wait until it is back. [Details](#restart-the-server-safely) |
 
-`--ignore-reserve Codex,Grok "요청"`처럼 AI 이름을 쉼표로 이어 적습니다. 대소문자는 구분하지 않습니다. 바로 뒤 인수가 AI 이름만으로 된 목록일 때만 이름으로 읽고, 아니면 요청 내용으로 봅니다. 요청 자체가 AI 이름뿐이라면 `--ignore-reserve=Codex "요청"`처럼 `=`로 이름을 붙이거나 `--`로 요청을 구분하세요. 사용할 수 없는 AI 이름이 있으면 작업을 만들지 않고 사용 가능한 이름을 알려 줍니다.
+Separate AI names with commas, as in `--ignore-reserve Codex,Grok "request"`. Upper and lower case are treated the same. The next argument is read as names only if it is a list made up entirely of AI names; otherwise it is taken as the request. If the request itself is just an AI name, attach the names with `=`, as in `--ignore-reserve=Codex "request"`, or put `--` before the request. If a name is not available, no task is created and the available names are listed.
 
-`grade`는 작업 ID만으로 다른 프로젝트의 작업도 찾으며 이 PC에서만 됩니다. 작업이 끝났고 완료된 개발 단계가 있어야 합니다. 다시 채점하면 앞 채점을 바꾸고, 같은 작업을 이어서 실행하면 채점을 지웁니다. Anthias가 실행한 AI는 이 명령으로 채점할 수 없습니다.
+`grade` finds a task in any project by its ID and works only on the host computer. The task must be finished and have a completed development step. Grading again replaces the earlier grade, and continuing the same task with new work clears it. AI tools started by Anthias cannot grade tasks through the bridge.
 
-`apply`는 원본에 커밋하지 않은 수정이 없고 작업을 시작한 커밋이 그대로이며 미충족 항목이 없을 때만 됩니다. 안 되면 이유를 알려 줍니다. Anthias가 실행한 AI는 이 명령으로 새 작업을 다시 맡길 수 없습니다. `sync --work <유형> --result pass|fail`로 직접 한 작업의 결과를 남기면 배정 자료로 쓰며, 본인이 보고한 결과라 절반만 반영합니다. 동기화한 기록은 사용량에 포함하지 않습니다. 전체 옵션은 `node bridge.mjs --help`로 확인하세요.
+`apply` needs a clean working tree at the commit where the task started and no unmet items. It tells you why when it refuses. AI tools started by Anthias cannot use the bridge to start more tasks. `sync --work <type> --result pass|fail` records the result of work you did yourself for routing, at half weight because it is self-reported. Synced records are not counted as usage. `node bridge.mjs --help` lists every option.
 
-사용량 때문에 시작하지 못하면 `ask`는 이유와 다시 쓸 수 있는 시각, 다른 AI를 stderr에 출력하고 종료 코드 `1`로 끝납니다. `--reserve-on-limit`이나 **자동 예약** 설정으로 예약되면 작업 ID, 예약 시각, `wait`·`cancel` 명령을 출력하고 결과를 기다리지 않은 채 `0`으로 끝납니다.
+If quota keeps a request from starting, `ask` prints the reason, when the AI can be used again and the other AIs on stderr, and ends with exit code `1`. If the request is scheduled, by `--reserve-on-limit` or the **Schedule automatically** setting, it prints the task ID, the scheduled time and the `wait` and `cancel` commands, then ends with `0` without waiting for the result.
 
-## 기다리는 시간이 끝났을 때
+## When the wait times out
 
-`--timeout`은 터미널이 기다리는 시간입니다. 이 시간이 지나도 작업은 취소되지 않고 서버에서 계속 실행됩니다. `ask`와 `wait`는 작업 ID가 담긴 명령을 stderr에 출력하고 끝나므로, 그대로 실행하면 이어서 기다릴 수 있습니다.
+`--timeout` is how long the terminal waits. When it runs out, the task is not cancelled and keeps running on the server. `ask` and `wait` print a command with the task ID on stderr, and running it continues the wait. Bridge messages are in Korean; this one says the wait timed out, the task is still running on the server, and how to keep waiting:
 
 ```text
-브리지 대기 시간 초과 · 작업은 서버에서 계속 실행 중입니다. 이어서 기다리기: node bridge.mjs wait <작업 ID>
+브리지 대기 시간 초과 · 작업은 서버에서 계속 실행 중입니다. 이어서 기다리기: node bridge.mjs wait <task ID>
 ```
 
-| `ask`·`wait` 종료 코드 | 뜻 |
-| --- | --- |
-| `0` | 작업이 완료됐습니다. `ask`는 사용량 리셋 후 실행으로 예약했을 때도 `0`입니다. |
-| `1` | 작업이 완료되지 않은 채 끝났거나 서버에 연결하지 못했습니다. 자율 실행의 종료 시각이 지난 **시간 종료**도 여기에 해당합니다. |
-| `2` | 명령이나 옵션이 잘못됐습니다. |
-| `3` | 기다리는 시간만 끝났습니다. 작업은 계속 실행 중입니다. |
+| `ask` and `wait` exit code | Meaning |
+|---|---|
+| `0` | The task completed. For `ask`, also when the request was scheduled after a quota reset. |
+| `1` | The task ended without completing, or the server could not be reached. This includes a task that passed its scheduled end time. |
+| `2` | The command or an option is wrong. |
+| `3` | Only the wait timed out. The task is still running. |
 
-`status <작업 ID>`는 상태에 따라 다음에 할 일과 빠진 AI도 알려 줍니다.
+`status <task ID>` also tells you what to do next and which AIs were skipped.
 
-- **실행 중이거나 대기 중** — 이어서 기다리는 `wait` 명령을 표시합니다.
-- **실패하거나 중단됨** — 원인을 표시합니다. 터미널에서 같은 조건으로 다시 맡길 수 있으면 `ask` 명령 예시를 보여 주며, `<기존 요청 내용>` 자리에 요청을 직접 넣어야 합니다. 이어하기, 연결 검사처럼 터미널에서 할 수 없는 일과 첨부 파일·예산이 있는 작업의 다시 실행은 웹 화면에서 하도록 안내합니다.
-- **빠진 AI가 있을 때** — 보존 한도, 인증 만료, 한도 소진, 일시정지, 토의 한도 부족, 권한 거부 후순위, 꺼짐, 배정 정책으로 제외된 AI가 있으면 `빠진 AI · …` 형식으로 AI마다 한 줄씩 이유와 해결 방법을 출력합니다. 한도 도달 일시정지의 원인 창을 알면 `주간 한도 · 12월 27일 07:01까지`나 `5시간 한도 · 재확인 필요`처럼 표시하고, 초기화나 해제 시각이 다른 날짜이면 월·일과 시각을 함께 적습니다. [이유별 뜻과 해결 방법](quota.md#빠진-ai의-이유와-해결-방법)
+- **Running or queued** — It shows the `wait` command.
+- **Failed or stopped** — It shows the reason. If the terminal can send the same request again, it shows a sample `ask` command where you replace `<기존 요청 내용>` with your request. Actions the terminal cannot do, such as continuing or testing a connection, and retries of tasks with attachments or a budget are listed as things to do on the web.
+- **When AIs were skipped** — For each AI skipped due to a quota reserve, expired sign-in, exhausted quota, pause, too little quota for a Talk, recent permission denial, being turned off or a routing policy exclusion, `status` prints one line (`빠진 AI · …`) with the reason and next step. When a usage-limit pause has a known cause window, it shows the window and end time (or `재확인 필요` while rechecking); when a reset or resume time falls on another day, it includes the date. [Reasons and next steps](quota.md#reasons-an-ai-was-skipped)
 
-`--json`을 붙이면 원인은 `guidance.reason`, 다음 명령은 `command`, 웹에서 할 수 있는 일은 `webActions`, 빠진 AI 목록은 `excluded`(보존 한도 수치는 `held`)에 담깁니다.
+With `--json`, the reason is in `guidance.reason`, the next command in `command`, the web actions in `webActions`, and skipped AIs in `excluded` (with quota reserve numbers in `held`).
 
-## 터미널에서 자동 검증과 재시작 복구
+## Automatic checks and restart recovery from a terminal
 
-두 옵션은 웹의 작업 옵션과 같은 기능이며 기본은 꺼짐입니다. 자동 수정과 재개는 토큰을 더 쓸 수 있으므로 필요한 요청에만 붙이세요.
+These two options do the same as the task options on the web and are off by default. Automatic fixes and resumed work can use more tokens, so add them only to requests that need them.
 
-| 옵션 | 웹의 같은 옵션 | 하는 일 |
-| --- | --- | --- |
-| `--repair` | **신뢰하는 프로젝트에서 npm test 실행 · 실패 시 한 번 수정 후 재검사** | 기본 검사에 더해 `npm test`를 실행합니다. 검증에 실패하면 한 번 고치고 다시 검사합니다. [작업 강도](work-depth.md#작업-강도)가 꼼꼼이면 최대 두 번 고칩니다. 테스트 시간 초과는 고치지 않습니다. |
-| `--recover` | **서버 재시작 시 작업 한 번 자동 재개** | 실행 중 서버가 재시작되면 작업을 **복구 대기**로 두었다가 같은 폴더에서 한 번 이어서 실행합니다. |
+| Option | Same option on the web | What it does |
+|---|---|---|
+| `--repair` | **Run npm test in trusted repo · auto-fix once on failure** | Runs `npm test` on top of the default checks. If the checks fail, it fixes the result once and checks again, or up to twice when Work depth is Thorough. A test timeout is not fixed. |
+| `--recover` | **Resume once after restart** | If the server restarts while the task is running, the task is marked **Waiting to recover** and then resumes once in the same folder. |
 
-- **신뢰하는 프로젝트에서만 `--repair`를 쓰세요.** 테스트 스크립트는 내 계정 권한으로 실행되며, Anthias가 프로젝트를 신뢰할 수 있는지 대신 판단하지 않습니다.
-- **`--repair` 없이는 프로젝트 테스트를 실행하지 않습니다.** 구문과 패치 형식만 검사합니다. `package.json`에 `test` 스크립트가 없으면 옵션을 켜도 테스트를 건너뜁니다.
-- **`npm test` 제한 시간은 3분입니다.** 넘으면 코드에 문제가 없어도 검증 실패로 처리하지만, 자동 수정은 하지 않고 시간 초과였다는 사실만 작업 상세에 남깁니다. 다른 실패를 고친 뒤 다시 검사하다가 시간을 넘겨도 거기서 멈춥니다. 전체 테스트가 더 오래 걸리는 프로젝트에서는 `--repair`를 빼고 직접 테스트하세요.
-- **개발 작업에만 적용됩니다.** `ask`의 기본 실행 방식은 논의이므로 새 작업에는 `--mode Auto`나 `--mode Review`를 함께 지정하세요. `Discuss`에서는 테스트를 실행하지 않고, `Chat`에서는 두 옵션을 모두 무시합니다.
-- **`--continue`에서도 쓸 수 있습니다.** 앞 작업의 설정을 물려받지 않으므로 필요할 때마다 다시 붙이세요. 예: `node bridge.mjs ask --continue --repair "요청"`
-- **`--recover`에도 제외 대상이 있습니다.** 직접 중지한 작업과 나눠 진행하던 병렬 작업 등은 재개하지 않으며, 대화마다 한 작업만 재개합니다. 서버가 꺼지면 기다리던 `ask`는 연결 오류로 끝나므로, 서버가 다시 켜진 뒤 `wait <작업 ID>`로 이어서 기다리세요.
-- **원격 연결에서는 두 옵션 모두 적용되지 않습니다.** 터미널에 경고를 표시하고, 해당 옵션을 뺀 채 요청을 계속합니다.
+- **Use `--repair` only in projects you trust.** Test scripts run with your account's permissions, and Anthias does not judge whether a project is safe.
+- **Without `--repair`, project tests do not run.** Only syntax and patch format are checked. If `package.json` has no `test` script, tests are skipped even with the option on.
+- **`npm test` has a three-minute limit.** Going over it counts as a failed check even if the code is fine, but it does not start an automatic fix; task details only say that the tests ran out of time. The same applies when a recheck after another fix runs out of time. If a project's full suite takes longer, leave out `--repair` and run the tests yourself.
+- **They apply to development tasks only.** `ask` starts a discussion by default, so add `--mode Auto` or `--mode Review` to a new task. `Discuss` does not run tests, and `Chat` ignores both options.
+- **They also work with `--continue`.** Settings from the earlier task are not carried over, so add the options each time, as in `node bridge.mjs ask --continue --repair "request"`.
+- **`--recover` has exclusions.** Tasks you stopped yourself and split parallel work, among others, do not resume, and only one task resumes per conversation. When the server goes down, a waiting `ask` ends with a connection error. Once the server is back, keep waiting with `wait <task ID>`.
+- **Neither option applies on a remote connection.** The terminal shows a warning, and the request goes ahead without the option.
 
-## 원본의 미커밋 변경
+## Uncommitted changes in the original repository
 
-작업 복사본은 마지막 커밋에서 만들어지므로, 원본에 커밋하지 않은 수정은 AI에게 전달되지 않습니다. 그 상태로 결과를 반영할 수도 없습니다. 요청을 보낸 뒤에야 알게 되지 않도록, 편집 가능한 작업을 보내기 전에 알려 줍니다.
+Each work copy starts from the last commit, so uncommitted edits in the original repository are not passed to the AI. You also cannot apply a result while those edits remain. Anthias tells you before an editable task is sent, so you do not find out only after the work has run.
 
-- **웹** — **자동 선택**, **개발 + 검토**, **병렬 개발**처럼 파일을 고칠 수 있는 요청을 보낼 때 원본에 미커밋 변경이 있으면 확인 창이 열립니다. 문구는 「원본에 커밋하지 않은 변경 N개가 있습니다. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다.」입니다. **계속**을 누르면 요청을 보내고, **취소**하면 보내지 않습니다. 이 PC 화면에서는 변경된 파일 경로를 최대 5개까지 보여 주고, 더 있으면 나머지 개수를 표시합니다. **이 세션에서 다시 묻지 않기**를 켜고 계속하면 같은 브라우저 탭 세션에서는 다시 묻지 않습니다. **대화**, **다중 논의**, 읽기 전용 요청은 묻지 않습니다. 끝난 작업의 **다시 실행**과 **보존 무시하고 다시 실행**도 똑같이 묻습니다.
-- **작업 상세** — 작업을 시작할 때 원본에 미커밋 변경이 있었으면 「원본에 커밋하지 않은 변경 N개가 있는 상태로 시작했습니다.」 한 줄이 표시됩니다. 파일 경로는 넣지 않습니다.
-- **터미널** — `ask`도 같은 조건이면 stderr에 「경고: 원본에 커밋하지 않은 변경 N개가 있습니다. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다.」를 출력하고 요청은 계속합니다. `--quiet-dirty`로 이 경고만 끕니다. 대화·논의·읽기 전용 요청은 경고하지 않습니다.
-- **원격** — 원격 화면과 원격 연결은 파일 경로 없이 변경 개수만 받습니다. 확인 창과 경고는 개수로 표시됩니다. [원격에서 보이는 범위](../remote.md#원본-미커밋-변경)
+- **Web** — When you send a request that can edit files, such as **Auto**, **Develop + review** or **Parallel**, and the original repository has uncommitted changes, a confirmation dialog opens. The message is **The original repository has N uncommitted changes. AI works from the last commit, and you will need to clean up before applying.** **Continue** sends the request; **Cancel** does not. On the host computer the dialog lists up to five changed paths and how many more there are. If you turn on **Don't ask again in this session** and continue, that browser tab session does not ask again. **Chat**, **Multi-LLM Discuss** and read-only requests do not ask. **Retry** and **Rerun ignoring reserve** on a finished task ask in the same way.
+- **Task details** — If the original repository had uncommitted changes when the task started, one line appears: **Started with N uncommitted changes in the original repository.** File paths are not included.
+- **Terminal** — Under the same conditions, `ask` writes **경고: 원본에 커밋하지 않은 변경 N개가 있습니다. AI는 마지막 커밋 기준으로 작업하고, 반영 전에 정리해야 합니다.** to stderr and still sends the request. `--quiet-dirty` turns only that warning off. Chat, Discuss and read-only requests do not warn.
+- **Remote** — Remote screens and remote connections receive the change count only, without file paths. The confirmation and the warning use that count. [What remote devices see](remote.md#uncommitted-changes-on-remote-devices)
 
-미커밋 변경 요약은 잠시(5초) 캐시됩니다. 방금 커밋하거나 되돌린 직후에는 확인 창이 한동안 이전 개수를 보여 줄 수 있습니다.
+The uncommitted-change summary is cached for five seconds. Right after you commit or discard edits, the confirmation may still show the earlier count for a short time.
 
-## 안전하게 서버 재시작하기
+## Restart the server safely
 
-서버를 그냥 끄면 실행 중인 작업이 모두 중단됩니다. `restart`는 재시작을 예약해 두고, 모든 프로젝트에서 이미 실행 중이거나 대기 중인 작업이 끝난 뒤 재시작합니다. 기한 뒤로 예약해 둔 작업은 기다리지 않습니다.
+Simply stopping the server cuts off every running task. `restart` schedules the restart instead, and waits for the tasks already running or queued in any project to finish first. It does not wait for tasks scheduled to start after the deadline.
 
 > [!IMPORTANT]
-> 데스크톱 앱은 직접 시작한 서버를 다시 켭니다. 서버만 실행한다면 launchd가 다시 켜도록 설정하세요. macOS에서는 먼저 `python3 install-login.py`로 [자동 시작](work.md#확인과-복구)을 등록하세요. `npm start`나 실행기로 켠 서버는 종료된 채로 남으므로 직접 다시 켜야 합니다.
+> The desktop app starts its own server again. A standalone server needs a supervisor such as launchd. On macOS, stop any server started with `npm start`, then run `python3 install-login.py` in the Anthias folder to have launchd start the server at login and keep it running. A server started with `npm start` or the launcher stays off until you start it yourself.
 
-| 명령 | 하는 일 |
-| --- | --- |
-| `node bridge.mjs restart` | 최대 30분 기다린 뒤 재시작합니다. |
-| `node bridge.mjs restart --wait 60` | 기다리는 시간을 1~120분 사이로 정합니다. |
-| `node bridge.mjs restart --now` | 기다리지 않고 바로 재시작합니다. 실행 중인 작업은 중단됩니다. 이 PC에서 실행하세요. 원격 소유자 기기의 요청에는 [확인 암호](../remote.md#서버-재시작-예약)가 필요한데, 이 명령은 암호를 보낼 수 없습니다. |
-| `node bridge.mjs restart --cancel` | 예약을 취소합니다. 그동안 미뤄 둔 작업은 바로 시작할 수 있습니다. |
+| Command | What it does |
+|---|---|
+| `node bridge.mjs restart` | Waits up to 30 minutes, then restarts. |
+| `node bridge.mjs restart --wait 60` | Sets how long to wait, from 1 to 120 minutes. |
+| `node bridge.mjs restart --now` | Restarts right away. Running tasks are stopped. Run it on the host computer: a remote owner device needs a [confirmation password](remote.md#server-restarts-and-remote-devices), which this command cannot send. |
+| `node bridge.mjs restart --cancel` | Cancels the scheduled restart. Tasks held back for it can start right away. |
 
-- **기한이 지나면 남은 작업이 중단됩니다.** 실행 중이던 작업은 멈추고 서버가 재시작됩니다. 자동 재개(`--recover`)를 켠 작업은 [조건](#터미널에서-자동-검증과-재시작-복구)에 맞으면 한 번 이어서 실행하고, 대기열에 있던 작업은 그대로 남습니다.
-- **예약 중에 새로 맡긴 작업과 대화 메시지는 재시작 후 시작됩니다.** 그때까지 대기열에 있습니다. 승인, 재개, 최신 원본에 맞추기는 재시작 후 다시 시도하세요. 변경을 확인하고 반영하거나 커밋하는 일은 예약 중에도 할 수 있습니다.
-- **시작 시각을 정해 둔 작업은 기한 안에 시작할 때만 기다립니다.** 시작 시각이 재시작 기한보다 뒤라면 기다리지 않고, 남은 작업 수에도 넣지 않습니다. 그 작업은 대기열에 남아 재시작 후 정해 둔 시각에 시작합니다. 기한을 바꾸면 새 기한으로 다시 판단합니다. 승인 대기 중인 요청도 기다리지 않고 그대로 남겨 둡니다.
-- **사용량 리셋을 기다리는 작업은 기다리지 않습니다.** 대기열에 남아 재시작 후 [확인을 이어 갑니다](quota.md#사용량이-소진되었을-때).
-- **작업 목록에 없는 일은 기다리지 않습니다.** 미리보기 서버와 디자인 초안 생성은 재시작하면 중지됩니다. 데스크톱 앱은 터널을 유지하고, 독립 실행 서버는 터널도 종료합니다.
-- **마지막 작업의 사용량까지 저장한 뒤 종료합니다.** 측정이 끝나지 않으면 최대 약 6.5초만 기다리고 종료합니다.
-- **다시 예약하면 기한만 바뀝니다.** 예약한 뒤에 맡긴 작업은 기한을 늘려도 재시작 후 시작합니다.
-- **웹과 원격 화면에는 배너가 표시됩니다.** 남은 작업 수와 늦어도 재시작하는 시각을 알려 주고, 이 PC와 소유자 기기에는 **재시작 취소** 버튼도 나옵니다. 예약은 터미널에서만 할 수 있습니다. [원격 권한](../remote.md#서버-재시작-예약)
+- **When the time runs out, tasks still running are stopped** and the server restarts. Tasks with automatic resume (`--recover`) continue once if they [qualify](#automatic-checks-and-restart-recovery-from-a-terminal), and queued tasks stay in the queue.
+- **Tasks and chat messages you send in the meantime start after the restart.** They wait in the queue until then. Approve, resume or move a task to the latest source after the restart. You can still review, apply and commit changes while a restart is scheduled.
+- **Tasks set to start later count only if they start before the deadline.** A task scheduled for after the deadline is not waited for or included in the number of tasks left. It stays in the queue and starts at its set time after the restart. Changing the deadline decides this again. Requests waiting for approval are not waited for either and stay as they are.
+- **Tasks waiting for a quota reset are not waited for.** They stay in the queue and [keep checking](quota.md#when-quota-runs-out) after the restart.
+- **Work that is not in the task list is not waited for.** Preview servers and design drafts stop on restart. The desktop app keeps its tunnel running. A standalone server stops its tunnel.
+- **The last task's usage is saved before the server stops.** If the reading does not finish, the server waits about 6.5 seconds at most.
+- **Scheduling again only changes the deadline.** Tasks sent after you first scheduled the restart still start after it, even with a later deadline.
+- **A banner appears on the web and remote screens.** It shows how many tasks are left and the latest time of the restart, with a **Cancel restart** button on the host computer and owner devices. You can schedule a restart only from a terminal. [Remote permissions](remote.md#server-restarts-and-remote-devices)
 
-명령은 서버가 다시 응답할 때까지 기다립니다. 기다리던 명령을 중단해도 예약은 남으므로, 그만두려면 `--cancel`을 쓰세요. 종료 코드는 완료 0, 다른 곳에서 취소됐거나 서버가 거부하면 1, 잘못된 사용 2, 기한에서 2분이 더 지나도 서버가 돌아오지 않으면 3입니다. Anthias가 실행한 AI는 이 명령을 쓸 수 없습니다. 이 기능이 없던 버전에서 업데이트했다면 처음 한 번은 서버를 직접 재시작하세요.
+The command waits until the server answers again. Interrupting it does not cancel the restart; use `--cancel` for that. Exit codes are 0 when done, 1 if the restart was cancelled elsewhere or refused, 2 for incorrect usage, and 3 if the server is not back two minutes after the deadline. AI tools started by Anthias cannot use this command. If you updated from a version without this feature, restart the server yourself the first time.

@@ -1,44 +1,44 @@
-# 반응 읽기와 정정
+# Reactions to results
 
-[가이드 목차](../guide.md) · [English](reactions.en.md) · 기획과 결정: [자동 배정과 분산](../spec/routing.md)
+[Guide contents](../guide.md) · [한국어](reactions.ko.md) · Design and decisions: [Automatic routing and spreading work](../spec/routing.en.md)
 
-다음 메시지에서 앞 결과에 대한 반응을 읽어 배정에 반영하는 방법과, 잘못 읽은 반응을 고치는 방법입니다.
+How Anthias reads your reaction to an earlier result from your next message, and how to correct one it misread.
 
-## 대화에서 반응 읽기
+## Reading reactions from conversation
 
-평가 버튼을 누르지 않아도 다음 메시지로 앞 결과에 대한 반응을 읽습니다.
+You do not need to press a rating button. Anthias reads your reaction to the earlier result from your next message.
 
-- **어떤 작업에 연결하나요** — 같은 프로젝트의 같은 대화에서 작업이 끝난 뒤 6시간 안에 보낸 요청이나 대화를 반응 후보로 봅니다. 개발·수정 단계를 마친 완료 작업 중 가장 최근 것 하나에만 연결합니다. 앞 결과에서 이어가는 요청은 시간과 관계없이 그 결과에 연결하되, 앞 작업이 개발·수정 단계를 마쳤을 때만 연결합니다. 터미널에서 동기화한 기록과 거절·취소한 작업은 제외합니다. 원격 요청은 [소유자가 같은](../remote.md#원격-작업의-소유자) 원격 작업에만 연결합니다.
-- **누가 판정하나요** — 다음 메시지를 처리하는 AI가 답변하면서 만족·불만·무관 중 하나로 판정합니다. AI를 따로 더 호출하지 않으며, 앞 요청을 80자까지 줄인 한 줄 요약을 지시문에 함께 넣습니다. 판정 표시는 화면에 보이는 답변에서 지웁니다.
-- **판정이 없으면** — 판정이 빠졌거나 형식이 틀리면 메시지에 결함을 지적하는 문구가 있는지만 확인합니다. 만족은 AI가 판정했을 때만 인정합니다. 기능 추가, 모양 변경, "다시 해줘", "이어서"처럼 근거가 부족한 짧은 요청은 감점하지 않습니다. 드문 표현은 놓칠 수 있습니다.
-- **AI 호출이 실패하면** — 로그인, 한도, CLI 오류로 답변을 받지 못한 호출에서는 반응을 기록하지 않습니다. 메시지에 결함을 지적하는 문구가 있어도 앞 작업을 감점하지 않습니다.
+- **Which task it applies to** — A request or chat message sent in the same project and conversation within six hours of a task finishing can count as a reaction. It is linked only to the most recent completed task with a finished development or fix step. A request that continues from an earlier result is linked to that result regardless of time, but only if that task finished a development or fix step. Records synced from a terminal and declined or cancelled tasks are excluded. A remote request is linked only to remote work with the [same owner](remote.md#who-owns-a-remote-task).
+- **Who judges it** — The AI handling your next message judges it as satisfied, dissatisfied or unrelated while answering. This takes no extra AI call. A one-line summary of the earlier request, cut to 80 characters, is included in its instructions. The verdict is removed from the answer you see.
+- **When there is no verdict** — If the verdict is missing or malformed, Anthias only checks whether your message reports a defect. Satisfaction counts only when the AI judged it. Feature additions, style changes and short unclear requests (such as "continue" or "try again") do not count against the earlier task. An unusual phrase can be missed.
+- **When the AI call fails** — No reaction is recorded from a call that returned no answer because of a sign-in, quota or CLI error. Even if your message reports a defect, the earlier task is not marked down.
 
-| 자동으로 읽은 반응 | 배정 학습에 반영하는 값 |
+| Reaction read automatically | Effect on routing |
 |---|---|
-| 불만 | -0.5, 앞 작업을 재작업으로 셈 |
-| 만족 | 최대 +0.5. 다른 근거의 점수에 더하지 않음 |
-| 무관 | 반영하지 않음 |
+| Dissatisfied | -0.5, and the earlier task counts as rework |
+| Satisfied | At most +0.5, never added on top of other evidence |
+| Unrelated | None |
 
-자동으로 읽은 반응은 가장 약한 근거입니다. 마지막 개발·수정 단계의 버튼 평가, 외부 채점(`bridge.mjs grade`), 되돌리기, 반영, 커밋, 프로젝트 테스트 통과가 있으면 그쪽을 따릅니다. 이미 반영했거나 테스트를 통과한 결과는 다음 메시지에서 불만을 말해도 감점하지 않으므로, 결과가 틀렸다면 그 단계에서 **아쉬워요**를 누르거나 외부 채점으로 기록하세요. 검증 실패나 검토의 미충족 지적은 만족 반응으로 지워지지 않습니다. 같은 작업에는 반응을 한 번만 반영하며, 만족과 불만이 모두 있으면 불만을 따릅니다.
+Reactions read automatically are the weakest evidence. A button rating on the last development or fix step, an outside check (`bridge.mjs grade`), undo, apply, commit or passing project tests takes priority. A complaint in your next message does not count against a result you already applied or one that passed its tests, so if that result was wrong, press **Needs work** on that step or record an outside check. Satisfaction does not erase a failed verification or an unmet review item. Each task gets one reaction at most, and if both kinds appear, dissatisfaction wins.
 
-## 반응 판정 확인과 정정
+## Check and correct a reaction
 
-판정이 틀리면 배정도 잘못 학습합니다. 작업 상세에서 판정을 확인하고 바로잡을 수 있습니다.
+A wrong verdict teaches routing the wrong thing. Task details show each verdict and let you correct it.
 
-| 작업 상세 | 표시 |
+| Task details of | What you see |
 |---|---|
-| 반응을 낸 작업(다음에 보낸 요청) | 「직전 작업(요청 요약)에 대한 반응: 불만 · AI 판정」과 **만족**·**불만**·**무관** 버튼 |
-| 반응을 받은 작업(앞 결과) | 「이 결과에 대한 이후 반응: 만족(AI 판정)」. 반응이 여러 개면 학습에 쓰는 판정 하나 |
+| The task that gave the reaction (your next request) | **Reaction to previous task (request summary): Dissatisfied · AI verdict**, with **Satisfied**, **Dissatisfied** and **Unrelated** buttons |
+| The task that received it (the earlier result) | **Later reaction to this result: Satisfied (AI verdict)**. If there are several reactions, only the one routing uses |
 
-정정하려면 반응을 낸 작업의 상세를 열고 맞는 버튼을 누르세요. AI 판정은 지워지고 정정한 값이 저장되며, 다른 버튼을 눌러 다시 바꿀 수 있습니다. 판정이 없거나 앞 작업의 기록이 삭제됐으면 표시하지 않습니다.
+To correct a reaction, open the task that gave it and press the right button. Your choice replaces the AI's verdict, and you can change it again with another button. Nothing is shown if there is no verdict or the earlier task's record was deleted.
 
-| 정정한 값 | 배정 학습에 반영하는 방식 |
+| Corrected to | Effect on routing |
 |---|---|
-| 만족 | 마지막 개발·수정 단계에 **좋았어요**를 누른 것과 같은 강도 |
-| 불만 | 마지막 개발·수정 단계에 **아쉬워요**를 누른 것과 같은 강도 |
-| 무관 | 학습에 쓰지 않음. 그 요청에서 읽은 반응만 빠지고, 다른 요청이 남긴 반응은 그대로 반영 |
+| Satisfied | As strong as pressing **Helpful** on the last development or fix step |
+| Dissatisfied | As strong as pressing **Needs work** on the last development or fix step |
+| Unrelated | Not used. Only the reaction read from that request is dropped; reactions from other requests still count |
 
-- **정정이 이기는 근거** — AI 판정과 결함 문구 판정, 프로젝트 테스트 통과, 검토의 미충족 지적보다 우선합니다. 여러 요청에서 만족과 불만으로 다르게 정정했다면 불만을 따릅니다. 검증에 실패한 결과를 만족으로 정정해도 실패 기록은 남습니다.
-- **정정보다 앞서는 근거** — 외부 채점(`bridge.mjs grade`), 되돌리기, 반영과 커밋의 우선순위는 그대로입니다. 마지막 개발·수정 단계에 직접 누른 평가 버튼도 정정보다 우선합니다. 이미 반영한 결과가 틀렸다면 정정해도 점수가 바뀌지 않으니 **아쉬워요**를 누르거나 외부 채점으로 기록하세요.
-- **정정할 수 없을 때** — 최신 원본에 맞추는 중에는 서버가 정정을 거절합니다. 끝난 뒤 다시 누르세요.
-- **원격 기기** — 직접 맡긴 작업만 정정할 수 있습니다. [기기별 권한](../remote.md#반응-판정-정정)
+- **What a correction outranks** — Verdicts from the AI or the defect wording check, passing project tests and unmet review items. If you corrected several requests and they disagree, dissatisfaction wins. Correcting a result that failed verification to satisfied does not erase the failure.
+- **What outranks a correction** — Outside checks (`bridge.mjs grade`), undo, apply and commit keep their priority. A rating button you pressed on the last development or fix step also comes first. If a result you already applied was wrong, a correction does not change its score, so press **Needs work** or record an outside check.
+- **When you cannot correct** — The server refuses a correction while the task is being matched to the latest source. Try again when that finishes.
+- **Remote devices** — They can correct only tasks they requested themselves. [Permissions by device](remote.md#correct-a-reaction-remotely)

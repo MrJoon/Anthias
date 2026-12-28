@@ -1,19 +1,39 @@
-# 데스크톱 앱
+# Desktop app
 
-[가이드 목차](../guide.md) · [English](desktop-app.en.md) · 기획과 결정: [데스크톱 앱](../spec/desktop-app.md)
+[Guide contents](../guide.md) · [한국어](desktop-app.ko.md) · Design and decisions: [Desktop app](../spec/desktop-app.en.md)
 
-설치 파일로 Anthias를 설치하고 메뉴 막대나 트레이에서 다룹니다. 소스 ZIP으로 설치하려면 [처음 설치하기](../start-ko.md)를 보세요.
+Install Anthias on a Mac or Windows computer and control it from the menu bar or tray. To use it from a phone or another computer, open it [in a browser over HTTPS](remote.md). Developers can also [run it from source](source.md).
 
-## 설치 파일 내려받기
+## Install
 
-[최신 릴리스](https://github.com/MrJoon/Anthias/releases/latest)에서 컴퓨터에 맞는 파일을 받으세요. 데스크톱 앱에는 Node.js와 npm이 들어 있습니다.
+> [!IMPORTANT]
+> **Desktop downloads have not been published yet.** The first public release will be v0.1.0, so the steps below cannot be followed yet. They describe what to do once the files appear on the [Releases page](https://github.com/MrJoon/Anthias/releases). Until then, use [Run from source](source.md).
 
-1. **Mac**은 Apple Silicon용 `arm64` 또는 Intel용 `x64` DMG를 열어 Anthias를 응용 프로그램 폴더로 옮기세요. ZIP을 받았다면 압축을 풀고 앱을 옮기세요. 서명 없는 앱이 차단되면 우클릭 → **열기**를 선택하거나 **시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**를 누르세요.
-2. **Windows**는 `win` EXE로 설치하거나 `portable` EXE를 바로 실행하세요. 서명 없는 앱에 SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 선택하세요.
-3. **설치와 로그인**에서 Git과 AI 도구 한 개 이상을 준비하세요. **설치**로 Codex 또는 Claude Code를 설치하거나 **설치 안내**에서 Gemini CLI(`agy`)와 Grok CLI의 공식 안내를 여세요. **로그인**을 누르면 새 터미널에서 로그인 명령이 실행됩니다. 로그인 후 **다시 확인 → 시작하기**를 누르세요.
+The app includes Node.js and npm. The setup window and menu are in Korean, so the English meaning is shown in parentheses.
 
-창을 닫아도 메뉴 막대나 트레이에 남습니다. **종료**를 누르면 앱이 시작한 서버와 터널이 꺼집니다. 앱이 관리하는 서버만 재시작하면 외부 주소가 유지됩니다. 앱이나 PC를 다시 시작하면 새 주소가 발급됩니다. 고정 주소에는 Cloudflare 계정이 필요합니다.
+1. **Mac** — Open the `arm64` DMG for Apple Silicon or `x64` for Intel. Drag Anthias into Applications. If you downloaded a ZIP, extract it first. If macOS blocks the unsigned app, right-click it and choose **Open**, or select **System Settings → Privacy & Security → Open Anyway**.
+2. **Windows x64** — Extract the full ZIP, then run **Anthias.exe** from the extracted folder. Keep the executable beside its DLLs and resources.
+3. **설치와 로그인** (Setup and sign-in) — Set up Git and at least one AI tool. **설치** (Install) installs Codex or Claude Code under `~/.anthias/tools`. **설치 안내** (Installation guide) opens the official instructions for Gemini CLI (`agy`) and Grok CLI. **로그인** (Sign in) runs the sign-in command in a new terminal. Finish signing in, then select **다시 확인** (Check again) and **시작하기** (Start). **연결 검사** (Test connection) can use tokens.
 
-메뉴에서 **창 열기**, **설치와 로그인 다시 점검**, **외부 접속 켜기/끄기**, **주소 복사**, **서버 재시작**, **로그인 시 자동 실행**을 선택할 수 있습니다. 4317에서 Anthias가 실행 중이면 그 서버에 연결합니다. 새 서버는 Anthias-Practice에서 시작합니다. Codex와 Claude Code는 `~/.anthias/tools`에 설치됩니다. 연결 검사는 토큰을 사용할 수 있습니다.
+If an Anthias server is already running on port 4317, the app connects to it. Otherwise it starts one in Anthias-Practice. Continue with [Get your first reply](start.md#get-your-first-reply).
 
-앱을 열 때와 6시간마다 업데이트를 확인합니다. 메뉴에서 **업데이트 확인**을 끌 수 있습니다. Windows 설치형은 새 버전을 내려받아 종료할 때 설치합니다. Mac과 휴대용 버전은 다운로드 링크를 보여 줍니다.
+## Menu and quitting
+
+| Menu item | What it does |
+|---|---|
+| **창 열기** | Open the window |
+| **설치와 로그인 다시 점검** | Repeat setup and sign-in checks |
+| **외부 접속 켜기** · **외부 접속 끄기** | Turn remote access on or off |
+| **주소 복사** | Copy the HTTPS address |
+| **서버 재시작** | Restart the server once running tasks finish |
+| **로그인 시 자동 실행** | Start the app when you sign in to the computer |
+| **업데이트 확인** | Turn update checks on or off |
+| **종료** | Quit, and stop the server and tunnel the app started |
+
+Closing the window leaves Anthias in the menu bar or tray. Restarting only the server the app manages keeps the remote address. Restarting the app or computer gives you a new one. A fixed address requires a Cloudflare account.
+
+## Updates
+
+The app checks GitHub for a published stable release at launch and every six hours. Use **업데이트 확인** (Check for updates) in the tray to turn it off. When a newer download is available for your computer, choose **Download**. On Windows, quit the app, extract the new ZIP into a separate folder, and run the new Anthias.exe. On Mac, copy the app from the new DMG to Applications.
+
+Once the files are public, use the release’s `SHA256SUMS` to verify your download. Windows release checks cover ZIP extraction, app launch and authentication responses.

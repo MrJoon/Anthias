@@ -1,56 +1,72 @@
 <div align="center">
   <img src="public/icon.svg" width="72" alt="">
   <h1>Anthias</h1>
-  <p><strong>여러 AI 코딩 도구에 일을 나눠 맡기고,<br>결과를 확인한 뒤 내 코드에 반영하는 오픈소스 작업실</strong></p>
-  <p>Codex · Claude Code · Gemini · Grok을 내 컴퓨터의 한 화면에서 씁니다.</p>
+  <p><strong>An open-source workspace that splits coding work across AI tools<br>and lets you check the result before it touches your code</strong></p>
+  <p>Use Codex, Claude Code, Gemini and Grok from one screen on your own computer.</p>
   <p>
     <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-4C8BF5">
     <img alt="Runtime: Node.js 24+" src="https://img.shields.io/badge/Node.js-24%2B-36864A?logo=nodedotjs&amp;logoColor=white">
     <img alt="CLI: Codex, Claude Code, Gemini, Grok" src="https://img.shields.io/badge/CLI-Codex%20%C2%B7%20Claude%20Code%20%C2%B7%20Gemini%20%C2%B7%20Grok-6655CD">
   </p>
-  <p><strong>한국어</strong> · <a href="README.en.md">English</a></p>
+  <p><strong>English</strong> · <a href="README.ko.md">한국어</a></p>
 </div>
 
-![대화 화면. 왼쪽에 실행 중·대기·반영 대기인 대화들이, 가운데에 결과와 이어서 작업하는 입력창이 보입니다.](docs/chat.png)
+![Chat screen. Conversations that are running, queued or ready to apply are on the left, with a result and a message box to continue from it](docs/chat-en.png)
 
-## 왜 Anthias인가요
+## Why Anthias
 
-AI 코딩 도구를 두 개 이상 쓰면 터미널을 오가며 같은 설명을 반복하게 됩니다. 한 도구의 한도가 끝나면 작업이 끊기고, AI가 "완료했습니다"라고 해도 맞는지 직접 확인해야 합니다.
+With two or more AI coding tools, you end up moving between terminals and explaining the same task again. Work stops when one tool runs out of quota. And when an AI says it is done, you still have to find out whether that is true.
 
-Anthias는 이미 로그인한 도구들을 하나로 묶습니다.
+Anthias connects the tools you are already signed in to.
 
-1. **요청** — 대화창에 할 일을 적습니다. PC와 휴대폰 어디서든 됩니다.
-2. **배정** — 작업 유형, 지난 결과, 남은 한도를 보고 AI를 고릅니다.
-3. **작업** — 원본이 아닌 복사본에서 고칩니다. 한도가 끝나면 다른 AI가 이어받습니다.
-4. **확인** — 검사와 테스트를 돌리고, 필요하면 다른 AI가 검토합니다.
-5. **반영** — 변경을 보고 직접 반영합니다. 커밋과 푸시도 직접 결정합니다.
+1. **Ask** — Describe the task in a chat, from your computer or phone.
+2. **Assign** — Anthias picks an AI from the type of work, past results and remaining quota.
+3. **Work** — The AI edits a copy, not your files. If its quota runs out, another AI continues.
+4. **Check** — Checks and tests run, and another AI can review the change.
+5. **Apply** — You read the change and apply it. Committing and pushing stay your decision.
 
-별도의 Anthias 계정이나 서버는 없습니다. 각 도구의 로그인과 구독을 그대로 쓰고, 기록은 내 컴퓨터에 남습니다. 요청과 코드는 선택한 AI 제공자에게 전송됩니다.
+There is no Anthias account or hosted service. It uses each tool's own sign-in and subscription and keeps records on your computer. Requests and code go to the AI provider you use.
 
-## 주요 기능
+## Features
 
-- **자동 배정** — 기록과 남은 한도를 보고 AI를 고르고, 쉬는 AI를 먼저 씁니다. 한도가 끝나면 다른 AI로 넘깁니다.
-- **교차 검토** — 한 AI가 만들고 다른 AI가 요구사항별로 판정합니다. 지적은 자동으로 고치고 다시 확인합니다.
-- **병렬 작업** — 큰 작업을 나눠 여러 AI가 동시에 진행하고, 나눈 갈래마다 다른 AI가 검토합니다. 여러 대화도 동시에 돌립니다.
-- **토의(Talk)** — 여러 AI가 한 주제로 의견을 나누고 합의를 정리합니다. 첫 의견이 같으면 바로 끝내고, 갈리면 최대 5라운드에 연장까지 갑니다.
-- **한도 관리** — 도구별 남은 한도와 초기화 시각을 보고, 정해 둔 만큼은 남겨 둡니다. 소진되면 리셋 뒤로 예약할 수 있습니다.
-- **휴대폰과 알림** — 휴대폰에서 요청·승인·확인하고, Slack 등 웹훅으로 완료와 한도 알림을 받습니다.
-- **파일 첨부** — 이미지, PDF, Office·한글 문서를 어떤 AI에게나 넘깁니다.
-- **터미널 연동** — 다른 AI 코딩 도구에서도 `node bridge.mjs`로 같은 작업과 기록을 씁니다.
+- **Automatic assignment** — Picks an AI from its record and remaining quota, prefers idle ones, and hands work over when quota runs out.
+- **Cross-review** — One AI builds, another checks each requirement. Findings are fixed and checked again automatically.
+- **Parallel work** — Large tasks are split across AIs, and each part is reviewed by a different AI. Several conversations can run at once.
+- **Talk** — Several AIs discuss a topic and summarize where they agree. It ends right away if first opinions match, and runs up to five rounds, plus an extension, if they don't.
+- **Quota management** — See each tool's remaining quota and reset time, keep a reserve, and schedule work for after a reset.
+- **Phone and notifications** — Ask, approve and check from your phone, and get completion and quota alerts in Slack or other webhooks.
+- **Attachments** — Send images, PDFs, Office and HWPX documents to any AI.
+- **Terminal** — Other AI coding tools can use the same tasks and history through `node bridge.mjs`.
 
-![실행 상세 화면. 요청, Gemini의 답변, Claude의 검토 판정과 검증 결과가 차례로 보입니다.](docs/detail.png)
+![Task details. The request, Gemini's answer, Claude's review verdicts and the check results in order](docs/detail-en.png)
 
-## 시작하기
+<a id="시작하기"></a>
 
-### 설치 파일
+## Get started
 
-[최신 릴리스](https://github.com/MrJoon/Anthias/releases/latest)에서 Mac은 DMG, Windows는 EXE를 받으세요. Node.js가 들어 있어 따로 설치할 것이 없고, 첫 화면에서 Git과 AI 도구의 설치·로그인을 확인해 줍니다.
+There are two ways to use Anthias day to day, and they work together.
 
-서명하지 않은 앱이라 처음 열 때 경고가 뜹니다. Mac은 우클릭 → **열기**, Windows는 **추가 정보 → 실행**을 누르세요. [데스크톱 앱 안내](docs/guide/desktop-app.md)
+| | Where | How |
+| --- | --- | --- |
+| **Desktop app** | The Mac or Windows computer that runs the AI tools | Open the Mac DMG or extract the Windows ZIP and run Anthias.exe. The app includes Node.js and helps you install and sign in to the tools. [Desktop app](docs/guide/desktop-app.md) |
+| **Browser over HTTPS** | Your phone or another computer | Turn on remote access on the first computer, open its HTTPS address and sign in with an access key. [Remote access](docs/guide/remote.md) |
 
-### 소스에서 실행
+> [!NOTE]
+> **The desktop downloads are pending.** The first release is planned as v0.1.0, with a Mac DMG and a Windows x64 ZIP on the [Releases page](https://github.com/MrJoon/Anthias/releases). Until then, [run Anthias from source](docs/guide/source.md); the browser path works the same way.
 
-[Node.js 24 이상](https://nodejs.org/en/download), [Git](https://git-scm.com/downloads), 로그인한 AI 코딩 도구가 하나 이상 필요합니다.
+[Getting started](docs/guide/start.md) covers both paths up to your first reply.
+
+### A first request
+
+Add a Git repository under **Projects → Add existing folder**, then try:
+
+> Find how to run and test this project, then add a "Quick start" section to README.md. Do not change other files.
+
+Read the change under **Compare changes** below the answer and choose **Apply** to write it to your files.
+
+### For developers and automation
+
+Run the server from source, or hand work to it from scripts and other AI coding tools. You need [Node.js 24 or newer](https://nodejs.org/en/download), [Git](https://git-scm.com/downloads) and at least one AI coding tool you are signed in to.
 
 ```sh
 git clone https://github.com/MrJoon/Anthias.git
@@ -59,45 +75,39 @@ npm ci --omit=dev
 npm start
 ```
 
-다른 터미널에서 `node bridge.mjs open`으로 브라우저를 연결하세요. 터미널이 낯설다면 ZIP으로 받아 `Start-Mac.command`나 `Start-Windows.cmd`를 두 번 눌러도 됩니다. [처음 설치하기](docs/start-ko.md)
+In a second terminal, run `node bridge.mjs open` to connect your browser. [Run from source](docs/guide/source.md) · [Use it from a terminal](docs/guide/terminal.md)
 
-### 첫 요청
+## Before you rely on it
 
-**프로젝트 → 기존 폴더 등록**에서 Git 저장소를 추가하고 이렇게 적어 보세요.
+- **Only committed code is included.** Each work copy starts from your latest commit.
+- **A copy is not a sandbox.** AI tools run with your account's permissions. Use repositories you trust.
+- **Passing checks does not prove the change is right.** Default checks cover syntax and patch format. Project tests are optional.
+- **Never expose port 4317.** Remote access uses the authenticated port 4318. See [Security](SECURITY.md).
+- Features checked only by mock tests are listed in [Not confirmed yet](docs/verification.en.md).
+- **Parts of the interface are still in Korean.** This includes the desktop app's setup window and menu, terminal messages and some messages in the English interface.
 
-> 이 프로젝트의 실행 방법과 테스트 명령을 확인해서 README.md에 '빠른 시작' 섹션을 추가해 줘. 다른 파일은 수정하지 마.
+## FAQ
 
-답변 아래 **변경 비교**에서 내용을 보고 **반영**을 누르면 원본에 적용됩니다.
+**Can I use just one AI tool?**<br>
+Yes. Only cross-review, Talk and fallback need two or more.
 
-## 알아둘 점
+**Does it cost anything?**<br>
+Anthias is free. Your AI tools' limits and prices still apply, and cross-review and Talk use more quota.
 
-- **커밋한 코드만 전달됩니다.** 작업 복사본은 마지막 커밋에서 만들어집니다.
-- **복사본은 보안 격리가 아닙니다.** AI 도구는 내 계정 권한으로 실행됩니다. 신뢰하는 저장소에만 쓰세요.
-- **검사 통과가 정답을 보장하지는 않습니다.** 기본 검사는 구문과 패치 형식이고, 프로젝트 테스트는 켜야 돕니다.
-- **포트 4317은 공개하지 마세요.** 외부 접속은 인증 전용 포트 4318을 씁니다. [보안 안내](SECURITY.md)
-- 모의 테스트로만 확인한 기능은 [아직 확인하지 못한 것](docs/verification.md)에 모아 두었습니다.
+**A tool I connected does not appear.**<br>
+Check that you are signed in to it on the computer running the server, then select **Refresh** in Settings. `npm run doctor` also checks your setup.
 
-## 자주 묻는 질문
+## Documentation
 
-**AI 도구가 하나뿐이어도 되나요?**<br>
-됩니다. 교차 검토, 토의, 대체 실행에만 두 개 이상이 필요합니다.
-
-**추가 요금이 있나요?**<br>
-Anthias는 무료입니다. 쓰는 AI 도구의 한도와 요금은 그대로이고, 교차 검토와 토의는 한도를 더 씁니다.
-
-**연결한 도구가 안 보여요.**<br>
-서버를 실행한 컴퓨터에서 그 도구에 로그인했는지 확인하고 설정에서 **다시 확인**을 누르세요. `npm run doctor`로도 점검할 수 있습니다.
-
-## 문서
-
-| 문서 | 내용 |
+| Document | Contents |
 | --- | --- |
-| [사용 가이드](docs/guide.md) | 배정, 검토와 반영, 토의, 한도, 터미널 연동 |
-| [외부 접속과 웹훅](docs/remote.md) | 휴대폰 연결, 알림, 패스키 |
-| [기능별 기획 위키](docs/spec/README.md) | 기능마다 정한 기준과 이유 |
-| [기여하기](CONTRIBUTING.md) · [AI 도구 추가](providers/README.md) | 개발 환경, 테스트, 릴리스 |
-| [변경 내역](CHANGELOG.md) · [보안](SECURITY.md) | 최근 변경과 취약점 신고 |
+| [Guide](docs/guide.md) | Assignment, review and apply, Talk, quota, projects |
+| [Remote access and webhooks](docs/guide/remote.md) | Phone access, alerts, passkeys |
+| [Run from source](docs/guide/source.md) · [Terminal](docs/guide/terminal.md) | For developers and automation |
+| [Feature specs](docs/spec/README.en.md) | The agreed decisions and reasons for each feature |
+| [Contributing](CONTRIBUTING.md) · [Add an AI tool](providers/README.md) | Development setup, tests and releases |
+| [Changelog](CHANGELOG.md) · [Security](SECURITY.md) | Recent changes and reporting vulnerabilities |
 
-## 라이선스
+## License
 
 [Apache-2.0](LICENSE)

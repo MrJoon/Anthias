@@ -1,194 +1,194 @@
-# 토의(Talk)
+# Talk
 
-[가이드 목차](../guide.md) · [English](talk.en.md) · 기획과 결정: [토의(Talk)](../spec/talk.md), [다중 논의(Discuss)](../spec/discuss.md)
+[Guide contents](../guide.md) · [한국어](talk.ko.md) · Design and decisions: [Talk](../spec/talk.en.md), [Multi-LLM Discuss](../spec/discuss.en.md)
 
-개발이 아닌 대화 주제에 여러 AI가 자유 토의를 하거나, 직전 답변을 다른 AI에게 따져 묻게 하는 실행 방식입니다. 대화 화면에서 **토의**를 켜고 평소처럼 글을 보내거나 `/토의`·`/검토` 명령으로 시작할 수 있고, 터미널의 `ask --mode Talk`나 `POST /jobs`로도 시작할 수 있습니다. 기존 **다중 논의**와 **대화** 동작은 그대로 유지됩니다.
+Talk is a mode for holding an open discussion between several AIs on a conversation topic rather than on development work, or for having another AI challenge a recent answer. Start one from the conversation screen by switching on **Talk** next to the message box and sending a message as usual, or with the `/토의` and `/검토` commands, or from a terminal with `ask --mode Talk` or `POST /jobs`. Existing **Multi-LLM Discuss** and **Chat** behavior stays unchanged.
 
-| | 다중 논의 | 토의(Talk) |
-| --- | --- | --- |
-| 용도 | 코드에 근거한 개발 논의 | 대화 주제에 대한 자유 토의, 직전 답변 검토 |
-| 진행 | 의견, 반박·보완, 합의 | 자유 토의는 1라운드에서 의견이 모이면 바로 합의 정리로 끝나고, 필요할 때만 2라운드부터 토론합니다. 적대적 검토는 비판 1회와 수정 답변 1회로 끝납니다. |
-| 실행 위치 | 프로젝트 복사본. 파일을 읽고 검색 | 프로젝트와 분리된 임시 폴더. 끝나거나 멈추면 삭제 |
-| 요청과 함께 전달하는 것 | 세션 기억, 프로젝트 작업 규칙, 공통 기억, 저장소 정보 | 세션 기억과 [첨부 자료](#토의에-자료-첨부하기). 적대적 검토는 원래 질문과 답변도 전달 |
-| 대화 화면 표시 | 작업 카드 | 단체 채팅(AI별 말풍선, 라운드 구분선, 동의/이견 배지, 합의 정리) |
-| 배정 학습 | 서로 매긴 점수를 작은 비중으로 반영 | 반영하지 않음 |
+| | Multi-LLM Discuss | Talk |
+|---|---|---|
+| Purpose | Development discussion backed by code | Open discussion on a conversation topic, or adversarial review of a recent answer |
+| Rounds | Opinions, rebuttals, consensus | An open discussion ends with a consensus summary after round 1 if the AIs agree. Further rounds run only as needed. An adversarial review takes one critique and one revised answer. |
+| Where it runs | A copy of the project, which the AIs read and search | A temporary folder away from the project, removed when the Talk ends or stops |
+| Sent with your request | Session memory, project rules, shared project memory and repository information | Session memory and [attached material](#attaching-material-to-a-talk). An adversarial review also gets the original question and answer |
+| Conversation view | Task card | Group chat (per-AI speech bubbles, round dividers, Agrees/Disagrees badges, consensus summary) |
+| Routing records | Ratings between participants have a small effect | None |
 
-토의 방식은 두 가지입니다.
+There are two styles.
 
-- **자유 토의(`opinions`, 기본)** — AI들이 독립적으로 낸 첫 의견을 정리 담당 AI가 비교합니다. 결론이 실질적으로 같으면 그 자리에서 정리하고, 판단이 어렵거나 중요한 이견이 있으면 서로의 발언을 읽고 토론합니다. 참여 인원은 절약에서 최대 2개, 표준·꼼꼼에서 최대 4개입니다.
-- **적대적 검토(`critique`)** — 한 AI가 이 대화의 직전 답변에서 허점, 반례, 빠진 고려를 지적하고, 원래 답한 AI가 이를 반영해 답변을 고칩니다.
+- **Open discussion (`opinions`, the default)** — One AI compares the independent first opinions. If the conclusions are essentially the same, it summarizes them immediately. If there is a material disagreement or the answer is unclear, the AIs take turns responding to each other. As in Discuss, up to two AIs join in Lean and up to four in Standard and Thorough.
+- **Adversarial review (`critique`)** — One AI points out gaps, counterexamples and missing considerations in a recent answer in this conversation, and the author answers again with those points in mind.
 
-## 대화에서 토의 켜고 끄기
+## Turning Talk on and off in a conversation
 
-입력창 옆 **토의** 버튼을 누르면 켜지고 다시 누르면 꺼집니다. 켜져 있는 동안 이 대화에서 보내는 글과 첨부는 별도 창 없이 바로 자유 토의의 주제와 자료가 됩니다. 끄면 다음 글부터 일반 대화나 작업으로 돌아가며, 완료된 토의의 합의는 [세션 기억](#공통-규칙과-세션-기억)으로 이어집니다.
+The **Talk** button next to the message box switches Talk on, and pressing it again switches it off. While it is on, the text and files you send in this conversation go straight into an open discussion as its topic and material, with no dialog. Switch it off and your next message is a normal chat or task again. The consensus of a finished Talk carries over through [session memory](#rules-and-session-memory).
 
-- **수준** — **수준 · 자동** 선택에서 자동 / 가볍게 / 균형 / 깊게를 고릅니다. 기본은 자동입니다. PC에서는 버튼 옆에, 휴대폰에서는 참여 AI 줄 앞에 있으며 토의가 진행되는 동안에는 숨깁니다.
-- **휴대폰 입력창** — ＋, **토의**, 입력창이 한 줄에 있습니다. 입력창이 비어 있으면 모델 이름이, 글을 쓰거나 토의를 켜면 **⋯** 버튼이 보이며 둘 다 옵션을 엽니다. 폭이 아주 좁은 화면에서는 항상 **⋯**로 표시합니다.
-- **기억하는 범위** — 켜짐과 수준은 프로젝트와 대화별로 그 브라우저에 저장합니다. 다른 대화나 다른 기기에는 적용하지 않습니다.
-- **참여 AI 한 줄** — 켤 때와 보내기 직전에 AI를 호출하지 않고 확인(`POST /talk/preview`)해, 입력창 위에 참여 AI와 이번에 빠지는 AI, 그 이유를 한 줄로 보여 줍니다.
-- **보내지 못할 때** — 참여할 AI가 2개 미만이거나 확인하지 못하면 보내지 않고 이유를 알립니다. 서버가 거절해도 이유를 보여 주며, 입력한 글과 첨부는 그대로 남습니다. 대기열에 들어가거나 승인을 기다리는 요청은 시작할 때 참여 AI를 다시 확인하므로 2개 미만이어도 보낼 수 있습니다.
-- **`/토의 <주제>`** — 토의를 켜고 바로 보내는 것과 같습니다. 보낸 뒤에도 켜진 상태로 남습니다. 주제 없이 `/토의`만 보내면 아무것도 보내지 않고 주제를 함께 적어 달라고 안내합니다.
-- **`/검토 [집중해서 볼 점]`** — 적대적 검토는 토글이 아니라 시작 전 창에서 시작합니다. 수준을 고르고 검토 대상(대화 답변·토의 합의·작업 답변), **비판**과 **수정 답변** 담당, 빠지는 AI를 확인한 뒤 시작합니다. 집중해서 볼 점을 비우면 기본 검토 요청을 사용합니다. 검토할 대상이 없으면 대기열에서도 시작할 수 없습니다.
+- **Level** — Pick **Auto** (default), **Light**, **Balanced** or **Deep** in the **Level · Auto** picker. It is next to the button on a PC and at the start of the participants line on a phone, and is hidden while a Talk runs.
+- **Message box on a phone** — **＋**, **Talk** and the message box share one line. The model name shows while the box is empty; once you type or switch Talk on, a **⋯** button takes its place. Both open the options. Very narrow screens always show **⋯**.
+- **What is remembered** — On/off and level are saved in that browser for each project and conversation. Other conversations and other devices are not affected.
+- **Participants line** — When you switch Talk on, and again right before sending, Anthias checks who can take part without calling any AI (`POST /talk/preview`). One line above the message box shows the participants, the AIs left out this time and why.
+- **When a message is not sent** — If fewer than two AIs can take part, or this could not be checked, nothing is sent and you see why. If the server refuses the Talk, its reason is shown too. Your text and files stay in the box. A request that goes to the queue or waits for approval can be sent with fewer than two, because participants are checked again when it starts.
+- **`/토의 <topic>`** — The same as switching Talk on and sending the topic. Talk stays on afterwards. Sending `/토의` without a topic sends nothing and reminds you to add one.
+- **`/검토 [focus]`** — An adversarial review starts from a pre-start dialog, not from the toggle. Pick a level and check the answer to review (**Chat answer**, **Talk consensus** or **Task answer**), who writes the **Critique** and the **Revised answer**, and which AIs are left out. Leaving the focus blank uses a default review prompt. Without an answer to review it cannot start, even in the queue.
 
-## 토의에 자료 첨부하기
+## Attaching material to a Talk
 
-입력창에 [첨부한 파일](projects.md#대화에-파일과-사진-첨부)을 토의에 함께 보냅니다. 긴 글을 붙여 넣으면 파일로 첨부되므로, 다른 곳의 내용을 붙여 넣고 주제만 짧게 적어도 됩니다. 적대적 검토도 같습니다.
+[Files attached](projects.md#attach-files-and-photos-to-a-message) in the message box go to the Talk. Long pasted text becomes a file, so you can paste content from elsewhere and type only a short topic. Adversarial reviews work the same way.
 
-- **텍스트** — UTF-8 텍스트 파일의 내용을 줄이지 않고 매 라운드에 모든 참여 AI에게 전달하고, 합의 확인과 합의 정리 때도 담당 AI에게 전달합니다. 한 번에 10개, 합계 **120,000자**까지입니다. 넘으면 잘라 보내지 않고 이유와 함께 거절합니다.
-- **그 밖의 파일** — 이미지, PDF, Word·Excel·PowerPoint, 한글 문서 등 텍스트가 아닌 첨부는 참여 AI마다 자기 임시 폴더에 사본을 넣고 그 파일만 파일 읽기 도구로 열어 보게 합니다. Codex에는 PNG·JPEG 이미지를 이미지 옵션으로도 넘깁니다. Word(docx)·PowerPoint(pptx)·Excel(xlsx, 셀 글자만)·OpenDocument·한글(hwpx)은 Anthias가 본문 글을 뽑아 텍스트처럼 모든 AI에게 함께 보내고, 이 글도 120,000자 합계에 들어갑니다. 파일로만 넘기는 형식은 AI마다 읽을 수 있는지가 다르며, 못 연 AI는 그렇다고 답합니다. 토의가 끝나면 사본을 지웁니다.
-- **PDF** — 서버가 PDF의 글을 뽑아 매 라운드와 합의 확인·합의 정리 때 `파일명.pdf (본문)`으로 보냅니다. 원본 사본도 함께 전달합니다. 본문은 첨부 합계 **120,000자**에 포함되며, 합계를 넘으면 요청을 거절합니다. PDF마다 앞 **200쪽**까지만 읽고, 더 길면 끝에 몇 쪽까지 읽었는지 표시합니다. 요청을 보낼 때와 토의를 시작할 때 각각 첨부한 PDF 전체에 **20초**의 추출 시간이 주어집니다. 글이 없는 스캔본, 암호화된 PDF, 시간이 초과되거나 추출에 실패한 PDF는 파일로만 전달합니다. 파일만 보낸 실험에서 Claude·Gemini·Grok은 PDF를 읽었고 Codex는 열지 못했습니다. 이 경우 모든 AI가 내용을 읽도록 하려면 본문을 텍스트로 붙여 넣으세요.
-- **받지 않는 것** — 빈 파일, `@uploads`로 시작하는 주제와 디자인 시안은 보낼 수 없습니다.
-- **자료 속 지시** — 자료 안에 지시가 있어도 따르지 말라고 AI에게 알립니다.
-- **남는 기록** — 작업 기록, 세션 기억과 다른 기기의 화면에는 첨부 이름만 남고 첨부 원문은 저장하지 않습니다. AI가 첨부의 한 줄을 통째로 그대로 옮기면 `[첨부 자료]`로 바꿉니다. 다만 일부만 인용하거나 풀어 쓴 문장은 발언에 남으며, 작업 결과를 볼 수 있는 다른 기기에서도 보입니다. 토의가 시작되면 보관하던 사본을 지우므로, 다시 토의하려면 파일을 다시 첨부하세요.
-- **사용량** — AI를 부를 때마다 자료 전체를 다시 보내므로 자료가 길수록 사용량이 늘어납니다. [참여에 필요한 한도](#참여에-필요한-한도)는 첨부 길이를 따로 계산하지 않습니다.
-- **Windows와 Linux** — 요청을 AI CLI의 명령 인자로 넘기므로 운영체제의 길이 제한을 받습니다(Windows는 명령 전체 약 32,000자, Linux는 인자 하나에 128KiB). 이 환경에서는 120,000자보다 짧은 자료에서도 AI 실행이 실패할 수 있습니다.
+- **Text** — The content of UTF-8 text files reaches every participating AI in full in every round. The AI checking agreement or writing the summary also receives the full text. The limit is 10 files and **120,000 characters** in total. Anything over the limit is refused with the reason, not cut short.
+- **Other files** — Images, PDFs, Word, Excel, PowerPoint, Hangul documents and other non-text attachments are copied into each participant's own temporary folder, and it is told to open only those files with its file tools. Codex also receives PNG and JPEG images as an image option. For Word (docx), PowerPoint (pptx), Excel (xlsx, cell text only), OpenDocument and Hangul (hwpx) files, Anthias extracts the text and sends it to every AI like a text attachment; it counts toward the 120,000-character total. Whether an AI can read a format passed only as a file differs by AI, and one that cannot open a file says so. The copies are deleted when the Talk ends.
+- **PDF** — The server extracts the text and includes it in every round, the agreement check and the consensus summary, along with a copy of the PDF. The text counts toward the **120,000-character** attachment limit. Anthias refuses requests over that limit. It reads the first **200 pages** of each PDF and adds a note at the end if more pages remain. All attached PDFs share a **20-second** extraction budget when you send the request and another when the Talk starts. Participants receive only the file for scans without text, encrypted PDFs and PDFs that time out or fail to extract. In a file-only test, Claude, Gemini and Grok could read the PDF and Codex could not. In that case, paste the text so all participants can read it.
+- **Not accepted** — Empty files, topics starting with `@uploads` and designs cannot be sent.
+- **Instructions inside the material** — The AIs are told not to follow them.
+- **What is kept** — Task records, session memory and the screens of other devices show only file names, and the original content is not saved. If an AI repeats a whole line of an attachment word for word, it is replaced with `[첨부 자료]` (attached material). Partial quotes and what an AI says in its own words stay in its statement, and other devices that can see task results see them too. The stored copies are deleted once the Talk starts, so attach the files again for another Talk.
+- **Usage** — Every AI call sends all of the material again, so longer material uses more of your quota. The [quota needed to take part](#quota-needed-to-take-part) does not account for the length of attachments.
+- **Windows and Linux** — Requests are passed to the AI CLIs as a command argument, so the operating system's length limit applies (about 32,000 characters for the whole command on Windows, 128 KiB per argument on Linux). There, an AI call can fail with material well under 120,000 characters.
 
-## 대화 화면 표시
+## Group-chat conversation view
 
-대화 화면에서는 토의를 작업 카드가 아니라 단체 채팅처럼 표시합니다.
+Talks appear in the conversation timeline as a group chat rather than a task card.
 
-- **AI별 말풍선** — AI 이름 옆에 실제 실행한 모델과 추론 강도를 작게 표시합니다.
-- **라운드 구분선** — `1라운드 · 독립 의견`, `2라운드`처럼 라운드가 바뀔 때마다 구분선을 넣습니다.
-- **`[동의]`/`[이견]` 배지** — 2라운드부터 각 발언 끝의 `[동의]`·`[이견]` 태그는 본문에서 숨기고 말풍선 제목에 **동의**·**이견** 배지로 표시합니다.
-- **이탈 안내와 합의 정리** — 도중 한도 도달이나 실패로 빠진 AI는 그 자리에 사유를 알리고, 마지막 **합의 정리**는 별도 카드로 구분해 표시합니다. 진행 중에는 완료된 발언부터 차례로 나타납니다.
+- **Per-AI speech bubbles** — Each bubble shows the AI's name and its actual model and effort in small text.
+- **Round dividers** — Lines mark each round (`Round 1 · Independent opinions`, `Round 2`, …).
+- **Agrees / Disagrees badges** — From round 2 on, the `[동의]` or `[이견]` tag at the end of a statement is hidden from the body and shown as an **Agrees** or **Disagrees** badge.
+- **Dropouts and consensus summary** — An AI that drops out mid-Talk is noted inline with the reason, and the closing **Consensus summary** appears in its own card at the end. While running, statements appear as each turn finishes.
 
-## 라운드 진행, 조기 종료와 합의 정리
+## Multi-round flow, early stop and consensus summary
 
-자유 토의(`opinions`)는 다음 순서로 진행합니다.
+An open discussion (`opinions`) can finish after the first round.
 
-1. **1라운드(병렬·독립 의견)** — 참여 AI가 다른 AI의 발언을 보지 못한 채 동시에 독립 의견을 냅니다. 앞 발언에 끌려가지 않도록 하기 위해서입니다.
-2. **합의 확인** — 사용자가 1라운드 중에 의견을 보태지 않았다면 정리 담당 AI가 첫 의견들을 한 번 비교합니다. 기본 채팅 AI가 참여 중이면 그 AI가, 아니면 남은 참여자 중 첫 번째 AI가 맡습니다.
-   - **결론이 같으면** 첫 줄에 `[합의됨]`을 쓰고 그 아래에 합의 정리 본문을 씁니다. 이 답변이 바로 **합의 정리**가 됩니다. 2라운드나 별도 정리 호출 없이 **완료**로 끝납니다.
-   - **판단이 어렵거나 중요한 이견이 있으면** 담당 AI는 `[논의 필요]`와 함께 무엇이 갈리는지 짧게 답합니다. 대화 화면과 작업 상세에 **합의 확인** 단계가 남고 2라운드가 시작됩니다. 갈린 점에 대한 설명이 없으면 대화 화면에 “의견이 갈려 토의를 이어 갑니다.”라고 표시합니다. 응답에 `[합의됨]` 표시가 없거나 `## 합의`가 비었거나 “없음”인 경우에도 2라운드로 넘어갑니다. 합의 확인은 별도 라운드가 아니며, 세션 기억과 알림에서 어느 AI의 의견으로도 세지 않습니다.
-   - **확인 중 사용자가 의견을 보태면** 합의 판정을 무시하고 2라운드에서 새 의견을 반영합니다.
-   - **확인 호출이 한도에 걸리면** 해당 AI가 빠지고, 남은 AI가 2개 이상이면 토론을 이어 갑니다. 2개 미만이면 정리 없이 **검토 필요**로 끝납니다. 한도가 아닌 이유로 실패하면 아무도 빠지지 않고 2라운드로 넘어갑니다.
-3. **2라운드 이후(순차 반박·보완)** — 참여 AI가 차례로 발언합니다. 직전까지의 모든 발언(길이가 길면 중간을 생략해 전체 길이를 제한)을 읽고 반박·보완·입장 수정을 하며, 마지막 줄에 `[동의]` 또는 `[이견]`을 붙입니다. 결론을 바꿀 만한 반론이 있을 때만 `[이견]`을 씁니다. 지금까지 모인 결론을 받아들이면 표현이나 세부 사항이 다르거나 보완할 점이 있어도 `[동의]`입니다. 태그가 없거나 둘이 섞여 있으면 동의로 보지 않습니다.
-4. **조기 종료와 작업 강도별 최대 라운드** — 2라운드부터는 한 라운드에서 발언한 모든 참여자가 `[동의]`면(사용자가 [의견을 보탠](#토의-중-의견-보태기와-중단) 라운드는 제외) 남은 라운드를 건너뛰고 즉시 마무리합니다. 그렇지 않으면 [작업 강도](work-depth.md#작업-강도)에 따른 최대 라운드까지 진행합니다. **절약 3라운드**, **표준 5라운드**, **꼼꼼 5라운드**(사용자 정의 5라운드)이며, 다중 논의의 참여 인원 상한과는 별도 기준입니다.
-5. **합의 정리** — 1라운드에서 끝나든 토론을 거치든 정리는 `## 합의`, `## 남은 이견`, `## 각자 최종 입장` 세 섹션으로 구성됩니다. 2라운드로 넘어간 경우에만 토론이 끝난 뒤 정리 담당 AI를 한 번 더 호출합니다. 이 호출이 실패하면 다른 AI로 다시 부르지 않고 **검토 필요**로 끝내며 그때까지의 개별 발언만 남깁니다.
+1. **Round 1 (parallel, independent opinions)** — Participating AIs answer at the same time without seeing each other's statements, so early speakers do not sway the rest.
+2. **Consensus check** — Unless you added a message during round 1, the AI responsible for the summary compares the first opinions once. The default chat AI does this if still participating. Otherwise the first remaining AI takes over.
+   - **If the conclusions agree**, the AI writes `[합의됨]` on the first line and the summary below it. That response becomes the **Consensus summary**. The Talk ends as **Done** without round 2 or a separate summary call.
+   - **If a material disagreement remains or the AI is unsure**, it replies `[논의 필요]` with a short note on what differs. The conversation and task details retain a **Consensus check** step and round 2 begins. Without a note, the conversation shows “The opinions differ, so the Talk goes on.” Round 2 also begins if the `[합의됨]` marker is missing, or if `## 합의` is empty or says `없음` (none). The check does not count as a round or as anyone’s opinion in session memory or notifications.
+   - **If you add a message during the check**, Anthias discards the verdict and includes your message in round 2.
+   - **If the check hits a usage limit**, the AI running it drops out. The discussion continues with at least two remaining AIs. With fewer, it ends as **Needs review** without a summary. If the check fails for any other reason, nobody drops out and round 2 begins.
+3. **Round 2 and later (sequential replies)** — Participants speak one by one after reading every earlier statement (long transcripts are shortened with mid-text excerpts so the prompt stays bounded). Each turn ends with `[동의]` (agrees) or `[이견]` (disagrees), displayed as a badge. Only an objection that could change the conclusion warrants `[이견]`. An AI that accepts the conclusion so far marks `[동의]` even if wording or details differ or it has something to add. Missing or conflicting tags never count as agreement.
+4. **Early stop and max rounds by Work depth** — From round 2 on, if every speaker in a round marks `[동의]` (and you [added nothing](#adding-to-a-running-talk-and-stopping-it) in that round), the discussion stops early and moves straight to the summary. Otherwise it runs up to the [Work depth](work-depth.md#work-depth) cap: **Lean 3 rounds**, **Standard 5 rounds**, **Thorough 5 rounds** (**Custom 5 rounds**). This cap is separate from Multi-LLM Discuss's participant limit.
+5. **Consensus summary** — Only a Talk that reaches round 2 needs a separate summary call after the debate. In either case, the summary has three sections, `## 합의` (consensus), `## 남은 이견` (remaining disagreements) and `## 각자 최종 입장` (each AI's final position). If the separate summary call fails, the Talk ends as **Needs review** with the statements kept. Anthias does not retry with another AI.
 
-## 연장 논의
+## Extending a Talk
 
-자유 토의가 최대 라운드까지 진행됐고 마지막에 한 명이라도 `[동의]`를 표시하지 않았다면 대화 화면과 작업 상세에서 **연장 논의**를 누를 수 있습니다. 완료 알림에도 연장 가능 여부가 표시됩니다.
+When an open discussion reaches its limit and at least one speaker in the last round did not mark `[동의]`, choose **Extend Talk** in the conversation or task details. The completion alert also mentions the option.
 
-같은 대화에서 마지막 라운드 참여 AI와 토의 수준, AI별 모델·추론 설정을 이어받습니다. AI는 이전 발언과 사용자 의견에서 인증 정보 패턴과 홈 경로를 가린 내용을 읽고 다음 번호부터 최대 3라운드를 더 진행합니다. 예를 들어 5라운드에서 끝났다면 6~8라운드를 진행합니다. 모두 동의하면 일찍 끝내고 합의 정리를 씁니다. 연장 중에는 사용자 의견을 보태도 3라운드가 상한입니다. 원래 첨부가 삭제됐다면 자료 없이 진행하고 작업에 그 사실을 표시합니다.
+The new task keeps the conversation, final-round participants, level and individual model and effort choices. Anthias masks recognized credentials and home paths in the earlier statements, including yours, before passing them to the AIs. The discussion continues from the next round. A Talk ending in round 5 can continue through rounds 6–8. Unanimous agreement ends the debate early, followed by a summary. An extension lasts at most three rounds, even if you add messages. If Anthias has already removed the attachments, it continues without them and adds a note to the task.
 
-결과마다 한 번만 연장할 수 있습니다. 연장한 결과에 이견이 남으면 다시 연장할 수 있습니다. 원격 요청에는 토의 시작과 같은 권한과 승인 절차가 적용됩니다.
+Each result can be extended once. A new result with unresolved disagreement can be extended again. Remote requests follow the same permissions and approval process as starting a Talk.
 
-터미널에서 `node bridge.mjs talk-extend <작업 ID>`를 실행하거나 `POST /talk/extend`에 `{"jobId":"<작업 ID>"}`를 보내세요. 이미 연장했거나 연장할 수 없는 작업이면 409를 받습니다. 같은 본문으로 `POST /talk/preview`에 요청하면 참여 AI와 한도를 확인할 수 있습니다. 연장은 합의 확인을 건너뛰므로 AI당 최대 4회(발언 3회와 정리 1회)로 계산합니다.
+Run `node bridge.mjs talk-extend <jobId>` or send `{"jobId":"<jobId>"}` to `POST /talk/extend`. An ineligible or already extended task returns 409. Send the same body to `POST /talk/preview` to check participants and quota. An extension skips the agreement check, so the estimate allows four calls per AI for three rounds and a summary.
 
-## 토의 중 의견 보태기와 중단
+## Adding to a running Talk and stopping it
 
-자유 토의가 진행되는 동안 그 대화의 입력창 안내가 **토의에 의견 보태기**로 바뀝니다. 이때 보낸 글은 새 작업이 되지 않고 진행 중인 토의에 사용자 발언으로 들어갑니다. **토의**가 켜져 있든 꺼져 있든 같으며, `/토의 <내용>`도 새 토의를 만들지 않고 의견으로 들어갑니다. 진행 중에 토의를 끄면 이 토의가 끝난 뒤부터 일반 대화로 보냅니다. `/검토`는 평소처럼 시작 전 창을 엽니다.
+While an open discussion runs, the message box of that conversation reads **Add to the Talk**. What you send then joins the discussion as your statement instead of starting a new task. This is the same whether **Talk** is on or off, and `/토의 <text>` also joins the running Talk. If you switch Talk off while it runs, messages go to the normal chat once it ends. `/검토` still opens the pre-start dialog.
 
-- **반영 시점** — 이미 발언 중인 AI는 읽지 못하고 **다음 차례의 AI부터** 읽습니다. 1라운드 중에 보내면 합의 확인을 건너뛰고, 합의 확인 중에 보내면 그 판정을 무시합니다. 두 경우 모두 2라운드 시작부터 반영합니다. 여러 번 보내면 보낸 순서대로 모두 반영합니다.
-- **AI가 읽는 방식** — 다른 AI의 발언과 달리 요청에 이어지는 사용자의 말로 전달하며, 처음 요청이나 앞선 의견과 다르면 나중에 한 말을 따르도록 지시합니다. 길이가 길면 AI의 발언처럼 중간을 생략합니다.
-- **라운드 추가** — 의견이 반영된 라운드는 모두 `[동의]`해도 일찍 끝내지 않고 한 라운드를 더 합니다. 일반 토의의 마지막 라운드에 보탰다면 1라운드를 추가합니다. 추가는 토의마다 한 번뿐이라 **최대 라운드 + 1**(절약 4·표준 6·꼼꼼 6·사용자 정의 6)을 넘지 않으며, 추가 라운드나 연장의 마지막 라운드에 보탠 의견은 라운드를 더 늘리지 않고 남은 차례와 합의 정리에 전달합니다.
-- **호출 수** — 라운드가 추가되면 AI당 최대 호출 수도 1회 늘어납니다. `POST /talk/preview`가 알려 주는 호출 수와 [참여에 필요한 한도](#참여에-필요한-한도)는 새 토의에 추가 라운드가 생길지 미리 알 수 없어 별도로 1회를 더하지 않습니다. 추가 라운드의 호출에도 보존 한도와 예산은 그대로 적용합니다.
-- **화면 표시** — 보탠 의견은 오른쪽 **사용자** 말풍선에 쓴 그대로 표시합니다. 반영되기 전에는 **다음 차례에 반영**, 반영되지 못한 채 토의가 끝나면 **토의에 반영되지 않음**이라고 표시합니다.
-- **보낼 수 없을 때** — 한 번에 1,500자까지 보낼 수 있습니다. 대기열에 있는 토의, 합의 정리가 시작된 토의, 끝나거나 중단된 토의, 적대적 검토에는 보탤 수 없습니다. 전송에 실패하면 입력을 남기고 이유를 알립니다. 진행 중인 토의에는 파일을 보탤 수 없습니다. 첨부가 있으면 보내지 않고 이유를 알리며 글과 파일을 그대로 둡니다. 파일을 빼고 보내거나 토의가 끝난 뒤 보내세요.
+- **When it is read** — An AI that is already speaking does not see it. AIs read it **from the next turn on**. A message during round 1 skips the agreement check. A message during the check overrides its verdict. In either case the AIs read your message at the start of round 2. Several messages are all added in the order you sent them.
+- **How AIs read it** — Unlike the statements of other AIs, it is passed on as your words following the request, and the AIs are told to follow the later message when it differs from the request or an earlier one. Long messages are shortened in the middle, like the AIs' statements.
+- **Extra round** — A round that took in your message does not end early even if everyone marks `[동의]`; one more round follows. If you speak in the last round of the initial Talk, one round is added. This happens once per Talk, so the total number of rounds can reach **4 in Lean, 6 in Standard, 6 in Thorough or 6 in Custom**. A message sent during the added round or the final round of an extension goes to the remaining speakers and the consensus summary without adding another round.
+- **Calls** — An added round also adds one call per AI. The number of calls returned by `POST /talk/preview` and the [quota needed to take part](#quota-needed-to-take-part) include no separate allowance for a possible extra round. Quota reserves and budgets still apply to calls in the added round.
+- **On screen** — Your message appears exactly as typed in a **You** bubble on the right. It is marked **Added at the next turn** while it waits, and **Not added to the Talk** if the Talk ends before it is read.
+- **When you cannot add** — A message can have up to 1,500 characters. A queued Talk, one whose consensus summary has started, one that has ended or been stopped, and an adversarial review take none. If sending fails, your text stays in the box with the reason. Files cannot be added to a running Talk: with files attached, nothing is sent, you see why, and the text and files stay. Remove the files, or send them after the Talk ends.
 
-말풍선 아래의 **토의 중단**은 진행 중인 AI 호출을 바로 멈추고 **중단**으로 끝냅니다. 적대적 검토에서도 쓸 수 있습니다. 그때까지 끝난 AI의 발언과 반영된 의견은 화면과 작업 기록에 남고, 발언하던 AI의 미완성 답은 남지 않습니다. 합의 정리를 호출하지 않으며 세션 기억에도 기록하지 않습니다.
+**Stop the Talk** below the bubbles stops the running AI calls at once and ends the Talk as **Stopped**. It also works for an adversarial review. Finished statements and the messages already added stay on screen and in the task record; the unfinished answer of an AI that was speaking does not. No consensus summary is called and nothing is saved to session memory.
 
-직접 요청하려면 `POST /control`에 `{"action": "steer", "id": "<작업 ID>", "text": "…"}`를 보냅니다. 접수하면 202, 지금 보탤 수 없는 토의이면 409, 내용이 비었거나 1,500자를 넘으면 400과 이유를 돌려줍니다. 중단은 `{"action": "stop", "id": "<작업 ID>"}`입니다. 터미널의 `bridge.mjs`에는 이 명령이 없으며, `status`와 `ask`·`wait`의 결과에는 보탠 의견이 `사용자`의 발언으로 표시됩니다.
+To send a request directly, post `{"action": "steer", "id": "<task ID>", "text": "…"}` to `POST /control`. It returns 202 when accepted, 409 with the reason when the Talk cannot take a message now, and 400 with the reason when the text is empty or longer than 1,500 characters. To stop, send `{"action": "stop", "id": "<task ID>"}`. `bridge.mjs` has no command for either; `status` and the results of `ask` and `wait` show your messages as `사용자` (you).
 
-## 웹훅으로 진행 요약 받기
+## Progress alerts by webhook
 
-[작업 채널 알림](../remote.md#선택-기능--웹훅-접속-알림과-인증)을 켜면 Slack 등 웹훅으로 토의 진행 상황을 짧게 받습니다. 추가로 AI를 호출하지 않습니다.
+With [job alerts](remote.md#webhook-alerts-and-sign-in) on, Slack and other webhooks get short updates on a Talk. They need no extra AI calls.
 
-| 언제 | 알림 예시 |
-| --- | --- |
-| 1라운드가 끝났을 때 | `1라운드 · 각자 의견 4개` |
-| 2라운드부터 끝날 때마다 | `2라운드 · 동의 1/이견 1 · 사용자 의견 반영 · 입장을 바꾼 AI: Gemini(등산→독서), Grok` |
-| 완료 | `토의 완료 · 남은 이견 1개`<br>`이번 주말에는 독서를 한다.` |
-| 완료(결론 이견 없음) | `토의 완료 · 결론 이견 없음 · 세부 차이 2개` |
-| 중단 | `토의 중단 · 사용자가 중단했습니다.` |
-| 검토 필요 | `토의 검토 필요 · 토의에 참여할 수 있는 AI가 2개 미만입니다.` |
+| When | Example |
+|---|---|
+| Round 1 ends | `Round 1 · 4 independent opinions` |
+| Each later round ends | `Round 2 · Agree 1/Disagree 1 · User input included · Changed positions: Gemini(hiking→reading), Grok` |
+| Completed | `Talk completed · Remaining disagreements: 1`<br>`Read a book this weekend.` |
+| Completed, conclusion settled | `Talk completed · No disagreement on the conclusion · 2 detail differences` |
+| Stopped | `Talk stopped · Stopped by the user.` |
+| Needs review | `Talk needs review · Fewer than two AIs could participate.` |
 
-입장 변화는 첫 문장의 짧은 선택지가 바뀌었거나(괄호 안에 표시) 발언에서 이전 입장을 철회·수정한다고 밝힌 AI입니다. 남은 이견은 정리의 `## 남은 이견`에서 맨 위 항목만 세며, 일부 AI만 언급한 내용과 하위 항목은 세지 않습니다. 정리가 결론에는 이견이 없다고 밝히면 세부 차이로 표시합니다.
+A changed position is either a short first-sentence pick that changed (shown in parentheses) or an AI that says it withdraws or revises its earlier view. Remaining disagreements count only the top-level items under `## 남은 이견` in the summary; points raised by only some AIs and nested items are not counted. When the summary says the conclusion itself is settled, the count is shown as detail differences.
 
-- **라운드 요약** — 1라운드는 독립 의견 수만 알립니다. 1라운드에서 합의가 확인되면 1라운드 요약에 이어 완료 요약을 보냅니다. 합의 확인 단계에는 별도 라운드 알림이 없습니다. **사용자 의견 반영**은 그 라운드에 [보탠 의견](#토의-중-의견-보태기와-중단)이 들어갔다는 뜻입니다. 도중에 중단된 라운드는 알리지 않습니다.
-- **입장 변화는 참고용** — 같은 AI가 직전 라운드와 이번 라운드에서 한 발언의 첫 문장을 정해진 규칙으로 비교합니다. "독서를 추천합니다"처럼 선택이 분명할 때만 표시하므로, 바뀐 입장을 놓치거나 잘못 표시할 수 있습니다. 정확한 내용은 대화 화면에서 확인하세요.
-- **완료 요약** — `## 합의` 섹션에서 최대 두 줄과 남은 이견의 개수를 보냅니다. 합의가 없으면 「합의 내용 없음」으로 표시합니다. 적대적 검토는 라운드가 없어 끝났을 때 한 번, 상태만 알립니다.
-- **외부로 나가는 내용** — 발언 전문, 요청 본문과 사용자가 보탠 의견의 내용은 보내지 않습니다. 다만 합의 두 줄과 바뀐 선택지는 AI의 발언에서 뽑은 문구이므로, 채널을 보는 사람에게 알리고 싶지 않다면 해당 알림을 끄세요.
-- **끄기** — 웹훅 작업 알림 설정의 **토의 라운드별 요약**(`talk-round`)과 **토의 완료·중단(합의 요약 포함)**(`talk-done`)을 따로 끌 수 있습니다. 기본은 둘 다 켜짐이며, 전부터 작업 채널 알림을 쓰던 경우에도 켜집니다. 토의가 끝났을 때는 일반 작업의 완료·실패 알림 대신 이 알림만 보냅니다.
-- **언어와 이름** — [알림 언어](../remote.md#선택-기능--웹훅-접속-알림과-인증)를 따르며, 합의 문구는 번역하지 않습니다. [프로젝트·세션 이름 표시](../remote.md#알림에-프로젝트세션-이름-표시)를 켰을 때만 첫 줄에 이름을 붙입니다.
-- **전송 실패** — 라운드와 종료마다 한 번만 보냅니다. 웹훅이 실패하거나 늦어도 토의는 기다리지 않고 진행하며, 실패한 알림을 다시 보내지 않습니다.
+- **Round summary** — The first alert counts independent opinions only. If the check confirms agreement, the completion alert follows the round 1 alert. The agreement check has no round alert of its own. **User input included** means that a [message you added](#adding-to-a-running-talk-and-stopping-it) went into that round. A round cut short by a stop sends nothing.
+- **Changed positions are a rough guide** — Fixed rules compare the first sentence each AI wrote in this round with the one it wrote in the round before. A change appears only when both state a clear choice, such as “I recommend reading”, so changes can be missed or wrong. Read the conversation for what was actually said.
+- **Final summary** — Sends up to two lines from the `## 합의` section and the number of remaining disagreements, or “No consensus recorded” if there is none. An adversarial review has no rounds, so it sends only its status, once, when it ends.
+- **What leaves your computer** — Full statements, your request and the text of messages you added are not sent. The two consensus lines and the changed choices are taken from what the AIs wrote, so turn these alerts off if people in the channel should not see them.
+- **Turning them off** — **Summary of each Talk round** (`talk-round`) and **Talk completed or stopped (with a short consensus summary)** (`talk-done`) have separate switches in the webhook job alert settings. Both are on by default, also if you already used job alerts. When a Talk ends, this alert replaces the ordinary completion or failure alert.
+- **Language and names** — They follow the [notification language](remote.md#webhook-alerts-and-sign-in); the consensus lines are not translated. Names are added to the first line only if you turned on [project and session names](remote.md#project-and-session-names-in-alerts).
+- **Failed delivery** — Each round and each ending is sent once. The Talk does not wait for a slow or failing webhook, and a failed alert is not sent again.
 
-## 도중 한도 이탈과 '검토 필요'
+## Mid-Talk quota dropouts and Needs review
 
-- **도중 한도 도달** — 토의 도중 어떤 AI가 사용 한도에 도달하거나 호출 전 보존·참여 한도 검사에 걸리면, 사유를 작업 기록(`excluded`)에 남기고 이후 라운드에서 뺍니다. 그사이 다른 작업 때문에 한도에 도달해 일시정지된 AI도 다음 차례에 부르지 않고 뺍니다. 한도가 아닌 일반 오류로 실패한 AI도 이후 라운드에는 부르지 않습니다.
-- **2개 이상 남으면 계속** — 남은 참여자가 2개 이상이면 남은 AI끼리 다음 라운드와 합의 정리를 이어 갑니다. 중간에 빠진 AI가 앞서 남긴 발언도 기록에 그대로 유지됩니다.
-- **1개만 남으면 정리 없이 '검토 필요'** — 도중 참여자가 1개만 남거나 모두 빠지면 합의 정리를 호출하지 않고 그때까지의 발언만 남긴 채 상태를 **검토 필요**로 끝냅니다. 작업 메모와 대화 화면에 누구 때문에 정리하지 않았는지(빠진 AI와 사유)를 표시합니다. 1라운드에서 다른 AI가 빠져 1개만 모였을 때도 **검토 필요**로 끝냅니다.
+- **Hitting a limit mid-Talk** — If an AI hits a usage limit or fails the per-call reserve or Talk quota check mid-discussion, Anthias records the reason in `job.excluded` and drops it from later rounds. An AI paused by a limit in another task is also dropped before its next turn. An AI that fails for another error is likewise not called again.
+- **Continuing with two or more** — As long as at least two participants remain, the rest finish the discussion and consensus summary. Statements already given by an AI that dropped out remain in the transcript.
+- **One participant left → Needs review, no summary** — If only one participant (or none) remains mid-Talk, Anthias skips the consensus summary call and ends the Talk as **Needs review** with the statements so far and a note naming the missing AIs and reasons. The same **Needs review** outcome applies if only one opinion comes back in round 1 because other AIs were missing.
 
-## 적대적 검토
+## Adversarial review
 
-검토 대상은 같은 프로젝트, 같은 대화의 완료된 결과(터미널 `sync` 기록 제외) 가운데 다음 우선순위로 가장 최근 완료된 하나를 고릅니다.
+It picks the most recent completed result in the same project and conversation (excluding terminal `sync` records) in this priority order:
 
-1. **대화 답변**(`chat`)
-2. **토의 합의**(완료된 자유 토의의 `합의 정리` 단계)
-3. **작업 최종 답변**(완료된 개발·수정·논의 등의 최종 답변. `계획`·`검토`·`재검토` 단계는 제외하고, 다중 논의는 `합의` 단계를 우선)
+1. **Chat answer** (`chat`)
+2. **Talk consensus** (the completed `합의 정리` closing summary of an open-discussion Talk)
+3. **Completed task final answer** (excluding plan, review and re-review steps; for Discuss, preferring the consensus step)
 
-**기본 채팅 AI가 설정되지 않은 설치에서도** 토의 합의나 완료된 작업 답변이 있으면 적대적 검토를 실행할 수 있습니다. 서버 PC와 소유자 기기의 요청은 거기서 시작한 결과만, 그 밖의 원격 요청은 원격으로 맡긴 결과만 검토합니다. 다른 대화의 결과, 미완료·중단·실패·검토 필요 작업, 합의 정리가 없는 토의(이전 적대적 검토 포함)는 대상이 아닙니다. 대상은 요청을 보낼 때 정해지므로 대기열에서 기다리는 동안 새 답변이 생겨도 바뀌지 않습니다. 대상이 없으면 시작 전 확인에서 막고, 직접 요청 시 409로 거절합니다.
+An adversarial review works **even on installs with no default chat AI configured**, as long as a Talk consensus or completed task answer exists in that conversation. Requests from the host computer and owner devices review only results started there, and other remote requests review only results requested remotely. Tasks in other conversations, unfinished, stopped, failed or Needs-review tasks, and Talks without a closing summary (including earlier adversarial reviews) are skipped. The target is fixed when you send the request, so a newer answer arriving while it waits in the queue does not replace it. Without an eligible target, the pre-start dialog blocks submission and a direct request is refused with a 409.
 
-AI 호출은 최대 두 번입니다.
+It makes at most two AI calls.
 
-1. **비판** — 다음 순서로 담당을 고릅니다.
-   1. 원래 답변과 다른 AI
-   2. 쓸 수 있는 AI가 원래 답한 AI뿐이면 그 AI의 다른 모델. 고른 수준의 모델이 답한 모델과 이미 다르면 그대로 쓰고, 같으면 한 단계 위, 없으면 아래 단계를 고릅니다.
-   3. 고를 다른 모델이 없으면 같은 모델에 비판 역할만 맡깁니다. 모델 목록이 없는 Claude와 Grok, `talkPicks`로 모델을 직접 지정한 AI가 여기에 해당합니다.
-2. **수정 답변** — 원래 답한 AI가 맡습니다. 그 AI를 쓸 수 없으면 비판하지 않은 다른 AI가, 그마저 없으면 비판한 AI가 맡습니다.
+1. **Critique** — The critic is chosen in this order.
+   1. An AI other than the one that wrote the answer
+   2. If only the author is available, another of its models. If the chosen level already gives a different model from the one that answered, that model is used; otherwise the next step up, or a step down if there is none.
+   3. If there is no other model to choose, the same model in the critic's role. This applies to Claude and Grok, which have no model list, and to an AI whose model you set in `talkPicks`.
+2. **Revised answer** — The author writes it. If the author is unavailable, another AI that did not write the critique does, and if there is none, the critic does.
 
-두 호출을 한 AI가 모두 맡으면 결과에 **단일 AI 검토(역할 분담)**라고 표시합니다. 서로 다른 AI가 교차로 확인한 것이 아니라 한 AI가 역할만 나눠 다시 본 결과라는 뜻입니다.
+When one AI makes both calls, the result is marked **Single-AI review (split roles)**. It means that one AI looked again in two roles, not that different AIs checked each other.
 
-실패한 호출은 다른 AI로 다시 시도하지 않습니다. 비판이 실패하면 **중단**으로 끝나고, 비판은 받았지만 수정 답변이 실패하면 **검토 필요**로 끝내고 비판만 남깁니다.
+A failed call is not retried with another AI. If the critique fails, the Talk ends as **Stopped**. If the critique arrives but the revised answer fails, it ends as **Needs review** and keeps only the critique.
 
-## 참여에 필요한 한도
+## Quota needed to take part
 
-자유 토의(`opinions`)에는 한도가 충분한 AI만 참여합니다. 확인된 5시간·주간·요금제 창마다 다음 조건을 검사하고, 모든 창에서 충족해야 참여합니다. 두 값이 같아도 참여합니다.
+Only AIs with enough quota join an open-discussion Talk (`opinions`). Anthias checks this condition in each known five-hour, weekly and plan window, and an AI must meet it in all of them. An exact match is enough.
 
-`남은 양 ≥ 시간 비례 보존 기준선 + 이번 토의 예상 사용량`
+`quota left ≥ time-scaled reserve + estimated use of this Talk`
 
-- **남은 양** — 실행·대기 중인 다른 작업의 [예상 사용량](quota.md#사용량과-한도-예약)을 뺀 잔여율입니다.
-- **시간 비례 보존 기준선** — [보존 한도](quota.md#보존-한도)의 「지금 기준」과 같은 값입니다. 보존 설정이 0이거나 `--ignore-reserve`로 무시하면 기준선은 0이지만 예상 사용량은 그대로 검사합니다.
-- **이번 토의 예상 사용량** — 호출당 예상 사용량 × 예상 호출 수 × 수준 배수입니다. 배수는 `deep`이 1.5배, `light`가 0.7배, 나머지는 1배입니다.
-- **AI당 예상 호출 수** — 같은 프로젝트에서 최근 완료한 자유 토의 기록으로 정합니다. 기록이 5건 미만이면 상한인 **절약 5회**, **표준·꼼꼼·사용자 정의 7회**를 씁니다. 연장은 항상 4회입니다. [계산 방법과 이유](../spec/talk.md#예상-사용량)
-- **잔여량을 모를 때** — 확인된 창이 하나도 없으면 보존 한도를 설정한 AI는 빠지고, 보존 설정이 0인 AI는 참여합니다.
+- **Quota left** — The balance after subtracting the [estimated use](quota.md#usage-and-quota-reservations) of other running and queued jobs.
+- **Time-scaled reserve** — The same value as “reserve now” under [Quota reserves](quota.md#quota-reserves). If the reserve is set to 0 or ignored with `--ignore-reserve`, this part is 0, but the estimated use is still checked.
+- **Estimated use of this Talk** — The estimate per call × the expected number of calls × a level factor. The level factor is 1.5 for `deep`, 0.7 for `light` and 1 for the others.
+- **Estimated calls per AI** — Based on recently completed open discussions in the same project. With fewer than five records, it uses the maximum of **5 in Lean** or **7 in Standard, Thorough and Custom**. Extensions always use 4 calls. [Calculation and reasons](../spec/talk.en.md#estimated-use)
+- **Unknown balance** — If no window is known, an AI with a reserve is left out and an AI whose reserve is 0 takes part.
 
-지금 기준이 10%, 완료한 자유 토의가 5건 미만이고 해당 한도 창의 사용량 기록이 3건 미만일 때 **표준**(최대 7회) 자유 토의는 5시간 창에 24%(예상 14%p)가 남아야 참여합니다. `deep`은 31%(21%p), `light`는 19.8%(9.8%p)가 필요합니다. **절약**(최대 5회)은 기본 수준에서 20%(10%p)가 필요합니다.
+With a current reserve of 10%, fewer than five completed open discussions and fewer than three usage records for the window, a **Standard** open discussion (up to 7 calls) needs 24% left in the five-hour window (14 pp estimated). At `deep` it needs 31% (21 pp) and at `light` it needs 19.8% (9.8 pp). **Lean** (up to 5 calls) needs 20% (10 pp) at the default level.
 
-빠진 AI와 이유는 입력창 위 참여 AI 줄, `/검토`의 시작 전 창, 작업 상세와 `bridge.mjs status`에 표시합니다.
+The participants line above the message box, the `/검토` pre-start dialog, task details and `bridge.mjs status` show who was left out and why. `status` prints the line in Korean.
 
-> Codex · 토의에서 제외 · 토의 예상 사용량 10%p를 쓰면 보존 기준 아래로 내려감
+> Codex · Left out of the Talk · An estimated 10 pp for this Talk would take it below its quota reserve
 
-보존 설정이 0이면 「남은 양이 토의 예상 사용량 10%p보다 적음」으로 표시합니다.
+With a reserve of 0, the reason reads “Less quota left than the estimated 10 pp for this Talk”.
 
-한도가 부족한 AI를 빼고 참여자가 2명 미만이면 자유 토의를 시작하지 않습니다. 409로 거절하면서 누가 왜 빠졌는지 알리고 적대적 검토를 안내합니다. 대기열에 있던 토의는 시작할 때 검사하며, 이때 2명 미만이면 AI를 부르지 않고 **중단**으로 끝내고 같은 이유를 남깁니다.
+If fewer than two AIs remain once those short of quota are left out, the open discussion does not start. The request is refused with a 409 that says who was left out and why and suggests an adversarial review. A queued Talk is checked when it starts; with fewer than two AIs, it ends as **Stopped** with the same reason and calls no AI.
 
-적대적 검토(최대 2회 호출)에는 이 조건을 적용하지 않고 기존 보존 한도 규칙만 적용합니다.
+An adversarial review (at most 2 calls) skips this condition and follows only the usual quota reserve rules.
 
-## AI가 1개뿐일 때
+## With only one AI
 
-토의에 참여할 수 있는 AI가 1개뿐이면 적대적 검토만 할 수 있습니다. 자유 토의는 409로 거절하고 이유를 알립니다. 로그인되어 있고 설정에서 켜져 있으며 배정이 허용된 AI를 셉니다. 한도를 다 쓴 AI도 구독은 있으므로 세지만 그 토의에는 참여하지 못하며, 그 때문에 참여자가 2명 미만이면 [한도 부족](#참여에-필요한-한도)을 이유로 거절합니다.
+If only one AI can take part, you can only run an adversarial review. A request for an open discussion is refused with a 409 and the reason. The count covers AIs that are signed in, turned on in Settings and allowed by the routing policy. An AI that has used up its limit still counts, because the subscription exists, but it does not take part in that Talk. If that leaves fewer than two AIs, the request is refused for [lack of quota](#quota-needed-to-take-part).
 
-## 모델과 추론 강도
+## Models and reasoning effort
 
-`talkLevel`로 참여 AI 전체의 수준을 정합니다.
+`talkLevel` sets the level for every AI in the Talk.
 
-| 값 | 모델 | 추론 강도 |
-| --- | --- | --- |
-| `auto`(기본) | 기존 자동 선택과 같음. [작업 강도](work-depth.md#작업-강도)와 요청 난이도를 따름 | 자동 |
-| `light` | 하위 모델 | low |
-| `balanced` | 중간 모델 | medium |
-| `deep` | 상위 모델 | high |
+| Value | Model | Reasoning effort |
+|---|---|---|
+| `auto` (default) | The usual automatic choice, based on [Work depth](work-depth.md#work-depth) and the difficulty of the request | Automatic |
+| `light` | Lower model | low |
+| `balanced` | Middle model | medium |
+| `deep` | Upper model | high |
 
-모델 단계는 Codex에서 Terra·Sol·Astra, Gemini에서 Hydrogen·Neon·Neon입니다. Gemini는 중간과 상위가 같은 모델이라 추론 강도만 달라집니다. Claude는 고를 모델 목록이 없어 추론 강도만 적용하고 모델은 CLI 기본값을 씁니다. Grok CLI는 두 설정을 받지 않으므로 어떤 값을 골라도 무시하고 **CLI 기본값**으로 실행합니다.
+The model steps are Terra, Sol and Astra for Codex, and Hydrogen, Neon and Neon for Gemini. Gemini's middle and upper steps are the same model, so only the effort differs. Claude has no model list, so only the effort applies and its CLI picks the model. Grok's CLI takes neither setting, so both are ignored and it runs with its **CLI default**.
 
-AI마다 다르게 정하려면 `POST /jobs`에 `talkPicks`를 넣습니다. 지정한 값은 `talkLevel`보다 우선하고, 빠진 항목은 `talkLevel`을 따릅니다. 화면과 터미널의 `ask`에는 이 옵션이 없습니다.
+To set each AI separately, add `talkPicks` to `POST /jobs`. A pick comes before `talkLevel`, and anything you leave out follows `talkLevel`. The screen dialog and `ask` in a terminal have no option for it.
 
 ```json
 {
   "mode": "Talk",
-  "prompt": "변수 이름 규칙을 어떻게 정할까",
+  "prompt": "How should we name variables?",
   "talkStyle": "opinions",
   "talkLevel": "balanced",
   "talkPicks": {
@@ -198,39 +198,39 @@ AI마다 다르게 정하려면 `POST /jobs`에 `talkPicks`를 넣습니다. 지
 }
 ```
 
-- `model`은 그 AI의 모델 목록에 있는 이름이어야 합니다. 생략하거나 빈 문자열이면 지정하지 않은 것으로 봅니다. Claude에는 모델을 지정할 수 없습니다.
-- `effort`는 `auto`, `low`, `medium`, `high`, `xhigh` 중 하나입니다. 생략하거나 `auto`이면 지정하지 않은 것으로 봅니다.
-- 모르는 AI 이름, 목록에 없는 값, `model`과 `effort` 외의 항목은 400과 이유로 거절합니다. Grok 지정만은 내용을 검사하지 않고 버립니다.
-- `talkStyle`, `talkLevel`, `talkPicks`를 토의가 아닌 요청에 넣어도 400으로 거절합니다.
+- `model` must be in that AI's model list. Leaving it out or sending an empty string means no pick. You cannot pick a model for Claude.
+- `effort` is `auto`, `low`, `medium`, `high` or `xhigh`. Leaving it out or sending `auto` means no pick.
+- An unknown AI name, a value that is not in the list, or any key other than `model` and `effort` is refused with a 400 and the reason. Only a pick for Grok is dropped without being checked.
+- `talkStyle`, `talkLevel` and `talkPicks` are also refused with a 400 on a request that is not a Talk.
 
-대화 화면의 각 말풍선, 작업 상세의 발언 제목 옆과 `bridge.mjs status`에 발언마다 실행한 모델과 추론 강도를 작게 표시합니다. CLI가 실제 모델을 알려 주면 그 이름을, 아니면 실행할 때 지정한 모델을 씁니다. 이 값이 없는 예전 작업에는 표시하지 않습니다. 단, Grok은 항상 **CLI 기본값**으로 표시합니다.
+Each speech bubble in the conversation view, each turn title in task details and `bridge.mjs status` show in small text the model and effort each turn ran with. The model is the one its CLI reported, or the one requested if the CLI does not report it. Older tasks without these values show nothing, except that Grok always shows **CLI default**.
 
-## 터미널에서 시작하기
+## Start one from a terminal
 
 ```bash
-# 여러 AI와 자유 토의하기
-node bridge.mjs ask --mode Talk "변수 이름 규칙을 어떻게 정할까"
+# Start an open discussion
+node bridge.mjs ask --mode Talk "How should we name variables?"
 
-# 이 대화의 직전 답변(대화·토의 합의·작업)을 상위 모델로 따져 묻기
-node bridge.mjs ask --mode Talk --talk-style critique --talk-level deep --session "이름 규칙" "놓친 반례가 있는지 봐 줘"
+# Challenge the previous answer (chat, Talk consensus or task) with the upper models
+node bridge.mjs ask --mode Talk --talk-style critique --talk-level deep --session "Naming" "Did it miss a counterexample?"
 
-# 발언별 모델과 추론 강도 보기
-node bridge.mjs status <작업 ID>
+# See the model and effort of each turn
+node bridge.mjs status <task ID>
 ```
 
-`--talk-style`은 `opinions`(기본)와 `critique`, `--talk-level`은 `auto`(기본), `light`, `balanced`, `deep`를 받습니다. 두 옵션은 `--mode Talk`에서만 쓸 수 있고, 잘못 쓰면 요청을 보내지 않고 종료 코드 `2`로 끝납니다. `--session`을 생략하면 「기본」 대화를 사용하므로, 다른 대화의 답변을 검토하려면 그 대화 이름을 지정하세요. `ask`는 마지막 발언(합의 정리 또는 수정 답변)만 전체를 출력하고 앞선 발언은 앞부분만 보여 줍니다. 모든 발언의 전체 내용은 `--json`이나 웹 화면에서 확인하세요.
+`--talk-style` accepts `opinions` (default) and `critique`, and `--talk-level` accepts `auto` (default), `light`, `balanced` and `deep`. Both work only with `--mode Talk`; otherwise the command ends with exit code `2` without sending a request. Without `--session`, the default conversation (`기본`) is used, so name the conversation whose answer you want reviewed. `ask` prints only the last turn (consensus summary or revised answer) in full and the start of earlier ones. Use `--json` or the web screen to read every turn in full.
 
-`status`는 발언을 이렇게 보여 줍니다.
+`status` lists the turns like this, in Korean. `비판` is the critique, `수정 답변` the revised answer and `CLI 기본값` the CLI default:
 
 ```text
 - Grok · 토의 의견 · 비판 · 완료 (CLI 기본값)
 - Codex · 토의 의견 · 수정 답변 · 완료 (gpt-6.3-astra · high)
 ```
 
-## 공통 규칙과 세션 기억
+## Rules and session memory
 
-- **보존 한도** — [보존 한도](quota.md#보존-한도)에 걸린 AI는 다른 작업과 똑같이 빠집니다. 자유 토의에는 [참여에 필요한 한도](#참여에-필요한-한도)도 적용합니다.
-- **세션 기억** — **완료**된 자유 토의의 `## 합의` 섹션에 실제 합의 내용이 있으면, 그 섹션에서 최대 1~2줄만 추려 `합의: …` 형식으로 세션 기억과 결정 사항에 기록합니다(`## 남은 이견`·`## 각자 최종 입장`의 내용이나 태그는 결론으로 저장하지 않으며, 비밀값 패턴은 가립니다). `## 합의`가 비었거나 `없음`인 토의와 적대적 검토는 결론으로 저장하지 않고 `토의 의견(합의 아님)` 또는 `적대적 검토(합의 아님)` 한 줄 요약만 남깁니다. 중단됐거나 **검토 필요**·**예산 도달**·**실패**로 끝난 토의는 세션 기억에 아무것도 남기지 않습니다.
-- **제외하는 곳** — 배정 학습, [반응 판정](reactions.md#대화에서-반응-읽기), 프로젝트 공통 기억에서 뺍니다. 웹훅으로는 일반 작업 완료 알림 대신 [토의 진행 요약](#웹훅으로-진행-요약-받기)을 보냅니다. 상태만 알리는 휴대폰 푸시, 원격 승인 요청과 AI의 한도 도달 알림은 다른 작업과 같습니다.
-- **함께 쓸 수 없는 것** — 업로드 자료(`@uploads`)와 시안은 받지 않습니다. [첨부 파일](#토의에-자료-첨부하기)은 받습니다. 앞 결과에서 이어가기와 반영도 할 수 없습니다. 진행 중인 자유 토의에는 [의견을 보탤 수 있지만](#토의-중-의견-보태기와-중단), 개발 작업의 추가 지시처럼 담당 AI나 추론 강도를 바꿀 수는 없습니다.
-- **원격 권한** — 다른 작업과 같습니다. 소유자 기기는 서버 PC처럼 쓰고, 협업자는 승인을 받아 시작한 자기 토의에 의견을 보탤 수 있으며, 게스트와 조회 키는 읽기만 합니다. [원격 기기에서의 토의](../remote.md#토의talk)를 보세요.
+- **Quota reserves** — An AI held back by its [quota reserve](quota.md#quota-reserves) is left out, as in any other task. Open discussions also need [enough quota to take part](#quota-needed-to-take-part).
+- **Session memory** — When an open-discussion Talk finishes as **Done** with real content under `## 합의`, Anthias records 1–2 lines from that section (`합의: …`) into session memory and decisions (remaining disagreements and individual positions are never saved as decisions, and secret-like patterns are masked). When `## 합의` is empty or `없음`, or for an adversarial review, only a single non-decision summary line starting with “토의 의견(합의 아님)” or “적대적 검토(합의 아님)” is saved. Talks that end as **Stopped**, **Needs review**, **Budget reached** or **Failed** record nothing.
+- **Where it is left out** — Routing records, [reaction reading](reactions.md#reading-reactions-from-conversation) and shared project memory. Webhooks get [Talk progress alerts](#progress-alerts-by-webhook) instead of the ordinary completion alert. Phone push, which carries only the status, remote approval requests and alerts that an AI reached its limit work as for other tasks.
+- **What it cannot be combined with** — It takes no uploaded files (`@uploads`) or designs. It does take [attached files](#attaching-material-to-a-talk). You cannot continue from an earlier result or apply anything from it. You can [add to a running open discussion](#adding-to-a-running-talk-and-stopping-it), but not switch its AIs or effort as with a follow-up to a development task.
+- **Remote permissions** — The same as for other tasks. Owner devices work like the host computer, collaborators can add to their own Talk once it is approved and running, and guests and view-only keys can only read. See [Talk on remote devices](remote.md#talk-on-remote-devices).

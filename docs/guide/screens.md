@@ -1,37 +1,48 @@
-# 화면 둘러보기
+# Screens
 
-[가이드 목차](../guide.md) · [English](screens.en.md)
+[Guide contents](../guide.md) · [한국어](screens.ko.md)
 
-대화 화면의 쓰임새와 처음 실행할 때 나오는 안내, 지나치기 쉬운 기능을 설명합니다.
+What the conversation screen does, the guide shown on first run and features that are easy to miss.
 
-## 대화 화면
+## Conversation screen
 
-최근 대화에서 세션을 선택하거나 **새 대화**로 바로 시작하세요. 첫 요청이 대화 제목으로 표시됩니다. ⌘K 또는 Ctrl+K로 대화 제목과 요청 내용을 검색합니다. 입력창의 **＋**로 파일이나 사진을 첨부하고, 옆의 **토의**를 켜면 보내는 글과 첨부로 여러 AI가 [토의(Talk)](talk.md#토의talk)합니다. `/토의 <주제>`와 `/검토` 명령도 쓸 수 있습니다. 현재 모델 표시를 눌러 **대화**와 **작업**을 전환하고 실행 방식을 고를 수 있습니다. 모바일에서는 왼쪽 상단 화살표로 대화 목록을 열고 하단 탭에서 다른 화면으로 이동합니다. 긴 요청은 **전체 보기**로 펼칠 수 있습니다. 대화 모델이 지정되지 않았거나 외부 요청 모드라면 작업만 가능합니다(토의는 기본 대화 모델 없이도 작업을 요청할 수 있는 기기에서 시작할 수 있습니다). 화면 위쪽의 **EN / KO**로 언어를 바꿉니다. 데스크톱에서 Enter로 전송하고 Shift+Enter로 줄을 바꿉니다. **작업 옵션** 창에는 템플릿, 예약, 예산과 모델 선택이 있습니다. 모바일에서는 창 상단을 아래로 쓸어 닫을 수 있습니다.
+Pick a conversation under **Recent chats**, or start right away with **New chat**. The first request becomes its title. Overall usage is under **Dashboard**, files and Git under **Projects**, and models and webhooks under **Settings**. Select **EN / KO** at the top to change the language. Some messages from checks and reviews still appear in Korean.
 
-원본에 커밋하지 않은 변경이 있으면, 파일을 고칠 수 있는 작업을 보내기 전에 확인 창이 열립니다. 자세한 내용은 [원본의 미커밋 변경](terminal.md#원본의-미커밋-변경)을 보세요.
+- **Send** — On a computer, Enter sends and Shift+Enter adds a line. **＋** attaches files or photos.
+- **Search** — Command+K or Ctrl+K searches conversation titles and requests. **Show more** unfolds a long request.
+- **Chat / Task** — The current model label switches between chatting with an AI and asking an agent to work on files, and lets you choose how a task runs. Without a default chat AI, or in remote request mode, only tasks are available. **Task options** holds templates, schedules, budgets and model choices.
+- **Talk** — Switch on **Talk** next to the message box and what you send, files included, becomes a [Talk](talk.md#talk) between several AIs. You can also type `/토의 <topic>` or `/검토`. It works on any device that can request tasks, even without a default chat AI.
+- **On a phone** — The arrow at the top left opens the conversation list, and the tabs at the bottom switch screens. Swipe the top of the options window down to close it.
 
-답변 아래에서 32k는 약 32,000토큰을 뜻합니다. 정확한 수치는 **상세**에 표시됩니다. ≈ 값은 실행 전후에 측정한 5시간 잔여율 차이입니다. 같은 계정의 외부 활동이나 보고 지연이 포함될 수 있습니다. 동시 실행, 재개, 한도 리셋, 측정값이 없는 경우 확인된 토큰 수 또는 이름만 표시합니다. **상세**는 결론부터 보여줍니다. 상태와 해결할 문제, 최종 답변, 검토 판정과 검증 결과가 먼저 나오고 단계별 로그와 기술 정보는 접혀 있습니다. 완료된 작업이라도 **미충족** 판정이 있으면 대화·최근 작업·상세·알림에 **보완 필요**로, 검사할 대상이 없었으면 **미검증**으로 표시합니다. 승인 요청함과 상세에서는 승인하면 별도 작업 복사본에서 실행된다고 안내합니다. 상세에는 지금 승인할 수 없는 이유도 표시하며, **미확인** 판정은 펼치지 않아도 최대 3건까지 요약합니다. 전체 사용량은 **대시보드**, 파일과 Git은 **프로젝트**, 모델과 웹훅은 **설정**에 있습니다.
+If the original repository has uncommitted changes, a confirmation opens before a task that can edit files is sent. See [Uncommitted changes in the original repository](terminal.md#uncommitted-changes-in-the-original-repository).
 
-## 첫 실행 안내
+### Below an answer and in Details
 
-작업과 대화 기록이 하나도 없으면 화면 위쪽에 **처음 시작하는 순서**가 나옵니다.
+- **Usage** — 32k means about 32,000 tokens; **Details** shows the exact number. A ≈ value is the difference in five-hour quota measured before and after the run. It can include other activity on the same account or reporting delays. For parallel runs, resumed tasks, quota resets or missing readings, only the confirmed tokens or the name appear.
+- **Details** — Starts with the conclusion: status and open problems, the final answer, review verdicts and checks. Step logs and technical information are folded. Up to three **Unconfirmed** verdicts are summarized without unfolding.
+- **Needs fixes and Unverified** — A finished task with an **Unmet** verdict shows **Needs fixes** in the conversation, recent tasks, details and alerts. One with nothing that could be checked shows **Unverified**.
+- **Approvals** — The approval inbox and details explain that an approved task runs in a separate work copy, and why something cannot be approved right now.
 
-1. **연결 검사** — 설정에서 사용할 AI 도구의 연결을 확인합니다. 원격 기기에서는 서버 PC의 설정에서 확인하라고 안내하고, 소유자 기기는 확인 암호를 넣어 직접 검사할 수 있다고 덧붙입니다.
-2. **첫 요청** — 대화창에 작업을 적어 보냅니다.
-3. **결과 반영/되돌리기** — 변경을 확인해 반영하거나 되돌리면 그 결과가 배정 학습에 쓰입니다.
+## First-run guide
 
-**닫기**를 누르면 그 브라우저에 저장되어 다시 뜨지 않습니다. 다른 브라우저나 기기에는 따로 저장되고, 브라우저의 사이트 데이터를 지우면 다시 나올 수 있습니다. 닫지 않아도 기록이 생기면 사라집니다. 서버 PC와 소유자 기기에만 표시됩니다. 설치부터 첫 작업까지 단계별로 돕는 창은 이 안내와 별개이며 **설정 → 시작 가이드 다시 보기**로 엽니다.
+When there is no task or chat history at all, **Getting started** appears near the top of the screen.
 
-## 놓치기 쉬운 기능
+1. **Test connection** — Check the AI tools you want to use in Settings. On remote devices the guide points you to Settings on the host computer and notes that owner devices can run the test themselves with the confirmation password.
+2. **First request** — Type a task in the chat box and send it.
+3. **Apply or undo results** — Review the change, then apply or undo it. Routing learns from either outcome.
 
-이미 있지만 지나치기 쉬운 기능입니다.
+**Close** is remembered in that browser, so the guide does not come back. Other browsers and devices remember it separately, and clearing the browser's site data can bring it back. It also goes away once there is any history, even if you do not close it. It appears only on the host computer and owner devices. The step-by-step welcome window that takes you from setup to a first task is separate; open it from **Settings → Quick start**.
 
-- **보존 무시하고 다시 실행** — 보존 한도 때문에 빠진 AI가 있으면 답변 아래에 이유와 함께 이 버튼이 나옵니다. 그 작업 하나만 보존 한도를 무시하고 다시 실행합니다. 터미널에서는 `node bridge.mjs ask --ignore-reserve <이름>`입니다.
-- **최신 원본에 맞추기** — 작업 중 원본 커밋이 바뀌어 반영할 수 없으면 작업 상세에 나옵니다. 변경을 새 복사본으로 옮겨 다시 검사합니다.
-- **다른 프로젝트 상태** — 프로젝트 목록의 이름 옆 **실행 중 N**, **확인 필요 N**으로 다른 프로젝트에서 도는 작업과 확인할 결과를 볼 수 있습니다.
-- **평가 버튼은 눌러도 되고 안 눌러도 됩니다** — 같은 대화에서 다음 요청에 "아까 거 안 돼" 또는 "좋아요"라고 쓰면 직전 결과에 대한 반응으로 학습합니다. 반영·커밋·되돌리기가 그보다 우선합니다.
-- **터미널 명령** — 연결이 끊긴 작업은 `node bridge.mjs wait <작업 ID>`로 이어서 기다리고, 같은 결과를 더 고칠 때는 `ask --continue`를 씁니다. 직접 확인한 결과는 `grade <작업 ID> --result pass|fail`로 기록하고, 미충족 항목을 직접 확인했다면 `apply <작업 ID> --accept-unmet`로 반영합니다. 서버 재시작은 `restart`가 진행 중 작업이 끝날 때까지 기다립니다.
+## Easy-to-miss features
 
-## 모바일 화면
+These already exist but are easy to overlook.
 
-화면 폭이 760px 이하일 때 작업실의 버튼, 선택 목록, 펼침 제목과 버튼형 링크는 최소 44×44 CSS 픽셀의 터치 영역을 사용합니다. 실행 상세의 미확인 항목은 미충족 경고보다 옅게 표시됩니다.
+- **Rerun ignoring reserve** — When a saved reserve leaves an AI out, the reason and this button appear under the reply. It reruns that one task without the reserve. From a terminal: `node bridge.mjs ask --ignore-reserve <name>`.
+- **Move to latest HEAD** — Appears in task details when the source commit moved during a task and the result can no longer be applied. It moves the change to a fresh copy and checks it again.
+- **Other projects' status** — In the project list, **N running** and **N need attention** next to a name show work in progress and results to check in other projects.
+- **Rating buttons are optional** — Writing "that didn't work" or "great" in your next request in the same conversation counts as a reaction to the previous result. Applying, committing or undoing it counts more.
+- **Terminal commands** — `node bridge.mjs wait <task ID>` resumes waiting after a dropped connection, and `ask --continue` keeps fixing the same result. `grade <task ID> --result pass|fail` records a result you checked yourself, `apply <task ID> --accept-unmet` applies once you have checked the open items, and `restart` waits for running work before restarting the server.
+
+## Phone screens
+
+When the screen is 760px wide or less, buttons, menus, foldable headings and button-style links in the workspace have a touch area of at least 44×44 CSS pixels. Unconfirmed items in task details look lighter than unmet warnings.

@@ -1,6 +1,6 @@
 # Session memory and context
 
-[Contents](README.en.md) · [한국어](session-memory.md) · How to use it: [Session memory](../guide/memory.en.md)
+[Contents](README.en.md) · [한국어](session-memory.md) · How to use it: [Session memory](../guide/memory.md)
 
 ## Purpose
 

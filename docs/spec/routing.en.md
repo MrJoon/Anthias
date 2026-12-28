@@ -1,6 +1,6 @@
 # Automatic routing and spreading work
 
-[Contents](README.en.md) · [한국어](routing.md) · How to use it: [Automatic routing](../guide/routing.en.md), [Reactions to results](../guide/reactions.en.md)
+[Contents](README.en.md) · [한국어](routing.md) · How to use it: [Automatic routing](../guide/routing.md), [Reactions to results](../guide/reactions.md)
 
 ## Purpose
 

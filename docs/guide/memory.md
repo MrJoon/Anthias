@@ -1,25 +1,25 @@
-# 세션 기억
+# Session memory
 
-[가이드 목차](../guide.md) · [English](memory.en.md) · 기획과 결정: [세션 기억과 맥락 전달](../spec/session-memory.md)
+[Guide contents](../guide.md) · [한국어](memory.ko.md) · Design and decisions: [Session memory and context](../spec/session-memory.en.md)
 
-같은 대화에서 나온 목표, 주요 결정, 남은 문제와 최근 흐름을 짧게 요약해 다음 작업에 전달합니다. 대화가 길어져도 전달하는 양은 [정해진 상한](#맥락-자동-조절)을 넘지 않습니다. 모델 표시를 누르면 열리는 **작업 옵션 → 세션 기억 편집**에서 내용을 고치거나 지울 수 있습니다. 로컬과 외부 요청의 기억은 분리하며, 인증 키로 보이는 문자열은 저장하지 않습니다.
+Anthias keeps a short summary of the goal, key decisions, open issues and recent flow of a conversation and passes it to the next task. However long the conversation gets, the amount sent stays within [set limits](#automatic-context). To edit or clear it, press the model label and open **Task options → Edit session memory**. Memory from local and remote requests is kept apart, and text that looks like a credential is not saved.
 
-## 맥락 자동 조절
+## Automatic context
 
-요청을 보낼 때마다 Anthias가 앞 대화와 이어지는지 판단해 AI에 전달할 맥락을 조절합니다. 따로 고를 것은 없습니다.
+For each request, Anthias works out whether it follows on from the conversation and adjusts the context it sends to the AI. There is nothing to choose.
 
-| 판단 | 기준 | 대화·다중 논의 상한 | 개발 상한 |
+| Decision | When | Limit in chat and Discuss | Limit in development |
 |---|---|---|---|
-| 이어가기 | ‘아까’, ‘그거’, ‘이어서’, ‘계속’, ‘방금’, ‘that’, ‘previous’ 같은 표현이 있거나, ‘그래서 어떻게 됐어?’처럼 이어 묻는 말이거나, 요청 주제어의 60% 이상이 앞 내용과 겹칠 때 | 3,500자 | 2,200자 |
-| 일반 | 나머지. 대화의 첫 요청이거나 주제어가 2개보다 적을 때도 포함 | 2,200자 | 1,400자 |
-| 주제 전환 | 이어가는 표현이 없고 주제어의 10% 이하만 겹칠 때 | 목표와 표시만 전달 | 목표와 표시만 전달 |
+| Continued | The request has a word such as “that”, “previous”, “earlier” or “continue” (in Korean, ‘아까’, ‘그거’ or ‘이어서’), is a bare follow-up such as “what next”, or shares at least 60% of its topic words with what came before | 3,500 characters | 2,200 characters |
+| Standard | Everything else, including the first request in a conversation and requests with fewer than two topic words | 2,200 characters | 1,400 characters |
+| New topic | No such wording, and at most 10% of its topic words are shared | Goal and marker only | Goal and marker only |
 
-겹침은 세션 목표, 최근 3턴, 미해결 쟁점과 비교합니다. ‘한도를’과 ‘한도가’처럼 끝의 조사만 다른 말은 같은 말로 봅니다.
+Topic words are compared with the conversation goal, the last three turns and open issues. Korean words that differ only in the particle at the end count as the same word.
 
-- **이어가기** — 최근 3턴에 더해 관련된 예전 턴을 2개 대신 최대 4개까지 넣습니다.
-- **주제 전환** — 목표 한 줄과 ‘주제 전환’ 표시만 전달합니다. 진행 요약, 결정, 쟁점, 최근 대화와 이 대화의 최근 작업 요약은 뺍니다. 프로젝트 작업 규칙, 공통 기억과 저장소 정보는 그대로 전달합니다.
-- **예전 주제로 돌아올 때** — 주제가 바뀌면 앞 주제를 짧은 요약으로 보관합니다(대화마다 최근 8개). 이후 요청의 주제어가 그 요약과 겹치면 가장 많이 겹치는 요약 하나를 함께 전달합니다.
-- **판단이 틀렸을 때** — 이어지는 요청인데 앞 내용을 모르는 답이 나오면 ‘이어서’나 ‘아까’를 넣어 다시 요청하세요. 이런 표현은 다른 뜻으로 써도 이어가기로 봅니다.
-- **기존 세션 기억** — 변환 없이 그대로 읽습니다. 주제 요약은 업데이트 후 주제가 처음 바뀔 때부터 쌓입니다.
+- **Continued** — On top of the last three turns, up to four related earlier turns are included instead of two.
+- **New topic** — Only the one-line goal and a topic-change marker are sent. The progress summary, decisions, open issues, recent messages and this conversation's recent task summaries are left out. Project rules, shared project memory and repository information are still sent.
+- **Returning to an old topic** — When the topic changes, the one you leave is kept as a short summary (the latest eight per conversation). If a later request shares topic words with those summaries, the closest match is sent along.
+- **When the decision is wrong** — If the answer to a follow-up seems unaware of what came before, ask again with a word such as “previous” or “continue”. These words count as continuing even when you mean something else by them.
+- **Existing session memory** — It is read as it is, without conversion. Topic summaries start to build up the first time the topic changes after the update.
 
-작업 상세에는 「전달한 맥락 1,840자 · 이어가기」처럼 실제로 전달한 글자 수와 판단이 표시됩니다. 세션 기억과 함께 넣은 최근 대화만 세며, 요청 본문, 프로젝트 규칙과 저장소 정보는 빼고 셉니다. AI를 여러 번 호출한 작업은 가장 많이 전달한 호출을 기준으로 합니다. 맥락 없이 보내는 인사말은 0자이고, 업데이트 전 작업에는 표시하지 않습니다. 원격 기기에는 [글자 수만](../remote.md#전달한-맥락-글자-수) 보입니다.
+Task details show the characters actually sent and the decision, such as **Context sent: 1,840 characters · Continued**. The count covers session memory and the recent messages sent with it, not your request, project rules or repository information. For a task that calls an AI several times, it is the largest amount sent in one call. Greetings are sent without context and show 0, and tasks from before the update show nothing. Remote devices see [only the number](remote.md#context-length-on-remote-devices).

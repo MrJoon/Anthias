@@ -112,23 +112,71 @@ test('every relative link and anchor in the documentation exists',t=>{
   assert.deepEqual(broken(files),[])
 })
 
+// English is the default for the README and guide, with Korean in .ko.md.
+// Specs and verification notes keep Korean in .md and English in .en.md.
+const guides=()=>['README.md','docs/guide.md',...pages('docs/guide').filter(f=>!f.endsWith('.ko.md')).map(f=>'docs/guide/'+f)]
+const korean=page=>page.replace(/\.md$/,'.ko.md')
+const paired=page=>/^docs\/(spec\/|verification|design-review)/.test(page)
+const language=page=>{
+  if(paired(page))return page.endsWith('.en.md')?'en':'ko'
+  if(/^(README|docs\/guide)(\/[^/]+)?(\.ko)?\.md$/.test(page))return page.endsWith('.ko.md')?'ko':'en'
+}
+// Heading levels with the number of list items and table rows below each one.
+function outline(text){
+  const out=[]
+  for(const line of prose(text)){
+    const level=/^(#{1,6})\s/.exec(line)?.[1].length
+    if(level)out.push({level,items:0,rows:0})
+    else if(!out.length)continue
+    else if(/^\s*(?:[-*]|\d+\.)\s/.test(line))out.at(-1).items++
+    else if(line.startsWith('|'))out.at(-1).rows++
+  }
+  return out
+}
+
 test('guide and spec pages exist in Korean and English',()=>{
-  // The Korean counterparts of these two are docs/start-ko.md and docs/remote.md.
-  const elsewhere={'docs/guide':['remote.en.md','start.en.md'],'docs/spec':[]}
-  for(const [dir,only] of Object.entries(elsewhere)){
-    const all=pages(dir),en=all.filter(f=>f.endsWith('.en.md')&&!only.includes(f)),ko=all.filter(f=>!f.endsWith('.en.md'))
-    assert.ok(ko.length)
-    assert.deepEqual(en.map(f=>f.replace('.en.md','.md')),ko,dir)
+  for(const [dir,suffix] of [['docs/guide','.ko.md'],['docs/spec','.en.md']]){
+    const all=pages(dir),other=all.filter(f=>f.endsWith(suffix)),main=all.filter(f=>!f.endsWith(suffix))
+    assert.ok(main.length)
+    assert.deepEqual(other.map(f=>f.replace(suffix,'.md')).sort(),main,dir)
+  }
+  assert.ok(!pages('docs/guide').some(f=>f.endsWith('.en.md')))
+})
+
+test('the README and guide are in English by default, with the same outline in Korean',()=>{
+  for(const page of guides()){
+    const en=read(page),ko=read(korean(page))
+    assert.doesNotMatch(/^# (.*)$/m.exec(en)?.[1]??'',/[가-힣]/,page)
+    assert.deepEqual(outline(en),outline(ko),page)
+  }
+})
+
+test('pages link to pages in the same language, except for the language switch',()=>{
+  assert.equal(language('README.md'),'en')
+  assert.equal(language('docs/guide/work.ko.md'),'ko')
+  assert.equal(language('docs/spec/talk.md'),'ko')
+  assert.equal(language('CHANGELOG.md'),undefined)
+  const specs=pages('docs/spec').map(f=>'docs/spec/'+f)
+  for(const page of [...guides(),...guides().map(korean),...specs,'docs/verification.md','docs/verification.en.md']){
+    const base=f=>f.replace(/\.(?:ko|en)\.md$/,'.md')
+    let switched=false
+    for(const {url,line} of links(read(page))){
+      if(/^[a-z][a-z\d+.-]*:|^#/i.test(url))continue
+      const target=path.posix.join(path.posix.dirname(page),url.split('#')[0])
+      if(target!==page&&base(target)===base(page))switched=true
+      else assert.ok([undefined,language(page)].includes(language(target)),`${page}:${line} ${url} is in the other language`)
+    }
+    assert.ok(switched,`${page} has no link to its other language`)
   }
 })
 
 test('contents pages link every guide and spec page',()=>{
-  for(const [index,dir,prefix] of [['docs/guide.md','docs/guide','guide/'],['docs/spec/README.md','docs/spec','']]){
-    const en=index==='docs/guide.md'?'docs/guide-en.md':'docs/spec/README.en.md'
+  for(const [dir,prefix,toc] of [
+    ['docs/guide','guide/',f=>f.endsWith('.ko.md')?'docs/guide.ko.md':'docs/guide.md'],
+    ['docs/spec','',f=>f.endsWith('.en.md')?'docs/spec/README.en.md':'docs/spec/README.md']]){
     for(const page of pages(dir)){
       if(page.startsWith('README'))continue
-      const toc=page.endsWith('.en.md')?en:index
-      assert.ok(read(toc).includes(`](${prefix}${page})`),`${toc} does not link ${page}`)
+      assert.ok(read(toc(page)).includes(`](${prefix}${page})`),`${toc(page)} does not link ${page}`)
     }
   }
 })

@@ -1,6 +1,6 @@
 # 자동 배정과 분산
 
-[위키 목차](README.md) · [English](routing.en.md) · 사용 방법: [자동 배정](../guide/routing.md), [반응 읽기와 정정](../guide/reactions.md)
+[위키 목차](README.md) · [English](routing.en.md) · 사용 방법: [자동 배정](../guide/routing.ko.md), [반응 읽기와 정정](../guide/reactions.ko.md)
 
 ## 목적
 

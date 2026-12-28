@@ -2,10 +2,32 @@
 
 ## Unreleased
 
+### Distribution
+
+- The first desktop release is v0.1.0. Windows x64 ships as a ZIP that opens through Anthias.exe after extraction. Mac and Windows check GitHub for newer stable packages and offer a download.
+
+### Security
+
+- Bundle the server and npm dependencies in desktop installers. Packaging now fails if a required dependency is missing.
+
+- Update the PDF text extractor to PDF.js 6.2.108 and the desktop updater’s semver dependency to 7.8.6 to address their security advisories.
+
+- The desktop app checks the window, top-level frame and trusted URL for setup commands and notification permissions.
+
+### Documentation
+
+- English is now the default for the README and the whole user guide. Korean versions sit next to each page as `.ko.md`, with the same sections and links in the same language. Moved pages: `README.en.md` → `README.md`, `docs/guide-en.md` → `docs/guide.md`, `docs/guide/<page>.en.md` → `docs/guide/<page>.md`, `docs/remote.md` → `docs/guide/remote.ko.md` and `docs/start-ko.md` → `docs/guide/start.ko.md` and `source.ko.md`. `docs/start-ko.md` remains as a pointer because `npm run doctor` mentions it. Feature specs keep Korean as the reference in `.md` and English in `.en.md`.
+- The guide describes two everyday paths: the Mac or Windows desktop app, and a browser over HTTPS on other devices. The new [Getting started](docs/guide/start.md) page covers both. Running from source and the command line moved to [Run from source](docs/guide/source.md) and [Use it from a terminal](docs/guide/terminal.md) for developers and automation.
+- The documentation now says that no public release includes an installer yet, instead of linking to a download.
+- The English guide now has the parts that were only in Korean: remote access and key types, webhook sign-in rights, passkeys, sharing work across computers, creating projects remotely, connecting agents, the dashboard, stopping and resuming, and local tools.
+- `START-HERE.html` opens in English, with Korean one click away.
+
 ### Added
 
+- Release builds check Windows ZIP extraction, the desktop window, bundled Node.js and both server listeners before drafting a release. The draft includes SHA-256 checksums for the downloads.
+
 - The unsigned Anthias desktop app for Mac and Windows checks Git and four AI tools, installs Codex or Claude Code and opens a terminal for sign-in. The menu bar or tray controls startup at login, server restarts and remote access. An app-managed tunnel keeps its address across server restarts. Restarting the app or computer gives it a new address.
-- The Windows installer downloads updates for installation on quit. Mac and portable builds link to the new release. Turn off the six-hour update checks in the tray.
+- Turn off the six-hour GitHub update checks in the tray.
 - **Lane reviews for split tasks**: when a task that gets a cross-review is split, an AI that did not develop the lane reviews it as soon as its development ends, while the other lanes go on. Idle AIs are picked first, within the usual concurrency and reserve limits.
   - Unmet findings are fixed inside the lane and re-checked by the same reviewer, within the Work depth's fix limit. Findings still open go to the review of the merged result and block pushing until they are resolved.
   - Without an available reviewer, the lane goes on unreviewed and records why.
@@ -204,6 +226,10 @@
 - A split task whose merge is on hold no longer looks empty. The task note names the conflicting files and lanes, and task details, `bridge.mjs status` and `bridge.mjs diff` list each lane's changed files and folder. `diff <task ID> --lane N` prints one lane's patch.
 - Verification no longer passes a broken `.js` file that uses `import` or `export` in a project without `"type": "module"`. Node 24 accepted such files in its syntax check.
 - Small automatic requests that change one file and its tests are no longer split into a plan and several steps. Words such as "capacity" no longer count as a deployment keyword.
+
+### Distribution
+
+- The first desktop release is v0.1.0. Windows x64 ships as a ZIP that opens through Anthias.exe after extraction. Mac and Windows check GitHub for newer stable packages and offer a download.
 
 ### Security
 

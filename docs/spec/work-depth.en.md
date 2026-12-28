@@ -1,6 +1,6 @@
 # Work depth
 
-[Contents](README.en.md) · [한국어](work-depth.md) · How to use it: [Work depth](../guide/work-depth.en.md)
+[Contents](README.en.md) · [한국어](work-depth.md) · How to use it: [Work depth](../guide/work-depth.md)
 
 Tasks record the setting as `job.depth`.
 
@@ -25,7 +25,7 @@ Set the model, reasoning effort, cross-review and automatic fixes with one choic
 - The mode, model and effort chosen for a request take precedence over the preset.
 - Risky work (sign-in, payments, security, migrations and the like) is reviewed at every depth. With only one usable AI, reviews are skipped.
 
-The [Work depth guide](../guide/work-depth.en.md) explains how difficulty is judged.
+The [Work depth guide](../guide/work-depth.md) explains how difficulty is judged.
 
 ## Agreed decisions and reasons
 

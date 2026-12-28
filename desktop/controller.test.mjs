@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {EventEmitter,once} from 'node:events'
-import {navigation,origin,probe,supervise} from './controller.mjs'
+import {isSetupSender,navigation,origin,permissionPolicy,probe,supervise} from './controller.mjs'
 import {installPlan,summarize} from './tools.mjs'
 import {tunnelHost,tunnelClient} from './tunnel.mjs'
 
@@ -11,6 +11,67 @@ test('only loopback Anthias opens inside the window',()=>{
     assert.equal(navigation(url),'external')
   for(const url of ['file:///tmp/foo','javascript:alert(1)','data:text/html,abc','http://name@127.0.0.1:4317','blob:'+origin+'/id','bad'])
     assert.equal(navigation(url),'blocked')
+})
+
+function renderer(url){
+  return {isDestroyed:()=>false,mainFrame:{url,detached:false,isDestroyed:()=>false}}
+}
+
+test('setup IPC requires the current setup renderer, its main frame and the exact bundled file',()=>{
+  const url=new URL('./setup.html',import.meta.url).href
+  const setup=renderer(url)
+  const event={sender:setup,senderFrame:setup.mainFrame}
+  assert.equal(isSetupSender(setup,event),true)
+  assert.equal(isSetupSender(null,event),false)
+  assert.equal(isSetupSender(setup,{...event,sender:renderer(url)}),false)
+  assert.equal(isSetupSender(setup,{...event,senderFrame:null}),false)
+  assert.equal(isSetupSender(setup,{...event,senderFrame:{...setup.mainFrame}}),false)
+  setup.mainFrame=renderer(url).mainFrame
+  assert.equal(isSetupSender(setup,event),false)
+  for(const other of [url+'?other',url+'#section','file:///elsewhere/setup.html',origin+'/setup.html']){
+    setup.mainFrame.url=other
+    assert.equal(isSetupSender(setup,{sender:setup,senderFrame:setup.mainFrame}),false)
+  }
+})
+
+test('notification checks and requests require a local document in the main window',()=>{
+  const main=renderer(origin+'/')
+  const policy=permissionPolicy(main,true)
+  const details={isMainFrame:true,requestingUrl:origin+'/#project'}
+  function expectBoth(allowed,permissions,sender,permission,info){
+    assert.equal(permissions.request(sender,permission,info),allowed)
+    assert.equal(permissions.check(sender,permission,origin,info),allowed)
+  }
+  expectBoth(true,policy,main,'notifications',details)
+  expectBoth(false,permissionPolicy(main,false),main,'notifications',details)
+  expectBoth(false,policy,renderer(origin),'notifications',details)
+  expectBoth(false,policy,null,'notifications',details)
+  expectBoth(false,policy,main,'media',details)
+  for(const info of [undefined,{isMainFrame:true},{requestingUrl:origin},{...details,isMainFrame:false}])
+    expectBoth(false,policy,main,'notifications',info)
+  for(const url of [undefined,'bad','http://127.0.0.1:4318','https://example.org','file:///setup.html']){
+    assert.equal(policy.check(main,'notifications',url,details),false)
+    expectBoth(false,policy,main,'notifications',{...details,requestingUrl:url})
+    main.mainFrame.url=url
+    expectBoth(false,policy,main,'notifications',details)
+    main.mainFrame.url=origin
+  }
+})
+
+test('destroyed renderers and detached or destroyed frames lose their privileges',()=>{
+  for(const invalidate of [
+    contents=>{contents.mainFrame.detached=true},
+    contents=>{contents.mainFrame.isDestroyed=()=>true},
+    contents=>{contents.isDestroyed=()=>true}
+  ]){
+    const setup=renderer(new URL('./setup.html',import.meta.url).href)
+    const main=renderer(origin)
+    const policy=permissionPolicy(main,true)
+    invalidate(setup)
+    invalidate(main)
+    assert.equal(isSetupSender(setup,{sender:setup,senderFrame:setup.mainFrame}),false)
+    assert.equal(policy.request(main,'notifications',{isMainFrame:true,requestingUrl:origin}),false)
+  }
 })
 
 test('probe distinguishes a vacant port, a foreign listener and a signed-in Anthias',async()=>{

@@ -1,135 +1,137 @@
-# 자동 배정
+# Automatic routing
 
-[가이드 목차](../guide.md) · [English](routing.en.md) · 기획과 결정: [자동 배정과 분산](../spec/routing.md)
+[Guide contents](../guide.md) · [한국어](routing.ko.md) · Design and decisions: [Automatic routing and spreading work](../spec/routing.en.md)
 
-어떤 AI가 작업을 맡는지, 배정 기준과 이유를 어떻게 읽는지 설명합니다.
+Which AI takes a task, and how to read the rules and reasons behind the choice.
 
-## 대화 모델과 자동 배정
+## Chat model and automatic routing
 
-**설정 → 기본 LLM · 메인 대화 설정**에서 기본 LLM(CLI·모델·추론 강도)을 바꿀 수 있습니다. 외부/모바일 웹에서는 기기별로 저장합니다. **대화 보내기**는 지정한 기본 LLM이 맡으며, 한도에 도달하면 사용 가능한 다른 CLI로 대체 응답할 수 있습니다. 대화에는 변경 반영 기능이 없습니다. 별도 작업 복사본을 사용하며 모든 CLI가 읽기 전용을 강제하지는 않습니다. **작업 시작**에서 자동 선택을 쓰면 품질·평가가 비슷하고 잔여 한도가 충분할 때 기본 LLM에 가중치를 주며, 평가가 낮거나 잔여 한도가 부족하면 다른 CLI를 우선합니다. 작업 유형별 선호도, 최근 부하, 실패·재작업, 비용과 5시간·주간 잔여율을 함께 반영합니다.
+Change the default LLM (CLI, model and effort) under **Settings → Default LLM · Chat**. Remote and mobile browsers save it per device. **Send chat** goes to the default LLM, and another available CLI can answer when it reaches its limit. Chat has no way to apply changes. It uses a separate work copy, and not every CLI enforces read-only access. With automatic selection, **Start task** favors the default LLM when quality and ratings are similar and enough quota remains, and prefers another CLI when its ratings are low or quota is short. Preferences by type of work, recent load, failures and rework, cost, and five-hour and weekly balances all count.
 
-5분마다 잔여율 및 CLI 정보를 다시 읽습니다. Codex와 Gemini의 로컬 목록에서 같은 계열·등급의 더 최신 버전을 명확히 확인한 경우에만 자동 작업의 모델을 조정합니다. 직접 선택 모델은 유지합니다. CLI 설치 파일이나 요금표를 자동으로 갱신하지 않습니다. 신규 모델은 가격 추정치가 없을 수 있습니다.
+Balances and CLI information are read again every five minutes. The model of an automatic task changes only when the local lists of Codex or Gemini clearly show a newer version of the same family and tier. A model you chose yourself is kept. CLI installations and price tables are not updated automatically, and a new model may have no cost estimate.
 
-**프로젝트 → 로컬 개발 도구**의 편집, 브랜치, Git · PR, 미리보기 탭에서 추적 텍스트 파일을 편집하고 브랜치 생성·전환, 선택 커밋, 푸시, gh PR 생성 및 npm run dev 미리보기를 실행할 수 있습니다. 로그인과 의존성을 미리 준비하세요. 프로젝트 스크립트는 로컬 사용자 권한으로 실행되므로 신뢰하는 저장소에서만 사용하세요. 서버가 실제로 수신하는 주소는 프로젝트 설정도 확인하세요.
+In the Edit, Branch, Git · PR and Preview tabs of **Projects → Local developer tools**, you can edit tracked text files, create and switch branches, commit selected files, push, create a PR with gh and preview with npm run dev. Sign in and install dependencies first. Project scripts run with your account's permissions, so use them only in repositories you trust. Check the project's own settings for the address its server actually listens on.
 
-모바일에서는 브라우저의 홈 화면 추가를 사용하세요. 설치 후에도 서버 연결이 필요합니다. 임시 터널 주소가 바뀌면 새 주소로 다시 설치해야 합니다. 로컬 웹훅 설정에서 작업 알림을 별도로 켜면 승인 대기와 종료 상태를 전달합니다.
+On a phone, add Anthias to the home screen from the browser. It still needs a connection to the server, and if a temporary tunnel gets a new address you have to add it again from there. Turn on job alerts in the webhook settings on the host to hear about approvals and finished tasks.
 
-## 에이전트 연결 및 자동 선택
+## Agent connections and automatic selection
 
-로컬 화면에서 **에이전트 연결 및 자동 선택**을 펼칩니다. 설치와 로그인 상태는 서버의 PATH와 로컬 계정 기준입니다. 켜진 스위치는 사용을 허용한다는 의미입니다. 실제 연결 확인을 통과해야 실행 후보가 됩니다. CLI 설치나 로그인 후 **다시 확인**을 누르세요. 로그인 자동 실행 설정 후 새 경로에 설치했다면 설치 스크립트를 다시 실행해야 할 수 있습니다.
+Open **Agent connections and routing** on the local screen. Installation and sign-in are judged by the server's PATH and local accounts. A switch that is on means the AI is allowed; it becomes a candidate only after its connection is confirmed. After installing or signing in to a CLI, press **Refresh**. If you set the server to start at login and then installed a CLI in a new path, you may have to run the install script again.
 
-| CLI | 확인 방식 |
+| CLI | How it is checked |
 | --- | --- |
-| Codex | codex login status 또는 app-server 한도 응답 |
-| Gemini | agy usage에서 Gemini 잔여율 확인. 확인되지 않으면 직접 연결 검사 |
-| Claude | claude auth status에서 로그인과 구독 확인. 로그인 후 요금제 정보가 없으면 직접 연결 검사 |
-| Grok | grok 실행 파일 감지 후 직접 연결 검사. CLI 기본 모델과 추론 강도 사용. 토큰은 CLI가 보고한 경우에만 표시합니다. |
+| Codex | codex login status, or a quota answer from app-server |
+| Gemini | Gemini balance from agy usage. If that is unavailable, a manual connection test |
+| Claude | Sign-in and subscription from claude auth status. If there is no plan information after signing in, a manual connection test |
+| Grok | A manual connection test once the grok executable is found. Uses the CLI's default model and effort. Tokens appear only when the CLI reports them. |
 
-자동 확인은 모델에게 요청을 보내지 않습니다. 직접 **연결 검사**는 빈 임시 폴더에서 한 번 짧은 응답을 요청합니다. 토큰을 사용할 수 있습니다. 검사로 승인한 연결은 서버를 재시작하면 다시 확인합니다. 인증을 통과해도 계정의 모든 모델 이용 권한과 쓰기 권한까지 보장되지는 않습니다. 실행 중 인증에 실패해 일시정지된 AI는 [다시 로그인한 뒤 바로 쓸 수 있습니다](quota.md#다시-로그인한-ai-바로-쓰기).
+Automatic checks send no request to a model. A manual **Test connection** asks for one short answer in an empty temporary folder and can use tokens. A connection approved this way is checked again after a server restart. Passing it does not guarantee access to every model or write permission. An AI paused after a sign-in failure during a run can be [used again right after you sign in](quota.md#use-an-ai-again-after-signing-in).
 
-작업별로 선호 CLI를 지정하거나 자동으로 두세요. 선택할 때 UI·UX, 설계, 디버깅, 테스트, 검토, 문서, 리팩터링, 일반 개발로 분류합니다. 완료된 단계를 펼쳐 **좋았어요** 또는 **아쉬워요**로 평가할 수 있습니다. 평가는 선택 사항이며, 누르면 대화에서 읽은 반응보다 우선합니다. 잘못 읽은 반응은 [작업 상세에서 정정](reactions.md#반응-판정-확인과-정정)할 수 있습니다. 같은 버튼을 다시 누르면 취소합니다. 개발과 검토는 별도로 집계합니다. 작업을 어떻게 나눌지 계획하는 AI도 원래 요청의 분야와 개발 등급을 보고 고릅니다. 각 CLI에서 같은 유형의 최근 30단계를 비교하고 사용자 평가와 실행 성공률에는 최근 기록의 비중을 높입니다. 평가를 누르지 않아도 변경 반영, 테스트 통과, 되돌리기, 해결되지 않은 지적과 다음 메시지에 드러난 반응을 절반 비중으로 반영합니다. 로그인 만료, 권한 거부, 명령 옵션 오류, 네트워크 문제는 AI의 실력으로 세지 않습니다. 데이터가 충분하면 평균 사용 비용과 토큰 수를 비교하며, 비용 이력이 부족하면 동일한 가정의 표준 단가를 참고합니다. 모델 자체를 학습시키지는 않습니다.
+Choose a preferred CLI for each type of work or leave it automatic. Requests are sorted into UI/UX, architecture, debugging, testing, review, documentation, refactoring and general development. You can open a finished step and rate it **Helpful** or **Needs work**. Rating is optional, and a rating overrides the reaction read from your conversation. A misread reaction can be [corrected in task details](reactions.md#check-and-correct-a-reaction). Press the same button again to withdraw a rating. Development and review are counted separately. The AI that plans how to split a task is also chosen by the category of the original request and its development tier.
 
-자동 검사만으로는 결과가 만족스러웠는지 알기 어려워 두 가지를 더 반영합니다. 둘 다 마지막 개발·수정 단계를 맡은 AI와 모델에 적용합니다.
+Each CLI's latest 30 steps of the same type are compared, with recent ones counting for more in ratings and success rates. Without a rating, applying a change, passing tests, undoing, unresolved findings and the reaction in your next message count at half weight. Expired sign-ins, denied permissions, wrong command options and network problems do not count against an AI's skill. With enough data, average cost and tokens are compared; otherwise standard prices under the same assumptions are used. The models themselves are not trained.
 
-- **대화 속 반응** — 작업이 끝난 뒤 이어지는 요청이나 대화에서 앞 결과에 만족했는지 읽습니다. 자세한 기준은 [대화에서 반응 읽기](reactions.md#대화에서-반응-읽기)에 있습니다.
-- **외부 채점** — 직접 확인했거나 다른 테스트로 검사한 결과를 `node bridge.mjs grade <작업 ID> --result pass|fail`로 기록합니다. `fail`은 실패로, `pass`는 강한 성공으로 셉니다. 채점은 대화 속 반응, 되돌리기, Anthias의 자체 검증 결과보다 우선합니다.
+Automatic checks cannot tell whether you were happy with a result, so two more signals count. Both apply to the AI and model that did the last development or fix step.
 
-배정 통계에는 횟수와 점수만 남기며 요청 원문과 메모는 넣지 않습니다.
+- **Reactions in conversation** — Routing reads whether you were satisfied from the request or chat message that follows a result. See [Reading reactions from conversation](reactions.md#reading-reactions-from-conversation).
+- **Outside checks** — Record a result you checked yourself or with another test suite with `node bridge.mjs grade <task ID> --result pass|fail`. A `fail` counts as a failure and a `pass` as a strong success. A grade takes priority over reactions, undo and Anthias's own checks.
 
-연결 허용, 선호도, 에이전트별 5시간·주간 잔여율 보류 기준은 사용자 홈의 ~/.anthias/preferences.json에 보관합니다. 평가는 로컬 작업 기록에 저장하며 이 서버에 등록한 프로젝트의 실행 이력을 함께 활용합니다. 소유자 기기가 아닌 외부 접속으로는 연결 설정을 변경하거나 평가할 수 없습니다. 다만 직접 맡긴 작업의 [반응 판정은 정정할 수 있습니다](../remote.md#반응-판정-정정).
+Routing statistics keep only counts and scores, never your requests or notes.
 
-## 이동 중 작업과 AI 배정
+Allowed connections, preferences and the five-hour and weekly reserves of each agent are kept in ~/.anthias/preferences.json in your home folder. Ratings are saved with the local task records, and the history of every project registered on this server is used. Remote connections other than owner devices cannot change connections or rate, but they can [correct reactions](remote.md#correct-a-reaction-remotely) to tasks they requested themselves.
 
-대화에서 개발 요청을 선택하고 **모델 표시 → 자율 실행 · 야간 작업 · AI 배정**을 엽니다. **출퇴근 설정 · 1시간**은 Auto와 대기열을 켭니다. 설정한 시점부터 1시간 뒤 종료하며 대기 시간도 포함됩니다. 토큰과 비용 예산이 모두 비어 있으면 5만 토큰을 지정합니다. 시작한 호출은 예산을 넘길 수 있습니다. 첨부 없는 단일 개발 작업은 서버 재시작 후 한 번 재개하도록 설정합니다. 반영·푸시·배포는 이 설정으로 실행되지 않습니다.
+## Commute preset and routing strategies
 
-| 자동 선택 기준 | 동작 |
+In development mode open the model label **→ Autonomy, overnight work and routing → Commute · 1 hour**. This selects Auto and queues the job with a deadline one hour from now, including queue time. If both budgets are empty, it sets 50,000 tokens. In-flight calls can exceed the budget. Eligible single development jobs without attachments can resume once after server restart. The preset never applies, pushes or deploys anything.
+
+| Routing strategy | Behavior |
 |---|---|
-| 균형 | 작업 이력, 재작업, 실행 부하, 남은 한도와 최근 배정 비중을 함께 봅니다. 실력이 비슷하면 5시간·주간 한도가 많이 남은 채 곧 초기화되는 AI에 가산점을 주고, 목표 몫을 넘긴 AI는 감점합니다. Grok의 요금제 한도는 주간 한도로 봅니다. |
-| 성능 우선 | 작업 유형별 적합도와 평가를 먼저 봅니다. |
-| 비용 절약 | 후보 모두에 토큰 이력이 있으면 평균 토큰을 비교합니다. 다음으로 API 환산액을 보고 자료가 부족하면 균형 기준을 씁니다. |
-| 잔여 한도 우선 | 확인된 5시간·주간 한도마다 지금 적용되는 [보존 기준](quota.md#보존-한도)을 빼고, 여유가 더 적은 쪽으로 비교합니다. |
-| 사용자 정의 | 설정한 가중치(1~5)가 높은 AI를 먼저 고릅니다. 같은 가중치일 때만 점수로 순위를 가립니다. **한 AI씩 순서대로 쓰기** 프리셋으로 순서대로 5·4·3·2를 채울 수 있습니다. |
+| Balanced | Weighs past results, rework, load, remaining quota and recent assignments. Among similarly skilled AIs, it favors those with ample five-hour or weekly quota about to reset and penalizes those above their target share. Grok’s plan limit counts as weekly quota. |
+| Quality | Prioritizes task fit and ratings. |
+| Economy | Compares average tokens when every candidate has enough measurements, then API-equivalent cost when comparable, otherwise balanced ranking. Estimates are not subscription charges. |
+| Remaining quota | Subtracts the [reserve in effect now](quota.md#quota-reserves) from each known five-hour and weekly balance, then compares the smaller margin. |
+| Custom | Picks the AI with the highest configured weight (1–5) first, using scores only to break ties between equal weights. Use the **Use one AI at a time, in order** preset to fill weights 5, 4, 3 and 2 in your chosen order. |
 
-토큰을 비교할 때는 입력에 포함된 캐시 읽기를 뺍니다. [계산식](../spec/routing.md#배정용-토큰-수)
+Token comparisons leave out the cache reads included in the input. [Formula](../spec/routing.en.md#tokens-used-for-routing)
 
-### 한 AI씩 순서대로 쓰기
+### Use one AI at a time, in order
 
-여러 AI에 작업을 분산하지 않고 한 AI의 한도를 먼저 다 쓴 뒤 다음 AI로 넘어가고 싶을 때 사용합니다.
+Use this when you would rather spend one AI's quota first and then move to the next, instead of spreading work across AIs.
 
-1. **설정 → 고급 → 배정 · 검토 세부 설정**에서 배정 전략 영역을 엽니다.
-2. 위·아래 버튼으로 AI 순서를 정합니다. 저장된 가중치가 없을 때의 기본 순서는 **Codex → Claude → Grok → Gemini**입니다.
-3. **한 AI씩 순서대로 쓰기** 프리셋을 누릅니다. 배정 전략이 **사용자 정의**(`custom`)로 바뀌고, 정한 순서대로 AI별 **우선순위**(가중치)가 **5, 4, 3, 2**로 채워집니다(저장되지 않은 AI의 가중치는 기존과 같이 3으로 봅니다).
-4. 아래 **배정 설정 저장**을 눌러 저장합니다.
+1. Open **Settings → Advanced → Routing & review details** and go to the routing strategy area.
+2. Arrange the AIs with the up and down buttons. When no weights are saved yet, the default order is **Codex → Claude → Grok → Gemini**.
+3. Select the **Use one AI at a time, in order** preset. The routing strategy switches to **Custom** (`custom`) and fills each AI's **Priority** (its weight) as **5, 4, 3 and 2** in that order (any unsaved AI weight defaults to 3, as before).
+4. Click **Save routing** to save your changes.
 
-- **소진·보존 한도 시 다음 순위로 전환** — 1순위 AI의 한도가 소진되거나 [보존 한도](quota.md#보존-한도)에 걸리면(또는 일시정지·비활성 상태이면) 자동으로 2순위 AI로 넘어갑니다. 2순위도 쓸 수 없으면 3순위, 4순위 순서로 넘어갑니다.
-- **1순위 한도가 다시 차면 복귀** — 1순위 AI의 한도가 초기화되어 다시 차면(보존 한도를 넘기고 일시정지가 풀리면) 설정을 바꾸지 않아도 다음 작업부터 자동으로 1순위로 돌아옵니다.
-- **작업 강도 프리셋 유지** — 배정 전략이 **사용자 정의**일 때는 상단의 [작업 강도](work-depth.md#작업-강도) 프리셋을 바꿔도 순차 소진 순서가 덮어쓰이지 않습니다.
-- **배정 이유** — 요청 미리보기와 작업 상세에 **사용자 순서 N순위**로 표시됩니다. 순위는 남은 후보만이 아니라 등록된 모든 AI의 가중치를 기준으로 매기므로, 1순위가 소진되거나 보존 한도로 빠져 2순위가 맡아도 **사용자 순서 2순위**로 표시됩니다. 같은 가중치를 준 AI끼리는 같은 순위를 가지며, 해당 분야 기록이 5건 미만이면 뒤에 **· 학습 전(기록 N건)**이 붙습니다. 소유자 기기가 아닌 원격 기기의 작업 상세에는 순위 없이 **사용자 우선순위**로만 표시됩니다.
+- **Moves to the next AI on exhaustion or reserve** — When your #1 AI runs out of quota or hits its [quota reserve](quota.md#quota-reserves) (or is paused or turned off), Anthias moves on to #2, and then #3 and #4 if needed.
+- **Returns to #1 when quota recovers** — Once your #1 AI's quota resets and recovers above its reserve (and any pause clears), Anthias automatically returns to #1 for new tasks without changing your settings.
+- **Kept across Work depth presets** — Because the strategy is **Custom**, switching [Work depth](work-depth.md#work-depth) presets keeps your sequential order intact.
+- **Assignment reason** — The request preview and task details show **Your order: #N**. The rank is counted across all registered AIs rather than only the remaining candidates, so when #1 is exhausted or held by its reserve, #2 still displays **Your order: #2**. Equal weights share a rank, and **· Not yet trained (N records)** is appended when the AI has fewer than five records in that category. On remote devices other than owner devices, task details show only **User priority**, without the rank.
 
-### 남은 한도와 목표 몫
+### Remaining quota and target shares
 
-비슷한 실력으로 보는 범위는 쉬운 작업과 비용 절약에서 넓고, 위험하거나 복잡한 작업과 성능 우선에서 좁습니다. 이 범위에 든 AI끼리 남은 한도에 비례해 목표 몫을 정합니다. 최근 24시간에 목표 몫보다 많은 개발·수정 단계를 맡은 AI는 순위에서 감점합니다.
+The range of similar skill is wider for simple tasks and Economy, and narrower for risky or complex tasks and Quality. Within this group, each AI's target share is proportional to its remaining quota. An AI that handled more than its share of development and fix steps in the last 24 hours loses points in the ranking.
 
-두 AI의 한도가 60%와 20% 남았다면 목표 몫은 각각 75%와 25%입니다. 첫 AI가 최근 20단계 중 18개(90%)를 맡았다면 감점을 받습니다. 목표 몫은 순위에 영향을 주며 실제 배정 비율은 달라질 수 있습니다. 직접 지정한 분야별 선호는 이 감점보다 크게 반영됩니다.
+With 60% and 20% quota left, two AIs have targets of 75% and 25%. If the first AI handled 18 of the last 20 steps (90%), it loses points. Targets affect rank. Actual assignments can differ. A category preference you set yourself counts for more than this penalty.
 
-계산식과 정한 이유는 [목표 몫](../spec/routing.md#목표-몫)에 있습니다.
+The formulas and the reasons behind them are in [Target share](../spec/routing.en.md#target-share).
 
-## 개발 기록과 검토 역할
+## Development history and review roles
 
-AI별로 검토와 설계를 제외한 분야의 기록을 모아 개발 등급을 정합니다. 최근 기록일수록 크게 반영하며, 기록이 8건 미만이면 `lead`로 두고 감점하지 않습니다.
+Anthias sets a development tier for each AI from its records in every category except review and design. Recent records count for more. An AI with fewer than 8 records stays at `lead` and loses no points.
 
-| 등급 | 뜻 | 일반·어려운 개발 | 쉬운 개발 |
+| Tier | Meaning | Normal or hard development | Simple development |
 |---|---|---|---|
-| `lead` | 개발 품질이 가장 높은 AI와 비슷함 | 감점 없음 | 감점 없음 |
-| `light` | 품질 차이가 조금 있음 | 감점 | 감점 없음 |
-| `support` | 품질 차이가 크거나 재작업이 잦음 | 크게 감점 | 조금 감점 |
+| `lead` | Development quality close to the best AI | No penalty | No penalty |
+| `light` | Somewhat lower quality | Penalty | No penalty |
+| `support` | Much lower quality, or frequent rework | Larger penalty | Small penalty |
 
-- **개발과 계획** — 일반·어려운 개발은 `lead`끼리 먼저 비교합니다. 사용 가능한 `lead`가 없거나 쉬운 작업이면 모든 후보를 비교합니다. 검토·설계 배정과 대화 응답에는 개발 감점을 적용하지 않습니다.
-- **검토와 재검토** — 검토 실력이 비슷하면 `light`와 `support`가 검토를 먼저 맡습니다. 자동 수정 후에는 기존 검토자가 다시 확인합니다.
-- **후보 유지** — 등급은 순위만 조정합니다. 다른 AI의 한도가 소진되면 `support`도 개발을 맡을 수 있습니다. 최소 잔여 한도와 일시 정지 조건은 그대로 적용됩니다.
+- **Development and planning** — For normal or hard development, `lead` AIs are compared first. For simple tasks, or when no `lead` is available, all candidates are compared. Review and design assignments and chat replies carry no development penalty.
+- **Reviews and rechecks** — When review skill is similar, `light` and `support` AIs review first. After an automatic fix, the same reviewer checks the result again.
+- **Eligibility** — Tiers only affect rank. A `support` AI can still develop when the others run out of quota. Minimum quota and pause rules still apply.
 
-품질 계산식과 등급 기준값은 [개발 등급](../spec/routing.md#개발-등급)에 있습니다.
+The quality formula and tier thresholds are in [Development tiers](../spec/routing.en.md#development-tiers).
 
-## 배정 이유 읽기
+## Reading assignment reasons
 
-균형 외의 전략에서는 전략별 우선순위가 같을 때만 점수 조정으로 순위가 바뀝니다. 비용 절약에서 비교 자료가 부족하면 균형을 따릅니다. **사용자 정의** 전략의 기본 배정 이유는 **사용자 순서 N순위**입니다([한 AI씩 순서대로 쓰기](#한-ai씩-순서대로-쓰기)). 각 조정을 하나씩 빼고 순위를 다시 비교해 실제로 순위가 바뀐 후보에만 아래 이유를 붙입니다. 작업 상세에는 최초 추천 AI의 이유만 표시됩니다. 요청 미리보기도 개발 등급을 포함해 [같은 규칙](#요청-미리보기와-실제-담당)으로 순위를 매깁니다.
+Outside Balanced, score adjustments change the order only when the strategy's primary comparison is tied. Economy falls back to Balanced when it lacks comparable data. With the **Custom** strategy, the base assignment reason is **Your order: #N** ([Use one AI at a time, in order](#use-one-ai-at-a-time-in-order)). Anthias removes each adjustment in turn and attaches the reasons below only to candidates whose rank changed. Task details show the reason for the initial pick only. The request preview ranks AIs by [the same rules](#request-preview-and-the-actual-ai), development tiers included.
 
-| 배정 이유 | 해당 AI의 순위 변화 |
+| Assignment reason | What changed for this AI |
 |---|---|
-| **곧 초기화 · 한도 여유** | 초기화 가산점으로 상승 |
-| **최근 많이 맡음 · 분산** | 다른 AI가 목표 몫을 초과해 상승 |
-| **개발 기록 약함 · 쉬운 작업·검토 위주** | 개발 등급 감점으로 하락 |
-| **검토 역할로 활용** | 검토 가산점으로 상승 |
+| **Resets soon · quota to spare** | Moved up because of the reset bonus |
+| **Recently busy · spreading work** | Moved up because another AI exceeded its target share |
+| **Weak development record · simple work and reviews** | Moved down because of the development tier penalty |
+| **Used for review** | Moved up because of the review bonus |
 
-## 기록이 적을 때의 배정
+## Routing with few records
 
-처음 설치했거나 그 분야의 기록이 적으면 자동 배정은 주로 기본 적합도로 AI를 고릅니다. 기본 적합도는 기록이 없는 AI에 똑같이 주는 출발값이며 실력을 측정한 결과가 아닙니다. 이때도 남은 한도, 실행 부하와 직접 정한 선호는 그대로 반영합니다.
+On a new install, or when a category has few records, automatic routing picks an AI mostly by a default fit. The default fit is the same starting value for every AI without a record. It is not a measurement of skill. Remaining quota, load and the preferences you set still count.
 
-- **학습 전(기록 N건)** — 선택된 AI의 해당 분야 기록이 5건 미만이면 배정 이유 맨 끝에 붙습니다. 예: `작업 적합도·잔여 한도·실행 부하 · 학습 전(기록 2건)`. 모든 배정 전략에 똑같이 붙고 순위와 점수는 바꾸지 않습니다. AI를 직접 지정한 작업에는 배정 이유가 없어 나오지 않습니다.
-- **기록으로 세는 것** — 개발·수정·검토처럼 끝난 단계를 분야별로 AI마다 최근 30건까지 셉니다. 실패도 기록에 들어가지만 로그인·권한·네트워크 문제, 대화, 계획과 다중 논의 의견은 세지 않습니다. 결과를 반영하거나 되돌리면 건수가 느는 것이 아니라 그 기록의 평가가 달라집니다.
-- **대시보드** — AI별 한도 카드에 `학습 기록 12건 · 개발 등급 주력`처럼 작은 글씨로 표시합니다. 건수는 모든 분야의 합계이므로 합계가 5건을 넘어도 특정 분야는 아직 **학습 전**일 수 있습니다. 개발 등급 **주력 · 경량 · 보조**는 [개발 기록과 검토 역할](#개발-기록과-검토-역할)의 `lead` · `light` · `support`입니다. 개발 기록이 8건 미만이면 항상 **주력**이므로, 기록이 적은 AI의 **주력**은 실력이 확인됐다는 뜻이 아닙니다.
+- **Not yet trained (N records)** — Added to the end of the assignment reason when the picked AI has fewer than five records in the task's category, for example `Task fit, remaining quota and load · Not yet trained (2 records)`. It appears with every routing strategy and does not change rankings or scores. A task where you chose the AI yourself has no assignment reason, so the note does not appear.
+- **What counts as a record** — Finished steps such as development, fixes and reviews, up to the latest 30 per AI in each category. Failures count, but sign-in, permission and network problems, chat, planning and Discuss opinions do not. Applying or undoing a result does not add a record; it changes how that record is judged.
+- **Dashboard** — Each AI's quota card shows a line in small print, such as `Learning: 12 records · Dev tier: Lead`. The number is the total across all categories, so an AI with more than five in total can still be **Not yet trained** in one category. The tiers **Lead**, **Light** and **Support** are `lead`, `light` and `support` in [Development history and review roles](#development-history-and-review-roles). An AI with fewer than eight development records is always **Lead**, so **Lead** on an AI with few records does not mean its skill has been confirmed.
 
-## 요청 미리보기와 실제 담당
+## Request preview and the actual AI
 
-작업 옵션의 미리보기는 요청을 보내기 전에 맡을 AI, 모델과 추론 강도를 보여줍니다. 서버 PC와 소유자 기기에서는 서버와 같은 [개발 등급](#개발-기록과-검토-역할), [지금 적용되는 보존 기준](quota.md#보존-한도), 배정 전략으로 순위를 계산합니다.
+The preview in the task options shows which AI, model and effort to expect before you send a request. On the host computer and owner devices, it ranks AIs with the same [development tiers](#development-history-and-review-roles), [reserve in effect now](quota.md#quota-reserves) and routing strategy as the server.
 
-- **나눌 요청** — 서버와 같은 [분할 기준](work.md#프로젝트와-세션)으로 판단합니다. 나뉠 것으로 보이면 개발 담당 두 AI와 「계획 후 세부 작업별로 다시 배정합니다.」를 표시합니다. 맡을 수 있는 AI가 하나뿐이거나 AI를 직접 지정하면 나누지 않습니다. 세부 작업의 수와 담당은 계획이 끝나야 정해지고, 합친 뒤의 검토는 미리보기에 나오지 않습니다.
-- **달라질 수 있는 경우** — 미리보기는 그 시점의 예상입니다. 이후 한도나 AI 상태가 바뀌거나 실행이 실패하면 실제 담당이 달라질 수 있습니다. [이어서 고치기](work.md#프로젝트와-세션)에서 이전 담당 AI를 제외하는 규칙도 미리보기에는 반영되지 않습니다.
-- **다른 원격 기기** — 요청 종류를 반영하지 않은 간단한 예상을 표시합니다. [원격 화면의 차이](../remote.md#미리보기와-실제-담당)
+- **Requests that will be split** — The preview uses the server's own [splitting rules](work.md#review-checks-and-pushing). When it expects a split, it shows two developing AIs and **Tasks are reassigned after planning.** Nothing is split when only one AI can take work or when you choose an AI yourself. The number of subtasks and who handles them are settled only after planning, and a review of the combined result is not shown in the preview.
+- **When it can differ** — The preview is an estimate for that moment. The actual AI can change if quota or an AI's status changes afterwards, or if a run fails. The preview also does not apply the rule that skips the previous AI when you [continue a result to ask for a correction](work.md#review-checks-and-pushing).
+- **Other remote devices** — They show a simpler estimate that ignores the type of request. [What differs on remote screens](remote.md#request-preview-on-remote-devices)
 
-웹에서 보낸 작업의 실제 담당이나 모델이 예상과 다르면 작업 상세에 한 줄로 표시합니다. 같으면 표시하지 않습니다.
+When the actual AI or model of a task sent from the web differs from the preview, task details show one line. Nothing appears when they match.
 
-> 예상 담당 Codex (gpt-6.2-sol) → 실제 담당 Gemini (gemini-4-neon) · 한도 도달로 전환
+> Expected Codex (gpt-6.2-sol) → Actual Gemini (gemini-4-neon) · Switched after usage limit
 
-| 이유 | 뜻 |
+| Reason | Meaning |
 |---|---|
-| **한도 도달로 전환** · **인증 필요로 전환** · **실패 전환** | 예상한 AI가 시작했지만 끝내지 못해 다른 AI가 이어받음 |
-| **재검토 후 전환** | 재검토에서도 **미충족**이 남아 수정 담당을 바꿈 |
-| **실패 후 모델 변경** | 같은 AI가 실패 후 다른 모델로 완료함 |
-| **한도 변화** | 예상 사용량이나 곧 초기화될 한도가 배정에 반영됨. **보존 한도 적용 · 한도 소진 · 일시정지**로 빠졌으면 함께 표시 |
-| **인증 만료로 제외** · **권한 거부로 후순위** · **설정에서 꺼짐** · **배정 정책으로 제외** | 예상한 AI가 [그 이유로 빠짐](quota.md#빠진-ai의-이유와-해결-방법) |
-| **앞 작업 담당자 제외** | 이어서 고치기에서 이전 담당 AI를 제외함 |
-| **한도 비교 실험** | 비교 실험이 다른 AI를 배정함 |
-| **이유 확인되지 않음** | 작업 기록에 근거가 없어 원인을 추정하지 않음 |
+| **Switched after usage limit**, **Switched due to sign-in required**, **Switched after failure** | The expected AI started but could not finish, and another AI took over |
+| **Switched after re-review** | Items were still **Unmet** after a re-review, so another AI took over the fix |
+| **Model changed after failure** | The same AI finished with another model after a failure |
+| **Quota changed** | Estimated use or quota about to reset affected the assignment. If the AI was skipped, the line adds **Quota reserve active**, **Exhausted** or **Paused** |
+| **Excluded due to expired sign-in**, **Deprioritized after permission denial**, **Turned off in Settings**, **Excluded by routing policy** | The expected AI was [skipped for that reason](quota.md#reasons-an-ai-was-skipped) |
+| **Previous developer excluded** | A follow-up correction skipped the previous AI |
+| **Quota comparison experiment** | A comparison experiment assigned another AI |
+| **Reason not confirmed** | The task record holds no evidence, so no cause is guessed |
 
-나눈 작업은 예상한 AI가 세부 작업 하나라도 끝냈으면 표시하지 않습니다. 대화와 다중 논의, 터미널의 `ask`, **다시 실행**처럼 버튼으로 바로 만든 작업, 이 기능 이전의 작업에는 예상 담당 기록이 없어 표시하지 않습니다.
+For split work, the line is left out if the expected AI finished at least one subtask. Chat, Multi-LLM Discuss, `ask` from a terminal, tasks created directly by a button such as **Retry**, and tasks from before this feature have no recorded expectation, so they never show it.

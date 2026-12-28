@@ -1,4 +1,4 @@
-import {cpSync, existsSync, mkdirSync, readdirSync, rmSync} from 'node:fs'
+import {cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync} from 'node:fs'
 import {spawnSync} from 'node:child_process'
 import {join} from 'node:path'
 
@@ -22,8 +22,9 @@ if(!existsSync(electron)||!existsSync(builder)||!existsSync(join(modules,'electr
 }
 if(target==='dev')run(electron,['.'])
 else{
-  const version=process.env.GITHUB_REF_NAME?.replace(/^v/,'')||'0.0.0'
-  if(!/^\d+\.\d+\.\d+(-[\w.-]+)?$/.test(version))throw Error('Expected a version tag such as v1.2.3')
+  const tag=process.env.GITHUB_REF_TYPE==='branch'?null:process.env.GITHUB_REF_NAME
+  const {version}=JSON.parse(readFileSync(join(desktop,'package.json'),'utf8'))
+  if(tag&&tag!=='v'+version)throw Error('Release tag must match the desktop version v'+version)
   rmSync(runtime,{recursive:true,force:true})
   mkdirSync(runtime)
   for(const name of readdirSync(root)){

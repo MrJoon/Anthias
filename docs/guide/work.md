@@ -1,128 +1,147 @@
-# 작업 진행과 반영
+# Running and applying work
 
-[가이드 목차](../guide.md) · [English](work.en.md) · 기획과 결정: [교차 검토](../spec/cross-review.md), [다중 논의(Discuss)](../spec/discuss.md)
+[Guide contents](../guide.md) · [한국어](work.ko.md) · Design and decisions: [Cross-review](../spec/cross-review.en.md), [Multi-LLM Discuss](../spec/discuss.en.md)
 
-작업을 맡기고, 이어가고, 검토 결과를 확인해 원본에 반영하기까지를 설명합니다.
+From requesting a task and continuing it to checking the review and applying the result.
 
-## 프로젝트와 세션
+## Projects and sessions
 
-**프로젝트**에서 **기존 폴더 등록**을 눌러 커밋이 있는 Git 저장소의 최상위 폴더를 등록합니다. 프로젝트별로 기록이 분리됩니다. 보는 프로젝트를 바꿔도 다른 탭이나 기기, 외부 접속 키에는 영향이 없습니다. 새 작업을 실행할 때는 프로젝트 내 세션별 이전 완료 작업 요약, 주요 결정사항, Git 추적 파일 경로 색인에서 요청과 관련된 항목을 추려 간결한 컨텍스트로 전달합니다. 민감한 파일 경로와 비밀값 패턴은 제외하며 대화 전체를 그대로 보관하지는 않습니다.
+In **Projects**, choose **Add existing folder** and register the top folder of a Git repository that has a commit. Records are kept per project. Changing the project you are viewing does not affect other tabs, devices or remote access keys. For each new task, Anthias picks what is relevant to the request from summaries of finished tasks in the same session, key decisions and an index of the file paths Git tracks, and passes it on as a short context. Sensitive paths and secret patterns are left out, and whole conversations are not stored as they are.
 
-- **자동 선택**은 Claude, Gemini, Codex의 5시간 및 주간 잔여율, 비슷한 요청 최대 30건의 최근 실행 성공률과 평균 비용을 조합합니다. 에이전트별 [보존 한도](quota.md#보존-한도)를 설정하면 잔여율이 지금 적용되는 기준 이하인 CLI를 자동 선택에서 제외합니다. 이 기준은 초기화가 가까울수록 낮아집니다. 서로 다른 서비스의 잔여율은 절대 토큰 수로 비교할 수 없습니다. Claude 외 도구의 한도는 시작할 때와 5분 간격, 작업 전후에 확인합니다. Claude의 조회 시점은 [대시보드 읽기](quota.md#대시보드-읽기)에 나와 있습니다. 미확인 상태와 소진은 구분합니다.
-- **개발 + 검토**를 선택하거나 [작업 강도](work-depth.md#작업-강도)에 따라 자동 검토가 붙으면 다른 에이전트에게 변경 요약과 개발자의 결과를 넘깁니다. 검토는 읽기 전용으로 요청하나 별도 보안 경계가 없습니다. **미충족** 지적이 나오면 작업 강도에 따라 자동 수정하고 같은 AI가 다시 확인합니다(절약은 위험 작업만 1회, 표준 1회, 꼼꼼 최대 2회).
-- **자동 수정**은 실패 유형에 따라 담당을 정합니다. 검증 실패가 구문 오류뿐(테스트가 실행되지 않았거나 통과)이면 원래 작성한 AI가 인계 없이 먼저 한 번 수정하고, 다시 실패해 다음 수리로 넘어가면 배정 순위가 가장 높은 다른 AI에게 맡깁니다. 테스트가 실패하면 첫 수정부터 다른 AI에게 넘깁니다. 교차 검토 **미충족**은 지적 내용이 구체적이므로 원래 작성한 AI가 한 번 고치고, 재검토에서도 미충족이면 다른 AI에게 넘깁니다. 다른 AI로 넘길 때는 인계 사유와 함께 실패한 테스트 출력 끝부분 또는 검증 요약, 미충족 사유, 이전 담당자의 마지막 보고 끝부분을 모은 **인계 요약**(최대 1,200자)을 전달합니다. 전환이 꺼져 있거나 권한과 잔여 한도 조건을 충족하고 일시 정지 상태가 아닌 대체 AI가 없으면 기존 담당이 수정합니다. 자동 수정 담당은 작업당 한 번만 바뀌며, 이후 수정은 새 담당이 기존 횟수 제한 안에서 진행합니다. 넘긴 이유는 작업 상세의 진행 과정에 표시됩니다.
-- **이어서 고치기**에서 AI를 직접 지정하지 않으면 이전 결과의 마지막 개발 또는 수정 AI를 후보에서 제외합니다. 그 AI만 사용할 수 있으면 그대로 배정합니다.
-- **푸시 조건**은 세 가지입니다. 해결되지 않은 **미충족** 판정이 없어야 하고, 위험 작업은 개발자와 다른 AI의 검토가 있어야 하며, **미검증** 변경은 한 번 더 확인해야 합니다. 위험 작업의 검토 결과가 모두 **미확인**이거나 판정을 읽을 수 없으면 검토로 인정하지 않습니다. 작업을 이어서 진행해도 이전 **미충족**은 다시 검토해 해결을 확인할 때까지 남습니다. 원본 반영에는 이 조건 대신 [확인과 복구](#확인과-복구)의 규칙이 적용됩니다.
-- **다중 논의**는 표준·꼼꼼에서 최대 4개(절약에서는 최대 2개)의 AI가 각자 의견을 내고 서로 반박한 뒤 한 AI가 결론을 정리합니다. 참여자는 근거가 필요하면 프로젝트 복사본의 파일을 읽고 검색하며 코드 근거에 파일:행을 적습니다. 파일 수정, 패키지 설치, 네트워크 접근, 테스트·빌드·서버 실행은 하지 않습니다. 참여자는 서로의 의견을 1~5점으로 평가하며, 이 점수는 같은 유형의 작업을 배정할 때 작은 비중으로 반영합니다. 논의에 참여한 것 자체는 성공 실적으로 세지 않습니다. 1라운드에서 의견이 2개 이상 모이면 기존처럼 반박·합의를 거쳐 **완료**하고, 의견이 하나도 없으면 **중단**합니다. 일부 AI가 빠져 의견이 1개만 모이면 **완료** 대신 **검토 필요**로 끝내고, 작업 메모에 단독 의견 안내와 빠진 AI·사유(보존 한도·한도 도달·인증 필요·권한 거부·시간 초과·실패)를 남깁니다(예: `의견이 Claude 1개만 모여 단독 의견입니다. 빠진 AI: Codex(보존 한도), Grok(한도 도달)`). 빠진 AI 없이 처음부터 1개만 참여한 경우에는 단독 의견 안내를 남기고 **완료**합니다.
-- **DAG 분해 및 병렬 실행**은 **병렬 개발** 모드, 자동 요청의 ‘병렬’, ‘동시에 진행’, ‘in parallel’ 명시, 또는 복잡한 자동 요청에서 동작합니다. ‘동시에 놓일 수 있는 항목’처럼 데이터를 설명하는 ‘동시에’는 세지 않습니다. 220자 이상이거나, 목록 항목이 2개 이상이거나, 여러 파일 또는 서로 다른 영역(예: 백엔드와 화면)을 함께 다루거나, ‘먼저’, ‘그 다음’처럼 순서를 정해 여러 작업을 시키면 복잡한 요청으로 봅니다. 대상 파일이 하나이고 목록과 순서 표현이 없으면 길이 기준은 400자입니다. 테스트 파일과 테스트 추가는 별도 파일이나 영역으로 세지 않습니다. 가용 CLI가 둘 이상이면 계획 모델이 의존성을 포함한 2~5개 작업으로 나눕니다. 선행 작업이 끝날 때마다 Git 체크포인트 스냅샷을 만들고, 같은 단계의 독립 작업은 격리된 별도 워크트리에서 실행한 뒤 패치를 통합합니다. 나눌 수 없거나 순환 의존성이 있으면 순차 실행합니다. 나눈 작업(레인)끼리 같은 파일을 고쳐도 위치가 다르면 합칩니다. 같은 부분을 다르게 고쳤거나 레인이 실패하면 **통합 보류**로 멈추고 레인별 작업 폴더를 보존합니다. 작업 상세에서 충돌 파일과 레인별 변경 파일, 폴더를 볼 수 있습니다.
-- **레인별 교차 검토**는 교차 검토 대상인 작업을 나눴을 때 동작합니다. 레인 하나의 개발이 끝나면 다른 레인을 기다리지 않고, 그 레인을 개발하지 않은 AI가 바로 검토합니다. 쉬는 AI를 먼저 고르고, 동시 실행 한도와 보존 한도는 그대로 지킵니다.
-  - **미충족**이 나오면 레인 안에서 고치고 같은 검토자가 다시 확인합니다. 자동 수정 횟수는 [작업 강도](work-depth.md#작업-강도)를 따릅니다. 끝내 풀리지 않은 항목은 통합 검토로 넘어가고, 거기서도 풀리지 않으면 푸시를 막습니다.
-  - 검토할 다른 AI가 없거나 한도·오류로 막히면 그 레인은 검토 없이 진행하고 이유를 남깁니다. 작업 전체는 멈추지 않습니다.
-  - 모든 레인이 통과하면 통합 검토는 레인 사이의 충돌, 인터페이스 불일치, 빠진 연결만 봅니다. 건너뛰었거나 미충족·미확인이 남은 레인이 있으면 지금처럼 전체를 봅니다.
-  - **절약**은 호출을 줄이기 위해 레인별 검토 없이 통합 검토만 합니다. 다른 강도에서는 레인마다 검토 호출이 한 번 이상 늘어납니다.
-  - 레인별 검토자와 결과는 작업 상세와 `node bridge.mjs status`에 나옵니다. 고쳐야 했던 개발은 재작업으로, 수정으로 확인된 결함은 찾아낸 검토자의 성과로 배정 학습에 반영합니다.
-- **직접 선택**은 최초 작업을 해당 CLI에 맡기며 에이전트별 [보존 한도](quota.md#보존-한도)보다 우선합니다. 자동 실행에서 인증 만료·한도 오류가 감지되면 가능한 다음 CLI에 넘깁니다. 일반 실패는 다른 사용 가능한 도구가 있을 때 한 번 재할당합니다. 지금 적용되는 보존 기준을 넘지 못한 도구는 기본적으로 재시도에서도 제외합니다. 별도로 **다른 도구 실패 시 보존 한도**를 낮춘 경우에만 한도를 다시 조회한 뒤 대체 도구로 사용합니다. 이 한도도 남은 시간에 비례해 낮아집니다. 도구 권한 거부는 모델 성능 문제로 집계하지 않습니다. 표준과 절약에서 짧은 인사와 기능 질문, 단순 설명 요청의 기본 추론 강도는 low입니다. 인증 실패 시 30분 동안 자동 선택을 보류합니다. 한도 오류 시에는 직후 그 AI의 사용량을 다시 측정해 0%인 창(5시간·주간·요금제)의 리셋 시각까지 보류하며(상한: 5시간 창 5시간, 주간·요금제 창 7일, 여러 창이 0%이면 가장 늦은 시각), 측정 실패·미지원·리셋 시각 미확인·잔량 남음일 때만 15분 동안 보류합니다. 자세한 규칙은 [한도 도달로 일시정지되었을 때](quota.md#한도-도달로-일시정지되었을-때)를 보세요.
+## Review, checks and pushing
 
-## 여러 대화에서 동시에 작업하기
+Choose how a task runs from **Task options**, opened from the model label in the message box.
 
-대화마다 다른 일을 맡기면 함께 진행됩니다. 같은 대화는 한 번에 **1건**, 프로젝트마다 **3건**, 서버 전체는 **4건**까지이며 넘치는 요청은 자동으로 대기열에 들어가 순서대로 시작합니다. 같은 AI는 모든 프로젝트를 합쳐 한 번에 **2건**까지 호출합니다. 가벼운 **대화**는 프로젝트 상한에 포함하지 않습니다.
+- **Auto** combines the five-hour and weekly balances of the AIs, the recent success rate of up to 30 similar requests and average cost. If you set a [quota reserve](quota.md#quota-reserves), a CLI at or below the reserve in effect now is left out. The reserve shrinks as the reset approaches. Balances of different services cannot be compared as absolute token counts. Limits other than Claude's are read at startup, every five minutes and around tasks; for Claude, see [Reading the dashboard](quota.md#reading-the-dashboard). Unknown and exhausted are treated differently.
+- **Develop + review**, or an automatic review added by [Work depth](work-depth.md#work-depth), passes a summary of the change and the developer's result to another AI, which judges each requirement as met, unmet or unconfirmed. The review is requested as read-only but has no separate security boundary. **Unmet** findings are fixed automatically and re-checked by the same AI according to Work depth (risky tasks only and once in Lean, once in Standard, up to twice in Thorough).
+- **Automatic fixes** go to an AI chosen by the type of failure.
+  - If only syntax errors failed and tests did not run or passed, the original AI tries first without a handoff. If it fails again, the next fix goes to the highest-ranked other AI.
+  - If tests failed, the first fix already goes to another AI.
+  - An unmet review finding is specific, so the original AI fixes it once. If it is still unmet after the re-review, another AI takes over.
+  - A handoff includes its reason and a **handoff summary** of up to 1,200 characters: the end of the failing test output or a summary of the checks, the unmet reasons and the end of the previous AI's last report.
+  - The current AI keeps the fix if switching is off or no other AI has permission and quota and is not paused. The assignee changes at most once per task, and later fixes stay within the same limits. Task details show the reason for a handoff.
+- **Follow-up corrections** skip the AI that did the last development or fix step of the earlier result, unless you choose an AI yourself. If it is the only one available, it gets the task.
+- **Pushing** has three conditions: no unresolved **Unmet** verdict, a review of a risky task by an AI other than its developer, and one more confirmation for an **Unverified** change. A review of a risky task does not count if everything is **Unconfirmed** or its verdict cannot be read. Earlier **Unmet** items stay open when you continue a task, until a new review confirms each one. Applying to your own files follows [Apply a result](#apply-a-result) instead.
+- **Multi-LLM Discuss** has up to four AIs (two in Lean) give opinions and respond to each other, and one AI writes the conclusion.
+  - Participants may read and search a copy of the project and cite code as file:line. They do not edit files, install packages, use the network or run tests, builds or servers. They rate each other's opinions from 1 to 5, which has a small effect on routing similar work. Taking part does not count as a success in itself.
+  - With two or more opinions in round 1, the discussion goes on to rebuttal and consensus and ends as **Done**. With none, it ends as **Stopped**. If other AIs dropped out and only one opinion is left, it ends as **Needs review**, and the task note says so with the missing AIs and their reasons (quota reserve, limit reached, sign-in required, permission denied, timeout or failure). If only one AI took part from the start, it ends as **Done** with the same note.
+- **Splitting and parallel work** starts in **Parallel** mode, when an Auto request asks for it ("in parallel", ‘병렬’, ‘동시에 진행’) or when an Auto request is complex. A word that only describes the data, such as ‘동시에’ in "items that can be placed at the same time", does not count.
+  - A request is complex if it has 220 characters or more, two or more list items, several files, different areas such as backend and UI, or several actions in a stated order. With one target file and no list or ordering words, the length limit is 400 characters. Test files and adding tests do not count as a separate file or area.
+  - With two or more CLIs available, a planning model splits the work into two to five tasks with their dependencies. A Git checkpoint is made after each prerequisite, and independent tasks at the same stage run in separate worktrees before their patches are combined. Work that cannot be split or has circular dependencies runs in order.
+  - Split tasks (lanes) may edit the same file in different places. If two lanes change the same part differently, or a lane fails, the task stops as **Merge on hold** and every lane folder is kept. Task details list the conflicting files and each lane's changed files and folder.
+- **Lane reviews** run when a task that gets a cross-review is split. As soon as a lane's development ends, an AI that did not develop it reviews it while the other lanes go on. Idle AIs are picked first, within the usual concurrency and reserve limits.
+  - **Unmet** findings are fixed inside the lane and re-checked by the same reviewer. [Work depth](work-depth.md#work-depth) sets how many fixes are allowed. Findings still open go to the review of the merged result, and pushing stays blocked until they are resolved.
+  - If no other AI is available, or limits or errors get in the way, the lane goes on unreviewed and records why. The task does not stop.
+  - Once every lane passes, the review of the merged result covers only conflicts, interface mismatches and missing connections between lanes. If a lane was skipped or still has unmet or unconfirmed items, it covers everything.
+  - **Lean** skips lane reviews to save calls and reviews only the merged result. At other depths, each lane adds at least one review call.
+  - Task details and `node bridge.mjs status` show each lane's reviewer and result; `status` prints them in Korean. For routing, a lane that needed a fix counts as rework for its developer, and a finding resolved by a fix counts as a good result for its reviewer.
+- **Choosing an AI yourself** gives the first step to that CLI, ahead of its [quota reserve](quota.md#quota-reserves).
+  - If an automatic run hits an expired sign-in or a usage limit, the next possible CLI takes over. An ordinary failure is reassigned once when another tool is available. Tools below the reserve in effect now stay out of retries too. Only if you set a lower **Fallback reserve on failure** are they used, after their limits are read again. That reserve also shrinks with the time left.
+  - A denied tool permission does not count as poor model performance. In Standard and Lean, short greetings, questions about features and simple explanations use low effort by default.
+  - A sign-in failure pauses automatic selection of that AI for 30 minutes. A usage limit pauses it until the reset of the window measured at 0%, or for 15 minutes when that cannot be measured. [When an AI is paused after a usage limit](quota.md#when-an-ai-is-paused-after-a-usage-limit)
 
-- 대화 목록에 **실행 중 · 대기와 이유 · 승인 대기 · 보완 필요 · 반영 대기**가 표시됩니다. **확인 필요**를 누르면 내가 처리할 대화만 보입니다. 휴대폰에서는 목록 버튼에 개수가 붙습니다.
-- 대기 중인 요청은 대화에서 **대기 취소**로 취소합니다. 서버 전체에서 최대 20건까지 기다릴 수 있습니다. 예약한 요청이 있으면 같은 대화의 다음 요청도 그 뒤에 시작합니다.
-- 다른 작업이 실행 중이어도 끝난 작업의 비교, 반영, 푸시, 되돌리기를 할 수 있습니다.
-- 초안과 첨부는 대화별로 따로 보관합니다.
-- 일반 원격 요청, 승인, 재개는 자리가 없으면 대기열에 들어가지 않고 이유를 알려 줍니다. 승인이 필요한 요청은 언제든 접수됩니다.
-- 자동 재개를 켠 작업은 서버가 다시 시작되면 대화마다 한 번 이어서 실행합니다. 직접 중지한 작업, 첨부가 있는 작업, 대화, 나눠 진행하던 병렬 작업, 일반 원격 요청은 제외합니다.
+### How reviews use automatic checks
 
-## 앞 결과에서 이어서 작업하기
+A reviewing AI cannot run tests itself. So right before a cross-review, a re-review or the review of combined parallel work, the server checks the current change and tells the reviewer whether `npm test` ran, whether it passed and a short summary. Lane reviews run before the merge, so no checks run for them. If the change is the same, the earlier result is reused; after a fix, the checks run again.
 
-같은 대화에서 다음 개발 요청을 보내면 앞 작업의 변경에서 이어집니다. 앞 변경을 담은 새 복사본에서 시작하므로 앞 결과와 검토 기록은 바뀌지 않고, 새 작업이 실패해도 앞 결과를 반영할 수 있습니다. 새 결과에는 앞 변경도 함께 들어 있어 마지막 결과만 반영하면 됩니다. 대체된 작업에는 **다음 작업에 포함됨**이 표시됩니다.
+- **When `npm test` passed** — An item marked **Unmet** only because the tests were not run or not confirmed becomes **Unconfirmed** and does not block applying. The review step's log in task details records how many items changed and why.
+- **What still blocks** — An item stays **Unmet** if it gives any other reason, such as failing tests, a missing feature or a check on a physical device. "New tests were not added", "tests were not provided" and "missing tests" describe a gap in the result, not tests that could not run, so they stay **Unmet** too.
+- **When `npm test` ran out of time** — An unmet item that only points out the timeout stays, but it does not start an automatic fix. If the review also found other problems, only those are fixed.
+- **When an automatic fix after the review makes the tests pass** — If the reviewer had judged the failing version and left unmet items, it judges again with the new result.
 
-- 원본에서 새로 시작하려면 입력창 위의 **새로 시작**을 누르세요.
-- 앞 작업의 **미충족** 항목과 위험 작업 표시는 새 작업으로 이어집니다. 앞 작업을 만든 AI는 독립 검토자로 치지 않습니다.
-- 그사이 원본의 커밋이 바뀌었으면 최신 원본에 맞춰 시작합니다. 충돌하면 앞 작업이 시작된 커밋을 기준으로 진행하고 나중에 맞추라고 알려 줍니다.
-- 커밋하거나 되돌린 작업에서는 이어갈 수 없으며, 새 요청은 현재 커밋에서 시작합니다.
-- 원격에서는 같은 기기나 같은 로그인으로 맡긴 작업만 이어갈 수 있습니다. 이 PC와 소유자 기기에는 이 제한이 없습니다. [원격 작업의 소유자](../remote.md#원격-작업의-소유자)
+`npm test` runs only for local tasks with the test option on, either in **Task options** or with [`ask --repair`](terminal.md#automatic-checks-and-restart-recovery-from-a-terminal). Otherwise the reviewer is told that the tests did not run, and no verdict is changed.
 
-## 확인과 복구
+## Running several conversations at once
 
-현재 저장소의 마지막 커밋을 작업별로 `~/.anthias` 아래에 복제하고 원격 연결을 제거합니다. 커밋하지 않은 변경은 포함되지 않습니다. 편집 가능한 작업을 보내기 전의 확인은 [원본의 미커밋 변경](terminal.md#원본의-미커밋-변경)을 보세요. **상세 → 변경 비교**에서 diff 위에 파일별 추가·삭제 줄 수가 표시됩니다. **반영** 위에서 원본 브랜치와 대상 파일 수, 커밋 생성 여부를 확인한 후 다음 중 하나를 고르세요.
+Give each conversation its own job and they run together: **one per conversation**, **three per project** and **four across the server**. Extra requests queue and start in order. Each AI handles up to **two calls** at a time across all projects. Light chat does not count toward the project limit.
 
-| 버튼 | 하는 일 |
-| --- | --- |
-| **반영** | 원본 파일만 바꿉니다. 커밋 전에는 되돌릴 수 있습니다. |
-| **반영하고 커밋** | 커밋까지 만들고 푸시하지 않습니다. 원격 저장소가 없어도 됩니다. Git 커밋 훅은 실행되지 않습니다. |
-| **푸시** | 푸시 조건을 만족할 때만 현재 브랜치에 커밋하고 `origin`으로 보냅니다. 푸시에 실패해도 커밋은 남습니다. |
-| **최신 원본에 맞추기** | 작업을 시작한 뒤 원본의 커밋이 바뀌었을 때 나타납니다. 새 복사본에 변경을 옮겨 다시 검사합니다. 이전 검토는 다시 확인해야 합니다. |
+- The conversation list shows what is running, queued and why, waiting for approval, needing fixes or ready to apply. **Needs attention** shows only conversations that need you, and phones show the count on the list button.
+- **Cancel queued** removes a waiting request. The server holds up to 20. A scheduled request holds up later requests in the same conversation.
+- You can compare, apply, push or undo finished work while other tasks run.
+- Drafts and attachments stay with their conversation.
+- Ordinary remote requests, approvals and resumes do not queue when full; they explain which limit was reached. A request that needs approval can always be filed.
+- After a restart, each conversation can resume its interrupted task once if automatic resume was on. Manually stopped tasks, attachments, chat, split parallel work and ordinary remote requests are excluded.
 
-원본에 커밋하지 않은 변경이 있으면 반영하지 않습니다. **미충족** 항목이 남은 결과는 화면에서 항목을 확인해야 반영할 수 있고, 검증에 실패한 결과는 반영할 수 없습니다. 옮기다가 충돌하면 원본과 작업 결과를 그대로 두고 파일 목록을 보여 줍니다. **AI에게 충돌 해결 맡기기**를 누르면 새 작업에서 양쪽 변경을 합칩니다. 충돌 표시가 남으면 실패로 처리하고, 한쪽 내용만 남은 파일은 따로 알려 줍니다. 8MiB를 넘는 패치는 작업 폴더에서 직접 확인해야 합니다.
+## Continue from the last result
 
-작업이 정상 완료되면 변경된 파일을 대상으로 git diff --check와 JS·JSON 구문 검증(.js, .mjs, .cjs, .json)을 수행합니다. 심볼릭 링크, 민감한 파일, 대용량 파일은 건너뜁니다. 테스트를 실행하지 않은 상태에서 검사할 파일이 없거나, Python·TypeScript처럼 구문 검사를 지원하지 않는 코드가 섞였거나, 변경 파일이 100개를 넘으면 통과가 아니라 **미검증**으로 표시합니다. 로컬에서 검증 옵션을 켜면 npm test도 실행하고 실패 시 한 번 수정 후 다시 검사합니다. 테스트가 제한 시간(3분)을 넘긴 경우에는 자동으로 고치지 않습니다. 복제본에 의존성이 설치되지 않아 실패할 수 있습니다. macOS에서는 이 테스트가 Anthias의 로컬 키와 제어 포트에 접근하지 못하게 격리합니다. 품질 점수는 실행 및 검증에 대한 지표입니다. 기본 구문 및 패치 검사 통과가 전체 테스트 통과나 코드 품질을 보장하지는 않습니다.
+A follow-up development request in the same conversation starts from the earlier unapplied change, in a new copy. The earlier result and its review stay as they were, so you can still apply it if the follow-up fails. The new result contains both changes, so you only apply the last one.
 
-### 검토에 자동 검증 결과 반영
+- Choose **Start fresh** above the message box to begin from your source instead.
+- Unmet items and the risky flag carry over, and the AI that wrote the earlier change does not count as an independent reviewer.
+- If your source has new commits, the follow-up starts from them. If they conflict, it starts from the original commit and tells you to move it later.
+- Committed or undone tasks cannot be continued. New requests then start from the current commit.
+- A remote device can continue only work requested from the same device or the same sign-in. The host computer and owner devices do not have this limit. [Who owns a remote task](remote.md#who-owns-a-remote-task)
 
-검토하는 AI는 테스트를 직접 실행하지 못합니다. 그래서 교차 검토, 재검토, 병렬 작업의 통합 검토 직전에 서버가 현재 변경을 먼저 검증하고(레인별 검토 때는 합치기 전이라 검증하지 않습니다), `npm test` 실행 여부와 통과 여부, 짧은 요약을 검토자에게 전달합니다. 변경이 그대로면 앞 결과를 다시 쓰고, 수정이 있으면 새로 검증합니다.
+## Apply a result
 
-- **`npm test`가 통과했을 때** — '테스트를 실행하지 않았다', '통과를 확인하지 못했다'는 이유뿐인 **미충족**은 **미확인**으로 낮추고, 반영을 막지 않습니다. 바꾼 건수와 근거는 상세의 검토 단계 로그에 남습니다.
-- **그대로 막는 경우** — 테스트 실패, 기능 누락, 실기기 확인처럼 다른 이유가 하나라도 있으면 **미충족**으로 남습니다. '새 테스트를 추가하지 않음', '테스트가 제공되지 않음', '테스트 누락'은 테스트를 돌리지 못한 것이 아니라 결과의 결함이므로 낮추지 않습니다.
-- **`npm test`가 시간을 초과했을 때** — 시간 초과만 지적한 미충족은 그대로 남지만 자동 수정을 시작하지 않습니다. 다른 결함도 지적됐으면 그 결함만 고칩니다.
-- **검토 뒤 자동 수정으로 테스트가 통과했을 때** — 검토자가 실패한 결과를 보고 남긴 미충족이 있으면 새 결과로 다시 판정하게 합니다.
+Each task gets a clone of the last commit under `~/.anthias`, with its remotes removed. Uncommitted edits in the original repository are not included, and nothing is applied while they remain. See [Uncommitted changes in the original repository](terminal.md#uncommitted-changes-in-the-original-repository) for the confirmation shown before an editable task is sent.
 
-`npm test`는 작업 옵션의 테스트 실행이나 [`ask --repair`](terminal.md#터미널에서-자동-검증과-재시작-복구)를 켠 로컬 작업에서만 실행합니다. 켜지 않았으면 검토자에게 테스트를 실행하지 않았다고 알리며 판정을 낮추지 않습니다.
+Open **Details → Compare changes** to see each file’s added and deleted lines above the diff. Above **Apply**, review the original branch, file count and whether applying creates a commit.
 
-## 작업이 멈췄을 때
+| Button | Result |
+|---|---|
+| **Apply** | Changes your files only. You can undo it until you commit. |
+| **Apply and commit** | Also creates a commit, without pushing. Works without a remote. Git commit hooks do not run. |
+| **Push** | Commits to the current branch and pushes to `origin` when the push rules allow it. The commit stays if the push fails. |
+| **Move to latest HEAD** | Appears when your source has new commits. Ports the change to a new copy and checks it again. Earlier reviews must be confirmed again. |
 
-작업이 실패, 중단, 시간 종료, 예산 도달, 한도 도달, 검증 실패, 인증 필요로 끝나면 답변과 상세에 **원인**과 **할 수 있는 일**을 표시합니다. 버튼은 지금 서버가 받아 줄 수 있는 것만 나옵니다.
+Nothing is applied while your source has uncommitted changes. A result with unmet items needs your confirmation on screen, and one that failed its checks cannot be applied. On a conflict, your source and the result stay untouched and the files are listed. **Ask AI to resolve conflicts** starts a task that combines both sides. It fails if conflict markers remain, and lists files that kept only one side. A patch over 8 MiB has to be checked in the work folder.
 
-| 버튼 | 하는 일 |
-| --- | --- |
-| **다시 실행** | 같은 요청과 설정으로 새 작업을 만듭니다. |
-| **이어하기** | 같은 작업 폴더에서 이어서 진행합니다. 추가 지시를 적을 수 있습니다. |
-| **예산 늘려 계속** | 작업에 설정한 예산을 새로 배정하고 같은 폴더에서 이어갑니다. 예산을 다 쓴 작업에는 **이어하기** 대신 나옵니다. |
-| **다른 AI로** | 입력창에 원래 요청을 채우고 다른 AI를 골라 둡니다. 확인한 뒤 직접 보내세요. |
-| **연결 검사** | 문제가 된 AI에 짧은 확인 요청을 보냅니다. 통과하면 그 AI의 인증 일시정지가 바로 풀립니다. 사용량이 차감될 수 있어 먼저 묻습니다. 어느 AI인지 정할 수 없으면 설정의 AI 연결 목록을 엽니다. |
+When a task finishes normally, the changed files go through git diff --check and a syntax check for JS and JSON (.js, .mjs, .cjs, .json). Symbolic links, sensitive files and large files are skipped. Without a test run, the result is **Unverified** rather than passed if there is no file to check, code such as Python or TypeScript cannot be syntax-checked, or more than 100 files changed. With the check option on for a local task, npm test runs too, and a failure is fixed once and checked again. Tests that go over the time limit (three minutes) are not fixed automatically. Tests can fail because dependencies are not installed in the copy. On macOS, these tests are isolated from Anthias's local key and control port. The quality score measures runs and checks. Passing the default checks does not guarantee that all tests pass or that the code is good.
 
-- **안 보이는 버튼이 있으면** 지금 할 수 없는 일입니다. 예를 들어 다른 작업이 실행 중이면 연결 검사를, 이미 반영한 작업이면 이어하기를 표시하지 않습니다.
-- **원인은 짧은 문장으로만 남깁니다.** 실행 중 오류가 나면 스택, 파일 경로, 주소, 비밀값을 빼고 저장합니다. 알려진 유형이 아닌 시스템 오류는 일반 문구로 바꾸므로 자세한 내용은 서버를 실행한 터미널이나 로그에서 확인하세요.
-- **테스트 시간 초과**로 검증에 실패했으면 상세에 시간 초과였다고 표시합니다. 코드 문제가 아닐 수 있어 자동으로 고치지 않습니다. [제한 시간](terminal.md#터미널에서-자동-검증과-재시작-복구)
-- **알림과 원격 화면**의 차이는 [외부 접속 안내](../remote.md#작업이-멈춘-원인)를 보세요.
+## When a task stops
 
-## 보낸 요청의 접수 상태
+When a task fails, stops, runs out of time, reaches its budget or a usage limit, fails its checks or needs sign-in, the answer and task details show the **Reason** and **What you can do**. Only buttons the server would accept right now appear.
 
-화면 위쪽 배너에 이 브라우저에서 보낸 요청이 어떻게 됐는지 표시합니다. 응답을 받기 전에 연결이 끊기거나, 새 탭을 열거나, 다시 로그인해도 앞서 보낸 요청이 접수됐는지 알 수 있습니다.
+| Button | What it does |
+|---|---|
+| **Retry** | Starts a new task with the same request and settings. |
+| **Continue** | Carries on in the same work folder. You can add instructions. |
+| **Continue with new budget** | Allocates the task's budget again and carries on in the same folder. It replaces **Continue** when the budget is used up. |
+| **Try another AI** | Fills in the original request and selects another AI. Check it, then send it yourself. |
+| **Test connection** | Sends a short request to the AI that had the problem. Passing it lifts that AI's sign-in pause at once. It asks first because this may use quota. If Anthias cannot tell which AI to test, it opens the AI connections in Settings. |
 
-| 상태 | 의미 |
-| --- | --- |
-| **전송 중** · **접수 확인 중** | 아직 서버의 답을 기다리고 있습니다. |
-| **접수됨** | 서버가 요청을 받았습니다. 곧 아래의 진행 상태로 바뀝니다. |
-| **승인 대기** | 접수됐고, 승인하면 시작합니다. |
-| **대기 중** · **실행 중** | 대기열에 있거나 작업이 진행 중입니다. |
-| **완료** | 작업이 끝났습니다. **검토 필요**로 끝난 작업도 포함하므로 결과는 상세에서 확인하세요. |
-| **실패** | 오류, 검증 실패, 시간·예산·한도 도달, 인증 필요, 통합 보류 등으로 멈췄습니다. |
-| **취소됨** | 승인이 거절됐거나 대기 중에 취소했거나 직접 중지했습니다. |
-| **미접수** | 이 기기가 보낸 요청이 서버에 없습니다. |
-| **확인할 수 없음** | 연결 문제로 답을 받지 못했거나, 접수된 뒤 작업 기록이 삭제됐습니다. 미접수라는 뜻은 아닙니다. |
+- **A missing button** means the action is not possible now. For example, **Test connection** is hidden while another task runs, and **Continue** is hidden once the result is applied.
+- **Reasons are short sentences.** When an error occurs during a task, the stack trace, file paths, addresses and secrets are removed before it is saved. Unfamiliar system errors become a general message, so check the terminal or log of the server for details.
+- **Tests that ran out of time** — When the checks failed because of a timeout, task details say so. The code may be fine, so Anthias does not try to fix it. [Time limit](terminal.md#automatic-checks-and-restart-recovery-from-a-terminal)
+- For alerts and remote screens, see [Why a task stopped, on remote devices](remote.md#why-a-task-stopped-on-remote-devices).
 
-- **조회 시점** — 화면을 열 때, 다시 로그인했을 때, 네트워크가 복구됐을 때 서버에 확인합니다. 끝나지 않은 요청은 화면이 열려 있는 동안 계속 갱신합니다.
-- **휴대폰에서는 한 줄로** — 좁은 화면에서는 배너를 한 줄로 줄입니다. 진행 중이거나 확인이 필요한 요청만 보이고, 여러 개면 옆으로 밀어 봅니다. 끝난 요청은 **N개 완료** 칩을 눌러 펼치고 접습니다. 취소된 요청이 섞이면 **N개 종료**로 표시하며, **실패**는 접지 않습니다. 복원할 수 없는 요청의 안내가 있을 때만 줄이 늘어납니다. 시각은 오늘이면 `16:43`, 다른 날이면 `12/26`처럼 표시합니다.
-- **다시 보내기** — **미접수**이고 원래 요청이 남아 있으며 작업을 요청할 권한이 있을 때 나옵니다. 누르면 서버에 한 번 더 확인하고, 여전히 미접수일 때만 처음과 같은 요청 ID로 보냅니다. 요청이 늦게 도착하거나 여러 탭에서 보내도 작업은 하나만 만들어집니다. 다시 로그인한 뒤 같은 내용을 입력창에 새로 적어 보내면 별개의 요청이 되므로 이 버튼을 쓰세요.
-- **보관 범위** — 브라우저마다 최근 10개를 보관하고, 지금 보고 있는 프로젝트의 요청만 표시합니다. **×**나 **끝난 요청 모두 닫기**로 지울 수 있으며 작업에는 영향이 없습니다. 설정의 **연결 끊기**는 목록을 모두 지웁니다.
-- **브라우저에 남는 내용** — 접수가 확인되기 전까지는 다시 보낼 수 있도록 요청 원문과 설정을 이 브라우저의 저장소(localStorage)에 보관합니다. 확인되면 원문을 바로 지우고 60자 이내의 요약, 시각, 프로젝트와 작업 ID만 남깁니다. 접속 키는 함께 저장하지 않습니다. 요청에 직접 적은 비밀번호나 키는 접수 전까지 원문에 남으니 적지 마세요.
-- **복원할 수 없는 경우** — 첨부가 있는 요청은 원문을 보관하지 않으며, 자율 실행의 종료 시각이 지난 요청도 다시 보낼 수 없습니다. 이때는 안내에 따라 내용을 다시 입력하고 파일을 다시 첨부하세요. 브라우저 저장소가 막혀 있으면 기록이 탭을 닫거나 새로고침할 때 사라집니다.
-- **조회 권한** — 원격 기기는 자기 기기에서 보낸 요청만 조회할 수 있습니다. [원격에서의 차이](../remote.md#연결이-끊어졌을-때)
+## Whether a request was received
 
-## 중지와 자동 재개
+A banner at the top of the screen shows what became of the requests sent from this browser. You can tell whether an earlier request was received even if the connection dropped before the answer, you opened a new tab or you had to sign in again.
 
-**중지**는 실행 중인 CLI를 종료합니다. 상세의 **이어하기**(완료된 작업에서는 **이어서 작업**)는 작업을 같은 폴더에서 다시 진행합니다. 이미 반영된 작업이나 충돌한 병렬·DAG 작업은 재개할 수 없습니다. 토큰 및 비용은 완료된 호출 사이에서 검사합니다. 이미 실행한 호출과 동시 요청은 예산을 넘길 수 있습니다. 사용량 누락 시 예산을 지정한 후속 단계를 보류합니다. 중단 또는 예산 도달 후 명시적으로 재개하면 새 예산으로 시작합니다.
+| Status | Meaning |
+|---|---|
+| **Sending** · **Checking** | Still waiting for the server's answer. |
+| **Received** | The server has the request. It soon changes to one of the states below. |
+| **Awaiting approval** | Received, and starts once approved. |
+| **Waiting** · **Running** | In the queue, or in progress. |
+| **Done** | The task ended. This includes tasks that ended as **Needs review**, so check the result in Details. |
+| **Failed** | Stopped by an error, a failed check, a time, budget or usage limit, an expired sign-in, a merge on hold and similar. |
+| **Cancelled** | The approval was rejected, or you cancelled it in the queue or stopped it. |
+| **Not received** | The server has no such request from this device. |
+| **Unable to check** | No answer because of a connection problem, or the task was deleted after it was received. It does not mean the request was not received. |
 
-브라우저가 열려 있고 알림 권한이 있으면 **완료 알림 켜기**로 상태 변경 알림을 받을 수 있습니다. 실행 기록을 펼치면 단계별 시각과 CLI가 보고하는 이벤트를 확인할 수 있습니다.
+- **When it checks** — When the page opens, after you sign in again and when the network returns. Unfinished requests keep updating while the page is open.
+- **One line on a phone** — On narrow screens the banner takes a single line. It shows only requests that are in progress or need attention; swipe sideways if there are several. Finished requests fold into an **N done** chip that opens and closes the list. The chip reads **N ended** when it includes cancelled requests, and **Failed** requests are never folded. The banner grows only to show the note on a request that cannot be restored. Times read `16:43` for today and `12/26` for other days.
+- **Send again** — Appears when a request is **Not received**, its original is still available and you can request tasks. It asks the server once more and, only if the request is still missing, sends it with its original request ID. Only one task is created even if the first one arrives late or several tabs send it. Typing the same text again after signing in again makes a separate request, so use this button instead.
+- **What is kept** — Each browser keeps its latest 10 requests and shows those of the project you are viewing. **×** and **Dismiss all finished** remove them from the list without affecting the tasks. **Disconnect** in Settings clears the whole list.
+- **What stays in the browser** — Until receipt is confirmed, the original text and options are kept in this browser's storage (localStorage) so the request can be sent again. Once confirmed, the original is deleted and only a summary of up to 60 characters, the time, and the project and task IDs remain. Access keys are not stored with it. A password or key you type into a request stays in the original until it is received, so leave them out.
+- **When it cannot be restored** — The original of a request with attachments is not kept, and an autonomous request whose end time has passed cannot be sent again. Follow the note: enter the request again and re-attach the files. If browser storage is blocked, the list is lost when you close or reload the tab.
+- **Who can check** — A remote device can check only the requests it sent. [Differences on remote devices](remote.md#after-a-connection-is-lost)
 
-macOS에서 로그인 후 로컬 서버를 자동으로 시작하려면 npm start로 띄운 서버를 종료하고 아래를 실행합니다.
+## Stopping and automatic resume
+
+**Stop** ends the running CLI. **Continue** in Details (**Continue task** for a finished task) carries on in the same folder. A task that was already applied, or a parallel or DAG task with a conflict, cannot be resumed. Tokens and cost are checked between finished calls, so a call in progress and parallel requests can go over the budget. If usage is missing, later steps of a task with a budget are held. Resuming after a stop or a reached budget starts with a new budget.
+
+While the browser is open and allowed to notify you, **Enable notifications** tells you about status changes. Open the history to see the time of each step and the events the CLI reports.
+
+To start the local server automatically when you log in to macOS, stop the server you started with npm start and run:
 
 ```sh
 python3 install-login.py
 ```
 
-터널은 별도입니다. 서버가 다시 시작되면 자동 재개를 켠 로컬 작업을 대화별로 기존 폴더에서 한 번씩 재개합니다. 상한을 넘는 작업은 자리가 나면 이어서 시작합니다. 예약 대기열도 유지됩니다. 수동으로 중지한 작업, 첨부가 있는 작업, 가벼운 대화, 병렬·DAG 워크트리 작업, 일반 원격 요청은 자동 재개하지 않습니다. 중복 실행이 위험한 작업은 자동 재개를 끄세요.
+The tunnel is separate. When the server starts again, local tasks with automatic resume on continue once per conversation in their existing folder. Tasks over the limit start as places free up, and the queue is kept. Tasks you stopped yourself, tasks with attachments, light chat, parallel and DAG worktree tasks and ordinary remote requests do not resume. Turn automatic resume off for work that would be risky to run twice.
 
-새 작업의 복사본은 `~/.anthias/work/` 아래 짧은 경로를 사용합니다. 기존 복사본은 원래 위치에서 이어서 작업합니다. Git 복제는 보안 격리를 보장하지 않습니다. 신뢰할 수 있는 요청과 저장소에만 사용하세요. 요청과 코드가 선택한 모델 제공자에게 전달될 수 있습니다. 작업 내역과 복사본은 로컬에 남습니다.
+Copies for new tasks use a short path under `~/.anthias/work/`. Existing copies continue where they are. A Git clone does not guarantee security isolation, so use it only for requests and repositories you trust. Requests and code can be sent to the provider of the selected model. Task history and copies stay on this computer.

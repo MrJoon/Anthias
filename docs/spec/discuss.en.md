@@ -1,6 +1,6 @@
 # Multi-LLM Discuss
 
-[Contents](README.en.md) · [한국어](discuss.md) · How to use it: [Running and applying work](../guide/work.en.md), [How it differs from Talk](../guide/talk.en.md)
+[Contents](README.en.md) · [한국어](discuss.md) · How to use it: [Running and applying work](../guide/work.md), [How it differs from Talk](../guide/talk.md)
 
 ## Purpose
 

@@ -1,6 +1,6 @@
 # 교차 검토
 
-[위키 목차](README.md) · [English](cross-review.en.md) · 사용 방법: [작업 진행과 반영](../guide/work.md)
+[위키 목차](README.md) · [English](cross-review.en.md) · 사용 방법: [작업 진행과 반영](../guide/work.ko.md)
 
 ## 목적
 

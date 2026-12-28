@@ -1,6 +1,6 @@
 # 토의(Talk)
 
-[위키 목차](README.md) · [English](talk.en.md) · 사용 방법: [토의(Talk)](../guide/talk.md)
+[위키 목차](README.md) · [English](talk.en.md) · 사용 방법: [토의(Talk)](../guide/talk.ko.md)
 
 ## 목적
 

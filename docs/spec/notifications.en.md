@@ -1,6 +1,6 @@
 # Notifications
 
-[Contents](README.en.md) · [한국어](notifications.md) · How to use it: [Remote access and webhooks](../guide/remote.en.md#mobile-access-and-notifications), [Talk alerts](../guide/talk.en.md#progress-alerts-by-webhook)
+[Contents](README.en.md) · [한국어](notifications.md) · How to use it: [Remote access and webhooks](../guide/remote.md#webhook-alerts-and-sign-in), [Talk alerts](../guide/talk.md#progress-alerts-by-webhook)
 
 ## Purpose
 
