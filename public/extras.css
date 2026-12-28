@@ -1,17 +1,17 @@
+/* Color values live in conversation.css. */
 :root {
-  --x-bg: #f6faf8;
-  --x-surface: #ffffff;
-  --x-surface-2: #edf5f2;
-  --x-border: #cde0d8;
-  --x-text: #122624;
-  --x-muted: #4b6763;
-  --x-accent: #103f3c;
-  --x-accent-soft: #dff8ee;
-  --x-accent-fg: #ffffff;
-  --x-warn: #b45309;
-  --x-danger: #b91c1c;
-  --x-success: #047857;
-  --x-focus: #0d9488;
+  --x-bg: var(--canvas);
+  --x-surface: var(--paper);
+  --x-surface-2: var(--mist);
+  --x-border: var(--line);
+  --x-text: var(--ink);
+  --x-muted: var(--quiet);
+  --x-accent: var(--brand);
+  --x-accent-soft: var(--pill);
+  --x-warn: var(--warn-text);
+  --x-danger: var(--bad-text);
+  --x-success: var(--ok-text);
+  --x-focus: var(--brand);
 }
 
 :root[data-theme="light"] {
@@ -20,38 +20,12 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --x-bg: #0c1414;
-  --x-surface: #121e1e;
-  --x-surface-2: #182828;
-  --x-border: #263d3c;
-  --x-text: #e6f4f1;
-  --x-muted: #9ab7b2;
-  --x-accent: #87f4cc;
-  --x-accent-soft: #143330;
-  --x-accent-fg: #082422;
-  --x-warn: #fbbf24;
-  --x-danger: #f87171;
-  --x-success: #34d399;
-  --x-focus: #87f4cc;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --x-bg: #0c1414;
-    --x-surface: #121e1e;
-    --x-surface-2: #182828;
-    --x-border: #263d3c;
-    --x-text: #e6f4f1;
-    --x-muted: #9ab7b2;
-    --x-accent: #87f4cc;
-    --x-accent-soft: #143330;
-    --x-accent-fg: #082422;
-    --x-warn: #fbbf24;
-    --x-danger: #f87171;
-    --x-success: #34d399;
-    --x-focus: #87f4cc;
-  }
+/* One keyboard focus ring for both themes */
+:is(a, button, input, select, summary, textarea):focus-visible {
+  outline: 2px solid var(--x-focus);
+  outline-offset: 2px;
 }
 
 .x-sr-only {
@@ -99,13 +73,6 @@ header > div {
 
 .x-theme-toggle:active {
   transform: scale(0.98);
-}
-
-.x-theme-toggle:focus-visible,
-.x-tool-btn:focus-visible,
-.x-template-select:focus-visible {
-  outline: 2px solid var(--x-focus);
-  outline-offset: 2px;
 }
 
 .x-theme-icon {
@@ -356,18 +323,9 @@ header > div {
   color: var(--x-muted);
 }
 
-:root[data-theme="dark"] input:focus-visible,
-:root[data-theme="dark"] textarea:focus-visible,
-:root[data-theme="dark"] select:focus-visible,
-:root[data-theme="dark"] button:focus-visible,
-:root[data-theme="dark"] summary:focus-visible {
-  outline: 2px solid var(--x-focus);
-  outline-offset: 2px;
-}
-
 :root[data-theme="dark"] button:not(.light,.st-dag-node,.st-log-tab):not(.x-theme-toggle):not(.x-tool-btn) {
-  background-color: var(--x-accent);
-  color: var(--x-accent-fg);
+  background-color: var(--bubble);
+  color: #fff;
   border-color: transparent;
 }
 
@@ -383,19 +341,10 @@ header > div {
 
 :root[data-theme="dark"] code,
 :root[data-theme="dark"] pre,
-:root[data-theme="dark"] #patch,
 :root[data-theme="dark"] .keyline {
-  background-color: #091010;
+  background-color: var(--x-bg);
   border-color: var(--x-border);
-  color: #c8f5e4;
-}
-
-:root[data-theme="dark"] #error {
-  color: var(--x-danger);
-}
-
-:root[data-theme="dark"] dialog#review::backdrop {
-  background: rgba(4, 10, 10, 0.76);
+  color: var(--x-text);
 }
 
 @media (max-width: 640px) {

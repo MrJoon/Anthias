@@ -1,91 +1,32 @@
+/* Color values live in conversation.css. */
 :root {
-  --st-bg: #f6f8f7;
-  --st-surface: #ffffff;
-  --st-surface-2: #edf5f2;
-  --st-surface-3: #e3efe9;
-  --st-border: #d0e1da;
-  --st-text: #132825;
-  --st-muted: #506964;
-  --st-accent: #126954;
-  --st-accent-2: #0f8a6c;
-  --st-accent-soft: #e0f7ee;
-  --st-accent-fg: #ffffff;
-  --st-user-bubble: #115848;
-  --st-user-bubble-fg: #f4fffb;
-  --st-bot-bubble: #ffffff;
-  --st-log-bg: #102427;
-  --st-log-fg: #d9f2ea;
-  --st-log-muted: #8cb3aa;
-  --st-ok: #0c7a59;
-  --st-ok-soft: #def7ec;
-  --st-warn: #b45309;
-  --st-warn-soft: #fef3c7;
-  --st-danger: #b91c1c;
-  --st-danger-soft: #fee2e2;
-  --st-info: #1d4ed8;
-  --st-info-soft: #dbeafe;
-  --st-shadow: 0 6px 20px rgba(16, 45, 51, 0.06);
+  --st-surface: var(--paper);
+  --st-surface-2: var(--mist);
+  --st-surface-3: var(--pill);
+  --st-border: var(--line);
+  --st-text: var(--ink);
+  --st-muted: var(--quiet);
+  --st-accent: var(--brand);
+  --st-accent-soft: var(--pill);
+  --st-accent-fg: var(--on-brand);
+  --st-user-bubble: var(--bubble);
+  --st-user-bubble-fg: #fff;
+  --st-bot-bubble: var(--paper);
+  --st-log-bg: var(--code-bg);
+  --st-log-fg: var(--code-text);
+  --st-log-muted: var(--code-quiet);
+  --st-ok: var(--ok-text);
+  --st-ok-soft: var(--ok-bg);
+  --st-warn: var(--warn-text);
+  --st-warn-soft: var(--warn-bg);
+  --st-danger: var(--bad-text);
+  --st-danger-soft: var(--bad-bg);
+  --st-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
   --st-radius: 16px;
 }
 
 :root[data-theme="dark"] {
-  --st-bg: #0c1414;
-  --st-surface: #121f1f;
-  --st-surface-2: #182a2a;
-  --st-surface-3: #1f3535;
-  --st-border: #27403f;
-  --st-text: #e6f4f1;
-  --st-muted: #98b5b0;
-  --st-accent: #6ce8bd;
-  --st-accent-2: #87f4cc;
-  --st-accent-soft: #143632;
-  --st-accent-fg: #082320;
-  --st-user-bubble: #184f44;
-  --st-user-bubble-fg: #ecfff8;
-  --st-bot-bubble: #132222;
-  --st-log-bg: #091315;
-  --st-log-fg: #d7f3ea;
-  --st-log-muted: #7da69e;
-  --st-ok: #34d399;
-  --st-ok-soft: #11352a;
-  --st-warn: #fbbf24;
-  --st-warn-soft: #3a2b10;
-  --st-danger: #f87171;
-  --st-danger-soft: #3c171b;
-  --st-info: #93c5fd;
-  --st-info-soft: #172a45;
   --st-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --st-bg: #0c1414;
-    --st-surface: #121f1f;
-    --st-surface-2: #182a2a;
-    --st-surface-3: #1f3535;
-    --st-border: #27403f;
-    --st-text: #e6f4f1;
-    --st-muted: #98b5b0;
-    --st-accent: #6ce8bd;
-    --st-accent-2: #87f4cc;
-    --st-accent-soft: #143632;
-    --st-accent-fg: #082320;
-    --st-user-bubble: #184f44;
-    --st-user-bubble-fg: #ecfff8;
-    --st-bot-bubble: #132222;
-    --st-log-bg: #091315;
-    --st-log-fg: #d7f3ea;
-    --st-log-muted: #7da69e;
-    --st-ok: #34d399;
-    --st-ok-soft: #11352a;
-    --st-warn: #fbbf24;
-    --st-warn-soft: #3a2b10;
-    --st-danger: #f87171;
-    --st-danger-soft: #3c171b;
-    --st-info: #93c5fd;
-    --st-info-soft: #172a45;
-    --st-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-  }
 }
 
 #room[data-studio-view="chat"] #jobs {
@@ -246,7 +187,7 @@
 }
 
 .st-dag-edge.is-running {
-  stroke: var(--st-accent-2);
+  stroke: var(--st-accent);
   stroke-dasharray: 6 4;
   opacity: 1;
 }
@@ -305,7 +246,7 @@
 }
 
 .st-dag-node.is-running {
-  border-color: var(--st-accent-2);
+  border-color: var(--st-accent);
 }
 
 .st-dag-node.is-done {
@@ -427,7 +368,7 @@
 }
 
 .st-log-stage {
-  color: #87f4cc;
+  color: var(--code-accent);
   font-weight: 700;
 }
 
@@ -663,7 +604,7 @@
 }
 
 .st-msg-user .st-bubble-meta {
-  color: rgba(244, 255, 251, 0.78);
+  color: var(--st-user-bubble-fg);
 }
 
 .st-msg-agent .st-bubble {

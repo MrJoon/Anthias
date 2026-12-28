@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {readFileSync,readdirSync} from 'node:fs'
 import postcss from 'postcss'
 
 const css=postcss.parse(readFileSync(new URL('../public/conversation.css',import.meta.url),'utf8'))
@@ -91,6 +91,12 @@ test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 �
     check('토의 켜짐',style('#dock footer #talkStart[aria-pressed=true]').color,style('#dock footer #talkStart[aria-pressed=true]').background)
     check('옵션 버튼',style('#dock footer #activeModel').color,'var(--paper)','var(--mist)')
     check('토의 수준',style('#dock #talkLevelPick').color,'var(--paper)','var(--mist)')
+    for(const status of ['ok','bad']){
+      const chip=style(`#jobs .detail-status.is-${status}`)
+      check(`상태 ${status}`,chip.color,'var(--paper)',chip.background)
+    }
+    check('대시보드 민트','var(--st-mint)','var(--st-card)')
+    check('대시보드 주의','var(--st-warn)','var(--st-card)')
     const warning=style('#jobs .detail-status.is-warn')
     check('보완 필요·미검증',warning.color,'var(--paper)',warning.background)
     check('미확인 요약',style('#jobs .detail-alert.is-soft :is(b,li,p)').color,'var(--paper)',style('#jobs .detail-alert').background)
@@ -104,10 +110,43 @@ test('한도 막대는 AI별 색을 쓰고 20% 이하는 빨강이며 다크 모
   assert.equal(fill('#meters .tide-meter .quota-level[data-low=true]'),'#dc2626')
   // Low is set on the bar itself, so it wins over the AI color set on the card for both engines.
   for(const pseudo of ['::-webkit-progress-value','::-moz-progress-bar'])assert.equal(style('#meters .quota-level'+pseudo).background.split(';')[0].includes('var(--quota-fill)'),true,pseudo)
-  const track=style(dark+' #dashPage')['--st-track']
+  const palette={...style(':root'),...style(dark),...style('#dashPage')}
+  const resolve=value=>value.startsWith('var(')?resolve(palette[value.slice(4,-1)]):value
+  const track=resolve('var(--st-track)')
   const ratio=(a,b)=>{const levels=[a,b].map(hex=>luminance(rgba(hex))).sort((x,y)=>y-x);return (levels[0]+0.05)/(levels[1]+0.05)}
   for(const selector of [...Object.keys(light).map(name=>`${dark} #meters .tide-meter[data-provider=${name}]`),`${dark} #meters .tide-meter .quota-level[data-low=true]`]){
     const color=fill(selector)
     assert(color&&ratio(color,track)>=3,`${selector} ${color}`)
+  }
+})
+
+test('공유 색은 어느 배경에 놓아도 4.5:1 이상이다',()=>{
+  for(const theme of [':root',dark]){
+    const palette={...style(':root'),...style(theme)}
+    const resolve=value=>value.startsWith('var(')?resolve(palette[value.slice(4,-1)]):value
+    const color=name=>rgba(resolve(`var(--${name})`))
+    const check=(fg,...layers)=>{
+      const background=layers.reduce((base,name)=>over(color(name),base),[1,1,1])
+      const levels=[luminance(color(fg)),luminance(background)].sort((a,b)=>b-a)
+      const ratio=(levels[0]+0.05)/(levels[1]+0.05)
+      assert(ratio>=4.5,`${theme} ${fg} / ${layers.join('+')} ${ratio.toFixed(2)}:1`)
+    }
+    const surfaces=[['paper'],['canvas'],['paper','mist'],['canvas','mist'],['canvas','mist','mist'],['pill']]
+    for(const fg of ['ink','quiet','brand','ok-text','warn-text','bad-text'])for(const layers of surfaces)check(fg,...layers)
+    for(const status of ['ok','warn','bad'])for(const fg of ['ink','quiet',`${status}-text`])check(fg,`${status}-bg`)
+    check('on-brand','brand')
+    for(const fg of ['code-text','code-quiet','code-accent'])check(fg,'code-bg')
+  }
+})
+
+test('다른 CSS의 색 이름은 공유 색을 가리키고 옛 브랜드 색은 남지 않는다',()=>{
+  const folder=new URL('../public/',import.meta.url)
+  for(const file of readdirSync(folder).filter(name=>name.endsWith('.css'))){
+    const text=readFileSync(new URL(file,folder),'utf8')
+    assert.doesNotMatch(text,/#(?:0058bb|0065d5|68afff|f2f2f7)/i,file)
+    postcss.parse(text).walkDecls(/^--(?:x|exp|st)-/,({prop,value})=>{
+      // The words on the chat bubble stay white in both themes.
+      if(!/-(?:shadow|radius|fg)$/.test(prop))assert.match(value,/^var\(--[\w-]+\)$/,`${file} ${prop}`)
+    })
   }
 })

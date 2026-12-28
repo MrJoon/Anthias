@@ -143,6 +143,7 @@
 
 ### Changed
 
+- The web interface has a new ink-teal color palette in light and dark mode. Every screen now shares the same colors, and the dashboard follows the theme instead of using its own dark blue. Completed, caution and failed labels, buttons and dashboard status colors keep a contrast of at least 4.5:1, and the keyboard focus ring is 2px in the accent color everywhere. Layout and behavior are unchanged. This is phase 1 of 5 of the redesign described in [Interface design](docs/spec/ui.en.md).
 - Root-level tests and their helper files moved to `test/`, and `npm test` now names the `test/` and `desktop/` test files. App behavior is unchanged.
 - The README is shorter: what Anthias does, its main features, how to install it and what to know first. The list of things not yet confirmed moved to `docs/verification.md` (`docs/verification.en.md` in English).
 - The long Korean and English guides are split into topic pages under `docs/guide`, and `docs/spec` now records the agreed decisions and reasons for each feature.

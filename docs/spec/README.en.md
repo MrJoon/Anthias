@@ -18,6 +18,7 @@ These pages record why each feature works the way it does and what must not chan
 | [Remote access and device rights](remote-access.en.md) | Owner, collaborator and guest devices, host-only features |
 | [Notifications](notifications.en.md) | Webhooks, Slack, push, how the language is chosen |
 | [Desktop app](desktop-app.en.md) | Setup, server and tunnel, updates |
+| [Interface design](ui.en.md) | Shared colors, the concept C structure, the five phases |
 
 ## Page format
 

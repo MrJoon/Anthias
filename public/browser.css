@@ -1,57 +1,23 @@
+/* Color values live in conversation.css. */
 #explorer,
 #explorer-modal {
-  --exp-bg: #ffffff;
-  --exp-surface: #f6f8fa;
-  --exp-surface-hover: #eef2f6;
-  --exp-border: #d0d7de;
-  --exp-text: #1f2328;
-  --exp-muted: #59636e;
-  --exp-accent: #0969da;
-  --exp-accent-soft: #ddf4ff;
-  --exp-danger: #cf222e;
-  --exp-added: #1a7f37;
-  --exp-modified: #9a6700;
-  --exp-code-bg: #f6f8fa;
-  --exp-backdrop: rgba(15, 23, 42, 0.55);
+  --exp-bg: var(--paper);
+  --exp-surface: var(--canvas);
+  --exp-surface-hover: var(--pill);
+  --exp-border: var(--line);
+  --exp-text: var(--ink);
+  --exp-muted: var(--quiet);
+  --exp-accent: var(--brand);
+  --exp-accent-fg: var(--on-brand);
+  --exp-accent-soft: var(--pill);
+  --exp-danger: var(--bad-text);
+  --exp-added: var(--ok-text);
+  --exp-modified: var(--warn-text);
+  --exp-code-bg: var(--canvas);
+  --exp-backdrop: var(--scrim);
   box-sizing: border-box;
   font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   color: var(--exp-text);
-}
-
-:root[data-theme="dark"] #explorer,
-:root[data-theme="dark"] #explorer-modal {
-  --exp-bg: #161b22;
-  --exp-surface: #21262d;
-  --exp-surface-hover: #30363d;
-  --exp-border: #30363d;
-  --exp-text: #e6edf3;
-  --exp-muted: #8b949e;
-  --exp-accent: #58a6ff;
-  --exp-accent-soft: rgba(56, 139, 253, 0.18);
-  --exp-danger: #f85149;
-  --exp-added: #3fb950;
-  --exp-modified: #d29922;
-  --exp-code-bg: #0d1117;
-  --exp-backdrop: rgba(1, 4, 9, 0.72);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) #explorer,
-  :root:not([data-theme="light"]) #explorer-modal {
-    --exp-bg: #161b22;
-    --exp-surface: #21262d;
-    --exp-surface-hover: #30363d;
-    --exp-border: #30363d;
-    --exp-text: #e6edf3;
-    --exp-muted: #8b949e;
-    --exp-accent: #58a6ff;
-    --exp-accent-soft: rgba(56, 139, 253, 0.18);
-    --exp-danger: #f85149;
-    --exp-added: #3fb950;
-    --exp-modified: #d29922;
-    --exp-code-bg: #0d1117;
-    --exp-backdrop: rgba(1, 4, 9, 0.72);
-  }
 }
 
 #explorer *,
@@ -210,7 +176,7 @@
 #explorer .exp-tab.exp-tab-active {
   background: var(--exp-accent);
   border-color: var(--exp-accent);
-  color: #ffffff;
+  color: var(--exp-accent-fg);
 }
 
 #explorer .exp-search-row {
@@ -333,7 +299,7 @@
 #explorer .exp-insert-btn:hover {
   background: var(--exp-accent);
   border-color: var(--exp-accent);
-  color: #ffffff;
+  color: var(--exp-accent-fg);
 }
 
 #explorer .exp-empty {
@@ -397,7 +363,7 @@
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--exp-accent);
-  color: #ffffff;
+  color: var(--exp-accent-fg);
   font-size: 11px;
   font-weight: 600;
 }
@@ -507,7 +473,7 @@
 #explorer-modal .exp-modal-insert-btn {
   background: var(--exp-accent);
   border-color: var(--exp-accent);
-  color: #ffffff;
+  color: var(--exp-accent-fg);
 }
 
 #explorer-modal .exp-modal-insert-btn:disabled {
