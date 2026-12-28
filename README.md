@@ -84,7 +84,7 @@ In a second terminal, run `node bridge.mjs open` to connect your browser. [Run f
 - **Passing checks does not prove the change is right.** Default checks cover syntax and patch format. Project tests are optional.
 - **Never expose port 4317.** Remote access uses the authenticated port 4318. See [Security](SECURITY.md).
 - Features checked only by mock tests are listed in [Not confirmed yet](docs/verification.en.md).
-- **Parts of the interface are still in Korean.** This includes the desktop app's setup window and menu, terminal messages and some messages in the English interface.
+- **Parts of the interface are still in Korean.** This includes terminal messages and some messages in the English interface.
 
 ## FAQ
 

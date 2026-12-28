@@ -6,7 +6,7 @@ What the conversation screen does, the guide shown on first run and features tha
 
 ## Conversation screen
 
-Pick a conversation under **Recent chats**, or start right away with **New chat**. The first request becomes its title. Overall usage is under **Dashboard**, files and Git under **Projects**, and models and webhooks under **Settings**. Select **EN / KO** at the top to change the language. Some messages from checks and reviews still appear in Korean.
+Pick a conversation under **Recent chats**, or start right away with **New chat**. The first request becomes its title. Overall usage is under **Dashboard**, files and Git under **Projects**, and models and webhooks under **Settings**. Select **EN / KO** at the top to change the language, or choose **Automatic**, **English** or **한국어** under **Settings → Display and installation → Language**. Some messages from checks and reviews still appear in Korean.
 
 - **Send** — On a computer, Enter sends and Shift+Enter adds a line. **＋** attaches files or photos.
 - **Search** — Command+K or Ctrl+K searches conversation titles and requests. **Show more** unfolds a long request.

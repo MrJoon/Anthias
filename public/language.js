@@ -93,6 +93,13 @@ Object.assign(en,{
  '선호도는 자동 선택에 가산점으로 반영됩니다. 최근 결과를 펼쳐 평가하면 이 컴퓨터에서 같은 유형의 작업을 배정할 때 참고합니다. 평가를 다시 누르면 취소됩니다.':'Auto considers preferences and your local ratings for similar work. Select a rating again to remove it.',
  '이 브라우저의 현재 사이트에 이름과 HTTPS 주소만 저장합니다. PC마다 별도로 로그인하세요. 목록에서 삭제해도 열린 세션은 유지됩니다.':'Only names and HTTPS URLs are saved in this browser. Sign in on each computer. Removing a computer leaves existing sessions open.',
  '웹훅을 먼저 등록하면 작업 완료와 원격 승인 요청 알림을 켤 수 있습니다.':'Set up a webhook to enable job and approval notifications.',
+ '언어':'Language',
+ '자동 (PC·브라우저 언어)':'Automatic (PC/browser language)',
+ 'cloudflared가 설치되어 있지 않습니다. brew install cloudflared 후 다시 확인하세요.':'cloudflared is not installed. Run brew install cloudflared, then check again.',
+ 'cloudflared 실행에 실패했습니다.':'cloudflared could not be started.',
+ '임시 주소를 받는 데 시간이 초과되었습니다. 네트워크 연결을 확인하세요.':'Timed out waiting for a temporary address. Check your network connection.',
+ '터널을 시작하지 못했습니다.':'The tunnel could not be started.',
+ '터널이 종료되었습니다.':'The tunnel stopped.',
  'cloudflared 미설치 · brew install cloudflared 후 다시 확인하세요.':'Install cloudflared with brew install cloudflared and check again.',
  '선택 기능입니다. 시작하면 인증이 적용된 외부 접속 포트만 임시 HTTPS 주소로 연결합니다. 중지하거나 서버를 종료하면 주소가 만료됩니다.':'Optional. Only the authenticated port is exposed via a temporary HTTPS address. It expires when the tunnel or server stops.',
  '최근 작업 요청과 결과만 확인할 수 있습니다.':'Allows viewing recent requests and results only.',
@@ -683,6 +690,7 @@ export function translate(value){
   if((m=/^([\d,]+) \/ ([\d,]+)자$/.exec(value)))return m[1]+' / '+m[2]+' chars'
   if((m=/^([\d,]+) 토큰 · (.+)$/.exec(value)))return m[1]+' tokens · '+translate(m[2])
   if((m=/^([\d,]+) 토큰$/.exec(value)))return m[1]+' tokens'
+  if((m=/^터널이 종료되었습니다\. \(코드 (\d+)\)$/.exec(value)))return `The tunnel stopped (code ${m[1]}).`
   if((m=/^임시 터널 실행 중 · (.+)$/.exec(value)))return 'Temporary tunnel active · '+m[1]
   if((m=/^오류 · (.+)$/.exec(value)))return 'Error · '+translate(m[1])
   if((m=/^현재: (.+)$/.exec(value)))return 'Current: '+m[1]
@@ -763,16 +771,24 @@ export function translate(value){
 export function mountLanguage(){
   let saved=null
   try{saved=localStorage.getItem('anthias.language')}catch{}
-  const english=saved==='en'?true:saved==='ko'?false:document.documentElement.dataset.autoLang==='en'
+  const automatic=document.documentElement.dataset.autoLang==='en'?'en':'ko'
+  const english=(saved==='en'||saved==='ko'?saved:automatic)==='en'
+  // The first-run guide keeps its own key. It has no automatic state, so it gets the resolved language.
+  function choose(next){
+    if(next)localStorage.setItem('anthias.language',next)
+    else localStorage.removeItem('anthias.language')
+    localStorage.setItem('anthias.guide.language',next||automatic)
+    location.reload()
+  }
   for(const button of document.querySelectorAll('[data-language]')){
     button.textContent=english?'KO':'EN'
     button.title=english?'한국어로 전환':'Switch to English'
-    button.onclick=()=>{
-      const next=english?'ko':'en'
-      localStorage.setItem('anthias.language',next)
-      localStorage.setItem('anthias.guide.language',next)
-      location.reload()
-    }
+    button.onclick=()=>choose(english?'ko':'en')
+  }
+  const select=document.querySelector('#languageChoice')
+  if(select){
+    select.value=saved==='en'||saved==='ko'?saved:''
+    select.onchange=()=>choose(select.value)
   }
   if(!english){
     document.documentElement.lang='ko'

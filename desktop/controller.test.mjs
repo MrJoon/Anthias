@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {EventEmitter,once} from 'node:events'
-import {isSetupSender,navigation,origin,permissionPolicy,probe,supervise} from './controller.mjs'
+import {isSetupSender,navigation,origin,permissionPolicy,probe,remoteOnce,supervise} from './controller.mjs'
 import {installPlan,summarize} from './tools.mjs'
 import {tunnelHost,tunnelClient} from './tunnel.mjs'
 
@@ -98,6 +98,23 @@ test('reuse leaves an existing service running and never spawns another one',asy
   await server.stop()
 })
 
+test('remote access on start runs once, only when enabled and no tunnel is up',async()=>{
+  let enabled=true,starts=0
+  const once=()=>remoteOnce(()=>enabled,async()=>{starts++})
+  const ready=once()
+  await ready({tunnel:{state:'stopped'}})
+  await ready({tunnel:{state:'stopped'}})
+  assert.equal(starts,1)
+  for(const state of ['starting','running'])await once()({tunnel:{state}})
+  assert.equal(starts,1)
+  enabled=false
+  const off=once()
+  await off({})
+  enabled=true
+  await off({})
+  assert.equal(starts,1)
+})
+
 test('an owned server restarts after exit, but quitting ends supervision',async()=>{
   const events=new EventEmitter()
   let child,launches=0
@@ -127,7 +144,9 @@ test('setup requires Git and one verified tool, and only installs known npm pack
     {name:'Grok',installed:true,ready:true}]
   const result=summarize(providers,true)
   assert.equal(result.rows.length,4)
-  assert.equal(result.rows[1].status,'미설치')
+  assert.deepEqual(result.rows.map(row=>row.status),['checkSignIn','missing','check','ready'])
+  const statuses=['사용 안 함','한도 소진','로그인 필요'].map(status=>summarize([{name:'Codex',installed:true,status}],true).rows[0].status)
+  assert.deepEqual(statuses,['off','exhausted','signIn'])
   assert.equal(result.rows[2].canTest,true)
   assert.equal(result.ready,true)
   assert.equal(summarize(providers,false).ready,false)

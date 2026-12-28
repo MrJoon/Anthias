@@ -4,7 +4,8 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {isSetupSender,navigation,origin,permissionPolicy,probe,request,setupUrl,supervise} from './controller.mjs'
+import {isSetupSender,navigation,origin,permissionPolicy,probe,remoteOnce,request,setupUrl,supervise} from './controller.mjs'
+import {explain,fault,isLanguage,languageSync,pickLanguage,strings,t} from './i18n.mjs'
 import {hasGit,install,installPlan,login,summarize,toolPath} from './tools.mjs'
 import {tunnelHost} from './tunnel.mjs'
 import {availableUpdate} from './updates.mjs'
@@ -13,7 +14,7 @@ const mac=process.platform==='darwin'
 const root=app.isPackaged?join(process.resourcesPath,'server'):join(import.meta.dirname,'..')
 const load=name=>import(pathToFileURL(join(root,name)).href)
 const preferences=join(app.getPath('userData'),'desktop.json')
-let settings={updates:true}
+let settings={updates:true,remoteOnStart:false}
 try{settings={...settings,...JSON.parse(readFileSync(preferences,'utf8'))}}catch{}
 function save(values){
   Object.assign(settings,values)
@@ -21,7 +22,10 @@ function save(values){
 }
 let tray,window,setup,server,host,installation,updateTimer
 let closing=false,finished=false,externalTunnel=false
-const report=error=>dialog.showErrorBox('Anthias',error.message)
+let translate
+const language=()=>pickLanguage(settings.language,app.getPreferredSystemLanguages())
+const tr=(key,values)=>t(language(),key,values)
+const report=error=>dialog.showErrorBox('Anthias',explain(error,language(),translate))
 const run=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(report)
 const safeOptions={contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true}
 
@@ -63,6 +67,7 @@ async function openMain(){
   if(closing)return
   window=new BrowserWindow({width:1280,height:880,minWidth:420,minHeight:540,webPreferences:safeOptions})
   guard(window,true)
+  window.webContents.on('did-finish-load',syncLanguage)
   window.on('closed',()=>{window=null})
   try{await reconnect()}
   catch(error){
@@ -81,6 +86,45 @@ function openSetup(){
   guard(setup,false)
   setup.on('closed',()=>{setup=null})
   void setup.loadURL(setupUrl).catch(report)
+}
+
+function refreshMenus(){
+  tray?.setContextMenu(menu())
+  setup?.webContents.send('changed')
+}
+function setLanguage(value){
+  if(!isLanguage(value))throw fault('error.request')
+  save({language:value,languagePending:true})
+  refreshMenus()
+  void syncLanguage()
+}
+function setRemoteOnStart(on){
+  save({remoteOnStart:on===true})
+  refreshMenus()
+}
+// Fixed scripts only: nothing from the settings file or the page is put into code.
+const readWebLanguage='localStorage.getItem("anthias.language")'
+const writeWebLanguage={
+  ko:'localStorage.setItem("anthias.language","ko");localStorage.setItem("anthias.guide.language","ko")',
+  en:'localStorage.setItem("anthias.language","en");localStorage.setItem("anthias.guide.language","en")'
+}
+async function syncLanguage(){
+  const contents=window?.webContents
+  if(!contents||navigation(contents.getURL())!=='local')return
+  try{
+    const web=await contents.executeJavaScript(readWebLanguage)
+    const {push,reload,save:chosen}=languageSync(settings,web)
+    if(push){
+      await contents.executeJavaScript(writeWebLanguage[push])
+      if(settings.language===push)save({languagePending:false})
+      if(reload&&!contents.isDestroyed())contents.reload()
+    }else if(chosen!==undefined){
+      save({language:chosen})
+      refreshMenus()
+    }
+  }catch{
+    // The page went away. The next finished load tries again.
+  }
 }
 
 async function api(path,body){
@@ -102,25 +146,35 @@ async function check(action='refresh',name){
 }
 
 function setupAction(channel,handler){
-  ipcMain.handle(channel,(event,name)=>{
-    if(!isSetupSender(setup?.webContents,event))throw Error('잘못된 요청입니다.')
-    return handler(name)
+  ipcMain.handle(channel,async(event,name)=>{
+    try{
+      if(!isSetupSender(setup?.webContents,event))throw fault('error.request')
+      return await handler(name)
+    }catch(error){throw Error(explain(error,language(),translate))}
   })
 }
 function registerSetup(){
+  const texts=()=>({language:language(),text:strings[language()]})
+  setupAction('language',texts)
+  setupAction('setLanguage',value=>{
+    setLanguage(value)
+    return texts()
+  })
+  setupAction('remoteOnStart',()=>settings.remoteOnStart===true)
+  setupAction('setRemoteOnStart',setRemoteOnStart)
   setupAction('check',()=>check())
   setupAction('test',name=>check('test',name))
   setupAction('login',async name=>{
     await login(name)
-    return {message:'터미널에서 로그인을 마치고 다시 확인을 누르세요.'}
+    return {notice:'setup.finishLogin'}
   })
   setupAction('install',async name=>{
     const plan=installPlan(name,name==='Git'?'https://git-scm.com/downloads':null)
     if(plan.guide){
       await shell.openExternal(plan.guide)
-      return {message:'설치를 마치고 다시 확인을 누르세요.'}
+      return {notice:'setup.finishInstall'}
     }
-    if(!plan.package||installation)throw Error('설치할 도구를 확인하세요.')
+    if(!plan.package||installation)throw fault('error.tool')
     const npm=join(app.isPackaged?process.resourcesPath:join(import.meta.dirname,'node_modules'),'npm','bin','npm-cli.js')
     const sender=setup.webContents
     await new Promise((resolve,reject)=>{
@@ -128,7 +182,7 @@ function registerSetup(){
         if(!sender.isDestroyed())sender.send('log',text)
       })
       installation.once('error',reject)
-      installation.once('close',code=>code===0?resolve():reject(Error('설치에 실패했습니다. 설치 기록을 확인하세요.')))
+      installation.once('close',code=>code===0?resolve():reject(fault('error.install')))
     }).finally(()=>{installation=null})
     return check()
   })
@@ -153,7 +207,7 @@ async function tunnel(action){
 }
 async function copyAddress(){
   const {url}=(await api('/state')).tunnel
-  if(!url)throw Error('먼저 외부 접속을 켜세요.')
+  if(!url)throw fault('error.noAddress')
   clipboard.writeText(url)
 }
 async function restart(){
@@ -166,7 +220,7 @@ async function restart(){
     const state=await api('/state').catch(()=>null)
     if(state&&state.bootId!==bootId)return server.start()
   }
-  if(!closing)throw Error('서버 재시작을 확인하지 못했습니다.')
+  if(!closing)throw fault('error.restart')
 }
 async function reconnect(){
   if(!window||closing)return
@@ -177,19 +231,23 @@ async function reconnect(){
 function menu(){
   const loginItem=process.env.PORTABLE_EXECUTABLE_FILE?{path:process.env.PORTABLE_EXECUTABLE_FILE}:{}
   return Menu.buildFromTemplate([
-    {label:'창 열기',click:run(open)},
-    {label:'설치와 로그인 다시 점검',click:openSetup},
+    {label:tr('menu.open'),click:run(open)},
+    {label:tr('menu.setup'),click:openSetup},
     {type:'separator'},
-    {label:'외부 접속 켜기',click:run(()=>tunnel('start'))},
-    {label:'외부 접속 끄기',click:run(()=>tunnel('stop'))},
-    {label:'주소 복사',click:run(copyAddress)},
-    {label:'서버 재시작',click:run(restart)},
+    {label:tr('menu.remoteOn'),click:run(()=>tunnel('start'))},
+    {label:tr('menu.remoteOff'),click:run(()=>tunnel('stop'))},
+    {label:tr('menu.remoteOnStart'),type:'checkbox',checked:settings.remoteOnStart===true,
+      click:run(item=>setRemoteOnStart(item.checked))},
+    {label:tr('menu.copy'),click:run(copyAddress)},
+    {label:tr('menu.restart'),click:run(restart)},
     {type:'separator'},
-    {label:'로그인 시 자동 실행',type:'checkbox',checked:app.getLoginItemSettings(loginItem).openAtLogin,
+    {label:tr('menu.language'),submenu:[['en','English'],['ko','한국어']].map(([value,label])=>
+      ({label,type:'radio',checked:language()===value,click:run(()=>setLanguage(value))}))},
+    {label:tr('menu.login'),type:'checkbox',checked:app.getLoginItemSettings(loginItem).openAtLogin,
       click:run(item=>app.setLoginItemSettings({...loginItem,openAtLogin:item.checked}))},
-    {label:'업데이트 확인',type:'checkbox',checked:settings.updates,
+    {label:tr('menu.updates'),type:'checkbox',checked:settings.updates,
       click:run(item=>{save({updates:item.checked});scheduleUpdates()})},
-    {label:'종료',click:()=>app.quit()}
+    {label:tr('menu.quit'),click:()=>app.quit()}
   ])
 }
 let updateInFlight=false,lastOfferedVersion
@@ -201,8 +259,8 @@ async function checkUpdate(){
     if(!update||closing||!settings.updates||lastOfferedVersion===update.version)return
     lastOfferedVersion=update.version
     const {response}=await dialog.showMessageBox({
-      message:'Anthias '+update.version+'을 내려받을 수 있습니다.',
-      buttons:['다운로드','나중에'],cancelId:1
+      message:tr('update.message',{version:update.version}),
+      buttons:[tr('update.download'),tr('update.later')],cancelId:1
     })
     if(response===0&&!closing)await shell.openExternal(update.url)
   }finally{updateInFlight=false}
@@ -218,7 +276,9 @@ async function start(){
   process.env.PATH=toolPath(app.isPackaged?join(root,'bin'):null)
   const {readLocalKey}=await load('local-auth.js')
   const {createTunnel}=await load('tunnel.js')
+  translate=(await load('public/language.js')).translate
   host=tunnelHost(createTunnel({remotePort:4318,onChange:()=>host.publish()}))
+  const remoteAtStart=remoteOnce(()=>settings.remoteOnStart===true&&!closing,()=>tunnel('start'))
   server=supervise({
     detect:()=>probe(readLocalKey),
     launch:async()=>{
@@ -230,7 +290,10 @@ async function start(){
       host.attach(child)
       return child
     },
-    onReady:run(reconnect),onError:report
+    onReady:state=>{
+      void run(reconnect)()
+      void run(remoteAtStart)(state)
+    },onError:report
   })
   registerSetup()
   const icon=nativeImage.createFromPath(join(root,'public','icon-192.png')).resize({width:18,height:18})

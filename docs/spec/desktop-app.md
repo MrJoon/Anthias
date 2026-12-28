@@ -11,6 +11,8 @@
 - **서버** — `4317`에서 인증된 Anthias가 실행 중이면 그 서버에 연결하고 새로 띄우지 않습니다. 다른 프로그램이 포트를 쓰면 오류를 보여 줍니다. 직접 띄운 서버가 꺼지면 다시 시작하되 4번 실패하면 멈춥니다.
 - **설치와 로그인** — Git과 AI 도구 4개를 점검합니다. Codex와 Claude Code는 앱에 든 npm으로 `~/.anthias/tools`에 설치하고, 나머지는 공식 안내를 엽니다. 로그인은 터미널에서 합니다.
 - **외부 주소** — 앱이 터널을 관리하므로 서버만 재시작하면 주소가 유지됩니다. 앱이나 PC를 다시 시작하면 바뀝니다.
+- **시작할 때 외부 접속** — `remoteOnStart`를 켜면 앱을 시작하고 처음 서버가 준비됐을 때 한 번 외부 접속을 켭니다. 기본값은 꺼짐입니다. 이미 켜진 터널은 건드리지 않고, 실행 중에 끈 외부 접속을 서버 재시작 뒤 다시 켜지 않습니다.
+- **언어** — 한국어와 영어를 지원합니다. 저장한 선택이 없으면 컴퓨터의 첫 번째 언어를 따르고, 한국어가 아니면 영어로 표시합니다. 설치 창이나 메뉴에서 바꾸면 본 창의 웹 언어(`anthias.language`, `anthias.guide.language`)도 바꾸고 새로고침합니다. 본 창이 없으면 다음에 열 때 적용합니다. 웹에서 바꾼 언어는 본 창을 불러올 때 앱에 저장하며, 웹에서 **자동**을 고르면 앱의 저장값도 지웁니다.
 - **종료** — 창을 닫아도 메뉴 막대나 트레이에 남습니다. **종료**는 앱이 시작한 서버와 터널만 끕니다.
 - **업데이트** — 앱을 열 때와 6시간마다 확인합니다. GitHub 정식 릴리스에 맞는 DMG 또는 ZIP이 올라오면 다운로드를 안내합니다.
 - 배포 파일에는 서명이 없습니다. 화면은 `contextIsolation`과 샌드박스를 켜고 실행합니다.
@@ -26,6 +28,8 @@
 | 2026-12-28 | 실행 중인 서버가 있으면 다시 쓴다 | 근거 기록 없음 | `949bfea` |
 | 2026-12-28 | 앱이 터널을 관리한다 | 서버를 재시작해도 주소가 유지된다 | `949bfea` |
 | 2026-12-28 | Windows는 ZIP으로 배포하고 v0.1.0부터 시작한다 | 압축을 풀고 Anthias.exe로 실행할 수 있다 | 사용자 요청 |
+| 2026-12-28 | 언어는 기본으로 PC 언어를 따르고 바꿀 수 있다 | 한국어로만 표시됐다 | 사용자 요청 |
+| 2026-12-28 | 시작할 때 외부 접속 켜기는 기본으로 끈다 | 안전을 위해 사용자가 직접 켜게 한다 | 사용자 요청 |
 | 2026-12-28 | 서명 없이 배포한다 | 근거 기록 없음 | `949bfea` |
 
 ## 바꾸면 안 되는 것
@@ -38,12 +42,13 @@
 
 - [desktop/main.mjs](../../desktop/main.mjs), [desktop/controller.mjs](../../desktop/controller.mjs) — 창, 메뉴, 서버 관리
 - [desktop/tools.mjs](../../desktop/tools.mjs), [desktop/setup.js](../../desktop/setup.js) — 도구 점검과 설치
+- [desktop/i18n.mjs](../../desktop/i18n.mjs) — 문구와 언어 선택
 - [desktop/tunnel.mjs](../../desktop/tunnel.mjs) — 외부 주소
 - [desktop/build.mjs](../../desktop/build.mjs), [release.yml](../../.github/workflows/release.yml) — 빌드와 배포
 
 ## 관련 테스트
 
-- [desktop/controller.test.mjs](../../desktop/controller.test.mjs), [tunnel.test.js](../../tunnel.test.js), [release.test.js](../../release.test.js)
+- [desktop/controller.test.mjs](../../desktop/controller.test.mjs), [desktop/i18n.test.mjs](../../desktop/i18n.test.mjs), [i18n.test.js](../../i18n.test.js), [tunnel.test.js](../../tunnel.test.js), [release.test.js](../../release.test.js)
 
 ## 확인하지 못한 것
 
@@ -51,5 +56,6 @@ Apple Silicon Mac에서 DMG를 설치하고 도구 점검 화면과 **시작하�
 
 - 메뉴 막대 메뉴, 개별 도구 설치·로그인 버튼, 실제 알림
 - 앱이 서버를 직접 띄우는 경우와 서버 재시작 뒤 주소 유지
+- 실제 앱 창에서의 언어 전환과 웹 화면 동기화, 시작할 때 외부 접속 켜기
 - 업데이트, Intel Mac과 Windows 빌드·실기기
 - 내려받은 파일을 처음 열 때의 macOS 경고

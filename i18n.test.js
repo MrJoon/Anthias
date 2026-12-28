@@ -167,3 +167,49 @@ test('단독 의견 안내는 빠진 AI 수와 사유에 맞춰 영어로 바뀐
   assert.ok(labels.length>=5)
   for(const label of labels)assert.doesNotMatch(translate(`${note} 빠진 AI: Grok(${label})`),/[가-힣]/,label)
 })
+
+test('설정의 언어 선택은 자동·영어·한국어를 저장하고 EN/KO 버튼과 함께 동작한다',t=>{
+  const page=fs.readFileSync(new URL('./public/index.html',import.meta.url),'utf8')
+  const props=['document','window','localStorage','location','MutationObserver','Node']
+  function open(saved,auto){
+    const html=auto==='en'?page.replace('<html lang="ko">','<html lang="en" data-auto-lang="en">'):page
+    const dom=new JSDOM(html,{url:'http://localhost/'})
+    const old=props.map(k=>Object.getOwnPropertyDescriptor(globalThis,k))
+    let reloads=0
+    for(const key of props)Object.defineProperty(globalThis,key,{configurable:true,writable:true,value:key==='location'?{reload:()=>reloads++}:dom.window[key]})
+    t.after(()=>{
+      dom.window.close()
+      props.forEach((key,i)=>{if(old[i])Object.defineProperty(globalThis,key,old[i]);else delete globalThis[key]})
+    })
+    if(saved)localStorage.setItem('anthias.language',saved)
+    mountLanguage()
+    const select=document.querySelector('#languageChoice')
+    return {select,choose(value){
+      select.value=value
+      select.dispatchEvent(new dom.window.Event('change'))
+      return [localStorage.getItem('anthias.language'),localStorage.getItem('anthias.guide.language'),reloads]
+    }}
+  }
+  const korean=open(null,'ko')
+  assert.equal(korean.select.value,'')
+  assert.deepEqual(korean.choose('en'),['en','en',1])
+  const english=open('en','ko')
+  assert.equal(english.select.value,'en')
+  assert.equal(english.select.closest('label').firstChild.data,'Language')
+  assert.deepEqual([...english.select.options].map(option=>option.textContent),['Automatic (PC/browser language)','English','한국어'])
+  assert.deepEqual(english.choose(''),[null,'ko',1])
+  assert.deepEqual(open('ko','en').choose(''),[null,'en',1])
+  const manual=open('ko','en')
+  assert.equal(manual.select.value,'ko')
+  document.querySelector('[data-language]').click()
+  assert.equal(localStorage.getItem('anthias.language'),'en')
+})
+
+test('데스크톱 앱에도 표시되는 터널 오류가 모두 영어로 바뀐다',()=>{
+  const messages=['tunnel.js','server.js'].flatMap(name=>{
+    const text=fs.readFileSync(new URL(name,import.meta.url),'utf8')
+    return [...text.matchAll(/'([^'\n]*(?:cloudflared|임시 주소|터널)[^'\n]*[.])'/g)].map(match=>match[1])
+  }).filter(text=>/[가-힣]/.test(text))
+  assert.ok(messages.length>=5)
+  for(const text of [...messages,'터널이 종료되었습니다. (코드 1)'])assert.doesNotMatch(translate(text),/[가-힣]/,text)
+})

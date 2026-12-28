@@ -28,6 +28,11 @@
 
 ### Added
 
+- The desktop app is available in English and Korean. It follows the computer's first language until you choose one in the setup window or under **Language** in the menu. The choice also applies to the Anthias window, and changing the language there changes the app.
+- **Settings → Display and installation → Language** on the web offers **Automatic (PC/browser language)**, **English** and **한국어**. The **EN / KO** button still works.
+- The desktop app can turn on remote web access each time it starts. This is off by default. Turn it on in the setup window or the menu.
+- Errors from the Cloudflare tunnel are now translated in the English interface.
+
 - Release builds check Windows ZIP extraction, the desktop window, bundled Node.js and both server listeners before drafting a release. The draft includes SHA-256 checksums for the downloads.
 
 - The unsigned Anthias desktop app for Mac and Windows checks Git and four AI tools, installs Codex or Claude Code and opens a terminal for sign-in. The menu bar or tray controls startup at login, server restarts and remote access. An app-managed tunnel keeps its address across server restarts. Restarting the app or computer gives it a new address.

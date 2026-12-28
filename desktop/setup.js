@@ -1,51 +1,82 @@
 const byId=id=>document.getElementById(id)
-const list=byId('tools'),message=byId('message'),log=byId('log')
-let ready=false
-window.setup.log(text=>{
+const list=byId('tools'),message=byId('message'),log=byId('log'),language=byId('language'),remote=byId('remote')
+let ready=false,busy=false,text={},result,notice
+const tr=key=>text[key]??key
+window.setup.log(chunk=>{
   log.hidden=false
-  log.textContent=(log.textContent+text).slice(-12000)
+  log.textContent=(log.textContent+chunk).slice(-12000)
   log.scrollTop=log.scrollHeight
 })
+// A key is worded again when the language changes. An error arrives already translated.
+function say(key,error=''){
+  notice=key
+  message.textContent=key?tr(key):error
+}
+function enable(){
+  for(const button of document.querySelectorAll('button'))button.disabled=busy
+  byId('start').disabled=busy||!ready
+}
 async function run(action,name){
-  for(const button of document.querySelectorAll('button'))button.disabled=true
-  message.textContent=action==='install'?'설치 준비 중…':'확인 중…'
+  busy=true
+  enable()
+  say(action==='install'?'setup.installing':'setup.checking')
   if(action==='install')log.textContent=''
   try{
-    const result=await window.setup[action](name)
-    if(result?.rows)render(result)
-    message.textContent=result?.message||''
+    const next=await window.setup[action](name)
+    if(next?.rows)render(next)
+    say(next?.notice)
   }catch(error){
-    message.textContent=error.message
+    say(null,error.message)
   }finally{
-    for(const button of document.querySelectorAll('button'))button.disabled=false
-    byId('start').disabled=!ready
+    busy=false
+    enable()
   }
 }
-function render(result){
+function render(next){
+  result=next
   ready=result.ready
   list.replaceChildren()
-  for(const tool of [{name:'Git',label:'Git',installed:result.git,ready:result.git,status:result.git?'설치됨':'미설치',manual:true},...result.rows]){
+  for(const tool of [{name:'Git',label:'Git',installed:result.git,ready:result.git,status:result.git?'installed':'missing',manual:true},...result.rows]){
     const row=document.createElement('div')
     row.className='row'
     const title=document.createElement('strong'),status=document.createElement('span')
     title.textContent=tool.label
-    status.textContent=tool.status
+    status.textContent=tr('status.'+tool.status)
     if(tool.ready)status.className='ready'
     row.append(title,status)
-    function button(label,action){
+    function button(key,action){
       const element=document.createElement('button')
-      element.textContent=label
+      element.textContent=tr(key)
       element.onclick=()=>run(action,tool.name)
       row.append(element)
     }
-    if(!tool.installed)button(tool.manual?'설치 안내':'설치','install')
-    else if(!tool.ready&&tool.status!=='사용 안 함'&&tool.status!=='한도 소진'){
-      button('로그인','login')
-      if(tool.canTest)button('연결 검사','test')
+    if(!tool.installed)button(tool.manual?'setup.guide':'setup.install','install')
+    else if(!tool.ready&&tool.status!=='off'&&tool.status!=='exhausted'){
+      button('setup.login','login')
+      if(tool.canTest)button('setup.test','test')
     }
     list.append(row)
   }
 }
+function translate(next){
+  text=next.text
+  language.value=next.language
+  document.documentElement.lang=next.language
+  document.title='Anthias · '+tr('setup.title')
+  for(const element of document.querySelectorAll('[data-text]'))element.textContent=tr(element.dataset.text)
+  for(const element of document.querySelectorAll('[data-label]'))element.setAttribute('aria-label',tr(element.dataset.label))
+  if(result)render(result)
+  if(notice)say(notice)
+  enable()
+}
+async function refresh(){
+  translate(await window.setup.language())
+  remote.checked=await window.setup.remoteOnStart()
+}
+const attempt=action=>action().catch(error=>say(null,error.message))
+language.onchange=()=>attempt(async()=>translate(await window.setup.setLanguage(language.value)))
+remote.onchange=()=>attempt(()=>window.setup.setRemoteOnStart(remote.checked))
+window.setup.changed(()=>attempt(refresh))
 byId('check').onclick=()=>run('check')
 byId('start').onclick=()=>run('start')
-void run('check')
+void attempt(refresh).then(()=>run('check'))

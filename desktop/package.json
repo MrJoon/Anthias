@@ -22,6 +22,7 @@
       "setup.js",
       "preload.cjs",
       "controller.mjs",
+      "i18n.mjs",
       "tools.mjs",
       "tunnel.mjs",
       "updates.mjs"

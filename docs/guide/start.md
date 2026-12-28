@@ -31,7 +31,7 @@ Try asking “Add a one-line greeting to the README.” Anthias uses a working c
 
 The computer running Anthias must stay on. Remote access uses Cloudflare's `cloudflared`, which the app does not include, so install it on that computer first.
 
-1. Turn on remote access from the app menu with **외부 접속 켜기**, or in **Settings → Phone access & alerts** with **Start remote access**. Copy the HTTPS address.
+1. Turn on remote access from the app menu with **Turn on remote access**, or in **Settings → Phone access & alerts** with **Start remote access**. Copy the HTTPS address.
 2. In **Settings → Advanced · Device access and passkeys**, choose **Register device or issue key** and issue an **Owner** key for your own device.
 3. Open the HTTPS address in the browser on your phone or other computer and enter the key.
 

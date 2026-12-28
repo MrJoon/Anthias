@@ -1,4 +1,5 @@
 import {setTimeout as delay} from 'node:timers/promises'
+import {fault} from './i18n.mjs'
 
 export const origin='http://127.0.0.1:4317'
 export const setupUrl=new URL('./setup.html',import.meta.url).href
@@ -61,11 +62,24 @@ export async function probe(key,fetchImpl=fetch){
   }
   if(response.status===401&&(await response.json()).local===true){
     const secret=typeof key==='function'?key():key
-    if(!secret)throw Error('Anthias 로컬 키를 찾을 수 없습니다.')
+    if(!secret)throw fault('error.localKey')
     const state=await request(secret,'/state',undefined,fetchImpl)
     if(state.bootId&&Array.isArray(state.providers))return state
   }
-  throw Error('4317 포트의 Anthias를 인증할 수 없습니다.')
+  throw fault('error.port')
+}
+
+// Turns remote access on for the first server that gets ready, and never again
+// during this run, so a server restart does not undo a later choice to turn it off.
+export function remoteOnce(enabled,start){
+  let done=false
+  return async state=>{
+    if(done)return
+    done=true
+    // A tunnel that is already up belongs to whoever started it.
+    if(!enabled()||['starting','running'].includes(state.tunnel?.state))return
+    await start()
+  }
 }
 
 export function supervise({detect,launch,onReady,onError,wait=delay}){
@@ -85,7 +99,7 @@ export function supervise({detect,launch,onReady,onError,wait=delay}){
       child=null
       if(stopping)return
       if(code===0)failures=0
-      if(++failures>4)return onError(Error('서버를 시작할 수 없습니다.'))
+      if(++failures>4)return onError(fault('error.start'))
       void wait(500*failures).then(()=>start()).catch(onError)
     })
     current.once('error',error=>{
@@ -99,7 +113,7 @@ export function supervise({detect,launch,onReady,onError,wait=delay}){
       if(state)return state
       await wait(150)
     }
-    if(child===current&&!stopping)throw Error('서버가 응답하지 않습니다.')
+    if(child===current&&!stopping)throw fault('error.response')
   }
   function start(){
     if(stopping)return

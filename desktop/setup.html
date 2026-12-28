@@ -1,12 +1,16 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Anthias · 설치와 로그인</title>
+<title>Anthias</title>
 <style>
   body{margin:0;background:#f4f7fa;color:#142d43;font:15px/1.55 system-ui,sans-serif}
   main{max-width:640px;margin:auto;padding:32px}
+  header{display:flex;gap:16px;align-items:center;justify-content:space-between}
   h1{font-size:24px;margin:0}
+  select{font:inherit;margin-left:8px;padding:5px 8px;border:1px solid #c5d2dc;border-radius:9px;background:white;color:inherit}
+  .option{margin-top:16px;padding:14px 20px}
+  .option p{margin:4px 0 0;color:#4d6273;font-size:13px}
   section{background:white;border-radius:16px;padding:0 20px;box-shadow:0 2px 8px #1734510b}
   .row,footer{display:flex;gap:10px;align-items:center;min-height:64px}
   .row+.row{border-top:1px solid #e4ebef}
@@ -20,12 +24,19 @@
   pre{background:#162f43;color:white;border-radius:10px;padding:14px;white-space:pre-wrap;overflow:auto;max-height:140px}
 </style>
 <main>
-  <h1>설치와 로그인</h1>
-  <p>Git과 AI 도구 하나를 준비하세요. 로그인 후 다시 확인을 누르세요.</p>
-  <section id="tools" aria-label="도구 상태"></section>
+  <header>
+    <h1 data-text="setup.title"></h1>
+    <label><span data-text="setup.language"></span><select id="language"><option value="en" lang="en">English</option><option value="ko" lang="ko">한국어</option></select></label>
+  </header>
+  <p data-text="setup.help"></p>
+  <section id="tools" data-label="setup.tools"></section>
+  <section class="option">
+    <label><input type="checkbox" id="remote" aria-describedby="remoteHelp"> <span data-text="setup.remote"></span></label>
+    <p id="remoteHelp" data-text="setup.remoteHelp"></p>
+  </section>
   <p id="message" role="status"></p>
   <pre id="log" hidden></pre>
-  <footer><button id="check">다시 확인</button><button id="start" disabled>시작하기</button></footer>
+  <footer><button id="check" data-text="setup.check"></button><button id="start" data-text="setup.start" disabled></button></footer>
 </main>
 <script src="setup.js"></script>
 </html>

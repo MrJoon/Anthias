@@ -2,6 +2,7 @@ import {delimiter,join} from 'node:path'
 import {homedir} from 'node:os'
 import {spawn,spawnSync} from 'node:child_process'
 import {mkdirSync} from 'node:fs'
+import {fault} from './i18n.mjs'
 
 const tools={
   Codex:{label:'Codex',package:'@openai/codex',login:'codex login',guide:'https://developers.openai.com/codex/cli/'},
@@ -15,13 +16,17 @@ export function installPlan(name,guide){
   if(tool?.package)return {package:tool.package}
   return {guide:tool?.guide||guide}
 }
+// The server reports these in Korean. Setup compares and translates the codes.
+const statuses={
+  '사용 안 함':'off','한도 소진':'exhausted','로그인 필요':'signIn','로그인 확인 필요':'checkSignIn'
+}
 export function summarize(providers,git){
   const rows=Object.entries(tools).map(([name,tool])=>{
     const row=providers.find(item=>item.name===name)
     const installed=Boolean(row?.installed)
     const ready=installed&&row.ready===true
     return {name,label:tool.label,installed,ready,canTest:!!row?.canTest,
-      status:ready?'사용 가능':installed?row.status:'미설치',
+      status:ready?'ready':installed?statuses[row.status]??'check':'missing',
       manual:!tool.package}
   })
   return {rows,git,ready:git&&rows.some(row=>row.ready)}
@@ -52,7 +57,7 @@ export function install(packageName,npm,log){
 }
 
 export function login(name){
-  if(!Object.hasOwn(tools,name))throw Error('지원하지 않는 도구입니다.')
+  if(!Object.hasOwn(tools,name))throw fault('error.unsupported')
   const command=tools[name].login
   const quote=value=>"'"+value.replaceAll("'", "'\\''")+"'"
   const script='export PATH='+quote(process.env.PATH)+'; '+command
@@ -62,6 +67,6 @@ export function login(name){
   return new Promise((resolve,reject)=>{
     const child=spawn(program,args,{cwd:homedir(),stdio:'ignore',windowsHide:true})
     child.once('error',reject)
-    child.once('exit',code=>code===0?resolve():reject(Error('터미널을 열지 못했습니다.')))
+    child.once('exit',code=>code===0?resolve():reject(fault('error.terminal')))
   })
 }
