@@ -4,7 +4,7 @@
   <p><strong>여러 AI 코딩 도구에 일을 나눠 맡기고,<br>결과를 확인한 뒤 내 코드에 반영하는 오픈소스 작업실</strong></p>
   <p>Codex · Claude Code · Gemini · Grok을 내 컴퓨터의 한 화면에서 씁니다.</p>
   <p>
-    <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-4C8BF5">
+    <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-4C8BF5">
     <img alt="Runtime: Node.js 24+" src="https://img.shields.io/badge/Node.js-24%2B-36864A?logo=nodedotjs&amp;logoColor=white">
     <img alt="CLI: Codex, Claude Code, Gemini, Grok" src="https://img.shields.io/badge/CLI-Codex%20%C2%B7%20Claude%20Code%20%C2%B7%20Gemini%20%C2%B7%20Grok-6655CD">
   </p>
@@ -108,4 +108,4 @@ Anthias는 무료입니다. 쓰는 AI 도구의 한도와 요금은 그대로이
 
 ## 라이선스
 
-[Apache-2.0](LICENSE)
+[MIT](LICENSE)

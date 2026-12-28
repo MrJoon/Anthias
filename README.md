@@ -4,7 +4,7 @@
   <p><strong>An open-source workspace that splits coding work across AI tools<br>and lets you check the result before it touches your code</strong></p>
   <p>Use Codex, Claude Code, Gemini and Grok from one screen on your own computer.</p>
   <p>
-    <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-4C8BF5">
+    <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-4C8BF5">
     <img alt="Runtime: Node.js 24+" src="https://img.shields.io/badge/Node.js-24%2B-36864A?logo=nodedotjs&amp;logoColor=white">
     <img alt="CLI: Codex, Claude Code, Gemini, Grok" src="https://img.shields.io/badge/CLI-Codex%20%C2%B7%20Claude%20Code%20%C2%B7%20Gemini%20%C2%B7%20Grok-6655CD">
   </p>
@@ -110,4 +110,4 @@ Check that you are signed in to it on the computer running the server, then sele
 
 ## License
 
-[Apache-2.0](LICENSE)
+[MIT](LICENSE)

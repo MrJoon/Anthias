@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### License
+
+- Anthias is now released under the MIT License instead of Apache-2.0.
+
 ### Distribution
 
 - The first desktop release is v0.1.0. Windows x64 ships as a ZIP that opens through Anthias.exe after extraction. Mac and Windows check GitHub for newer stable packages and offer a download.

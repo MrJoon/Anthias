@@ -6,7 +6,7 @@
   "main": "main.mjs",
   "author": "Anthias",
   "description": "Anthias desktop",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "devDependencies": {
     "electron": "^42.0.0",
     "electron-builder": "^26.0.12",

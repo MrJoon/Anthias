@@ -15,7 +15,7 @@ Korean and English contributions are welcome. 한국어와 영어로 제안할 �
 - Everyday use is described through the desktop app and a browser over HTTPS. Commands and running from source belong in [Run from source](docs/guide/source.md) and [Use it from a terminal](docs/guide/terminal.md).
 - Do not describe installers as downloadable until a public release includes them.
 
-Report security issues privately using [SECURITY.md](SECURITY.md). Contributions are made under Apache-2.0.
+Report security issues privately using [SECURITY.md](SECURITY.md). Contributions are made under the MIT License.
 
 ## Releases
 
