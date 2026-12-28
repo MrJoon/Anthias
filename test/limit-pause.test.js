@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {AgentHealth,exclusion,pauseMessage} from '../runner.js'
-import {RETRY_MS,limitOf,pauseLabel,pauseMessage as exhaustionPauseMessage} from '../exhaustion.js'
+import {RETRY_MS,limitOf,pauseLabel,pauseMessage as exhaustionPauseMessage} from '../server/ai/exhaustion.js'
 
 const MIN=60000,HOUR=60*MIN,DAY=24*HOUR
 const T=new Date(2026,11,25,9,0).getTime()

@@ -1,8 +1,8 @@
-import {command as cliCommand,cliEnv} from './server/platform/platform.js'
+import {command as cliCommand,cliEnv} from '../platform/platform.js'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
-import { agents } from './providers/index.js'
-import { plan } from './public/planner.js'
+import { agents } from '../../providers/index.js'
+import { plan } from '../../public/planner.js'
 
 const defaultExec = promisify(execFile)
 const DEFAULT_TIMEOUT_MS = 5000

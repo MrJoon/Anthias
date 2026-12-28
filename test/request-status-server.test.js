@@ -8,8 +8,8 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {isoCBOR} from '@simplewebauthn/server/helpers'
-import {devices} from '../devices.js'
-import {readLocalKey} from '../local-auth.js'
+import {devices} from '../server/remote/devices.js'
+import {readLocalKey} from '../server/remote/local-auth.js'
 
 // Real server and authentication, in-memory HTTP transport like continuation.test.js.
 const serve=`

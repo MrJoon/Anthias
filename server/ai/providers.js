@@ -1,11 +1,11 @@
-import {command as cliCommand,cliEnv} from './server/platform/platform.js'
+import {command as cliCommand,cliEnv} from '../platform/platform.js'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {withProvider} from './server/ai/provider-slots.js'
-import {agents,adapters} from './providers/index.js'
+import {withProvider} from './provider-slots.js'
+import {agents,adapters} from '../../providers/index.js'
 import {quotaState,readQuota} from './quota.js'
 
 const execute=promisify(execFile)

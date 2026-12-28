@@ -18,7 +18,7 @@ import {
   resolveJobEffort
 } from '../public/depth.js'
 import {plan,models,needsReview,workLevel,workProfile,autoReview} from '../public/planner.js'
-import {runDiscussion} from '../discuss.js'
+import {runDiscussion} from '../server/talk/discuss.js'
 import {backup} from '../management.js'
 import {freePort} from './free-port.js'
 

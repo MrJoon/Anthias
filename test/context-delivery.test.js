@@ -7,10 +7,10 @@ import fs from 'node:fs'
 import {homedir,tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {devices} from '../devices.js'
+import {devices} from '../server/remote/devices.js'
 import {git} from '../workspace.js'
 import {AgentHealth,recentDialogue,run,sentChars,sessionContext} from '../runner.js'
-import {buildContext} from '../session-memory.js'
+import {buildContext} from '../server/memory/session-memory.js'
 
 const count=(text,part)=>text.split(part).length-1
 const past=(i,prompt,text)=>({id:'j'+i,projectId:'p',session:'s',date:i,status:'완료',prompt,steps:[{role:'대화',status:'완료',text}]})

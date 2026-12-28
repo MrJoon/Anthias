@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parseArgs,runBridge} from '../bridge.mjs'
-import {estimatedHold} from '../usage-estimate.js'
+import {estimatedHold} from '../server/ai/usage-estimate.js'
 
 const id='11111111-2222-4333-8444-555555555555'
 const parentId='66666666-7777-4888-8999-000000000000'

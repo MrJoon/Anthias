@@ -4,8 +4,8 @@ import {priority,decision,allowance,displayStatus,statusLabel,deniedRecently,def
 import {assignWave} from '../workflow.js'
 import {run,AgentHealth} from '../runner.js'
 import {conclude,prioritize} from '../autonomy.js'
-import {metrics} from '../metrics.js'
-import {quotaChange} from '../quota.js'
+import {metrics} from '../server/ai/metrics.js'
+import {quotaChange} from '../server/ai/quota.js'
 
 const a={name:'Codex',score:.9,quality:.9,usd:1}
 const b={name:'Gemini',score:.6,quality:.6,usd:.1}

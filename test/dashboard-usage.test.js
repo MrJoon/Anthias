@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
 import {renderMeters,usageView,dashboard,learningRecordCount,learningSummary} from '../public/dashboard.js'
 import {renderSavings} from '../public/hub-ui.js'
-import {report,observe} from '../savings.js'
-import {metrics} from '../metrics.js'
+import {report,observe} from '../server/ai/savings.js'
+import {metrics} from '../server/ai/metrics.js'
 import {mountLanguage,translate} from '../public/language.js'
 
 function setup(t){

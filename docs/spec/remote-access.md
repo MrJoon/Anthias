@@ -54,10 +54,10 @@
 
 ## 관련 코드 파일
 
-- [devices.js](../../devices.js) — 기기 키, 권한, 확인 암호 대상
-- [server.js](../../server.js), [local-auth.js](../../local-auth.js) — 접속 구분과 로컬 인증
+- [devices.js](../../server/remote/devices.js) — 기기 키, 권한, 확인 암호 대상
+- [server.js](../../server.js), [local-auth.js](../../server/remote/local-auth.js) — 접속 구분과 로컬 인증
 - [server/notify/slack-access.js](../../server/notify/slack-access.js), [server/notify/phone.js](../../server/notify/phone.js) — 웹훅 로그인, 패스키와 푸시
-- [tunnel.js](../../tunnel.js), [desktop/tunnel.mjs](../../desktop/tunnel.mjs) — 외부 주소
+- [tunnel.js](../../server/remote/tunnel.js), [desktop/tunnel.mjs](../../desktop/tunnel.mjs) — 외부 주소
 - [restart.js](../../restart.js) — 재시작 예약
 
 ## 관련 테스트

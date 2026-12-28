@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { clearMemoryCaches, contextFor } from '../memory.js';
+import { clearMemoryCaches, contextFor } from '../server/memory/memory.js';
 
 function git(dir, args) {
   return execFileSync('git', args, {

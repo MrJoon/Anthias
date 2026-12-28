@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {classify,learn,recommend,assignPair} from '../public/routing.js'
-import {argumentsFor,outputReader} from '../usage.js'
+import {argumentsFor,outputReader} from '../server/ai/usage.js'
 import {plan} from '../public/planner.js'
 
 const pool=['Gemini','Codex']

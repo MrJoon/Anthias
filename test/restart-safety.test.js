@@ -8,7 +8,7 @@ import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
 import {createRestart} from '../restart.js'
-import {needsPin} from '../devices.js'
+import {needsPin} from '../server/remote/devices.js'
 import {authorized,connectSession} from '../public/auth.js'
 import {git} from '../workspace.js'
 

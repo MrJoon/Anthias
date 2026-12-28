@@ -1,4 +1,4 @@
-import {plan} from './public/planner.js'
+import {plan} from '../../public/planner.js'
 
 // Shared council helpers used by multi-LLM discussion modes (Discuss, Talk).
 

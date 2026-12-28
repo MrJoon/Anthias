@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {estimate,plan} from '../public/planner.js'
-import {outputReader,argumentsFor} from '../usage.js'
+import {outputReader,argumentsFor} from '../server/ai/usage.js'
 
 test('Codex 스트림은 캐시와 추론 토큰을 한 번만 집계',()=>{
   const r=outputReader('Codex','gpt-6.3-astra')

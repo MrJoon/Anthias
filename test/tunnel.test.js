@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
-import {createTunnel, findCloudflared} from '../tunnel.js'
+import {createTunnel, findCloudflared} from '../server/remote/tunnel.js'
 
 function fakeProc() {
   const proc = new EventEmitter()

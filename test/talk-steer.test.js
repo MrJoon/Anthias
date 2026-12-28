@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {CHECK,runTalk,SYNTHESIS,talkSummary,TALK_ROLE,USER_ROLE} from '../talk.js'
+import {CHECK,runTalk,SYNTHESIS,talkSummary,TALK_ROLE,USER_ROLE} from '../server/talk/talk.js'
 import {AgentHealth} from '../runner.js'
 import {over} from '../workflow.js'
 

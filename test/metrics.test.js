@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {metrics,rank} from '../metrics.js'
-import {agentLabel} from '../session-memory.js'
-import {parseGemini} from '../quota.js'
+import {metrics,rank} from '../server/ai/metrics.js'
+import {agentLabel} from '../server/memory/session-memory.js'
+import {parseGemini} from '../server/ai/quota.js'
 test('설치된 CLI별 실제 잔여량과 실행 기록으로 우선순위 계산',()=>{
   const Gemini=parseGemini('Gemini Models\tFive Hour Limit Remaining\t94%\tdate\nClaude and GPT models\tWeekly Limit Remaining\t99%\nGemini Models\tWeekly Limit Remaining\t95%')
   assert.deepEqual(Gemini,{five:94,week:95})

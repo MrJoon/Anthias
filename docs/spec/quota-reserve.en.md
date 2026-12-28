@@ -78,9 +78,9 @@ There is **no reason on record** for P75, the defaults (2 and 1 points), the rea
 ## Related code
 
 - [public/routing.js](../../public/routing.js) — floor and exclusions
-- [usage-estimate.js](../../usage-estimate.js) — estimated use
-- [exhaustion.js](../../exhaustion.js), [queue.js](../../queue.js) — used-up quota and scheduling
-- [quota.js](../../quota.js) — quota readings
+- [usage-estimate.js](../../server/ai/usage-estimate.js) — estimated use
+- [exhaustion.js](../../server/ai/exhaustion.js), [queue.js](../../queue.js) — used-up quota and scheduling
+- [quota.js](../../server/ai/quota.js) — quota readings
 - [runner.js](../../runner.js) — pauses and rechecks
 - [autonomy.js](../../autonomy.js) — minimum quota per task
 

@@ -1,5 +1,5 @@
-import {estimate} from './public/planner.js'
-import {adapters} from './providers/index.js'
+import {estimate} from '../../public/planner.js'
+import {adapters} from '../../providers/index.js'
 
 export function argumentsFor(name,selection){
   return adapters[name].flags(selection)

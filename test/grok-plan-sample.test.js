@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {estimateUsage} from '../usage-estimate.js'
+import {estimateUsage} from '../server/ai/usage-estimate.js'
 import {git} from '../workspace.js'
 
 // Real server with mock CLIs and in-memory HTTP transport, like talk-server.test.js.

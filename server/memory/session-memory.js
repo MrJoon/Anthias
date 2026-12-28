@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import {createHash} from 'node:crypto'
 import {homedir} from 'node:os'
-import {followUp} from './public/planner.js'
+import {followUp} from '../../public/planner.js'
 
 // Rolling memory and completed topic summaries share the same project/session scope.
 const LIMIT={goal:240,firstGoal:180,summary:900,manual:900,item:240,decisions:12,openIssues:8,turns:24,prompt:320,reply:700,session:60,source:24,agent:40,mode:40,client:32,segments:8,segmentSummary:600,attachments:10,attachment:80,attachmentLine:160}

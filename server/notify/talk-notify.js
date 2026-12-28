@@ -1,4 +1,4 @@
-import {TALK_ROLE,USER_ROLE,SYNTHESIS,talkConsensus} from '../../talk.js'
+import {TALK_ROLE,USER_ROLE,SYNTHESIS,talkConsensus} from '../talk/talk.js'
 import {messagesFor} from './notify-language.js'
 import {agents} from '../../providers/index.js'
 import {cleanReason,noticeReason} from '../../failure-guidance.js'

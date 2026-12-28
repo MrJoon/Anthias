@@ -4,15 +4,15 @@ import {realpathSync} from 'node:fs'
 import {dirname,resolve} from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
-import {localLink,openBrowser,readLocalKey} from './local-auth.js'
+import {localLink,openBrowser,readLocalKey} from './server/remote/local-auth.js'
 import {canContinue,readOnlyRequest,talkLevels} from './public/planner.js'
-import {CHECK,TALK_QUOTA_REASON,talkStyles} from './talk.js'
+import {CHECK,TALK_QUOTA_REASON,talkStyles} from './server/talk/talk.js'
 import {statusLabel} from './public/allocation.js'
 import {excludedLine,heldLine,laneReviewLine,laneReviews} from './public/detail.js'
 import {evaluateQuality} from './verify.js'
 import {agents} from './providers/index.js'
 import {failureGuidance} from './failure-guidance.js'
-import {limitLabel,pauseLabel,waitText} from './exhaustion.js'
+import {limitLabel,pauseLabel,waitText} from './server/ai/exhaustion.js'
 
 const AI_NAMES=Object.keys(agents)
 const MODES=['Discuss','Auto','Review','Parallel','Chat','Talk']

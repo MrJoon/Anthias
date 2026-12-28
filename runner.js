@@ -1,6 +1,6 @@
 import {command as cliCommand,cliEnv} from './server/platform/platform.js'
 import {interrupted,withProvider} from './server/ai/provider-slots.js'
-import {RETRY_MS,exhaustedWindows,openWindows,pauseEnd,pauseLabel,pauseMessage} from './exhaustion.js'
+import {RETRY_MS,exhaustedWindows,openWindows,pauseEnd,pauseLabel,pauseMessage} from './server/ai/exhaustion.js'
 export {pauseLabel,pauseMessage}
 import {imageArgs} from './server/files/attachments.js'
 import {stamp} from './workspace.js'
@@ -14,7 +14,7 @@ import {join} from 'node:path'
 
 import {authorsOf,reviewRequest,plan,needsReview,smallTalk,explainOnly,followUp} from './public/planner.js'
 import {reactionInstruction,parseReaction,resolveReaction} from './public/routing.js'
-import {argumentsFor,outputReader} from './usage.js'
+import {argumentsFor,outputReader} from './server/ai/usage.js'
 
 import {invocation,adapters} from './providers/index.js'
 export {agents} from './providers/index.js'

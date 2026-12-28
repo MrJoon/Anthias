@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile, chmod } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { discoverCatalog, adapt } from '../catalog.js'
+import { discoverCatalog, adapt } from '../server/ai/catalog.js'
 import { estimate } from '../public/planner.js'
 
 async function makeCli(dir, name, body) {

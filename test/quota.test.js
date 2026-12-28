@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createClaudeReader,parseClaudeUsage,parseGrokQuota,quotaChange,quotaState,readQuota} from '../quota.js'
-import {discover,providerStatus} from '../providers.js'
-import {outputReader} from '../usage.js'
+import {createClaudeReader,parseClaudeUsage,parseGrokQuota,quotaChange,quotaState,readQuota} from '../server/ai/quota.js'
+import {discover,providerStatus} from '../server/ai/providers.js'
+import {outputReader} from '../server/ai/usage.js'
 
 test('Grok plan reading preserves precision and never labels unknown periods as 5h/week',()=>{
   const resetsAt='2026-02-16T04:30:00Z'

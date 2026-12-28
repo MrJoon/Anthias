@@ -9,7 +9,7 @@ import {talkCommand,threadState} from '../public/conversation.js'
 import {isFinalAnswer,shouldWarnDirtySource,stepTitle} from '../public/detail.js'
 import {translate} from '../public/language.js'
 import {AgentHealth} from '../runner.js'
-import {CHECK,CRITIC,REVISER,SOLO_NOTE,SYNTHESIS,TALK_ROLE,runTalk,talkOptions} from '../talk.js'
+import {CHECK,CRITIC,REVISER,SOLO_NOTE,SYNTHESIS,TALK_ROLE,runTalk,talkOptions} from '../server/talk/talk.js'
 
 // The real page script on a simulated DOM and a mocked server. No AI is called.
 const HTML=readFileSync('public/index.html','utf8')

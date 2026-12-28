@@ -162,7 +162,7 @@ test('단독 의견 안내는 빠진 AI 수와 사유에 맞춰 영어로 바뀐
     'Auto failover unavailable · Quota reserve active (Codex 30%(now 26%)) · '+only+' Missing AI: Codex (quota reserve)')
   assert.equal(translate('사용자 메모 · '+note),'사용자 메모 · '+only)
   // Every reason label the discussion can write has a translation.
-  const source=fs.readFileSync(new URL('../council-call.js',import.meta.url),'utf8')
+  const source=fs.readFileSync(new URL('../server/talk/council-call.js',import.meta.url),'utf8')
   const labels=[...source.match(/EXCLUDED_LABEL=\{([^}]*)\}/)[1].matchAll(/:'([^']+)'/g)].map(m=>m[1])
   assert.ok(labels.length>=5)
   for(const label of labels)assert.doesNotMatch(translate(`${note} 빠진 AI: Grok(${label})`),/[가-힣]/,label)
@@ -206,7 +206,7 @@ test('설정의 언어 선택은 자동·영어·한국어를 저장하고 EN/KO
 })
 
 test('데스크톱 앱에도 표시되는 터널 오류가 모두 영어로 바뀐다',()=>{
-  const messages=['../tunnel.js','../server.js'].flatMap(name=>{
+  const messages=['../server/remote/tunnel.js','../server.js'].flatMap(name=>{
     const text=fs.readFileSync(new URL(name,import.meta.url),'utf8')
     return [...text.matchAll(/'([^'\n]*(?:cloudflared|임시 주소|터널)[^'\n]*[.])'/g)].map(match=>match[1])
   }).filter(text=>/[가-힣]/.test(text))

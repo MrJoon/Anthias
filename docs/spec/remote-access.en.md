@@ -54,10 +54,10 @@ The host-only actions above are exceptions to this principle. There is **no reas
 
 ## Related code
 
-- [devices.js](../../devices.js) — device keys, rights and actions that need the password
-- [server.js](../../server.js), [local-auth.js](../../local-auth.js) — telling connections apart and local authentication
+- [devices.js](../../server/remote/devices.js) — device keys, rights and actions that need the password
+- [server.js](../../server.js), [local-auth.js](../../server/remote/local-auth.js) — telling connections apart and local authentication
 - [server/notify/slack-access.js](../../server/notify/slack-access.js), [server/notify/phone.js](../../server/notify/phone.js) — webhook sign-in, passkeys and push
-- [tunnel.js](../../tunnel.js), [desktop/tunnel.mjs](../../desktop/tunnel.mjs) — external address
+- [tunnel.js](../../server/remote/tunnel.js), [desktop/tunnel.mjs](../../desktop/tunnel.mjs) — external address
 - [restart.js](../../restart.js) — scheduled restarts
 
 ## Related tests

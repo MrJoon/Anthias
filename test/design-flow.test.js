@@ -7,7 +7,7 @@ import {designTools} from '../server/design/design.js'
 import {designBoard,designOptions} from '../server/design/design-board.js'
 import {tokens,staticMarkup,previewDocument} from '../server/design/design-render.js'
 import {suggest,pixelDiff} from '../public/design-flow.js'
-import {needsPin} from '../devices.js'
+import {needsPin} from '../server/remote/devices.js'
 
 test('Stitch alternatives survive reload, are project scoped, can be revised and do not accept stale screens',async t=>{
   const dir=fs.mkdtempSync(join(tmpdir(),'board-'))

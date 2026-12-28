@@ -4,8 +4,8 @@ Adapters are source modules. The server loads only modules imported by [index.js
 
 1. Create a module such as [grok.js](grok.js) and register it in `adapters` in [index.js](index.js). Export a default object with the following fields.
 2. Add Windows executable resolution in [server/platform/platform.js](../server/platform/platform.js) and a simulated path test. Keep the existing environment allowlist and pass argv arrays without shell interpolation.
-3. Add model choices in [planner.js](../public/planner.js) and [catalog.js](../catalog.js). Parse final responses, errors, tool refusals, and optional usage inside the adapter. [usage.js](../usage.js) handles line framing and normalization. Only emit labels in progress logs. Do not log thought content, tool arguments, paths, generated text, or account identifiers there.
-4. Add verified provider quota readings in [quota.js](../quota.js). Keep plan-specific units separate from 5-hour and weekly windows. Missing usage stays unknown.
+3. Add model choices in [planner.js](../public/planner.js) and [catalog.js](../server/ai/catalog.js). Parse final responses, errors, tool refusals, and optional usage inside the adapter. [usage.js](../server/ai/usage.js) handles line framing and normalization. Only emit labels in progress logs. Do not log thought content, tool arguments, paths, generated text, or account identifiers there.
+4. Add verified provider quota readings in [quota.js](../server/ai/quota.js). Keep plan-specific units separate from 5-hour and weekly windows. Missing usage stays unknown.
 5. Run `node --test test/provider-policy.test.js test/providers.test.js test/usage.test.js test/release.test.js test/server.test.js`. Add mock output fixtures and a temporary project. If an authorized account is available, use a minimal request with synthetic data. Document the scope and known limitations.
 
 | Field | Contract |
@@ -16,7 +16,7 @@ Adapters are source modules. The server loads only modules imported by [index.js
 | `flagIndex` | Optional insertion point in args, defaults to 0 |
 | `prompt(text, cwd, options)` | Optional CLI-specific prompt preamble |
 | `statusArgs`, `status(raw, quota, tested)` | Optional non-generative login detection. Return a label only. |
-| `consume(state, event, log)` | Called for each parsed JSON event. Set `state.final` and `state.text` on completion. Report `failed`, `denied`, `model`, `cost` and `usage` on state when known. Use the normalized token fields in [usage.js](../usage.js). |
+| `consume(state, event, log)` | Called for each parsed JSON event. Set `state.final` and `state.text` on completion. Report `failed`, `denied`, `model`, `cost` and `usage` on state when known. Use the normalized token fields in [usage.js](../server/ai/usage.js). |
 | `cacheSeparate` | True if cached reads and writes are additional to reported input tokens. |
 | `testArgs` | Optional explicit connection check. Only invoked after the user requests a model call. |
 

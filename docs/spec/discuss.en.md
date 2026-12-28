@@ -35,8 +35,8 @@ Before a development decision, several AIs read the project code, give opinions,
 
 ## Related code
 
-- [discuss.js](../../discuss.js) — opinions, rebuttal and conclusion
-- [council-call.js](../../council-call.js) — calls shared with Talk
+- [discuss.js](../../server/talk/discuss.js) — opinions, rebuttal and conclusion
+- [council-call.js](../../server/talk/council-call.js) — calls shared with Talk
 
 ## Related tests
 

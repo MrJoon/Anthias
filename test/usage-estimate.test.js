@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {estimateUsage,estimatedHold} from '../usage-estimate.js'
+import {estimateUsage,estimatedHold} from '../server/ai/usage-estimate.js'
 import {allowance} from '../public/allocation.js'
 import {reserveAllows} from '../public/routing.js'
-import {observe} from '../savings.js'
+import {observe} from '../server/ai/savings.js'
 
 const HOUR=3600000,DAY=24*HOUR
 const NOW=Date.UTC(2026,0,1)

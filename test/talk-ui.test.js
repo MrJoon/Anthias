@@ -5,7 +5,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
 import {excludedLine,excludedLines,finalStep,hasReserveExclusion,isFinalAnswer,modeLabel,rerunWithoutReservePayload,retryJobPayload,specification,stepTitle,talkRefusal} from '../public/detail.js'
 import {translate} from '../public/language.js'
-import {CHECK,CRITIC,REVISER,SOLO_NOTE,SYNTHESIS,TALK_ROLE,filterTalkParticipants,talkBlock,talkOptions} from '../talk.js'
+import {CHECK,CRITIC,REVISER,SOLO_NOTE,SYNTHESIS,TALK_ROLE,filterTalkParticipants,talkBlock,talkOptions} from '../server/talk/talk.js'
 
 const HTML=readFileSync('public/index.html','utf8')
 const HANGUL=/[가-힣]/
@@ -148,7 +148,7 @@ test('서버가 보내는 토의 오류와 안내에는 모두 영어 번역이 
   assert.equal(translate(reasons.at(-2)),'This model is not available for Codex.')
   assert.equal(translate(reasons.at(-1)),'This effort level is not available for Codex.')
   // Read from the source so that a sentence added later cannot miss its translation.
-  const source=readFileSync('talk.js','utf8')
+  const source=readFileSync('server/talk/talk.js','utf8')
   const notes=[...source.matchAll(/^(?:export )?const (?:SOLO_NOTE|NO_\w+)='([^']+)'/gm)].map(m=>m[1])
   const written=[...source.matchAll(/(?:\bbad\(|reason:)'([^']+)'/g)].map(m=>m[1])
   assert.equal(notes.length,3)

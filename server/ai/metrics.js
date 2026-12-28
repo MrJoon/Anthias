@@ -1,4 +1,4 @@
-import {learn,recommend,categories,classify} from './public/routing.js'
+import {learn,recommend,categories,classify} from '../../public/routing.js'
 export const SKIP = new Set(['실행 중', '보류']);
 const num = v => (Number.isFinite(v) ? v : null);
 const ms = v => (Number.isFinite(v) ? v : typeof v === 'string' ? Date.parse(v) : NaN);

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import {buildContext,createSessionMemory,decideContext} from '../session-memory.js'
+import {buildContext,createSessionMemory,decideContext} from '../server/memory/session-memory.js'
 
 function fixture(t){
   const dir=fs.mkdtempSync(path.join(process.cwd(),'.session-memory-'))

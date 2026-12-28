@@ -9,7 +9,7 @@ import {threadState} from '../public/conversation.js'
 import {pauseMessage as uiPauseMessage,pauseNote,renderMeters} from '../public/dashboard.js'
 import {translate} from '../public/language.js'
 import {excludedLine,limitStartLine} from '../public/detail.js'
-import {pauseMessage as serverPauseMessage,rejection,waitText} from '../exhaustion.js'
+import {pauseMessage as serverPauseMessage,rejection,waitText} from '../server/ai/exhaustion.js'
 
 const HTML=readFileSync('public/index.html','utf8')
 const HANGUL=/[가-힣]/

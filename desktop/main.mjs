@@ -136,13 +136,13 @@ async function syncLanguage(){
 }
 
 async function api(path,body){
-  const {readLocalKey}=await load('local-auth.js')
+  const {readLocalKey}=await load('server/remote/local-auth.js')
   return request(readLocalKey(),path,body)
 }
 async function check(action='refresh',name){
   const git=hasGit()
   if(!git){
-    const {discover}=await load('providers.js')
+    const {discover}=await load('server/ai/providers.js')
     return summarize((await discover({},new Set())).providers,false)
   }
   await server.start()
@@ -237,7 +237,7 @@ async function restart(){
 }
 async function reconnect(){
   if(!window||closing)return
-  const {localLink}=await load('local-auth.js')
+  const {localLink}=await load('server/remote/local-auth.js')
   const link=await localLink(origin)
   await window?.loadURL(link)
 }
@@ -382,8 +382,8 @@ function scheduleUpdates(){
 }
 async function start(){
   process.env.PATH=toolPath(app.isPackaged?join(root,'bin'):null)
-  const {readLocalKey}=await load('local-auth.js')
-  const {createTunnel}=await load('tunnel.js')
+  const {readLocalKey}=await load('server/remote/local-auth.js')
+  const {createTunnel}=await load('server/remote/tunnel.js')
   translate=(await load('public/language.js')).translate
   host=tunnelHost(createTunnel({remotePort:4318,onChange:()=>host.publish()}))
   const remoteAtStart=remoteOnce(()=>settings.remoteOnStart===true&&!closing,()=>tunnel('start'))

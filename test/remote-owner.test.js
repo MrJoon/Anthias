@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {devices} from '../devices.js'
+import {devices} from '../server/remote/devices.js'
 import {git} from '../workspace.js'
 
 // Real server and authentication with in-memory HTTP transport, like continuation.test.js.

@@ -78,9 +78,9 @@ P75와 기본값(2%p·1%p), 조회 간격(2·5·10·30분)과 200,000 토큰을 
 ## 관련 코드 파일
 
 - [public/routing.js](../../public/routing.js) — 기준선과 제외 판정
-- [usage-estimate.js](../../usage-estimate.js) — 예상 사용량
-- [exhaustion.js](../../exhaustion.js), [queue.js](../../queue.js) — 소진 판단과 예약
-- [quota.js](../../quota.js) — 한도 조회
+- [usage-estimate.js](../../server/ai/usage-estimate.js) — 예상 사용량
+- [exhaustion.js](../../server/ai/exhaustion.js), [queue.js](../../queue.js) — 소진 판단과 예약
+- [quota.js](../../server/ai/quota.js) — 한도 조회
 - [runner.js](../../runner.js) — 일시정지와 재확인
 - [autonomy.js](../../autonomy.js) — 작업별 최소 잔여 한도
 

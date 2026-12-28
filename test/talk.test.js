@@ -3,14 +3,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {basename} from 'node:path'
 import {homedir} from 'node:os'
-import {CHECK,critiquePair,critiqueTarget,CRITIC,isTalk,parseStance,REVISER,runTalk,SOLO_NOTE,SYNTHESIS,talkBlock,talkCalls,talkOptions,talkSeats,talkSummary,talkTranscript,TALK_ROLE,targetInfo} from '../talk.js'
+import {CHECK,critiquePair,critiqueTarget,CRITIC,isTalk,parseStance,REVISER,runTalk,SOLO_NOTE,SYNTHESIS,talkBlock,talkCalls,talkOptions,talkSeats,talkSummary,talkTranscript,TALK_ROLE,targetInfo} from '../server/talk/talk.js'
 import {efforts,models,plan,rivalModel,talkPlan} from '../public/planner.js'
 import {translate} from '../public/language.js'
 import {depthBehavior} from '../public/depth.js'
 import {AgentHealth} from '../runner.js'
 import {invocation} from '../providers/index.js'
 import {failureGuidance} from '../failure-guidance.js'
-import {extract} from '../session-memory.js'
+import {extract} from '../server/memory/session-memory.js'
 
 const talk=(extra={})=>({id:'t',mode:'Talk',prompt:'이름을 어떻게 지을까',steps:[],...extra})
 const said=job=>job.steps.map(s=>[s.name,s.role,s.status])

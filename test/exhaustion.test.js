@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {RETRY_MS,alternativesFor,exhaustedWindows,firstCheckAt,limitFor,limitLabel,limitOf,limitedAgents,rejection,waitText} from '../exhaustion.js'
+import {RETRY_MS,alternativesFor,exhaustedWindows,firstCheckAt,limitFor,limitLabel,limitOf,limitedAgents,rejection,waitText} from '../server/ai/exhaustion.js'
 
 const HOUR=3600000,DAY=24*HOUR
 // Local noon keeps the hours used below on the same day in every time zone.

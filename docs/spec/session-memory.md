@@ -39,8 +39,8 @@
 
 ## 관련 코드 파일
 
-- [session-memory.js](../../session-memory.js) — 판단, 상한, 요약
-- [memory.js](../../memory.js) — 프로젝트 공통 기억과 저장소 정보
+- [session-memory.js](../../server/memory/session-memory.js) — 판단, 상한, 요약
+- [memory.js](../../server/memory/memory.js) — 프로젝트 공통 기억과 저장소 정보
 - [server.js](../../server.js) — 요청에 맥락 전달
 
 ## 관련 테스트

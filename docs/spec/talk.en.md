@@ -73,8 +73,8 @@ Only 1 or 2 lines from the `## 합의` section of a completed open discussion go
 
 ## Related code
 
-- [talk.js](../../talk.js) — rounds, agreement, extensions, added messages and expected calls
-- [council-call.js](../../council-call.js) — calls shared with Discuss
+- [talk.js](../../server/talk/talk.js) — rounds, agreement, extensions, added messages and expected calls
+- [council-call.js](../../server/talk/council-call.js) — calls shared with Discuss
 - [server/files/attachments.js](../../server/files/attachments.js), [server/files/office-text.js](../../server/files/office-text.js), [server/files/pdf-text.js](../../server/files/pdf-text.js), [server/files/pdf-text-worker.js](../../server/files/pdf-text-worker.js) — attachments
 - [server/notify/talk-notify.js](../../server/notify/talk-notify.js) — progress alerts
 

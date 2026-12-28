@@ -1,4 +1,4 @@
-import {tightestWindow} from './public/routing.js'
+import {tightestWindow} from '../../public/routing.js'
 
 const fields={five:'five',week:'week',plan:'planRemaining'}
 const legacy={five:'quotaUsed',week:'weekUsed'}

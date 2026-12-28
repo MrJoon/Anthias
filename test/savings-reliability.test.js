@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-const {reading,observe,report}=await import('../savings.js')
+const {reading,observe,report}=await import('../server/ai/savings.js')
 const {translate}=await import('../public/language.js')
 
 const windowAt=n=>({five:n,week:n,fiveResetAt:3000,weekResetAt:4000})
@@ -95,7 +95,7 @@ test('Grok 요금제의 관측치와 주간 또는 5시간 실험을 섞지 않�
 })
 
 test('설치된 AI가 4개여도 비교는 상위 두 후보가 Codex와 Gemini일 때만 실행한다',async()=>{
-  const {assignTrial}=await import('../savings.js')
+  const {assignTrial}=await import('../server/ai/savings.js')
   const rows=['Gemini','Codex','Claude','Grok'].map((name,i)=>({name,score:i}))
   const test=(rows,job=task())=>assignTrial(job,rows,'score',[],snapshot(80,80),()=>0)
   assert.equal(test([...rows].reverse()),undefined)

@@ -1,5 +1,5 @@
 import {councilCall,excerpt,missingOpinions} from './council-call.js'
-import {peerScores,reactionInstruction,parseReaction,resolveReaction} from './public/routing.js'
+import {peerScores,reactionInstruction,parseReaction,resolveReaction} from '../../public/routing.js'
 export {excerpt,missingOpinions}
 
 // Multi-LLM discussion: independent opinions, one rebuttal round, then a single

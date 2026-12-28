@@ -35,8 +35,8 @@
 
 ## 관련 코드 파일
 
-- [discuss.js](../../discuss.js) — 의견, 반박, 합의
-- [council-call.js](../../council-call.js) — 토의와 함께 쓰는 호출
+- [discuss.js](../../server/talk/discuss.js) — 의견, 반박, 합의
+- [council-call.js](../../server/talk/council-call.js) — 토의와 함께 쓰는 호출
 
 ## 관련 테스트
 

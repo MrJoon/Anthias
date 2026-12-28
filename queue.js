@@ -1,5 +1,5 @@
 import {blocked} from './slots.js'
-import {RETRY_MS,firstCheckAt} from './exhaustion.js'
+import {RETRY_MS,firstCheckAt} from './server/ai/exhaustion.js'
 
 const MAX_QUEUE_SIZE=20
 const MAX_TIMEOUT_MS=2_147_483_647

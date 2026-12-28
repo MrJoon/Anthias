@@ -6,7 +6,7 @@ import {JSDOM} from 'jsdom'
 import {finalStep,stepTitle} from '../public/detail.js'
 import {translate} from '../public/language.js'
 import {AgentHealth} from '../runner.js'
-import {SYNTHESIS,TALK_ROLE,USER_ROLE,USER_SPEAKER,runTalk} from '../talk.js'
+import {SYNTHESIS,TALK_ROLE,USER_ROLE,USER_SPEAKER,runTalk} from '../server/talk/talk.js'
 
 // The real page script on a simulated DOM and a mocked server. No AI is called.
 const HTML=readFileSync('public/index.html','utf8')

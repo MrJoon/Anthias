@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {usageLine,compactTokens} from '../public/conversation.js'
-import {quotaChange} from '../quota.js'
+import {quotaChange} from '../server/ai/quota.js'
 test('한도 소진량은 참여한 모델만 표시하고 리셋과 미측정은 토큰으로 대체한다',()=>{
  const steps=[{name:'Codex'},{name:'Gemini',usage:{input:1000,output:300}},{name:'Gemini',usage:{input:120,output:45}}]
  const quotaUsed=quotaChange({Codex:{five:82.4},Gemini:{five:30}},{Codex:{five:82.1},Gemini:{five:100}},steps)

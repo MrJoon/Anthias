@@ -8,7 +8,7 @@ import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {git} from '../workspace.js'
 import {AgentHealth} from '../runner.js'
-import {createSessionMemory,extract} from '../session-memory.js'
+import {createSessionMemory,extract} from '../server/memory/session-memory.js'
 import {
   CRITIC,
   REVISER,
@@ -21,7 +21,7 @@ import {
   talkConsensus,
   talkSummary,
   targetInfo
-} from '../talk.js'
+} from '../server/talk/talk.js'
 
 const scope={projectId:'p1',session:'s1'}
 const chatJob=(id,agent,finished,extra={})=>({

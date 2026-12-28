@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {pauseMessage} from '../exhaustion.js'
+import {pauseMessage} from '../server/ai/exhaustion.js'
 
 const MIN=60000,HOUR=60*MIN,DAY=24*HOUR
 const unix={skip:process.platform==='win32',timeout:30000}

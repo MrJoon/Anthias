@@ -17,7 +17,7 @@ import {
   TALK_QUOTA_REASON,
   talkQuotaCheck,
   talkUsageEstimate
-} from '../talk.js'
+} from '../server/talk/talk.js'
 
 const HOUR=3600000
 const DAY=24*HOUR

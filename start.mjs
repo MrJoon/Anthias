@@ -5,7 +5,7 @@ import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {git} from './workspace.js'
-import {localLink,openBrowser} from './local-auth.js'
+import {localLink,openBrowser} from './server/remote/local-auth.js'
 
 export async function practice(home){
   const base=join(home,'.anthias')

@@ -8,7 +8,7 @@ import {homedir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {EFFORT_SUFFIX} from './catalog.js'
 import {SKIP,isSynced} from './metrics.js'
-import {adapters,invocation} from './providers/index.js'
+import {adapters,invocation} from '../../providers/index.js'
 
 const VERSION=1,DAY=86400000,WEEKS=4
 const CHUNK=1<<20,MAX_LINE=16<<20,MAX_JSON=16<<20

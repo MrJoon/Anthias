@@ -8,8 +8,8 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
-import {devices} from '../devices.js'
-import {readLocalKey} from '../local-auth.js'
+import {devices} from '../server/remote/devices.js'
+import {readLocalKey} from '../server/remote/local-auth.js'
 import {REQUESTS_KEY} from '../public/auth.js'
 
 // The real page (simulated DOM) talks to the real server and its authentication.

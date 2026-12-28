@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import {run,AgentHealth} from '../runner.js'
-import {runDiscussion} from '../discuss.js'
+import {runDiscussion} from '../server/talk/discuss.js'
 import {learn,reactionInstruction} from '../public/routing.js'
 import {freePort} from './free-port.js'
 

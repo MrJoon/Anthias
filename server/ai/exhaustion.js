@@ -1,4 +1,4 @@
-import {reserveAllows} from './public/routing.js'
+import {reserveAllows} from '../../public/routing.js'
 
 const retryMs=Number(process.env.ANTHIAS_LIMIT_RETRY_MS)
 export const RETRY_MS=Number.isSafeInteger(retryMs)&&retryMs>0?retryMs:5*60000

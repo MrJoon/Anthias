@@ -10,7 +10,7 @@ import {learn,peerScores} from '../public/routing.js'
 import {statusLabel} from '../public/allocation.js'
 import {continuation} from '../autonomy.js'
 import {over} from '../workflow.js'
-import {metrics} from '../metrics.js'
+import {metrics} from '../server/ai/metrics.js'
 import {run} from '../runner.js'
 import {prepare,publish,changes,destination} from '../workspace.js'
 

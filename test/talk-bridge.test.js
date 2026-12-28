@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {runBridge} from '../bridge.mjs'
-import {filterTalkParticipants} from '../talk.js'
+import {filterTalkParticipants} from '../server/talk/talk.js'
 
 const id='11111111-2222-4333-8444-555555555555'
 const defaultTalkJob={
