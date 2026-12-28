@@ -306,6 +306,39 @@ export function renderSummary(card,job,{tokens}={}){
   fold(ask,job.id+':q',text,job.prompt.length>140||job.prompt.split('\n').length>3)
 }
 
+const LANE_RESULTS={'검토 중':'Reviewing',통과:'Passed','수정 후 통과':'Passed after a fix',미충족:'Unmet',미확인:'Unconfirmed',건너뜀:'Review skipped',중단:'Stopped'}
+const LANE_SKIPS={
+  '변경한 파일이 없습니다.':'No files changed.',
+  '검토를 맡을 다른 AI가 없습니다.':'No other AI could review it.',
+  '예산에 도달했습니다.':'The budget was reached.',
+  '다른 AI가 한도나 오류로 검토를 마치지 못했습니다.':'The other AIs could not finish the review because of a limit or an error.',
+  '다른 AI가 한도 또는 인증 문제로 쉬고 있습니다.':'The other AIs are paused by a limit or sign-in problem.'
+}
+// The cross-review each lane of a split task got. Older tasks and Lean have none.
+export function laneReviews(job){
+  return (Array.isArray(job?.parts)?job.parts:[]).flatMap((part,i)=>{
+    if(!part?.review?.status)return []
+    const lane=(part.index??i)+1,{reviewer,reason,unmet}=part.review
+    // A task stopped during a review leaves the lane as it was.
+    const status=part.review.status==='검토 중'&&job.status!=='실행 중'?'중단':part.review.status
+    const developers=[...new Set((job.steps||[]).filter(s=>s?.lane===lane&&['개발','수정'].includes(s.role)&&s.status==='완료').map(s=>s.name))]
+    return [{lane,title:part.title||'',developers,...(reviewer?{reviewer}:{}),status,...(reason?{reason}:{}),...(unmet?{unmet}:{})}]
+  })
+}
+export function laneReviewLine({lane,title,developers,reviewer,status,reason,unmet},en=false){
+  return [(en?'Lane ':'레인 ')+lane,title,developers.length&&(en?'Developed by ':'개발 ')+developers.join(', '),reviewer&&(en?'Reviewed by ':'검토 ')+reviewer,
+    (en&&LANE_RESULTS[status]||status)+(unmet?' '+unmet+(en?'':'건'):''),en&&LANE_SKIPS[reason]||reason].filter(Boolean).join(' · ')
+}
+export function renderLaneReviews(card,job){
+  const rows=laneReviews(job)
+  if(!rows.length)return
+  const box=add(card,'section','detail-lanes')
+  add(box,'h2','',english()?'Lane reviews':'레인별 교차 검토')
+  const list=add(box,'ul')
+  for(const row of rows)add(list,'li','',laneReviewLine(row,english()))
+  return box
+}
+
 // Work split into lanes stays in separate folders until it merges; list it instead of an empty result.
 export function renderHold(card,job){
   if(job.status!=='통합 보류'||!job.hold?.lanes?.length)return

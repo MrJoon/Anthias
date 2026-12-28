@@ -8,7 +8,7 @@ import {localLink,openBrowser,readLocalKey} from './local-auth.js'
 import {canContinue,readOnlyRequest,talkLevels} from './public/planner.js'
 import {CHECK,TALK_QUOTA_REASON,talkStyles} from './talk.js'
 import {statusLabel} from './public/allocation.js'
-import {excludedLine,heldLine} from './public/detail.js'
+import {excludedLine,heldLine,laneReviewLine,laneReviews} from './public/detail.js'
 import {evaluateQuality} from './verify.js'
 import {agents} from './providers/index.js'
 import {failureGuidance} from './failure-guidance.js'
@@ -279,6 +279,8 @@ function jobStatus(job,worker,now=Date.now()){
     ...(waitingText?{waitingText}:{}),...(job.limitWait?{limitWait:job.limitWait}:{}),
     unmet:unmetCount(job)}
   for(const key of ['excluded','held'])if(listed(job[key]).length)status[key]=job[key]
+  const lanes=laneReviews(job)
+  if(lanes.length)status.lanes=lanes
   if(job.note)status.note=job.note
   if(RUNNING.has(job.status))return {...status,command:waitCommand(job.id)}
   // Older servers have no guidance. Use the shared reason fallback without granting any actions.
@@ -678,6 +680,7 @@ export async function runBridge(argv,{fetchImpl=globalThis.fetch,baseUrl=default
         else{
           print(`[${status.label}] ${status.session} · ${status.mode||'-'} · ${id} · 미충족 ${status.unmet}건`)
           for(const step of status.steps)print(stepLine(step))
+          for(const row of status.lanes||[])print(laneReviewLine(row))
           if(status.waiting)print('대기 이유 · '+waitingTextOf(job,status.waiting,at))
           for(const line of excludedLines(job,at))print(line)
           // Guidance and held tasks already explain themselves below.

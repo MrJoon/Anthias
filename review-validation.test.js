@@ -126,14 +126,15 @@ test('병렬 통합 검토도 검증을 먼저 실행하고 결과를 지시문�
   const order=[]
   const call=async(name,prompt,cwd,choice,options)=>{
     if(prompt.includes('작업 DAG'))return {ok:true,text:'["one","two"]'}
-    if(options.chat){order.push('review');assert.match(prompt,/결과: 통과/)}
+    if(options.chat&&cwd!==dir){order.push('lane');assert.match(prompt,/모든 갈래를 합친 뒤 서버가 실행/)}
+    else if(options.chat){order.push('review');assert.match(prompt,/결과: 통과/)}
     else{order.push('edit');fs.writeFileSync(join(cwd,name+'.js'),'const next = 2\n')}
     return {ok:true,text:'[충족] 근거'}
   }
   const pool=['Codex','Claude','Gemini']
   const verify=async()=>{order.push('verify');assert(fs.readdirSync(dir).length>=4);return passed}
   assert.equal(await workflow(job,()=>{},pool,new AgentHealth(),null,'',call,()=>pool.map(name=>({name})),undefined,undefined,undefined,undefined,verify),'완료')
-  assert.deepEqual(order,['edit','edit','verify','review'])
+  assert.deepEqual(order,['edit','edit','lane','lane','verify','review'])
 })
 
 // A real server with fake AI programs. `npm test` runs a script that passes only when app.js says "good".

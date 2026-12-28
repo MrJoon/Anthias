@@ -240,6 +240,8 @@ export function learn(jobs){
     const corrected=!grade&&!rating&&(correctedIds.has(job?.id)||complained)
     const praised=!stated&&reaction?.kind==='positive'&&!failedValidation
     let markedValidation=false
+    // Lanes whose latest review found something unmet in the work before it.
+    const unmetLanes=new Set()
     learnOpinions(job||{},stats)
     // Terminal work is reported by the agent that did it, so it counts half.
     const scale=job?.synced?.5:1
@@ -249,11 +251,16 @@ export function learn(jobs){
       if(!step||environmentFailure(step)||COUNCIL.has(step.role)||step.role==='대화'||!['완료','실패','검증 실패'].includes(step.status)||step.role==='계획')continue
       const key=step.category||(step.role==='검토'?'review':job.category||classify(job.prompt))
       // A fix after review points back at the development step it corrects.
-      const roleKey=`${step.name||''}\0${step.role==='수정'?'개발':step.role||''}\0${step.role==='수정'?'':step.lane??''}`
+      const roleKey=`${step.name||''}\0${step.role==='수정'?'개발':step.role||''}\0${step.lane??''}`
       const repeatedSame=Boolean(step.role)&&seenSame.has(roleKey)
       if(step.role)seenSame.add(roleKey)
       let failed=false
       let reworked=step.status!=='완료'||Boolean(step.rework||step.retry)||repeatedSame
+      if(step.lane!=null&&step.status==='완료'){
+        if(['검토','재검토'].includes(step.role)){
+          if(step.verdicts?.some(v=>v.status==='미충족'))unmetLanes.add(step.lane)
+        }else if(unmetLanes.delete(step.lane))reworked=true
+      }
       if(!reworked&&failedValidation&&!markedValidation&&!['검토','재검토'].includes(step.role)){
         reworked=failed=true
         markedValidation=true
@@ -264,11 +271,13 @@ export function learn(jobs){
       const group=stats[key]??={}
       const a=group[step.name]??={...blankBucket(),models:{}}
       const scored=step===last&&rating?{...step,rating}:step
-      recordBucket(a,scored,reworked,step===last?signal:0,scale,failed)
+      // A finding that a fix resolved was a real defect. Worth as much as other evidence without a test run.
+      const credit=step===last?signal:step.role==='검토'&&step.confirmed>0?.5:0
+      recordBucket(a,scored,reworked,credit,scale,failed)
       const modelKey=typeof step.model==='string'?step.model.trim():''
       if(modelKey){
         const m=a.models[modelKey]??=blankBucket()
-        recordBucket(m,scored,reworked,step===last?signal:0,scale,failed)
+        recordBucket(m,scored,reworked,credit,scale,failed)
       }
       // Work continued on a new request is not a repeat of the earlier attempt.
       if(resumes.has(i))seenSame=new Set()

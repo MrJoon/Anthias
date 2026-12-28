@@ -1038,7 +1038,8 @@ export function evaluateQuality(job) {
 
   const devSteps = steps.filter((s) => s && s.role !== '계획' && s.role !== '검토' && s.role !== '재검토');
   const completedDevSteps = devSteps.filter((s) => s.status === '완료');
-  const reviewSteps = steps.filter((s) => s && (s.role === '검토' || s.role === '재검토'));
+  // A lane review saw one lane before the merge, so it says nothing about the merged result.
+  const reviewSteps = steps.filter((s) => s && s.lane == null && (s.role === '검토' || s.role === '재검토'));
   const completedReviewSteps = reviewSteps.filter((s) => s.status === '완료');
   const reviewRan = reviewSteps.length > 0;
   const latest = completedReviewSteps.at(-1);

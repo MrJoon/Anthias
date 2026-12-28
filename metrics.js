@@ -15,7 +15,7 @@ export function metrics(jobs, now = Date.now()) {
     { label: '오늘', s: at(day), e: at(day + 1) },
     { label: '이번 주', s: at(day - dow), e: at(day - dow + 7) },
     { label: '이번 달', s: at(1), e: at(1, 1) },
-  ].map(p => ({ ...p, input:0,output:0,cached:0,measured:0,priced:0,completed:0,firstPass:0,review:0,handoffs:0,fullyMeasured:0,completedTokens:0,retryTokens:0,retryMissing:0,compared:0,changedPick:0,specialties:[],byAgent:{}, tokens: 0, usd: 0, missing: 0, count: 0 }));
+  ].map(p => ({ ...p, input:0,output:0,cached:0,measured:0,priced:0,completed:0,firstPass:0,review:0,handoffs:0,fullyMeasured:0,completedTokens:0,retryTokens:0,retryMissing:0,compared:0,changedPick:0,specialties:[],laneReviews:{},byAgent:{}, tokens: 0, usd: 0, missing: 0, count: 0 }));
   const byModel = new Map();
   for (const job of Array.isArray(jobs) ? jobs : []) {
     if(isSynced(job))continue
@@ -40,6 +40,18 @@ export function metrics(jobs, now = Date.now()) {
           p.fullyMeasured++
           p.completedTokens+=calls.reduce((sum,s)=>sum+s.usage.input+s.usage.output,0)
         }
+      }
+    }
+    // How the lanes of split tasks fared in their own reviews, for the developer and for the reviewer.
+    for(const [i,part] of (Array.isArray(job?.parts)?job.parts:[]).entries()){
+      const status=part?.review?.status,key={통과:'passed','수정 후 통과':'fixed',미충족:'unmet',미확인:'unconfirmed'}[status]
+      if(!key)continue
+      const steps=(job.steps||[]).filter(s=>s?.lane===(part.index??i)+1&&s.status==='완료')
+      const developer=steps.find(s=>s.role==='개발')?.name,review=steps.findLast(s=>s.role==='검토')
+      for(const p of active){
+        const row=name=>p.laneReviews[name]??={developed:{passed:0,fixed:0,unmet:0,unconfirmed:0},reviewed:0,confirmed:0}
+        if(developer)row(developer).developed[key]++
+        if(review?.name){const r=row(review.name);r.reviewed++;r.confirmed+=review.confirmed||0}
       }
     }
     const roles = new Set();

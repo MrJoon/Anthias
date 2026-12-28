@@ -26,12 +26,12 @@ import fs from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import {workflow,over} from './workflow.js'
-import {prepare,prepareContinuation,readPatch,lanePatch,holdReport,stamp,settle,unresolved,changes,comparison,reviewDiff,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,dirtySummary,clearDirtyCache,WorkspaceError,project as register} from './workspace.js'
+import {prepare,prepareContinuation,readPatch,lanePatch,holdReport,stamp,settle,unresolved,changes,comparison,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,dirtySummary,clearDirtyCache,WorkspaceError,project as register} from './workspace.js'
 import {metrics,isSynced} from './metrics.js'
 import {discover,providerStatus,verify} from './providers.js'
 import {categories,learn,recommend,classify,reactionTarget,REACTION_KINDS} from './public/routing.js'
-import {AUTH_PAUSED,AgentHealth,agents,run,exclusion,recentDialogue,sessionContext,sentChars,REVIEW_LIMIT,invoke as invokeAgent,stepLog} from './runner.js'
-import {canContinue,authorsOf,reviewRequest,efforts,models,smallTalk,explainOnly,plan,riskyPrompt,publishBlock,autoReview,nonEditJob,readOnlyRequest,workLevel} from './public/planner.js'
+import {AUTH_PAUSED,AgentHealth,agents,run,exclusion,recentDialogue,sessionContext,sentChars,invoke as invokeAgent,stepLog} from './runner.js'
+import {canContinue,authorsOf,efforts,models,smallTalk,explainOnly,riskyPrompt,publishBlock,autoReview,nonEditJob,readOnlyRequest,workLevel} from './public/planner.js'
 import {DEPTHS,applyDepthPreset,depthAfterAdvanced,depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from './public/depth.js'
 import {ensureLocalKey,localCodes,sameKey} from './local-auth.js'
 import {createSessionMemory,agentLabel} from './session-memory.js'
@@ -43,7 +43,8 @@ import {createRestart} from './restart.js'
 import {blocked,limits} from './slots.js'
 import {browse,repoInfo} from './explorer.js'
 import {contextFor} from './memory.js'
-import {verifyChanges,evaluateQuality,stepVerdicts,mergeVerdicts} from './verify.js'
+import {verifyChanges,evaluateQuality,stepVerdicts} from './verify.js'
+import {fixUnmet,reReview} from './review-fix.js'
 import {aboutTestsOnly,lowerUntested,validationBrief} from './review-validation.js'
 import {createTunnel} from './tunnel.js'
 import {SERVER_STOPPED,failureGuidance,failureInfo} from './failure-guidance.js'
@@ -1591,7 +1592,9 @@ async function start(job,controller,ticket){
     }
     const verifyReview=async()=>reviewed=await verifyCurrent()
     const runStart=job.steps.length
-    let status=await workflow(job,save,pool,health,controller.signal,context,call,rank,manual?undefined:learn(jobs),manual?undefined:recover,reviewOnly,reactTarget,verifyReview)
+    const canFix=!job.remote||Boolean(job.directRequest)
+    let status=await workflow(job,save,pool,health,controller.signal,context,call,rank,manual?undefined:learn(jobs),manual?undefined:recover,reviewOnly,reactTarget,verifyReview,
+      {permitted:name=>permittedFor(job,name),canFix})
     if(status==='중단'&&!manual&&job.steps.at(-1)?.status==='실패'){
       hold()
       const now=Date.now()
@@ -1599,64 +1602,30 @@ async function start(job,controller,ticket){
       if(held.length)job.note='자동 전환 불가 · 보존 한도 적용 중 ('+held.join(', ')+')'
     }
     // Bounded fix passes for [미충족] review findings, each followed by a read-only re-review.
-    const lastReview=status==='완료'&&!controller.signal.aborted&&job.steps.slice(runStart).findLast(s=>s.role==='검토'&&s.status==='완료')
+    const lastReview=status==='완료'&&!controller.signal.aborted&&job.steps.slice(runStart).findLast(s=>s.role==='검토'&&s.status==='완료'&&s.lane==null)
     const open=job.openVerdicts||[]
     let judged=lowerUntested(lastReview?stepVerdicts(lastReview,open):open,reviewed)
     const recheck=async(reviewer,priorVerdicts)=>{
       if(controller.signal.aborted||over(job)||!reviewer||!permittedFor(job,reviewer))return null
       const validation=await verifyReview()
       if(controller.signal.aborted)return null
-      const choice=plan(job,reviewer,true)
-      const step={...choice,name:reviewer,category:'review',role:'재검토',status:'실행 중',started:Date.now()}
-      job.steps.push(step)
-      save()
-      let diff={text:'',truncated:false}
-      try{diff=reviewDiff(job,REVIEW_LIMIT)}catch{diff.truncated=true}
-      const summary=job.steps.findLast(s=>['수정','개발'].includes(s.role)&&s.status==='완료')?.text||''
-      const result=await call(reviewer,[
-        '도구나 명령을 실행하지 마세요. 이전 교차 검토의 모든 항목을 현재 변경 기준으로 다시 판정하세요. 수정 때문에 기존 [충족]이 깨졌는지도 확인하세요.',
-        '번호마다 한 줄씩 "[충족] #번호 근거" 형식으로 쓰고 [충족], [미충족], [미확인] 중 하나를 고르세요. 번호를 바꾸거나 합치거나 빠뜨리지 마세요. 새로 발견한 문제는 번호 없이 [미충족]으로 쓰고, 없으면 아무것도 쓰지 마세요.',
-        diff.truncated?'현재 변경의 일부가 생략되었습니다. 생략된 부분에 근거가 필요한 항목은 [충족]이 아니라 [미확인]으로 쓰세요.':'',
-        '[이전 판정]\n'+priorVerdicts.map((v,i)=>'#'+(i+1)+' ['+v.status+'] '+v.reason).join('\n'),'[수정 요약]\n'+summary.slice(-1500),diff.text?'[현재 변경]\n'+diff.text:'',validationBrief(validation),'[원래 요청]\n'+reviewRequest(job)
-      ].filter(Boolean).join('\n\n'),job.dir,choice,{signal:controller.signal,chat:true,log:stepLog(step,save)})
-      step.finished=Date.now()
-      if(result.model)step.model=result.model
-      if(result.usage)step.usage=result.usage
-      if(controller.signal.aborted)step.status='중단'
-      else{
-        health.record(reviewer,result)
-        step.status=result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'
-        step.text=result.text
-        // Merged by item number: missing or downgraded answers never release an open item.
-        if(result.ok)step.verdicts=mergeVerdicts(priorVerdicts,result.text)
-      }
-      save()
-      return !controller.signal.aborted&&result.ok?lowerUntested(step.verdicts,validation):null
+      const verdicts=await reReview({job,reviewer,prior:priorVerdicts,brief:validationBrief(validation),call,health,save,signal:controller.signal})
+      return verdicts&&lowerUntested(verdicts,validation)
     }
     const fixLimit=maxFixPasses(job.depth,Boolean(job.risky))
     // Findings an AI can act on. One that only repeats a test timeout stays open but starts no repair.
-    const fixable=()=>judged.filter(v=>v.status==='미충족'&&!(testsTimedOut(reviewed)&&onlyTimeout(v)))
+    const fixable=rows=>rows.filter(v=>v.status==='미충족'&&!(testsTimedOut(reviewed)&&onlyTimeout(v)))
     const assignRepair=(review,pass,initialValidation)=>{
       const paused=health.snapshot()
-      return repairAssignment(job,rank(job),name=>permittedFor(job,name)&&!paused[name],{review,pass,verdicts:fixable(),initialValidation})
+      return repairAssignment(job,rank(job),name=>permittedFor(job,name)&&!paused[name],{review,pass,verdicts:fixable(judged),initialValidation})
     }
-    if(lastReview&&fixLimit>0&&fixable().length&&(!job.remote||job.directRequest)&&!over(job)){
-      for(let pass=0;pass<fixLimit&&fixable().length&&!controller.signal.aborted&&!over(job);pass++){
-        const assignment=assignRepair(true,pass)
-        if(!assignment)break
-        const {name,handoff}=assignment
-        const critique=fixable().map(v=>'[미충족] '+v.reason).join('\n').slice(0,4000)
-        const fixed=await run({...job,mode:name,resuming:true,prompt:job.prompt+'\n\n교차 검토에서 아래 [미충족] 사항이 지적되었습니다. 해당 부분만 정확히 수정하세요:\n'+critique},
-          save,[name],call,health,{signal:controller.signal,context,handoff,editRole:'수정',over:()=>over(job)})
-        checked=undefined
-        if(fixed!=='완료')break
-        const nextVerdicts=await recheck(lastReview.name,judged)
-        if(!nextVerdicts)break
-        judged=nextVerdicts
-      }
+    if(lastReview&&fixLimit>0&&fixable(judged).length&&canFix&&!over(job)){
+      judged=await fixUnmet({job,review:lastReview,judged,limit:fixLimit,fixable,assign:pass=>assignRepair(true,pass),
+        recheck:async(...args)=>{const next=await recheck(...args);if(next)judged=next;return next},
+        onEdit:()=>{checked=undefined},call,health,save,signal:controller.signal,context,over:()=>over(job)})
     }else if(status==='완료'&&!lastReview&&open.length&&!controller.signal.aborted&&job.steps.slice(runStart).some(s=>s.role==='개발'&&s.status==='완료')){
       // The new work had no review of its own, so ask whether the earlier findings are resolved.
-      judged=await recheck(job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료')?.name,open)||judged
+      judged=await recheck(job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료'&&s.lane==null)?.name,open)||judged
     }
     if(status==='완료'&&!controller.signal.aborted){
       job.validation=await verifyCurrent()
@@ -1692,7 +1661,7 @@ async function start(job,controller,ticket){
           // The review judged a failing version. Ask again now that the checks pass, or its finding
           // about the failure would keep blocking a repaired result.
           if(status==='완료'&&reviewed?.ok===false&&lowerUntested(judged,job.validation).some(v=>v.status==='미충족'))
-            judged=await recheck(job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료')?.name,judged)||judged
+            judged=await recheck(job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료'&&s.lane==null)?.name,judged)||judged
         }else{
           status='검증 실패'
         }
@@ -1753,7 +1722,7 @@ async function start(job,controller,ticket){
     if(job.boardTasks&&job.status==='완료'&&hasPatch===false){job.status='검토 필요';job.note='묶음 작업의 변경 사항이 없습니다.'}
     if(!job.chat&&!isTalk(job))job.quality=evaluateQuality(job)
     const lowered=job.quality?.evidence.verdicts.filter(v=>v.basis).length
-    const lastJudged=lowered&&job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료')
+    const lastJudged=lowered&&job.steps.findLast(s=>['검토','재검토'].includes(s.role)&&s.status==='완료'&&s.lane==null)
     if(lastJudged)stepLog(lastJudged,save)('테스트 미실행·미확인만 지적한 미충족 '+lowered+'건을 미확인으로 변경 · 근거: 서버 npm test 통과')
     if(!job.note&&job.steps.some(s=>s.role==='수정')&&job.quality?.evidence?.verdicts?.some(v=>v.status==='미충족'))
       job.note='자동 수정 후에도 해결이 확인되지 않은 [미충족] 항목이 있어 푸시를 차단합니다.'

@@ -179,17 +179,18 @@ export const reviewRequest=job=>job.parentPrompt?'[앞 작업 요청]\n'+job.par
 
 // Anyone whose edits are still in the change is an author, even when their call failed afterwards.
 export const authorsOf=(steps,inherited=[])=>new Set([...inherited,...steps.filter(s=>s&&s.name&&['개발','수정'].includes(s.role)&&(s.status==='완료'||s.touched)).map(s=>s.name)])
+// Reviews of single lanes do not count: they never saw the merged result.
 export function hasIndependentReview(job){
   const steps=Array.isArray(job?.steps)?job.steps:[]
   const devSteps=steps.filter(s=>s&&s.status==='완료'&&(s.role==='개발'||s.role==='수정'))
   if(!devSteps.length||devSteps.some(s=>!s.name))return false
   const authors=authorsOf(steps,job.parentAuthors)
   const lastDev=steps.lastIndexOf(devSteps.at(-1))
-  return steps.some((s,i)=>i>lastDev&&s&&s.status==='완료'&&(s.role==='검토'||s.role==='재검토')&&s.independent!==false&&Boolean(s.name)&&!authors.has(s.name))
+  return steps.some((s,i)=>i>lastDev&&s&&s.lane==null&&s.status==='완료'&&(s.role==='검토'||s.role==='재검토')&&s.independent!==false&&Boolean(s.name)&&!authors.has(s.name))
 }
 export function publishBlock(job,options={}){
   const steps=Array.isArray(job?.steps)?job.steps:[]
-  const latestReview=steps.findLast(s=>s&&s.status==='완료'&&(s.role==='검토'||s.role==='재검토'))
+  const latestReview=steps.findLast(s=>s&&s.lane==null&&s.status==='완료'&&(s.role==='검토'||s.role==='재검토'))
   const verdicts=Array.isArray(job?.quality?.evidence?.verdicts)?job.quality.evidence.verdicts
     :Array.isArray(latestReview?.verdicts)?latestReview.verdicts:[]
   if(verdicts.some(v=>v?.status==='미충족')){

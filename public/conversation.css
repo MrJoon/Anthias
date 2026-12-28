@@ -729,6 +729,9 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #jobs .detail-context{overflow-wrap:anywhere;word-break:keep-all}
 #jobs .detail-raw pre{white-space:pre-wrap;font-size:13px}
 #jobs .detail-verdicts{margin-top:16px}
+#jobs .detail-lanes{margin-top:16px}
+#jobs .detail-lanes ul{list-style:none;padding:0;margin:8px 0 0}
+#jobs .detail-lanes li{padding:8px 0;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
 #jobs .detail-verdicts>summary .verdict{margin-left:8px}
 #jobs .detail-verdicts ul{list-style:none;padding:0;margin:8px 0 0}
 #jobs .detail-verdicts li{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}

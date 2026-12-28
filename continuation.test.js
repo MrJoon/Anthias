@@ -110,8 +110,11 @@ test('순차·병렬 모두 앞 작성자를 피해 누적 변경과 두 요청�
     const pool=['Codex','Claude','Gemini']
     const route=()=>pool.map(name=>({name}))
     assert.equal(await workflow(job,()=>{},pool,new AgentHealth(),null,'',call,route),'완료')
-    assert.equal(reviews[0].name,'Gemini')
-    for(const part of ['처음 요청','두 번째 요청','+const inherited','+const next'])assert(reviews[0].prompt.includes(part),part)
+    // Lanes are reviewed first; the last review sees the inherited change and the whole result.
+    assert.equal(reviews.length,mode==='Parallel'?3:1)
+    const last=reviews.at(-1)
+    assert.equal(last.name,'Gemini')
+    for(const part of ['처음 요청','두 번째 요청','+const inherited','+const next'])assert(last.prompt.includes(part),part)
     assert(hasIndependentReview(job))
     job.steps.at(-1).name='Claude'
     assert(!hasIndependentReview(job))

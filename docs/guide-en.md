@@ -145,6 +145,7 @@ At the top of **Settings → AI tools**, choose a **Work depth** preset. **Stand
 | Initial model tier (easy / normal / hard) | 0 / 0 / 1 | 0 / 1 / 2 | 2 / 2 / 2 |
 | Initial automatic effort (same order) | low / low / medium | low / medium / high | low / medium / high |
 | Automatic cross-review | Risky tasks only | Risky tasks and hard tasks spanning multiple files | Every development task except easy ones (risky tasks always) |
+| Lane reviews of split tasks | None (merged result only) | Every lane, when the task gets a cross-review | Every lane, when the task gets a cross-review |
 | Automatic fixes after unmet findings | Risky tasks only (1) | 1 | Up to 2 (same reviewer re-checks) |
 | Automatic fix after failing tests (when requested) | Once | Once | Up to 2 |
 | Multi-LLM Discuss participants | Up to 2 | Up to 4 | Up to 4 |
@@ -179,6 +180,14 @@ Anthias blocks a push while an item is unmet or when a risky task has no indepen
 
 **Auto** also plans and splits a request when you ask for parallel work or the request is complex: 220 characters or more, two or more list items, several files, different areas such as backend and UI, or several actions in a stated order ("step by step", "after that"). If it names one target file and has no list or ordering words, the length limit is 400 characters. Test files and adding tests do not count as a separate file or area. A word that only describes the data, such as "동시에" in "items that can be placed at the same time", does not count as asking for parallel work.
 
+When a task that gets a cross-review is split, **each lane is reviewed too**. As soon as a lane's development ends, an AI that did not develop it reviews it while the other lanes go on. Idle AIs are picked first, and the usual concurrency and reserve limits apply.
+
+- Unmet findings are fixed inside the lane and re-checked by the same reviewer. [Work depth](#work-depth) sets how many fixes are allowed. Findings still open go to the review of the merged result, and pushing stays blocked until they are resolved.
+- If no other AI is available, or limits or errors get in the way, the lane goes on unreviewed and records why. The task does not stop.
+- Once every lane passes, the review of the merged result covers only conflicts, interface mismatches and missing connections between lanes. If a lane was skipped or still has unmet or unconfirmed items, it covers everything.
+- **Lean** skips lane reviews to save calls and reviews only the merged result. At other depths, each lane adds at least one review call.
+- Task details and `node bridge.mjs status` show each lane's reviewer and result; `status` prints them in Korean. For routing, a lane that needed a fix counts as rework for its developer, and a finding resolved by a fix counts as a good result for its reviewer.
+
 Split tasks (lanes) may edit the same file as long as the edits are in different places. If two lanes change the same part differently, or a lane fails, the task stops as **Merge on hold** and every lane folder is kept. Task details list the conflicting files and each lane's changed files and folder.
 
 Routing learns from how your tasks turn out. Rating a completed step **Helpful** or **Needs work** is optional, and a rating overrides the reaction read from your conversation. If a reaction was misread, you can [correct it in task details](#check-and-correct-a-reaction). If you do not rate, routing uses whether you applied or undid the change, test results, unmet items and the reaction in your next message at half weight. Sign-in, permission, command option and network failures do not count against an AI. In discussions, participants rate each other and those scores have a small effect on similar work.
@@ -192,7 +201,7 @@ Routing statistics keep only counts and scores, never your requests or notes.
 
 ### How reviews use automatic checks
 
-A reviewing AI cannot run tests itself. So right before a cross-review, a re-review or the review of combined parallel work, the server checks the current change and tells the reviewer whether `npm test` ran, whether it passed and a short summary. If the change is the same, the earlier result is reused; after a fix, the checks run again.
+A reviewing AI cannot run tests itself. So right before a cross-review, a re-review or the review of combined parallel work, the server checks the current change and tells the reviewer whether `npm test` ran, whether it passed and a short summary. Lane reviews run before the merge, so no checks run for them. If the change is the same, the earlier result is reused; after a fix, the checks run again.
 
 - **When `npm test` passed** — An item marked **Unmet** only because the tests were not run or not confirmed becomes **Unconfirmed** and does not block applying. The review step's log in task details records how many items changed and why.
 - **What still blocks** — An item stays **Unmet** if it gives any other reason, such as failing tests, a missing feature or a check on a physical device. "New tests were not added", "tests were not provided" and "missing tests" describe a gap in the result, not tests that could not run, so they stay **Unmet** too.
@@ -596,7 +605,7 @@ Other AI coding tools can hand work to a running Anthias server. Run `node <Anth
 | `node bridge.mjs ask --mode Auto --recover "request"` | Resume the interrupted task once if the server restarts. [Details](#automatic-checks-and-restart-recovery-from-a-terminal) |
 | `node bridge.mjs ask --mode Auto --quiet-dirty "request"` | Send the request without the uncommitted-change warning. [Details](#uncommitted-changes-in-the-original-repository) |
 | `node bridge.mjs sessions` | List conversations with their state and latest task ID. |
-| `node bridge.mjs status <task ID>` · `wait <task ID>` | Check progress, skipped AIs with next steps, and why a task stopped, or wait for the end, also after a disconnect. [Details](#when-the-wait-times-out) |
+| `node bridge.mjs status <task ID>` · `wait <task ID>` | Check progress, lane review results, skipped AIs with next steps, and why a task stopped, or wait for the end, also after a disconnect. [Details](#when-the-wait-times-out) |
 | `node bridge.mjs cancel <task ID>` | Cancel a queued task or one scheduled after a quota reset. It does not stop a running task. |
 | `node bridge.mjs diff <task ID>` | Show the change and its checks. For a task with its merge on hold, show the reason and each lane's changed files and folder. |
 | `node bridge.mjs diff <task ID> --lane <number>` | Print the patch of one lane of a split task. |

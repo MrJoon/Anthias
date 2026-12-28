@@ -6,6 +6,13 @@
 
 - The unsigned Anthias desktop app for Mac and Windows checks Git and four AI tools, installs Codex or Claude Code and opens a terminal for sign-in. The menu bar or tray controls startup at login, server restarts and remote access. An app-managed tunnel keeps its address across server restarts. Restarting the app or computer gives it a new address.
 - The Windows installer downloads updates for installation on quit. Mac and portable builds link to the new release. Turn off the six-hour update checks in the tray.
+- **Lane reviews for split tasks**: when a task that gets a cross-review is split, an AI that did not develop the lane reviews it as soon as its development ends, while the other lanes go on. Idle AIs are picked first, within the usual concurrency and reserve limits.
+  - Unmet findings are fixed inside the lane and re-checked by the same reviewer, within the Work depth's fix limit. Findings still open go to the review of the merged result and block pushing until they are resolved.
+  - Without an available reviewer, the lane goes on unreviewed and records why.
+  - Once every lane passes, the review of the merged result covers only conflicts, interface mismatches and missing connections between lanes. Otherwise it covers everything, as before.
+  - **Lean** skips lane reviews to save quota and reviews only the merged result.
+  - Task details and `node bridge.mjs status` list each lane's developer, reviewer and result.
+  - Routing counts a lane that needed a fix as rework for its developer, and a finding resolved by a fix as a good result for its reviewer. The reviewer credit also applies to tasks that were not split.
 
 - **Extend Talk** starts up to three more rounds when an open discussion reaches its limit without unanimous agreement. Use the button in the conversation or task details, or run `node bridge.mjs talk-extend <jobId>`. The same AIs read earlier statements, including yours, and continue from the next round. Each result can be extended once. The quota check allows four calls per AI, including the summary. The completion alert now mentions when an extension is available.
 

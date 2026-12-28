@@ -55,7 +55,8 @@ export function continuationExclusion(job,parent,ranked){
 }
 
 // Both repair loops share the assignee recorded when an automatic repair switched providers.
-export const repairOwner=job=>job.steps.findLast(step=>step.handoff?.repair)?.name
+// A repair inside one lane of a split task says nothing about who repairs the merged result.
+export const repairOwner=job=>job.steps.findLast(step=>step.handoff?.repair&&step.lane==null)?.name
 
 function repairSummary(validation,testsFailed,unmet,report){
   const output=testsFailed&&validation.tests.output?.trim()
