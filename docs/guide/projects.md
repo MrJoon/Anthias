@@ -6,16 +6,16 @@ Managing projects and conversations, attaching and uploading files, the task boa
 
 ## Managing projects and conversations
 
-The project picker in the sidebar changes the project shown in this tab. You can switch while tasks run, and it shows how many tasks are running or need attention in other projects. People who connect with a temporary key or a webhook see the project marked **Use for remote access**. Changing that one expires all current remote access keys.
+At the top of **Projects**, **Add existing folder** (primary) and **Create project** stand first. The active project appears as a large card showing its name, path, branch, clean or N unsaved changes and running jobs. Other projects appear as cards with **Switch to this project**. You can also switch from the sidebar project picker while tasks run. Temporary copy cleanup, renaming or removing projects, GitHub import, remote access default, remote creation policy and environment check are folded under **Details · Work copies and project management**. People who connect with a temporary key or a webhook see the project marked **Use for remote access**. Changing that one expires all current remote access keys.
 
 - **Projects → Add existing folder** takes the absolute path of a repository with at least one commit. **Create project** needs only a name and creates main with an empty commit in the default folder. You can also choose the parent folder.
-- **Import from GitHub** uses the local gh sign-in. List up to 100 of your own repositories or enter an owner/repository name you can access. The clone target must not overlap an existing folder.
-- **Manage list** changes display names and favorites. The current project and projects with waiting tasks cannot be removed. Removing one keeps its folder and records, and adding the same path again reconnects it.
+- **Import from GitHub** (under **Details**) uses the local gh sign-in. List up to 100 of your own repositories or enter an owner/repository name you can access. The clone target must not overlap an existing folder.
+- **Registered projects** (under **Details**) lets you rename, favorite or remove projects from the list. The current project and projects with waiting tasks cannot be removed. Removing one keeps its folder and records, and adding the same path again reconnects it.
 - **Project settings** sets the preferred AI for automatic routing, instructions, token and USD limits per task, and whether remote requests are allowed. The smaller positive limit of the request and the project applies. A call in progress can exceed it. Keep credentials out of the instructions.
 - **Show project name to remote users** lets remote users who can request tasks ask to switch to that project. After a local administrator approves it at the top of the screen, they reconnect with a key for the new project.
 - **Recent chats → Manage** searches, pins, renames, archives, restores and deletes conversations. Deleting one also deletes its usage records. To remove its temporary folders too, clean them up under Storage before you delete the conversation.
-- **Environment check** looks at the Node version and npm files. Install packages only in projects you trust. Install scripts are skipped, so a separate build may be needed.
-- **Storage** cleans up step logs of finished tasks, or the copies of single tasks without changes. A task whose copy is deleted cannot be resumed.
+- **Environment check** (under **Details**) looks at the Node version and npm files. Install packages only in projects you trust. Install scripts are skipped, so a separate build may be needed.
+- **Temporary copies · Storage** (under **Details**) cleans up step logs of finished tasks, or the copies of single tasks without changes. Only unchanged temporary copies are cleaned up, and a task whose copy is deleted cannot be resumed.
 - **Settings → Advanced → Back up AI settings** moves only the shared AI choices, on/off states, preferences and limits. Project paths, instructions, keys, accounts and conversations are not included.
 
 ## Creating a project remotely
@@ -50,7 +50,7 @@ Files are kept in the project's `anthias-uploads/` folder, which is left out of 
 
 ## Managing work
 
-**Projects → Manage work** appears on the host and on remote owner devices. With an ordinary request key, see [how to register as an owner](remote.md#work-from-your-own-phone).
+**Projects → Details · Work management and deployment tools → Manage work** appears on the host and on remote owner devices. With an ordinary request key, see [how to register as an owner](remote.md#work-from-your-own-phone).
 
 | Menu | How to use it |
 | --- | --- |
@@ -71,7 +71,7 @@ Start the development server of a project you trust in **Projects → Preview**.
 
 ## Choosing a design tool
 
-Open **Settings → Design** on the host or an owner device. The default is **Off**. It applies to every project on this computer and does not change chat or development settings.
+Open **Settings → How AI works → Design** on the host or an owner device. The default is **Off**. It applies to every project on this computer and does not change chat or development settings.
 
 1. Install [Google Stitch CLI](https://www.npmjs.com/package/@google/stitch) on the host with `npm install -g @google/stitch`. Sign in with the **Google sign-in** button on the host or `stitch login`. Depending on Canvas permissions, a separate API key may be needed. **Check connection** only tries to read the project list.
 2. Claude can be used once you sign in on the host with `claude auth login`. **Check connection** sends one short model request. Anthias strips scripts and external resources from the HTML draft Claude makes and renders it as an image on this computer. Nothing is published to claude.ai.

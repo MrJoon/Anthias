@@ -8,7 +8,7 @@ What the conversation screen does, the guide shown on first run and features tha
 
 The tabs at the top, **Chat · Dashboard · Projects · Settings**, switch screens. On a phone the same tabs are at the bottom.
 
-Start right away with **Start something new** at the top of the conversation list, or pick a conversation under **Recent chats**. The first request becomes its title. Overall usage is under **Dashboard**, files and Git under **Projects**, and models and webhooks under **Settings**. Select **EN / KO** at the top to change the language, or choose **Automatic**, **English** or **한국어** under **Settings → Display and installation → Language**. Some messages from checks and reviews still appear in Korean.
+Start right away with **Start something new** at the top of the conversation list, or pick a conversation under **Recent chats**. The first request becomes its title. Remaining quota and this PC's usage records are under **Dashboard**, project cards and Git tools under **Projects**, and five grouped sections (**Connect an AI · How AI works · Phone access & alerts · Display & language · Advanced**) under **Settings**. Select **EN / KO** at the top to change the language, or choose **Automatic**, **English** or **한국어** under **Settings → Display & language → Language**. Some messages from checks and reviews still appear in Korean.
 
 - **Send** — On a computer, Enter sends and Shift+Enter adds a line. **＋** attaches files or photos.
 - **Search** — Command+K or Ctrl+K searches conversation titles and requests. **Show more** unfolds a long request.

@@ -126,7 +126,46 @@ test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 �
     const warning=style('#jobs .detail-status.is-warn')
     check('보완 필요·미검증',warning.color,'var(--paper)',warning.background)
     check('미확인 요약',style('#jobs .detail-alert.is-soft :is(b,li,p)').color,'var(--paper)',style('#jobs .detail-alert').background)
+
+    // Phase 4: 현황, 프로젝트, 설정 대비 검증
+    const readyChip=style('#meters .tide-meter.ready .tide-status')
+    check('여유 있어요 칩',readyChip.color,'var(--paper)',readyChip.background)
+    const restingChip=style('#meters .tide-meter.resting .tide-status')
+    check('쉬는 중이에요 칩',restingChip.color,'var(--paper)',restingChip.background)
+    check('차트 축 글자',style('#localUsage .lu-axis-text').fill,'var(--paper)')
+    const mismatchBadge=style('#localUsage .lu-mismatch-badge')
+    check('집계 불일치 배지',mismatchBadge.color,'var(--paper)',mismatchBadge.background)
+    check('사용량 툴팁',style('#localUsage .lu-tooltip').color,'var(--paper)',style('#localUsage .lu-tooltip').background)
+    const cleanWarn=style('.project-clean-warn')
+    check('임시 복제본 경고',cleanWarn.color,'var(--paper)',cleanWarn.background)
+    const prefsNavOn=style('#surface #prefsPage #prefsNav button[aria-current=true]')
+    check('설정 선택 항목',prefsNavOn.color,'var(--paper)',prefsNavOn.background)
+    check('설정 기본 항목',style('#surface #prefsPage #prefsNav button').color,'var(--paper)')
   }
+})
+
+test('4단계 화면의 주요 버튼은 44px 이상이고 움직임 줄이기 규칙을 갖춘다',()=>{
+  for(const selector of [
+    '#localUsage .lu-switch button',
+    '#localUsage .lu-table-toggle',
+    '#localUsage .lu-model-row',
+    '#surface #toolsPage .project-top-actions button',
+    '#surface #toolsPage .project-switch-btn',
+    '#surface #prefsPage #prefsNav button',
+    '#connections .ai-card button',
+    '.project-adv-section button',
+    '.reserve-adv-row select',
+    '.reserve-switch',
+    '#dashAlerts #alerts',
+    '#surface #dashPage .week-item'
+  ]){
+    assert.ok(parseInt(style(selector)['min-height'])>=44,selector)
+  }
+  assert.equal(style('#localUsage .lu-chart-scroll')['overflow-x'],'auto')
+  assert.ok(parseInt(style('#localUsage .lu-vbar-svg')['min-width'])>=276)
+  assert.ok(parseInt(style('#localUsage .lu-vbar-svg[data-cols="7"]')['min-width'])>=360)
+  const reduced=css.nodes.filter(rule=>rule.type==='atrule'&&rule.name==='media'&&rule.params==='(prefers-reduced-motion:reduce)')
+  assert.ok(reduced.length>=1,'prefers-reduced-motion media query missing')
 })
 
 test('한도 막대는 AI별 색을 쓰고 20% 이하는 빨강이며 다크 모드에서 트랙과 3:1 이상이다',()=>{

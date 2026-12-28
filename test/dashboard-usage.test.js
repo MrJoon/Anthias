@@ -24,8 +24,11 @@ test('영문 대시보드에서 요금제 한도와 5시간·주간 잔여율을
     quota:{Grok:{planRemaining:52,planResetAt:Date.now()+3600000},Codex:{five:72,week:0}}})
   const grok=root.querySelector('[data-provider=Grok]')
   assert.equal(grok.querySelectorAll('progress').length,1)
-  assert.match(grok.textContent,/Plan left.*52%/)
+  assert.match(grok.textContent,/Plan limit.*52%/)
+  assert.match(grok.textContent,/No 5-hour limit/)
   assert.equal(root.querySelectorAll('[data-provider=Codex] progress').length,2)
+  assert.equal(root.querySelector('[data-provider=Codex] .tide-status').textContent,'Resting')
+  assert.equal(grok.querySelector('.tide-status').textContent,'Room to spare')
   assert.match(root.querySelector('[data-provider=Gemini]').textContent,/No quota reading/)
   assert.equal(root.querySelector('.quota-tasks button span').textContent,'대기')
   let id

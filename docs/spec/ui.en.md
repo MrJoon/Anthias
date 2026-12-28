@@ -6,7 +6,7 @@
 
 Let a first-time user see how far a task has come and what they need to check. Every screen uses the same colors and reads equally well in light and dark mode.
 
-The interface changes in five phases. The code currently has phase 1 (color), phase 2 (navigation, conversation list, mode chips and first run) and phase 3 (result card and task page).
+The interface changes in five phases. The code currently has phase 1 (color), phase 2 (navigation, conversation list, mode chips and first run), phase 3 (result card and task page) and phase 4 (dashboard, projects and settings).
 
 ## Current behavior
 
@@ -111,9 +111,40 @@ The checklist (`resultChecks`) states only what is on record.
 - **Timeline** lists the work, automatic tests, review and the owner's check with their durations. The start time of the tests is not recorded, so they stand after the last edit. The owner's check runs from the end of the task to applying it.
 - Step logs, tokens, technical information and the execution graph are inside `#jobTrace` (**Detailed run record and logs**). It is open for running tasks, Talks and Multi-LLM Discuss. The log of the open task is moved from its card in `#jobs` to `#jobLog`.
 
+### Dashboard
+
+- Opens with a heading (**Dashboard**), a one-line summary (`#dashLead`) and one quota card per AI (`#meters`).
+  - Claude, Codex and Gemini show two rows (**5 hours** and **Weekly**), each with remaining %, a per-AI colored bar (red at 20% or less) and refill times (`Refills at HH:MM`, or `Refills Mon D, HH:MM` on another day) from `/state` `quota` (`five`/`fiveResetAt`, `week`/`weekResetAt`).
+  - Grok shows one row (**Plan limit**, `planRemaining`/`planResetAt`) and notes that it has no 5-hour limit.
+  - Each card shows a status chip: **Room to spare** when available, **Resting** when exhausted or held by its reserve, **Paused** when paused, **Idle** when nothing has been measured, and existing offline states for uninstalled, sign-in required or disabled AIs.
+- The **Records on this PC** usage card (`#localUsage`, from `/state` `localUsage`) appears only on the host computer and owner devices and hides when `localUsage` is absent.
+  - Offers a view switch (**By model** / **By AI trend**), period (**7 days** / **4 weeks**) and **Table view** toggle, built with plain SVG and CSS and no charting library.
+  - **By model** draws horizontal stacked bars sorted descending by total, naming the AI next to each model. The full bar is **Records on this PC**, blue (`--lu-anthias`) is **Anthias**, gray (`--lu-direct`) is **Direct use**, and the right label shows total tokens and Anthias share.
+  - **By AI trend** draws four small-multiple daily (or weekly) vertical stacked bar charts, each AI with its own Y-axis.
+  - Mismatch cells (negative `direct` or `mismatch`) are never clamped and are marked **Count mismatch**. Unmeasured Anthias steps and missing, unreadable or still-reading log sources are shown as notes.
+  - Hover/focus tooltips (they float over the bars without moving the layout, and close on leaving or with Esc) and the table view show exact token counts with cache reads listed separately. Chart text uses text colors (`--ink`, `--quiet`), never series colors.
+  - A footnote states that only this PC's CLI logs are counted (input + output tokens, cache shown apart), excluding web, phone apps and other PCs, separately from subscription limits.
+- **This week** (`#weekSummary`) and **Notifications** (`#dashAlerts`) remain visible as cards; statistics (`#dashStatsDetails`), 24-hour quota trends (`#quotaChart`), quota comparison experiments (`#savingsDetails`) and run history/logs (`#dashHistory`) are folded behind **Details** disclosures.
+
+### Projects
+
+- Starts with **Add existing folder** (primary button, `#addRepo`) and **Create project** (`#newProjectTop`) at the top.
+- Shows the active project as a large card (`.project-current-card`) with name, path, branch, clean or N unsaved changes, running jobs count, and upload / project settings buttons. The branch is read from `/files` each time this screen opens; other screens never request it.
+- Lists other projects as cards with **Switch to this project**.
+- Folds temporary work copies cleanup (keeping the warning that cleaned tasks cannot be resumed), registered project rename/favorite/remove controls, GitHub import, remote access default, remote creation policy and environment check behind **Details · Work copies and project management** (`#projectAdvanced`), and folds task management/preview/deploy behind **Details · Work management and deployment tools** (`#projectToolsDetails`).
+
+### Settings
+
+- Five groups navigated from a side list on desktop and a stacked list on phones (`#prefsNav`):
+  1. **Connect an AI** — status dot (ready/warn/off), login state, use toggle and **Connect** guidance when sign-in or installation is needed.
+  2. **How AI works** — **Fast** / **Medium** / **Careful** shown alongside **Lean** / **Standard** / **Thorough**, and **Keep quota in reserve** shown as an on/off switch (`#reserveToggle`) while keeping the agreed time-scaled reserve formula in `public/routing.js` untouched. Per-AI reserve `%` selectors sit under **Advanced → Routing & review details**.
+  3. **Phone access & alerts** — Cloudflare HTTPS remote access and webhook sign-in/notifications.
+  4. **Display & language** — theme, language picker and access permissions.
+  5. **Advanced** — access keys (`#access`), device permissions and passkeys (`#advancedDevices`), routing & review details (`#routingAdvanced`, `#reserveAdvanced`), other PCs (`#pcPanel`), remote creation and backup.
+
 ## Agreed decisions and reasons
 
-The source for every row is the request that created this page (2026-12-29), written by the user. Phases 4 and 5 are not built yet. The user set the scope and wording of phases 2 and 3 in the request for each phase (2026-12-29).
+The source for every row is the request that created this page (2026-12-29), written by the user. The user set the scope and wording of phases 2 to 4 in the request for each phase (2026-12-29). Phase 5 is not built yet.
 
 | Date | Decision | Reason | Phase |
 |---|---|---|---|
@@ -129,20 +160,20 @@ The source for every row is the request that created this page (2026-12-29), wri
 | 2026-12-29 | Put plain wording next to the existing status names **미검증** (Unverified) and **보완 필요** (Needs fixes) | No reason on record | 2 (list), 3 |
 | 2026-12-29 | Choose the mode with the chips **만들기·고치기** (Build or fix), **물어보기** (Ask) and **여럿이 의논하기** (Talk it over) | No reason on record | 2 |
 | 2026-12-29 | Guide the first run with three cards and add no second guide | No reason on record | 2 |
-| 2026-12-29 | Name the usage chart **이 PC 기록** (records on this PC) and split it into **Anthias** and **직접 사용** (direct use) | No reason on record | 5 |
-| 2026-12-29 | Quota cards show the five-hour and weekly windows; Grok shows its plan only | No reason on record | 5 |
+| 2026-12-29 | Name the usage chart **이 PC 기록** (records on this PC) and split it into **Anthias** and **직접 사용** (direct use) | No reason on record | 4 |
+| 2026-12-29 | Quota cards show the five-hour and weekly windows; Grok shows its plan only | No reason on record | 4 |
 
 ### The five phases
 
-The user set the scope of phases 1 to 3. The order and grouping of phases 4 and 5 are a **proposal** that divides up the decisions above. Confirm each phase with the user before starting it.
+The user set the scope of phases 1 to 4. Confirm phase 5 with the user before starting it.
 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Shared colors, with no change to layout, markup or JS behavior | Built |
 | 2 | Top tabs, phone bottom tabs, conversation list, mode chips, first-run cards | Built |
 | 3 | Step tracker, result card, task page | Built |
-| 4 | The rest of the message area (the mode chips were built in phase 2) | Planned |
-| 5 | Usage chart and quota cards | Planned |
+| 4 | Dashboard (quota cards, local usage charts/table, This week, Notifications, Details), Projects, five-group Settings | Built |
+| 5 | Remaining message area polish and final adjustments | Planned |
 
 ## What must not change
 
@@ -155,12 +186,16 @@ The user set the scope of phases 1 to 3. The order and grouping of phases 4 and 
 
 ## Related code
 
-- [index.html](../../public/index.html) — markup of the tabs, list and chips
+- [index.html](../../public/index.html) — markup of the tabs, list, chips, dashboard, projects and settings
 - [conversation.js](../../public/conversation.js) — `threadState`, `paintChips`, `chooseAsk`, `renderFirstRunGuide`, layout of the result card
 - [detail.js](../../public/detail.js) — `resultView`, `resultActions`, `resultChecks`, `renderTop`, `renderVerdicts`, `renderFiles`, `renderTimeline`
+- [dashboard.js](../../public/dashboard.js) — `renderMeters`, `aggregateLocalModels`, `aggregateLocalTrend`, `renderLocalUsage`, `renderWeekSummary`
+- [manage.js](../../public/manage.js) — current and other project cards, top registration/creation actions, `Details` work-copy cleanup and list management
+- [station.js](../../public/station.js) — five-group settings navigation, AI connection cards, reserve on/off switch, folded 24-hour trend
+- [hub-ui.js](../../public/hub-ui.js) — hides the project tools disclosure on remote screens
 - [app.js](../../public/app.js) — `compareChanges`, `resumeJob`, `loadFiles`
 - [language.js](../../public/language.js) — English wording
-- [conversation.css](../../public/conversation.css) — shared colors and the workspace
+- [conversation.css](../../public/conversation.css) — shared colors, workspace, dashboard/projects/settings layout and reduced motion
 - [style.css](../../public/style.css) — base elements
 - [extras.css](../../public/extras.css) — `--x-*` aliases, dark mode, focus
 - [studio.css](../../public/studio.css) — `--st-*` aliases
@@ -170,15 +205,21 @@ The user set the scope of phases 1 to 3. The order and grouping of phases 4 and 
 
 ## Related tests
 
-- [mobile-style.test.js](../../test/mobile-style.test.js) — contrast, touch targets, AI bar colors, aliases, old colors
+- [mobile-style.test.js](../../test/mobile-style.test.js) — contrast, touch targets, reduced motion, AI bar colors, aliases, old colors
 - [redesign-ui.test.js](../../test/redesign-ui.test.js) — tabs, plain wording in the list, mode chips
 - [result-card-ui.test.js](../../test/result-card-ui.test.js) — result card and task page
 - [first-run-guide-ui.test.js](../../test/first-run-guide-ui.test.js) — first-run cards
 - [talk-chat-ui.test.js](../../test/talk-chat-ui.test.js) — how much height the content keeps on a phone
+- [phase4-ui.test.js](../../test/phase4-ui.test.js) — dashboard quota cards, `localUsage` charts/table, folded Details, project cards and cleanup warning, five-group settings and reserve toggle (Korean and English)
+- [dashboard-usage.test.js](../../test/dashboard-usage.test.js) — dashboard quota cards, Grok plan limit, project settings
+- [design-regression.test.js](../../test/design-regression.test.js) — regression checks for 1-, 2- and 4-AI setups
+- [depth.test.js](../../test/depth.test.js) — Work depth and advanced settings structure
+- [i18n.test.js](../../test/i18n.test.js) — static and dynamic English translations
 
 ## Not yet verified
 
 - How the new colors look in real browsers and on real devices. Contrast was computed from the CSS values.
 - The layout of the tabs, chips, conversation list and first-run cards in real browsers and on real devices, and how the bottom bar behaves with the home indicator and the on-screen keyboard. These were checked only on a simulated DOM and from the CSS values.
 - Layout, line breaks and focus movement of the result card and task page in real browsers and on real devices. These were checked only on a simulated DOM and from the CSS values.
+- Layout, contrast, hover/focus tooltips and phone views of phase 4 (dashboard quota cards, **Records on this PC** SVG charts and table, project cards, five-group settings) in real browsers and on real devices.
 - The box outlines in the task flow diagram (`public/studio.js`) and the theme color of the installed app (`public/manifest.webmanifest`) are set outside the CSS and still use the old colors.

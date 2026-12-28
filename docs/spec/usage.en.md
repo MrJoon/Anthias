@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Show how many tokens each model used on this PC, and how much of that was Anthias and how much was direct use of the CLIs. For now there is only the data and the API. The chart on the status screen is the next step.
+Show how many tokens each model used on this PC, and how much of that was Anthias and how much was direct use of the CLIs, in the **Records on this PC** card on the **Dashboard**.
 
 ## Current behavior
 
@@ -50,6 +50,16 @@ Only `GET /state` on this PC and on owner devices has `localUsage`.
 
 The five-hour and weekly balances and reset times for the quota cards (Codex, Claude, Gemini) and Grok's `planRemaining` and `planResetAt` were already in `quota` in `/state`, so nothing new is requested.
 
+### Dashboard display
+
+On the host computer and owner devices, the **Dashboard** shows this data in the **Records on this PC** card (`#localUsage`), and hides it when `localUsage` is absent. Layout and color rules follow [Interface design](ui.en.md#dashboard).
+
+- Provides a **By model** / **By AI trend** switch, **7 days** / **4 weeks** period tabs and a **Table view** toggle, drawn in plain SVG and CSS with no charting library.
+- **By model** shows horizontal stacked bars sorted descending by total (whole bar = Records on this PC, blue = Anthias, gray = Direct use), naming the AI next to each model and listing the total and Anthias share on the right.
+- **By AI trend** shows four small-multiple daily or weekly stacked vertical bar charts, each AI with its own Y-axis.
+- Mismatch cells are never clamped to 0 and are labeled **Count mismatch**, alongside notes for unmeasured Anthias steps and missing, unreadable or still-reading log sources.
+- Hover/focus tooltips and the table view show exact numbers and separate cache reads, and the footnote states that only this PC's CLI logs are counted (input + output tokens, cache shown apart), excluding web, phone apps and other PCs, separately from subscription limits.
+
 ### What is left out
 
 - Use on the web, in phone apps and on other PCs, and runs that leave no log
@@ -81,12 +91,14 @@ The five-hour and weekly balances and reset times for the quota cards (Codex, Cl
 
 - [local-usage.js](../../server/ai/local-usage.js) — Reading the logs and adding them up
 - [server/routes/state.js](../../server/routes/state.js) — `localUsage` in `/state`
+- [dashboard.js](../../public/dashboard.js) — **Records on this PC** charts and table on the dashboard (`renderLocalUsage`)
 - [metrics.js](../../server/ai/metrics.js) — Tokens used on the dashboard
 - [usage.js](../../server/ai/usage.js), [providers](../../providers/README.md) — Usage of task steps and launch arguments
 
 ## Related tests
 
 - [local-usage.test.js](../../test/local-usage.test.js)
+- [phase4-ui.test.js](../../test/phase4-ui.test.js) — Dashboard **Records on this PC** charts, table, tooltips, mismatch and remote hiding
 
 ## Not yet verified
 
@@ -96,4 +108,4 @@ The five-hour and weekly balances and reset times for the quota cards (Codex, Cl
 - Whether `usage.json` includes Grok cache writes in the input (they were 0 in every log checked)
 - Why Anthias recorded more Gemini tokens than the log on one day
 
-Automated tests use fixture logs only. The real logs of one Mac were checked once, looking at totals only.
+Automated tests use fixture logs and a simulated DOM only. The real logs of one Mac were checked once, looking at totals only, and the charts and tooltips have not yet been viewed in a real browser or on a physical device.

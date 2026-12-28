@@ -290,7 +290,7 @@ for(const {count,lang,title} of cases)test('한도 카드는 측정값·미측�
     for(const caption of captions){
       shown(caption.querySelector('small'),name+' 한도 이름')
       assert.match(shown(caption.querySelector('b'),name+' 잔량'),/^\d+%$/)
-      assert.match(shown(caption.querySelector('.quota-reset'),name+' 초기화'),lang==='ko'?/후 초기화$/:/^Reset in /)
+      assert.match(shown(caption.querySelector('.quota-reset'),name+' 초기화'),lang==='ko'?/\d{2}:\d{2}에 다시 채워져요$/:/^Refills (?:at |.+\s)\d{2}:\d{2}$/)
     }
     assert.equal(card(name).querySelector('.quota-missing'),null)
   }

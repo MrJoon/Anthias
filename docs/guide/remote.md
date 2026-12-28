@@ -32,7 +32,7 @@ cloudflared tunnel --url http://127.0.0.1:4318
 
 ## Work from your own phone
 
-1. On the computer running the server, choose **Settings → Advanced · Device access and passkeys → Register device or issue key**.
+1. On the computer running the server, choose **Settings → Advanced → Advanced · Device access and passkeys → Register device or issue key**.
 2. For your own phone, choose **Owner**, a period (1, 7 or 30 days) and a confirmation password of at least eight characters. The key cannot be shown again once you close the window.
 3. Open the [HTTPS address](#turn-on-remote-access) and paste the key into the access key field. Existing temporary keys keep their rights.
 4. Create or switch projects under **Projects**. The project you pick on the phone applies only to the phone and does not change the screen on the PC. Conversations and memory are shared with the PC.
@@ -48,7 +48,7 @@ For teammates, issue **Collaborator** (runs after approval) or **Guest** (view o
 
 ## Temporary access keys
 
-Open **Remote access keys** in Settings on the device running the server and choose the key you need. Press **Copy read-only key** or **Copy request key**, open the HTTPS address on the other device and enter the 32-character key. **Change key** on that device switches its rights. A browser with storage blocked has to enter the key again after a reload.
+Open **Settings → Advanced → Remote access keys** on the device running the server and choose the key you need. Press **Copy read-only key** or **Copy request key**, open the HTTPS address on the other device and enter the 32-character key. **Change key** on that device switches its rights. A browser with storage blocked has to enter the key again after a reload.
 
 | Key | What it allows |
 | --- | --- |

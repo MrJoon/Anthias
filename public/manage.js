@@ -39,8 +39,46 @@ function field(root,label,value='',type='text'){
   return input
 }
 const sorted=items=>[...items].sort((a,b)=>Number(!!b.favorite)-Number(!!a.favorite)||a.name.localeCompare(b.name,'ko'))
+// The branch comes from /files, which runs Git, so it is read only while the Projects screen is open.
+const branches=new Map()
+const branchLoading=new Set()
+let openBranch,watchedPage
+function paintBranch(id){
+  const chip=$('#currentProjectBranch'),branch=branches.get(id)
+  if(!chip||chip.dataset.projectId!==id)return
+  chip.hidden=!branch
+  chip.replaceChildren()
+  if(!branch)return
+  add(chip,'span',english()?'Branch ':'브랜치 ')
+  // A branch name has no spaces, so text with one is the server's note about a detached HEAD.
+  add(chip,'code',branch.includes(' ')?tr(branch):branch).translate=false
+}
+async function loadBranch(id,headers){
+  if(branchLoading.has(id))return
+  branchLoading.add(id)
+  try{
+    const r=await authorized('/files',{headers:{Accept:'application/json',...headers()}})
+    if(!r.ok)return
+    const {branch}=await r.json()
+    branches.set(id,typeof branch==='string'?branch.trim():'')
+    paintBranch(id)
+  }catch{}finally{branchLoading.delete(id)}
+}
+function watchBranch(id,headers){
+  const page=$('#toolsPage')
+  openBranch=page&&id?()=>{if(!page.hidden)void loadBranch(id,headers)}:null
+  if(!openBranch)return
+  if(watchedPage!==page){
+    watchedPage=page
+    new window.MutationObserver(()=>openBranch?.()).observe(page,{attributes:true,attributeFilter:['hidden']})
+  }
+  if(!branches.has(id))openBranch()
+}
+const CLEAN_WARNING='변경 없는 임시 복제본만 정리합니다. 해당 작업은 재개할 수 없습니다. 원본 프로젝트는 유지됩니다.'
 export function mountManagement(state,headers,refresh,post,selectView){
   const {projectId,projects=[],remote}=state
+  const en=english()
+  if(remote)openBranch=null
   async function send(action,values={}){
     const r=await authorized('/manage',{method:'POST',headers:{'Content-Type':'application/json',...headers()},body:JSON.stringify({action,projectId,...values})})
     if(!r.ok)throw Error(r.status===409?'작업 중이거나 프로젝트가 변경되었습니다.':({repos:'gh 설치와 GitHub 로그인을 확인하세요.',clone:'저장소 권한과 대상 경로를 확인하세요. 실패한 폴더가 남아 있을 수 있습니다.',create:'이름이 중복되거나 유효하지 않습니다. 저장 위치도 확인하세요.',install:'npm 설치 실패. 프로젝트와 네트워크를 확인하세요.',restore:'백업 형식 또는 설정값을 확인하세요.'})[action]||'입력값과 작업 상태를 확인하세요.')
@@ -111,8 +149,19 @@ export function mountManagement(state,headers,refresh,post,selectView){
   if(remote){
     const mode=state.creationMode||'off'
     const pending=state.creationResult?.status==='pending'
-    add(manager,'p','현재 프로젝트 · '+state.project)
-    const create=button(manager,'새 프로젝트 만들기',()=>{
+    const currentCard=add(manager,'article','','project-current-card')
+    add(currentCard,'span','현재 프로젝트','project-badge is-current')
+    const titleEl=add(currentCard,'h2',state.project,'project-current-name')
+    titleEl.translate=false
+    const meta=add(currentCard,'div','','project-meta')
+    if(state.sourceDirty){
+      const count=Number(state.sourceDirty.count)||0
+      add(meta,'span',count?(en?(count===1?'1 unsaved change':`${count} unsaved changes`):`저장 안 된 변경 ${count}개`):(en?'Clean':'깨끗함'),'project-chip '+(count?'is-warn':'is-ok'))
+    }
+    const runningCount=Array.isArray(state.jobs)?state.jobs.filter(j=>j.status==='실행 중').length:0
+    add(meta,'span',runningCount?(en?`${runningCount} running`:`실행 중 ${runningCount}건`):(en?'No running jobs':'실행 중인 작업 없음'),'project-chip '+(runningCount?'is-active':'is-idle'))
+    const actions=add(currentCard,'div','','actions project-card-actions')
+    const create=button(actions,'새 프로젝트 만들기',()=>{
       const box=dialog('새 프로젝트 만들기')
       const name=field(box,'프로젝트 이름')
       name.maxLength=60
@@ -132,14 +181,22 @@ export function mountManagement(state,headers,refresh,post,selectView){
       name.focus()
     },'primary')
     create.disabled=!state.grant||mode==='off'||pending
-    add(manager,'p',state.requestsBlocked?'현재 프로젝트는 외부 작업 요청이 꺼져 있습니다.':!state.grant?'조회 전용입니다. 요청 권한으로 다시 접속하세요.':mode==='off'?'PC의 설정 → 원격 프로젝트 생성에서 허용할 수 있습니다.':mode==='direct'?'PC에 지정된 폴더에 즉시 생성됩니다.':'이름을 입력하면 PC에서 승인한 뒤 생성합니다.')
+    if(state.grant?.direct&&!state.device)uploadButton(actions)
+    add(currentCard,'p',state.requestsBlocked?'현재 프로젝트는 외부 작업 요청이 꺼져 있습니다.':!state.grant?'조회 전용입니다. 요청 권한으로 다시 접속하세요.':mode==='off'?'PC의 설정 → 원격 프로젝트 생성에서 허용할 수 있습니다.':mode==='direct'?'PC에 지정된 폴더에 즉시 생성됩니다.':'이름을 입력하면 PC에서 승인한 뒤 생성합니다.')
     const result=state.creationResult
-    if(result)add(manager,'p',result.name+' · '+({pending:'PC 승인 대기 중',created:'생성 완료. PC에서 전환을 승인하면 새 키로 다시 접속하세요.',denied:'PC에서 요청을 거절했습니다.'})[result.status])
-    if(result?.status==='created'&&mode!=='off')uploadButton(manager,result)
-    if(state.grant?.direct&&!state.device)uploadButton(manager)
+    if(result)add(currentCard,'p',result.name+' · '+({pending:'PC 승인 대기 중',created:'생성 완료. PC에서 전환을 승인하면 새 키로 다시 접속하세요.',denied:'PC에서 요청을 거절했습니다.'})[result.status])
+    if(result?.status==='created'&&mode!=='off')uploadButton(actions,result)
     if(choices.length){
-      add(manager,'h2','전환 요청')
-      for(const p of choices)button(manager,p.name,()=>change(p.id)).translate=false
+      const otherSection=add(manager,'section','','project-other-section')
+      add(otherSection,'h2','다른 프로젝트')
+      const grid=add(otherSection,'div','','project-card-grid')
+      for(const p of choices){
+        const card=add(grid,'article','','project-card')
+        card.dataset.projectId=p.id
+        const nameNode=add(card,'strong',p.name)
+        nameNode.translate=false
+        button(card,'이 프로젝트로 바꾸기',()=>change(p.id),'light project-switch-btn')
+      }
     }
     if(state.requestsBlocked){
       notice.hidden=false
@@ -187,8 +244,6 @@ export function mountManagement(state,headers,refresh,post,selectView){
   repo.replaceChildren(...sorted(projects).map(p=>new Option(projectLabel(p)+(p.root?' · '+p.root:''),p.id)))
   repo.value=projects.some(p=>p.id===prev)?prev:projectId
   manager.replaceChildren()
-  const actions=add(manager,'div','','manage-row')
-  button(actions,'외부 접속에 사용할 프로젝트로 지정',()=>designate(projectId)).disabled=projectId===state.defaultProjectId
   function creation(clone){
     const box=dialog(clone?'GitHub에서 가져오기':'새 프로젝트')
     let slug
@@ -218,22 +273,48 @@ export function mountManagement(state,headers,refresh,post,selectView){
       await change(id)
     },'primary')
   }
-  button(actions,'새 프로젝트 만들기',()=>creation(false),'primary')
-  uploadButton(actions)
-  if(!state.device)button(actions,'원격 생성 권한',configure)
-  button(actions,'GitHub 가져오기',()=>creation(true))
-  button(actions,'목록 관리',()=>{
-    const box=dialog('등록한 프로젝트')
-    for(const p of sorted(projects)){
-      const row=add(box,'div','','manage-row')
-      add(row,'strong',p.name+(p===current?(english()?' · Current':' · 현재'):''))
-      const update=async(action,extra)=>{await send(action,{id:p.id,...extra});box.close()}
-      button(row,p.favorite?'★ 해제':'☆ 즐겨찾기',()=>update('favorite'))
-      button(row,'이름 변경',async()=>{const name=await askText(tr('표시 이름'),p.name);if(name)return update('rename',{name})})
-      if(p!==current&&p.id!==state.defaultProjectId)button(row,'등록 해제',()=>{if(confirm('목록에서만 제거합니다. 폴더와 기록은 유지됩니다.'))return update('remove')})
-    }
-  })
-  if(!state.device)button(actions,'프로젝트 설정',()=>{
+  const topNew=$('#newProjectTop')
+  if(topNew){
+    topNew.hidden=false
+    topNew.onclick=()=>creation(false)
+  }
+
+  // Current project as a large card
+  const currentCard=add(manager,'article','','project-current-card')
+  currentCard.dataset.projectId=projectId||''
+  const cardHead=add(currentCard,'div','','project-card-head')
+  add(cardHead,'span','현재 프로젝트','project-badge is-current')
+  if(projectId&&projectId===state.defaultProjectId)add(cardHead,'span','외부 접속 기본값','project-badge')
+  const currentTitle=add(currentCard,'h2',(current?.favorite?'★ ':'')+(current?.name||state.project||''),'project-current-name')
+  currentTitle.translate=false
+  if(current?.root){
+    const pathEl=add(currentCard,'p',current.root,'project-path')
+    pathEl.translate=false
+  }
+  const meta=add(currentCard,'div','','project-meta')
+  const branchChip=add(meta,'span','','project-chip is-branch')
+  branchChip.id='currentProjectBranch'
+  branchChip.dataset.projectId=projectId||''
+  branchChip.hidden=true
+  paintBranch(projectId)
+  watchBranch(projectId,headers)
+  if(state.sourceDirty){
+    const dirtyCount=Number(state.sourceDirty.count)||0
+    const dirtyChip=add(meta,'span',dirtyCount
+      ?(en?(dirtyCount===1?'1 unsaved change':`${dirtyCount} unsaved changes`):`저장 안 된 변경 ${dirtyCount}개`)
+      :(en?'Clean':'깨끗함'),'project-chip '+(dirtyCount?'is-warn':'is-ok'))
+    dirtyChip.dataset.meta='dirty'
+  }
+  const curSummary=summary.get(projectId)
+  const runningJobs=Array.isArray(state.jobs)?state.jobs.filter(j=>j.status==='실행 중').length:(curSummary?.active||0)
+  const runChip=add(meta,'span',runningJobs
+    ?(en?`${runningJobs} running`:`실행 중 ${runningJobs}건`)
+    :(en?'No running jobs':'실행 중인 작업 없음'),'project-chip '+(runningJobs?'is-active':'is-idle'))
+  runChip.dataset.meta='running'
+
+  const cardActions=add(currentCard,'div','','actions project-card-actions')
+  uploadButton(cardActions)
+  if(!state.device&&current)button(cardActions,'프로젝트 설정',()=>{
     const box=dialog(current.name+(english()?' settings':' 설정')), p=current.policy||{}
     const agent=add(add(box,'label','자동 배정 시 선호 AI'),'select')
     agent.append(new Option('공통 설정',''),...state.providers.map(v=>new Option(v.name+(v.ready?'':' · '+tr(v.status)),v.name)))
@@ -250,7 +331,74 @@ export function mountManagement(state,headers,refresh,post,selectView){
       box.close()
     },'primary')
   })
-  button(actions,'환경 점검',async()=>{
+
+  // Other projects as cards with 이 프로젝트로 바꾸기
+  const others=sorted(projects).filter(p=>p.id!==projectId)
+  if(others.length){
+    const otherSection=add(manager,'section','','project-other-section')
+    add(otherSection,'h2','다른 프로젝트')
+    const grid=add(otherSection,'div','','project-card-grid')
+    for(const p of others){
+      const card=add(grid,'article','','project-card')
+      card.dataset.projectId=p.id
+      const head=add(card,'div','','project-card-head')
+      const titleNode=add(head,'strong',(p.favorite?'★ ':'')+p.name)
+      titleNode.translate=false
+      if(p.id===state.defaultProjectId)add(head,'span','외부 접속 기본값','project-badge')
+      if(p.root){
+        const pathNode=add(card,'small',p.root,'project-path')
+        pathNode.translate=false
+      }
+      const {active=0,attention=0}=summary.get(p.id)||{}
+      const statusBits=[]
+      if(active)statusBits.push(en?`${active} running`:`실행 중 ${active}건`)
+      if(attention)statusBits.push(en?`${attention} need attention`:`확인 필요 ${attention}건`)
+      if(statusBits.length)add(card,'small',statusBits.join(' · '),'project-card-status')
+      button(card,'이 프로젝트로 바꾸기',()=>change(p.id),'light project-switch-btn')
+    }
+  }
+
+  // Temporary work copies and advanced actions behind 자세히
+  const advanced=add(manager,'details','','panel project-more')
+  advanced.id='projectAdvanced'
+  if(manager.dataset.advOpen==='yes')advanced.open=true
+  advanced.ontoggle=()=>{if(advanced.isConnected)manager.dataset.advOpen=advanced.open?'yes':'no'}
+  add(advanced,'summary','자세히 · 임시 작업본과 프로젝트 관리')
+
+  const storageSection=add(advanced,'section','','project-adv-section')
+  add(storageSection,'h3','임시 작업본 · 저장 공간')
+  add(storageSection,'p',CLEAN_WARNING,'project-clean-warn')
+  const storageRow=add(storageSection,'div','','actions')
+  button(storageRow,'저장 공간',async()=>{
+    const {ids,logs}=await send('storage')
+    const box=dialog('저장 공간 정리')
+    add(box,'p',CLEAN_WARNING)
+    button(box,english()?'Clean temporary folders ('+ids.length+')':'임시 폴더 '+ids.length+'개 정리',async()=>{if(confirm('복제본을 삭제할까요?')){await send('clean',{ids});box.close()}}).disabled=!ids.length
+    button(box,english()?'Clean step logs ('+logs+')':'단계 로그 '+logs+'개 정리',async()=>{if(confirm('답변과 사용량을 남기고 종료된 작업의 단계 로그를 삭제할까요?')){await send('logs');box.close()}}).disabled=!logs
+  })
+
+  if(projects.length){
+    const listSection=add(advanced,'section','','project-adv-section')
+    add(listSection,'h3','등록한 프로젝트')
+    for(const p of sorted(projects)){
+      const row=add(listSection,'div','','manage-row')
+      const nameNode=add(row,'strong',p.name)
+      nameNode.translate=false
+      if(p===current)add(row,'span','현재','project-badge')
+      const update=async(action,extra)=>{await send(action,{id:p.id,...extra})}
+      button(row,p.favorite?'★ 해제':'☆ 즐겨찾기',()=>update('favorite'))
+      button(row,'이름 변경',async()=>{const name=await askText(tr('표시 이름'),p.name);if(name)return update('rename',{name})})
+      if(p!==current&&p.id!==state.defaultProjectId)button(row,'등록 해제',()=>{if(confirm('목록에서만 제거합니다. 폴더와 기록은 유지됩니다.'))return update('remove')})
+    }
+  }
+
+  const toolsSection=add(advanced,'section','','project-adv-section')
+  add(toolsSection,'h3','추가 관리')
+  const extraRow=add(toolsSection,'div','','actions')
+  button(extraRow,'GitHub 가져오기',()=>creation(true))
+  button(extraRow,'외부 접속에 사용할 프로젝트로 지정',()=>designate(projectId)).disabled=projectId===state.defaultProjectId
+  if(!state.device)button(extraRow,'원격 생성 권한',configure)
+  button(extraRow,'환경 점검',async()=>{
     const env=await send('environment'), box=dialog('개발 환경')
     add(box,'p','Node '+env.node)
     for(const [label,key] of [['package.json','package'],['package-lock.json','lock'],['node_modules','modules']])add(box,'p',label+' · '+(english()?(env[key]?'Found':'Missing'):(env[key]?'있음':'없음')))
@@ -259,13 +407,6 @@ export function mountManagement(state,headers,refresh,post,selectView){
       await send('install')
       add(box,'p','설치 완료 · 설치 스크립트는 실행하지 않았습니다.')
     })
-  })
-  button(actions,'저장 공간',async()=>{
-    const {ids,logs}=await send('storage')
-    const box=dialog('저장 공간 정리')
-    add(box,'p','변경 없는 임시 복제본만 정리합니다. 해당 작업은 재개할 수 없습니다. 원본 프로젝트는 유지됩니다.')
-    button(box,english()?'Clean temporary folders ('+ids.length+')':'임시 폴더 '+ids.length+'개 정리',async()=>{if(confirm('복제본을 삭제할까요?')){await send('clean',{ids});box.close()}}).disabled=!ids.length
-    button(box,english()?'Clean step logs ('+logs+')':'단계 로그 '+logs+'개 정리',async()=>{if(confirm('답변과 사용량을 남기고 종료된 작업의 단계 로그를 삭제할까요?')){await send('logs');box.close()}}).disabled=!logs
   })
   $('#threadManage').onclick=()=>{
     const box=dialog('대화 관리')

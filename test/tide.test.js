@@ -51,7 +51,7 @@ test('repaints without duplicate content and handles empty or null input', () =>
   assert.equal(root.querySelectorAll('.tide-meter').length, 1);
   assert.equal(root.querySelector('.tide-meter strong')?.textContent, 'Gemini');
   assert.equal(root.querySelector('.tide-meter svg')?.getAttribute('aria-valuenow'), '100');
-  assert.equal(root.querySelector('.tide-meter small')?.textContent, '주간 0% · 대기');
+  assert.equal(root.querySelector('.tide-meter small')?.textContent, '주간 0% · 쉬는 중이에요');
 
   renderMeters(root, { available: [] });
   assert.equal(root.querySelectorAll('.tide-meter').length, 0);

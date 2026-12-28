@@ -180,8 +180,8 @@ function trend(state){
   root.replaceChildren()
   const entries=Object.entries(state.quotaTrend||{}).filter(([,v])=>v.series.length)
   if(!entries.length)return
-  const details=node(root,'details','','panel')
-  node(details,'summary','최근 24시간 · 5시간 한도 추이')
+  const details=node(root,'details','','panel dash-more')
+  node(details,'summary',en?'Details · 24-hour quota trend':'자세히 · 최근 24시간 한도 추이')
   for(const [name,{series,projection:p}] of entries){
     node(details,'h3',name)
     const bars=node(details,'div','','quota-bars')
@@ -194,14 +194,205 @@ function trend(state){
     node(details,'p',!p?'예측할 사용 이력이 부족합니다.':p.beforeReset===false?'현 추세라면 소진 전에 한도가 초기화됩니다.':(en?'Projected exhaustion · ':'현재 추세로 예상한 소진 시각 · ')+new Date(p.at).toLocaleString(locale))
   }
 }
+const rememberedReserves=new Map()
+const CONNECT_COMMANDS={
+  Codex:{installed:'codex login',missing:'npm install -g @openai/codex'},
+  Claude:{installed:'claude auth login',missing:'npm install -g @anthropic-ai/claude-code'},
+  Gemini:{installed:'agy login',missing:'https://antigravity.google/'},
+  Grok:{installed:'grok login',missing:'https://docs.grok.com/build/overview'}
+}
+let savingReserve=false,watchedCards
+// Status dot, login state, use toggle and 연결하기 when needed. The % reserve controls move to Advanced.
+function connectionCards(state){
+  const en=document.documentElement.lang==='en'
+  const grid=$('#connections'), reserveAdv=$('#reserveAdvanced')
+  if(grid?.children.length&&[...grid.children].every(row=>row.classList.contains('ai-card')))return
+  if(reserveAdv)reserveAdv.replaceChildren()
+  let movedReserveCount=0
+  if(grid&&Array.isArray(state.providers)&&!state.remote&&state.device?.role!=='owner'){
+    const sections=[...grid.children]
+    state.providers.forEach((p,idx)=>{
+      const row=sections[idx]
+      if(!row)return
+      const pause=p.installed&&p.enabled?state.paused?.[p.name]:null
+      const dotState=p.ready&&!pause?'ready':(p.installed&&p.enabled?'warn':'off')
+      row.classList.add('ai-card')
+      row.dataset.provider=p.name
+      row.dataset.state=dotState
+
+      const mainLabel=row.querySelector('label')
+      if(mainLabel&&!mainLabel.querySelector('.ai-dot')){
+        const dot=document.createElement('span')
+        dot.className='ai-dot'
+        dot.dataset.state=dotState
+        dot.setAttribute('aria-hidden','true')
+        mainLabel.prepend(dot)
+      }
+      const stateSpan=[...row.children].find(c=>c.tagName==='SPAN'&&!c.classList.contains('ai-dot'))
+      if(stateSpan)stateSpan.classList.add('ai-login-state')
+
+      // Move per-AI percentage reserve selects out of AI 연결 into Advanced
+      const reserveLabels=[...row.querySelectorAll('label')].filter(l=>l.querySelector('select'))
+      if(reserveLabels.length&&reserveAdv){
+        const group=node(reserveAdv,'div','','reserve-adv-row')
+        const title=node(group,'strong',p.name)
+        title.translate=false
+        for(const lbl of reserveLabels)group.append(lbl)
+        movedReserveCount++
+      }
+
+      // Add 연결하기 button when login/install/connection is needed
+      const needsConnect=!p.ready||pause?.reason==='인증 필요'
+      const codeEl=[...row.children].find(c=>c.tagName==='CODE')
+      if(needsConnect&&!row.querySelector('.ai-connect-btn')){
+        const info=CONNECT_COMMANDS[p.name]
+        const cmdText=codeEl?.textContent||(info?(p.installed?info.installed:info.missing):'')
+        const guide=document.createElement('div')
+        guide.className='ai-connect-guide'
+        guide.hidden=true
+        if(codeEl)guide.append(codeEl)
+        else if(cmdText)node(guide,'code',cmdText)
+        if(cmdText)node(guide,'small',en?'Run this in a terminal, then click Refresh.':'터미널에서 실행한 뒤 다시 확인을 누르세요.')
+        const connectBtn=node(row,'button',en?'Connect':'연결하기','light ai-connect-btn')
+        connectBtn.type='button'
+        connectBtn.setAttribute('aria-expanded','false')
+        connectBtn.onclick=()=>{
+          const open=guide.hidden
+          guide.hidden=!open
+          connectBtn.setAttribute('aria-expanded',String(open))
+        }
+        if(guide.childElementCount)row.append(guide)
+      }
+    })
+  }
+  if(reserveAdv){
+    if(movedReserveCount){
+      const heading=document.createElement('h3')
+      heading.textContent=en?'Quota reserve by AI (%)':'AI별 보존 한도 세부 설정'
+      reserveAdv.prepend(heading)
+      reserveAdv.hidden=false
+    }else reserveAdv.hidden=true
+  }
+}
+function enhanceSettings(state,post,refresh){
+  const en=document.documentElement.lang==='en'
+  const running=Array.isArray(state.jobs)&&state.jobs.some(j=>j.status==='실행 중')
+  const isOwnerDevice=state.device?.role==='owner'
+
+  // 1. Five settings groups navigation (side list on desktop, list on phones)
+  const nav=$('#prefsNav')
+  const groups={
+    ai:$('#prefsGroupAi'),
+    work:$('#prefsGroupWork'),
+    phone:$('#prefsGroupPhone'),
+    display:$('#prefsGroupDisplay'),
+    advanced:$('#prefsGroupAdvanced')
+  }
+  if(groups.work)groups.work.hidden=!!state.remote&&!isOwnerDevice
+  if(groups.phone)groups.phone.hidden=!!state.remote||isOwnerDevice
+  if(nav){
+    const buttons=[...nav.querySelectorAll('[data-prefs-group]')]
+    let firstVisible=null, hasCurrent=false
+    for(const b of buttons){
+      const key=b.dataset.prefsGroup, target=groups[key]
+      b.hidden=!target||target.hidden
+      if(!b.hidden&&!firstVisible)firstVisible=b
+      if(!b.hidden&&b.getAttribute('aria-current')==='true')hasCurrent=true
+      b.onclick=()=>{
+        for(const other of buttons)other.setAttribute('aria-current',String(other===b))
+        if(key==='advanced'&&$('#advancedSettings'))$('#advancedSettings').open=true
+        if(key==='ai'&&$('#providers')&&!$('#providers').hidden)$('#providers').open=true
+        const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+        target?.scrollIntoView?.({behavior:reduced?'auto':'smooth',block:'start'})
+      }
+    }
+    if(!hasCurrent&&firstVisible){
+      for(const b of buttons)b.setAttribute('aria-current',String(b===firstVisible))
+    }
+  }
+
+  // Ensure remote access shortcut buttons also open parent #advancedSettings when needed
+  for(const link of document.querySelectorAll('#remoteChoices [data-access]')){
+    link.onclick=()=>{
+      const target=$('#'+link.dataset.access)
+      if(!target)return
+      const parentDetails=target.parentElement?.closest('details')
+      if(parentDetails)parentDetails.open=true
+      if(target.tagName==='DETAILS')target.open=true
+      target.querySelector('summary')?.focus()
+      target.scrollIntoView?.({block:'start'})
+    }
+  }
+
+  // 2. AI 연결 cards. A refused change redraws the list alone, so its cards are dressed again.
+  connectionCards(state)
+  const cards=$('#connections')
+  if(cards&&watchedCards!==cards){
+    watchedCards=cards
+    new window.MutationObserver(()=>connectionCards(stationState)).observe(cards,{childList:true})
+  }
+
+  // 3. 작업 방식: reserve shown only as on/off (keeps agreed reserve formula in routing.js untouched)
+  const reservePanel=$('#workReservePanel'), reserveToggle=$('#reserveToggle')
+  const reserveLabel=$('#reserveToggleLabel'), reserveStatus=$('#reserveToggleStatus')
+  if(reservePanel&&reserveToggle){
+    const providers=Array.isArray(state.providers)?state.providers:[]
+    const showReserve=!state.remote&&!isOwnerDevice&&providers.length>0
+    reservePanel.hidden=!showReserve
+    if(showReserve){
+      for(const p of providers){
+        const val=Number(state.reserve?.[p.name]??0)
+        if(val>0)rememberedReserves.set(p.name,val)
+      }
+      const isOn=providers.some(p=>Number(state.reserve?.[p.name]??0)>0)
+      reserveToggle.checked=isOn
+      reserveToggle.disabled=running||savingReserve
+      if(reserveLabel)reserveLabel.textContent=en?(isOn?'On':'Off'):(isOn?'켜짐':'꺼짐')
+      reserveToggle.onchange=async()=>{
+        if(savingReserve)return
+        savingReserve=true
+        const nextOn=reserveToggle.checked
+        reserveToggle.disabled=true
+        if(reserveLabel)reserveLabel.textContent=en?(nextOn?'On':'Off'):(nextOn?'켜짐':'꺼짐')
+        if(reserveStatus)reserveStatus.textContent=en?'Saving…':'저장 중…'
+        try{
+          const enabled=providers.filter(p=>p.installed&&p.enabled)
+          const targets=enabled.length?enabled:providers
+          let ok=true
+          if(nextOn){
+            for(const p of targets){
+              const current=Number(state.reserve?.[p.name]??0)
+              if(current>0)continue
+              const pct=rememberedReserves.get(p.name)||20
+              if(!await post('/providers',{action:'reserve',name:p.name,percent:pct})){ok=false;break}
+            }
+          }else{
+            for(const p of providers){
+              const current=Number(state.reserve?.[p.name]??0)
+              if(current<=0)continue
+              rememberedReserves.set(p.name,current)
+              if(!await post('/providers',{action:'reserve',name:p.name,percent:0})){ok=false;break}
+            }
+          }
+          if(reserveStatus)reserveStatus.textContent=ok?(en?'Applied':'적용됨'):(en?'Check settings.':'설정을 확인해 주세요.')
+          await refresh()
+        }finally{
+          savingReserve=false
+          reserveToggle.disabled=running
+        }
+      }
+    }
+  }
+}
 export function mountStation(state,post,refresh){
   setupPeers(state,refresh)
   window.dispatchEvent(new window.Event('anthias:peer-update'))
   team(state,refresh)
   delivery(state)
   trend(state)
+  enhanceSettings(state,post,refresh)
   if(state.device?.role==='owner'){
-    for(const s of ['#providers','#routingAdvanced','#settingsBackup','#creationSettings','#slackPanel','#access','#addRepo','#tunnelPanel'])if($(s))$(s).hidden=true
+    for(const s of ['#providers','#routingAdvanced','#settingsBackup','#creationSettings','#slackPanel','#access','#addRepo','#tunnelPanel','#workReservePanel'])if($(s))$(s).hidden=true
   }
   const approvals=$('#approvalBox')
   approvals.replaceChildren()

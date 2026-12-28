@@ -65,9 +65,10 @@ const labels={experiment:'한도 비교 설정',group:'묶음 실행',connectors
 let currentId
 export function mountHub(state,refresh){
   currentId=state.projectId
-  const root=$('#workspaceHub'),tools=$('#phoneTools')
+  const root=$('#workspaceHub'),tools=$('#phoneTools'),toolsDetails=$('#projectToolsDetails')
   if(!root||!tools)return
   root.replaceChildren();tools.replaceChildren()
+  if(toolsDetails)toolsDetails.hidden=!!state.remote
   for(const box of document.querySelectorAll('dialog[data-hub-project]')){
     if(state.remote||state.projectId!==box.dataset.hubProject)box.close()
   }

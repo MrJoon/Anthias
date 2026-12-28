@@ -2,7 +2,7 @@
 
 [Guide contents](../guide.md) · [한국어](work-depth.ko.md) · Design and decisions: [Work depth](../spec/work-depth.en.md), [Cross-review](../spec/cross-review.en.md)
 
-At the top of **Settings → AI tools**, choose a **Work depth** preset. **Standard** matches the default behavior, and each task records the depth it ran under (`job.depth`) in task history and task details.
+Under **Settings → How AI works**, choose a **Work depth** preset: **Fast** (Lean), **Medium** (Standard) or **Careful** (Thorough). **Medium (Standard)** matches the default behavior, and each task records the depth it ran under (`job.depth`) in task history and task details. Right below it, **Keep quota in reserve** turns quota reserves on or off (per-AI percentages remain under **Settings → Advanced → Routing & review details**).
 
 | Behavior | Lean | Standard | Thorough |
 | --- | --- | --- | --- |

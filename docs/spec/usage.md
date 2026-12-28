@@ -4,7 +4,7 @@
 
 ## 목적
 
-이 PC에서 모델마다 토큰을 얼마나 썼는지, 그중 Anthias가 쓴 양과 사용자가 CLI를 직접 쓴 양이 각각 얼마인지 보여 줍니다. 지금은 데이터와 API만 있고 상태 화면의 차트는 다음 단계입니다.
+이 PC에서 모델마다 토큰을 얼마나 썼는지, 그중 Anthias가 쓴 양과 사용자가 CLI를 직접 쓴 양이 각각 얼마인지 **현황** 화면의 **이 PC 기록** 카드에 보여 줍니다.
 
 ## 현재 동작
 
@@ -50,6 +50,16 @@ Anthias는 Claude를 `--no-session-persistence`로, Codex를 `--ephemeral`로 �
 
 한도 카드가 쓰는 5시간·주간 잔여율과 초기화 시각(Codex, Claude, Gemini), Grok의 `planRemaining`과 `planResetAt`은 전부터 `/state`의 `quota`에 있어 새로 조회하지 않습니다.
 
+### 현황 화면 표시
+
+로컬 PC와 소유자 기기의 **현황** 화면(`#localUsage`)에 **이 PC 기록** 카드로 표시하며 `localUsage`가 없는 원격 기기에서는 숨깁니다. 자세한 화면 구성과 색 규칙은 [화면 디자인](ui.md#현황)을 따릅니다.
+
+- **모델별** / **AI별 추이** 보기, **7일** / **4주** 기간, **표로 보기** 전환을 제공하며 외부 라이브러리 없이 순수 SVG와 CSS로 그립니다.
+- **모델별**은 총합 내림차순 가로 누적 막대(전체 = 이 PC 기록, 파랑 = Anthias, 회색 = 직접 사용)로 모델명 옆에 AI 이름을 붙이고 오른쪽에 총합과 Anthias 비율을 적습니다.
+- **AI별 추이**는 네 AI의 일별·주별 세로 누적 막대 소형 차트 4개이며 AI마다 독립된 Y축을 씁니다.
+- 불일치 칸은 0으로 고치지 않고 **집계 불일치**로 표시하고, 미측정 Anthias 단계와 로그 폴더 없음·읽기 실패·읽는 중 출처 상태를 함께 알립니다.
+- 마우스 올림·키보드 포커스 툴팁과 표에서 정확한 수치와 별도 캐시 읽기를 확인하며, 하단 각주에 이 PC의 CLI 로그만 집계(입력+출력 토큰, 캐시 별도)하고 웹·휴대폰 앱·다른 PC 사용과 구독 한도는 별개임을 밝힙니다.
+
 ### 포함하지 않는 것
 
 - 웹과 휴대폰 앱, 다른 PC에서 쓴 양, 로그를 남기지 않은 실행
@@ -81,12 +91,14 @@ Anthias는 Claude를 `--no-session-persistence`로, Codex를 `--ephemeral`로 �
 
 - [local-usage.js](../../server/ai/local-usage.js) — 로그 읽기와 합계
 - [server/routes/state.js](../../server/routes/state.js) — `/state`의 `localUsage`
+- [dashboard.js](../../public/dashboard.js) — 현황 화면의 **이 PC 기록** 차트·표 렌더링(`renderLocalUsage`)
 - [metrics.js](../../server/ai/metrics.js) — 대시보드의 사용 토큰
 - [usage.js](../../server/ai/usage.js), [providers](../../providers/README.md) — 작업 단계의 사용량과 실행 인자
 
 ## 관련 테스트
 
 - [local-usage.test.js](../../test/local-usage.test.js)
+- [phase4-ui.test.js](../../test/phase4-ui.test.js) — 현황 화면 **이 PC 기록** 차트·표·툴팁·불일치·원격 숨김
 
 ## 확인하지 못한 것
 
@@ -96,4 +108,4 @@ Anthias는 Claude를 `--no-session-persistence`로, Codex를 `--ephemeral`로 �
 - Grok 캐시 쓰기가 `usage.json`의 입력에 들어가는지(확인한 로그에서는 모두 0)
 - Gemini 하루에서 Anthias가 로그보다 많았던 원인
 
-자동 테스트는 가짜 로그만 씁니다. 실제 로그는 Mac 한 대에서 집계값으로 한 번 확인했습니다.
+자동 테스트는 가짜 로그와 가상 DOM만 씁니다. 실제 로그는 Mac 한 대에서 집계값으로 한 번 확인했고, 실제 브라우저와 실기기 화면의 차트·툴팁 표시는 아직 확인하지 못했습니다.

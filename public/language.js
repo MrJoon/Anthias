@@ -605,7 +605,75 @@ Object.assign(en,{
   '지금 참여할 수 있는 AI가 없습니다.':'No AI can take part right now.',
   '참여할 AI가 2개보다 적어 토의를 시작할 수 없습니다. 토의를 끄고 보내거나 /검토를 써 보세요.':'Fewer than two AIs can take part, so the Talk cannot start. Turn Talk off to send this, or try /검토 for an adversarial review.',
   '차례가 되면 시작하며, 참여할 AI는 그때 다시 확인합니다.':'It starts when its turn comes, and checks then which AIs can take part.',
-  '승인된 뒤에 시작하며, 참여할 AI는 그때 다시 확인합니다.':'It starts once approved, and checks then which AIs can take part.'
+  '승인된 뒤에 시작하며, 참여할 AI는 그때 다시 확인합니다.':'It starts once approved, and checks then which AIs can take part.',
+  'AI별 남은 한도와 이 PC의 사용 기록을 한눈에 봅니다.':'See each AI’s remaining limits and this PC’s usage records at a glance.',
+  'AI별 남은 한도':'Quota remaining',
+  '이 PC 기록 사용량':'Usage records on this PC',
+  '이 PC 기록':'Records on this PC',
+  '이번 주 한 일':'This week',
+  '알림':'Notifications',
+  '작업이 끝나면 이 브라우저에서 알림을 받아요.':'Get notifications in this browser when tasks finish.',
+  '자세히 · 작업 사용량과 통계':'Details · Task usage and statistics',
+  '자세히 · 한도 비교 실험':'Details · Quota comparison experiment',
+  '자세히 · 실행 히스토리와 로그':'Details · History and logs',
+  '자세히 · 최근 24시간 한도 추이':'Details · 24-hour quota trend',
+  '여유 있어요':'Room to spare',
+  '쉬는 중이에요':'Resting',
+  '요금제 한도':'Plan limit',
+  '5시간 한도가 없어요':'No 5-hour limit',
+  '집계 불일치':'Count mismatch',
+  '모델별':'By model',
+  'AI별 추이':'By AI trend',
+  '표로 보기':'Table view',
+  '7일':'7 days',
+  '4주':'4 weeks',
+  '직접 사용':'Direct use',
+  '작업할 폴더를 고르거나 새 프로젝트를 만들어요.':'Choose a folder to work in or create a new project.',
+  '자세히 · 작업 관리와 배포 도구':'Details · Work management and deployment tools',
+  '다른 프로젝트':'Other projects',
+  '이 프로젝트로 바꾸기':'Switch to this project',
+  '자세히 · 임시 작업본과 프로젝트 관리':'Details · Work copies and project management',
+  '임시 작업본 · 저장 공간':'Temporary copies · Storage',
+  '변경 없는 임시 복제본만 정리합니다. 해당 작업은 재개할 수 없습니다. 원본 프로젝트는 유지됩니다.':'Only unchanged temporary copies are cleaned up. Cleaned tasks cannot be resumed. The original project stays untouched.',
+  '등록한 프로젝트':'Registered projects',
+  '현재':'Current',
+  '★ 해제':'★ Unstar',
+  '☆ 즐겨찾기':'☆ Favorite',
+  '이름 변경':'Rename',
+  '등록 해제':'Remove from list',
+  '추가 관리':'More options',
+  '깨끗함':'Clean',
+  '실행 중인 작업 없음':'No running jobs',
+  'AI 연결과 작업 방식, 휴대폰 알림을 관리해요.':'Manage AI connections, how AI works and phone alerts.',
+  '설정 분류':'Settings sections',
+  '작업 방식':'How AI works',
+  '화면 · 언어':'Display & language',
+  '빠르게':'Fast',
+  '꼼꼼하게':'Careful',
+  '한도 여유 남겨 두기':'Keep quota in reserve',
+  '자동으로 AI를 고를 때 한도를 다 쓰지 않고 조금 남겨 둬요.':'Keep some quota in reserve instead of using it all during automatic routing.',
+  '켜짐':'On',
+  'AI별 보존 한도 세부 설정':'Quota reserve by AI (%)',
+  '터미널에서 실행한 뒤 다시 확인을 누르세요.':'Run this in a terminal, then click Refresh.',
+  '실시간 수신 중':'Live',
+  '파일':'Files',
+  '브랜치 / 상태':'Branch / status',
+  '지우기':'Clear',
+  '새로고침을 눌러 파일 목록을 불러오세요.':'Click Refresh to load the file list.',
+  '현재 브랜치':'Current branch',
+  '브랜치 정보 없음':'No branch information',
+  '브랜치 목록':'Branches',
+  '브랜치 목록이 비어 있습니다.':'There are no branches.',
+  '변경 사항':'Changes',
+  '변경된 파일이 없습니다.':'No files changed.',
+  '생성 후 바로 전환':'Switch after creating',
+  '초안 PR':'Draft PR',
+  '로컬 미리보기':'Local preview',
+  '신뢰할 수 있는 프로젝트의 npm run dev 스크립트를 로컬에서 실행합니다.':'Runs the npm run dev script of a project you trust on this computer.',
+  '홈 화면 추가':'Add to Home Screen',
+  "브라우저의 공유 메뉴에서 '홈 화면에 추가'를 선택하면 앱처럼 사용할 수 있습니다.":'Choose “Add to Home Screen” in the browser’s share menu to use this like an app.',
+  '계획 단계':'Planning',
+  '단계를 선택하면 해당 로그만 표시됩니다':'Select a step to show only its log'
 })
 const contextDecisionEn={'주제 전환':'New topic','이어가기':'Continued','일반':'Standard'}
 const stepReasonEn={
@@ -718,6 +786,22 @@ export function translate(value){
   if((m=/^변경 파일 (\d+)개$/.exec(value)))return m[1]==='1'?'1 changed file':m[1]+' changed files'
   if((m=/^웹훅 등록됨 · 웹훅 인증 연결 (\d+)개$/.exec(value)))return 'Webhook configured · '+m[1]+' authenticated sessions'
   if((m=/^작업 보드 · (\d+)$/.exec(value)))return 'Task board · '+m[1]
+  if((m=/^(\d{1,2})월 (\d{1,2})일 (\d{2}:\d{2})에 다시 채워져요$/.exec(value))){
+    const date=new Date(2000,Number(m[1])-1,Number(m[2])).toLocaleDateString('en-US',{month:'short',day:'numeric'})
+    return `Refills ${date}, ${m[3]}`
+  }
+  if((m=/^(\d{2}:\d{2})에 다시 채워져요$/.exec(value)))return 'Refills at '+m[1]
+  if((m=/^세션: ([\s\S]+)$/.exec(value)))return 'Session: '+(m[1]==='기본'?'Default':m[1])
+  if((m=/^방식: ([\s\S]+)$/.exec(value)))return 'Mode: '+translate(m[1])
+  if((m=/^(\S+ · \S+)만 표시 중$/.exec(value)))return 'Showing '+translate(m[1])+' only'
+  if((m=/^총 (\d+)개 파일$/.exec(value)))return m[1]==='1'?'1 file':m[1]+' files'
+  if((m=/^(\d+) \/ (\d+)개 파일$/.exec(value)))return m[1]+' of '+m[2]+' files'
+  if((m=/^분리된 HEAD( \(\w+\))?$/.exec(value)))return 'Detached HEAD'+(m[1]||'')
+  if((m=/^전체 로그 \((\d+)\)$/.exec(value)))return 'All logs ('+m[1]+')'
+  if((m=/^(\d+)단계( · 병렬 실행)?$/.exec(value)))return 'Step '+m[1]+(m[2]?' · In parallel':'')
+  if((m=/^저장 안 된 변경 (\d+)개$/.exec(value)))return m[1]==='1'?'1 unsaved change':m[1]+' unsaved changes'
+  if((m=/^실행 중 (\d+)건$/.exec(value)))return m[1]+' running'
+  if((m=/^확인 필요 (\d+)건$/.exec(value)))return m[1]+' need attention'
   if((m=/^(\d+)시간$/.exec(value)))return m[1]+' h'
   if((m=/^(\d+)건$/.exec(value)))return m[1]+' runs'
   if((m=/^(\d+)개$/.exec(value)))return m[1]
@@ -867,7 +951,7 @@ export function mountLanguage(){
   }
   document.documentElement.lang='en'
   document.title='Anthias · Workspace'
-  const controls='#fresh>span,#destinations span,#modeChips span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage,#firstRunGuide p,#firstRunGuide span,#firstRunGuide strong,#talkStart span'
+  const controls='#fresh>span,#destinations span,#modeChips span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#toolsPage p,#toolsPage span,#toolsPage strong,#toolsPage small,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#providers b,#providers span,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,.st-dag-wave-label,.st-ios-guide,.st-ios-guide span,.exp-meta,.exp-git-heading,.exp-current-branch,.exp-empty,.exp-tab,.dev-check,#devTools h3,.dev-warn-sub,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage,#firstRunGuide p,#firstRunGuide span,#firstRunGuide strong,#talkStart span'
   const skip='[translate=no],[data-language],.quota-tasks,#messages .question,#messages .prose,#messages .usageItem,#threads,#threadList,#jobs,#jobLog,#timeline,#intro,pre,code,textarea,.prose,#repo,#quickRepo'
   function convert(node){
     if(node.nodeType===3){

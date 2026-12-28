@@ -38,7 +38,7 @@ Closing the window leaves Anthias in the menu bar or tray. Restarting only the s
 
 Choose **English** or **한국어** at the top of the setup window or under **Language** in the menu. The setup window, the menu and the Anthias window all switch, and the Anthias window reloads.
 
-It also works the other way: **EN / KO** or **Settings → Display and installation → Language** in the Anthias window changes the app's language. Choosing **Automatic** there makes the app follow the computer's language again.
+It also works the other way: **EN / KO** or **Settings → Display & language → Language** in the Anthias window changes the app's language. Choosing **Automatic** there makes the app follow the computer's language again.
 
 ## Remote access at every start
 

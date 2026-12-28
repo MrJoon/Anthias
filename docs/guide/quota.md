@@ -16,11 +16,19 @@ On the task screen, set the effort to automatic or to low, medium, high or xhigh
 
 ## Reading the dashboard
 
-The top part counts the requests still kept in Anthias by the date they were first made. Input includes cache. Only confirmed steps are added up, so some tokens or costs may be missing. API-equivalent cost is not your subscription bill. Choosing a project changes only the range of the statistics, not the project you work in. The five-hour and weekly balances at the bottom belong to the CLI account, so use in other apps counts too. Each quota card shows when it was last measured, and a paused tool shows the reason and retry time. For a usage-limit pause with a known window, it shows the window and end time, such as `Weekly limit · until Dec 27, 07:01`, or `5-hour limit · recheck needed` while waiting for a recovery reading after the reset. Cards distinguish **Quota check unsupported**, for tools with no way to read quota, from **Quota check failed**, when this reading failed. The small print `Learning: N records · Dev tier: …` is explained under [Routing with few records](routing.md#routing-with-few-records).
+**Dashboard** starts with one remaining-quota card per AI.
+
+- **Claude, Codex and Gemini** — Show two rows, **5 hours** and **Weekly**, with remaining %, a colored bar (Codex blue, Claude orange, Gemini purple, Grok charcoal; red at 20% or less for any AI) and refill times (`Refills at HH:MM`, or `Refills Mon D, HH:MM` on another day).
+- **Grok** — Shows one row (**Plan limit**) and notes **No 5-hour limit**.
+- **Status chip** — Shows **Room to spare** when available, **Resting** when exhausted or held by its reserve, **Paused** when paused, or **Idle** when nothing has been measured.
+
+Below the quota cards, the **Records on this PC** usage card (host computer and owner devices only; hidden when unavailable) reads this PC's CLI logs to draw **By model** horizontal stacked bars (sorted descending by total; whole bar = Records on this PC, blue = Anthias, gray = Direct use, right label = total and Anthias share) and **By AI trend** (four small-multiple charts with independent axes per AI) over **7 days** or **4 weeks**. **Table view** and hover/focus tooltips show exact token numbers and cache reads separately. Cells where counts disagree are never clamped and show **Count mismatch**, alongside notes for unmeasured Anthias steps and missing or unreadable log sources. Only this PC's CLI logs are counted (input + output tokens, cache shown apart), excluding web, phone apps and other PCs, separately from subscription limits. [How it is counted](../spec/usage.en.md)
+
+**This week** and **Notifications** sit below as cards; task usage and statistics (counting requests kept in Anthias by first request date; API-equivalent cost is not your subscription bill; choosing a project changes only statistics scope), 24-hour quota trends, quota comparison experiments and run history/logs are folded behind **Details**. Each quota card shows when it was last measured, and a paused tool shows the reason and retry time. For a usage-limit pause with a known window, it shows the window and end time, such as `Weekly limit · until Dec 27, 07:01`, or `5-hour limit · recheck needed` while waiting for a recovery reading after the reset. Cards distinguish **Quota check unsupported**, for tools with no way to read quota, from **Quota check failed**, when this reading failed. The small print `Learning: N records · Dev tier: …` is explained under [Routing with few records](routing.md#routing-with-few-records).
 
 Claude's five-hour and weekly balances and reset times are read with Claude Code's valid sign-in token. Anthias does not refresh or store the token. It reads them when a Claude task finishes and after a known reset, and otherwise every 30 minutes. Failed checks are retried at growing intervals. [When Anthias checks](../spec/quota-reserve.en.md#reading-claudes-quota)
 
-The dashboard shows the last successful reading and its time. Quota bars use each AI's color (Codex blue, Claude orange, Gemini purple, Grok charcoal) and turn red at 20% or less for any AI. Dark mode uses lighter tones of the same colors. Claude's estimated quota use (≈) appears only when a fresh reading succeeds right after the task.
+The dashboard shows the last successful reading and its time. Dark mode uses lighter tones of the same bar colors. Claude's estimated quota use (≈) appears only when a fresh reading succeeds right after the task.
 
 Turn on **Low quota (10% or less) and limit reached** in the [webhook settings](remote.md#webhook-alerts-and-sign-in) to get separate alerts for a balance of 10% or less and for a limit that is used up or hit during a task. Each alert goes out once per AI until every measured balance exceeds 10% or the reset time passes. Known reset times are shown in the server's local time.
 
@@ -43,7 +51,7 @@ If several limits are at 0%, the AI stays **Exhausted** until the last of their 
 
 A successful new reading clears this by itself. To recover without waiting:
 
-1. On the computer running the server, open **Settings → AI tools**. If the AI still says **Exhausted**, click **Refresh**. Otherwise the automatic status check, which runs every five minutes, updates it.
+1. On the computer running the server, open **Settings → Connect an AI**. If the AI still says **Exhausted**, click **Refresh**. Otherwise the automatic status check, which runs every five minutes, updates it.
 2. Click **Test connection** for the AI marked **Check required**. It sends one short request, which may use quota. Codex does not support the connection test and it fails even if the button is shown, so click **Refresh** to read its usage again. Neither button is available while a task is running.
 3. If the test passes, the AI is available again. If it fails, the AI stays at **Check required**. Check the CLI sign-in and your plan, then test again.
 
@@ -51,7 +59,7 @@ The connection test only confirms that the AI responds. It does not read the rem
 
 ## Quota reserves
 
-**Quota reserve** is the percentage automatic routing keeps back for an AI. Quota left at a reset is lost, so the reserve actually applied shrinks as the reset approaches.
+Under **Settings → How AI works**, **Keep quota in reserve** turns reserves on or off, and per-AI percentages can be adjusted under **Settings → Advanced → Routing & review details**. **Quota reserve** is the percentage automatic routing keeps back for an AI. Quota left at a reset is lost, so the reserve actually applied shrinks as the reset approaches.
 
 `reserve now = quota reserve × clamp(time until reset / window length, 0, 1)`
 
@@ -111,12 +119,12 @@ When an installed AI is left out of automatic routing, Multi-LLM Discuss, a Talk
 | Reason | Example | Meaning and what to do |
 |---|---|---|
 | **Quota reserve** | `Codex was skipped for this task due to its quota reserve (30%, now 26%, 24% left).` (or `Codex · Quota reserve active (quota unknown)` when the balance is unknown) | The current or projected balance is at or below the current reserve, or the balance is unknown. Use **Rerun ignoring reserve** or `ask --ignore-reserve` to ignore it for that task only. |
-| **Sign-in expired** | `Claude · Sign-in expired · Test connection in Settings → AI tools` (on the web, includes `Resumes HH:MM` when paused after a sign-in failure) | Sign-in expired, connection needs verification or the AI is paused after a sign-in failure. Sign in to that CLI again on the host computer, then run **Test connection** in **Settings → AI tools**. Codex has no connection test, so click **Refresh**. [Details](#use-an-ai-again-after-signing-in) |
+| **Sign-in expired** | `Claude · Sign-in expired · Test connection in Settings → AI tools` (on the web, includes `Resumes HH:MM` when paused after a sign-in failure) | Sign-in expired, connection needs verification or the AI is paused after a sign-in failure. Sign in to that CLI again on the host computer, then run **Test connection** in **Settings → Connect an AI**. Codex has no connection test, so click **Refresh**. [Details](#use-an-ai-again-after-signing-in) |
 | **Exhausted** | `Codex · Exhausted · Weekly limit · until Dec 27, 07:01` or `Codex · Exhausted · Resets 09:05` (reset time omitted when unknown) | Five-hour, weekly or plan quota is 0%, or reaches 0% after subtracting estimated use of running tasks. It becomes eligible again once every exhausted window resets and a fresh reading confirms recovery. If usage could not be read after the reset, you may first need to [recover it with a connection test](#when-a-reset-has-passed-but-usage-was-not-read); until then this notice shows **Sign-in expired**. |
 | **Paused** | `Codex · Paused · Weekly limit · until Dec 27, 07:01`, `Gemini · Paused · 5-hour limit · recheck needed` (or `Grok · Paused · Resumes 14:30` when the cause window is unknown) | Paused after a rate-limit response during a run. When an immediate recheck finds a window at 0%, the pause lasts until that window resets and lifts only when a fresh reading confirms recovery. Otherwise (check failed, unsupported, no reset time, or remaining quota above 0%), it stays at 15 minutes and ends automatically. Passing a connection test does not end it early. [Details](#when-an-ai-is-paused-after-a-usage-limit) |
 | **Left out of the Talk** | `Codex · Left out of the Talk · An estimated 10 pp for this Talk would take it below its quota reserve` | The AI lacks the [quota needed](talk.md#quota-needed-to-take-part) for an open-discussion Talk. Ask again after its quota resets, or choose **Light** (`--talk-level light`) or an adversarial review. **Rerun ignoring reserve** does not appear for this reason. |
 | **Permission denial** | `Grok · Deprioritized after recent permission denial` | A tool permission was recently denied for this role in the same project, so other candidates are favored for up to 15 minutes. Clears if no other AI is available or once it succeeds in that role. |
-| **Off** | `Gemini · Off · Turn on in Settings` | The AI is turned off in **Settings → AI tools**. Turn it back on in Settings to include it again. |
+| **Off** | `Gemini · Off · Turn on in Settings` | The AI is turned off in **Settings → Connect an AI**. Turn it back on in Settings to include it again. |
 | **Routing policy** | `Claude · Excluded by routing policy · Check routing policy in Settings` | Automatic routing is off, or the AI is excluded from Auto, remote or queued/scheduled work under **Settings → Advanced → Routing & review details**. Update your routing policy there if needed. |
 
 - **One most decisive reason per AI** — When multiple reasons apply to the same AI, Anthias keeps only the most decisive one, in this order: **Off → Excluded by routing policy → Sign-in expired → Exhausted → Paused → Quota reserve → Left out of the Talk → Deprioritized after recent permission denial**. If an AI ends up running via fallback or recovery, it is removed from the list.
@@ -134,7 +142,7 @@ When an AI call fails with a usage-limit error, Anthias starts a 15-minute pause
 
 - **Per-window caps** — To prevent an invalid or overly distant reset time from pausing an AI too long, each window has a cap: **5 hours for five-hour limits**, **7 days for weekly limits**, and **7 days for plan limits** (`plan`, such as Grok's, sharing the weekly cap).
 - **Five-minute rechecks and recovery-based release** — A pause tied to exhausted windows is not assumed to be over just because its reset time passed. Anthias re-measures the AI at the reset time and every **five minutes** while it remains at 0%, lifting the pause once a fresh reading confirms every exhausted window is above 0% (or earlier if a periodic check observes recovery). If no reading arrives within 15 minutes after the reset time, the pause expires so a failing check does not keep the AI paused indefinitely.
-- **Where and how it is shown** — When the cause window is known, the dashboard quota cards, **Settings → AI tools**, chat notices, task details and `bridge.mjs status` show the window and end time, such as **Weekly limit · until Dec 27, 07:01**, **5-hour limit · until 12:05**, **Plan limit · until Dec 27, 07:01**, or **5-hour and weekly limits · until Dec 27, 07:01**. While waiting for a recovery reading at or after the reset (or when still at 0% with no future reset), they show **5-hour limit · recheck needed** (or the corresponding window). A 15-minute pause without a known cause window keeps the existing wording (**Paused after a rate-limit response until 09:15.** / **Resumes 09:15**).
+- **Where and how it is shown** — When the cause window is known, the dashboard quota cards, **Settings → Connect an AI**, chat notices, task details and `bridge.mjs status` show the window and end time, such as **Weekly limit · until Dec 27, 07:01**, **5-hour limit · until 12:05**, **Plan limit · until Dec 27, 07:01**, or **5-hour and weekly limits · until Dec 27, 07:01**. While waiting for a recovery reading at or after the reset (or when still at 0% with no future reset), they show **5-hour limit · recheck needed** (or the corresponding window). A 15-minute pause without a known cause window keeps the existing wording (**Paused after a rate-limit response until 09:15.** / **Resumes 09:15**).
 - **Sign-in pauses are unchanged** — Sign-in failure pauses (30 minutes) and their release rules stay as before.
 
 ### Use an AI again after signing in
@@ -142,7 +150,7 @@ When an AI call fails with a usage-limit error, Anthias starts a 15-minute pause
 An AI that fails to sign in during a run is left out of routing for 30 minutes. Once Anthias confirms that you have signed in again, the AI becomes a candidate right away.
 
 1. On the computer running the server, sign in to that CLI again.
-2. In **Settings → AI tools**, click **Test connection** for that AI. It sends one short request, which may use quota. Codex has no connection test, so click **Refresh** instead. Neither button is available while a task is running.
+2. In **Settings → Connect an AI**, click **Test connection** for that AI. It sends one short request, which may use quota. Codex has no connection test, so click **Refresh** instead. Neither button is available while a task is running.
 
 You can also leave it to the automatic status check, which runs every five minutes. It sends no model request, and saved credentials alone are not enough to lift the pause.
 
