@@ -4,7 +4,7 @@ import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
 import {english,label as tr,translate} from './language.js'
 import {renderReply} from './prose.js'
-import {canSubmitJobs,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,peopleLine,renderActions,renderChecks,renderFailureGuidance,renderHeld,renderTalk,renderTracker,requestedFrom,resultActions,resultView,talkRefusal,unverifiedReason} from './detail.js'
+import {canSubmitJobs,copyButton,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,peopleLine,renderActions,renderChecks,renderFailureGuidance,renderHeld,renderPeople,renderTalk,renderTracker,requestedFrom,resultActions,resultView,talkRefusal,unverifiedReason} from './detail.js'
 import {mountGraph} from './studio.js'
 import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText,isQueuedForRestart,exhaustedAgents,limitRefusal} from './conductor.js'
 const $=q=>document.querySelector(q)
@@ -120,6 +120,28 @@ function chooseTool(panel){
     b.onclick=()=>activate(i)
   })
   activate(0)
+}
+// The project picker, search and chat management stay behind one button. Closing it shows the whole list again.
+function listTools(open){
+  $('#listTools').hidden=!open
+  $('#listMore').setAttribute('aria-expanded',String(open))
+  if(open)return
+  $('#searchThread').value=''
+  attentionOnly=false
+  $('#attentionFilter').setAttribute('aria-pressed','false')
+  filterThreads()
+}
+// Installed and signed in. Remote screens only learn which AIs can take work.
+function connectedAIs(state){
+  if(Array.isArray(state.providers)&&state.providers.length)return state.providers.filter(p=>p.ready&&p.enabled!==false).length
+  return Array.isArray(state.available)?state.available.length:0
+}
+function paintHeader(){
+  const n=connectedAIs(data),link=$('#headProject')
+  $('#headAis').textContent=english()?n===0?'No AI connected':n===1?'1 AI connected':n+' AIs connected':n?`AI ${n}개 연결됨`:'연결된 AI 없음'
+  link.textContent=data.project||''
+  link.title=tr('다른 프로젝트로 바꾸기')
+  $('#headInfo').hidden=!data.project
 }
 const compact=()=>window.matchMedia?.('(max-width:760px)')?.matches
 function drawer(open){
@@ -420,6 +442,7 @@ function updateMode(){
     $('#activeModel').classList.remove('is-low')
   }
   const purpose=tr(toTalk?'메시지 옵션':'모델과 작업 옵션 · '+label)
+  for(const send of [chat,$('#startWork')])if(send)send.dataset.send=tr('보내기')
   $('#activeModel').setAttribute('aria-label',purpose)
   $('#activeModel').title=purpose
   if(talk){
@@ -822,6 +845,11 @@ function when(time){
   const date=new Date(time),locale=english()?'en':'ko'
   return date.toDateString()===new Date().toDateString()?date.toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit'}):date.toLocaleDateString(locale,{month:'short',day:'numeric'})
 }
+// One line for a chat with nothing left to do.
+function settledLine(job){
+  const text=job.applied?'반영 완료':job.undone?'되돌림':statusLabel(job)==='완료'?'답변 완료':statusLabel(job)
+  return [tr(text),when(job.date)].filter(Boolean).join(' · ')
+}
 function timeline(rows){
   const target=$('#messages')
   const canRerun=canSubmitJobs(data)
@@ -860,7 +888,18 @@ function timeline(rows){
   }
   for(const j of [...rows].reverse()){
     const pair=add(target,'div','exchange')
-    const prompt=add(pair,'div','request')
+    const view=resultView(j,Boolean(data.remote))
+    let card
+    if(view){
+      // The steps stand above the card and the AIs beside it. The card starts with the request.
+      pair.classList.add('has-result')
+      renderTracker(pair,view)
+      const row=add(pair,'div','result-row')
+      card=add(row,'div','reply result-card is-'+view.kind)
+      renderPeople(row,j)
+    }
+    const prompt=add(card??pair,'div','request')
+    if(view)add(prompt,'span','ask-label',tr('요청')+':')
     if(j.attachments?.length){
       const files=add(prompt,'ul','sent-files')
       files.setAttribute('aria-label',tr('첨부 파일'))
@@ -878,17 +917,13 @@ function timeline(rows){
       toggle.onclick=()=>{expanded.has(j.id)?expanded.delete(j.id):expanded.add(j.id);sync()}
       sync()
     }
-    const reply=add(pair,'div','reply')
+    const reply=card??add(pair,'div','reply')
     const head=add(reply,'div','author')
-    const status=statusLabel(j),people=peopleLine(j),view=resultView(j,Boolean(data.remote))
+    const status=statusLabel(j),people=view?'':peopleLine(j)
     if(status!=='완료')add(head,'span','phase',tr(status))
     if(people&&j.status!=='실행 중')add(head,'span','people',people)
     head.hidden=!head.childElementCount
-    if(view){
-      reply.classList.add('result-card','is-'+view.kind)
-      renderTracker(reply,view)
-      add(reply,'h3','result-title',tr(view.title))
-    }
+    if(view)add(reply,'h3','result-title',tr(view.title))
     const last=finalStep(j)
     const guidance=normalizeGuidance(j)
     const running=j.steps.filter(s=>s.status==='실행 중').map(s=>s.role?s.name+' · '+tr(s.role):s.name)
@@ -936,7 +971,8 @@ function timeline(rows){
     if(from)add(meta,'span','sourceBadge',from)
     if(j.mode==='Discuss')add(meta,'span','sourceBadge',tr('다중 논의'))
     if(j.mode==='Talk')add(meta,'span','sourceBadge',modeLabel(j))
-    const line=usageLine(j)
+    // A result card leaves its tokens and the copy button to the task page.
+    const line=view?'':usageLine(j)
     if(line)for(const item of line.split('  /  '))add(meta,'span','usageItem',item)
     if(j.status!=='실행 중')stopping.delete(j.id)
     else if(talk&&!data.remote)stopButton(meta,j)
@@ -955,15 +991,7 @@ function timeline(rows){
     const approve=view?.kind==='approval'&&!data.remote
     const button=add(approve?reply.insertBefore(add(reply,'div','result-actions'),meta):meta,'button',approve?'openDetails is-primary':'light openDetails',tr(j.status==='승인 대기'?(data.remote?'승인 대기':'승인 검토'):'상세'))
     button.onclick=()=>show('detail',j.id)
-    if(!running.length&&last?.text&&(!talk||j.status!=='실행 중'&&last.status==='완료')&&navigator.clipboard?.writeText){
-      const copy=add(meta,'button','light copyReply',tr('복사'))
-      copy.setAttribute('aria-label',tr('답변 복사'))
-      copy.onclick=async()=>{
-        try{await navigator.clipboard.writeText(talk?last.text:body.innerText);copy.textContent=tr('복사됨');copy.classList.add('copied')}
-        catch{copy.textContent=tr('복사 실패');copy.classList.add('copied')}
-        setTimeout(()=>{copy.classList.remove('copied');copy.textContent=tr('복사')},1600)
-      }
-    }
+    if(!view&&!running.length&&last?.text&&(!talk||j.status!=='실행 중'&&last.status==='완료'))copyButton(meta,()=>talk?last.text:body.innerText)
   }
   target.scrollTop=pin?target.scrollHeight:pos
   scroll=target.scrollTop
@@ -971,6 +999,11 @@ function timeline(rows){
 function paint(){
   const selected=data.jobs.find(j=>j.id===detail)
   if(screen==='detail'&&!selected)screen='chat'
+  // Only the chat has the list beside it. The other screens use the full width.
+  $('#room').dataset.page=document.body.dataset.page=screen
+  $('#rail').hidden=$('#menuToggle').hidden=screen!=='chat'
+  $('#newThread').hidden=screen!=='chat'||$('#fresh').hidden
+  paintHeader()
   for(const page of Object.keys(labels))$('#'+page+'Page').hidden=screen!==page
   for(const b of document.querySelectorAll('[data-screen]')){
     b.setAttribute('aria-current',String(b.dataset.screen===(screen==='detail'?'chat':screen)))
@@ -996,7 +1029,6 @@ function paint(){
   for(const [name,recent] of ordered){
     const b=add(list,'button','light thread')
     add(b,'strong','threadName',(recent?.pinned?'★ ':'')+titleFor(name))
-    if(recent)add(b,'time','threadTime',when(recent.date))
     b.dataset.name=name
     b.setAttribute('aria-current',String(thread===name&&screen==='chat'))
     const st=threadState(byThread.get(name)||[],data.limits,data.restart,data.remote)
@@ -1004,12 +1036,11 @@ function paint(){
     b.dataset.attention=st.attention?'yes':'no'
     if(st.label){
       const line=add(b,'span','thread-line')
-      if(st.plain)add(line,'span','thread-plain',st.plain)
-      add(line,'small','thread-status is-'+st.kind,st.label)
-    }else if(recent){
-      const excerpt=recent.steps.findLast(s=>s.text&&s.role!=='계획')?.text||recent.prompt
-      add(b,'span','thread-excerpt',excerpt.replace(/[*#`>]/g,'').trim())
-    }
+      if(st.plain)add(line,'span','thread-plain is-'+st.kind,st.plain)
+      // Needs fixes and Unverified keep their name in sight. The plain words replace the other names on screen.
+      add(line,'small','thread-status is-'+st.kind+(st.plain&&st.kind!=='warn'?' x-sr-only':''),st.label)
+      if(recent)b.title=st.label+' · '+when(recent.date)
+    }else if(recent)add(add(b,'span','thread-line'),'span','thread-plain',settledLine(recent))
     b.onclick=()=>changeThread(name)
   }
   const en=english()
@@ -1502,7 +1533,9 @@ function setup(){
   document.addEventListener('keydown',e=>{
     if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!$('dialog[open]')&&!$('#room').hidden){
       e.preventDefault()
-      if(window.matchMedia?.('(max-width:760px)').matches)drawer(true)
+      if(screen!=='chat')show('chat')
+      if(compact())drawer(true)
+      listTools(true)
       $('#searchThread').focus()
     }
     if(e.key==='Tab'&&!$('#quickOptions').hidden){
@@ -1703,7 +1736,21 @@ function setup(){
     if($('#sessionMemStatus'))$('#sessionMemStatus').textContent=''
     if(memDialog.showModal)memDialog.showModal()
   }
-  panel.prepend(heading,info,defaultBox,memBox,$('#intentSwitch'))
+  // The message box keeps only attach, options and send. Talk and the choice to start over wait in the options.
+  panel.prepend(heading,info,$('#continueChoice'),$('#intentSwitch'),$('#talkTools'),defaultBox,memBox)
+  $('#listMore').onclick=()=>{
+    const open=$('#listTools').hidden
+    listTools(open)
+    if(open)$('#searchThread').focus()
+  }
+  $('#headProject').onclick=()=>show('tools')
+  // The heading of the closed log leaves the page when the timeline links to it.
+  let closing=false
+  $('#jobTrace>summary').addEventListener('click',()=>{closing=$('#jobTrace').open})
+  $('#jobTrace').addEventListener('toggle',()=>{
+    if(closing&&!$('#jobTrace').open)$('#jobs article:not([hidden]) .detail-trace')?.focus()
+    closing=false
+  })
   $('#newThread').onclick=()=>$('#fresh').click()
   mountGraph(data)
 }
@@ -1850,6 +1897,11 @@ export function renderFirstRunGuide(root,state){
     if(line.textContent!==now[i])line.textContent=now[i]
     line.hidden=!now[i]
   })
+  const current=ready?.length?1:0
+  root.querySelectorAll('.first-run-steps li').forEach((card,i)=>{
+    card.classList.toggle('is-done',i<current)
+    card.classList.toggle('is-current',i===current)
+  })
   root.hidden=false
   return true
 }
@@ -1878,9 +1930,8 @@ export function mountConversation(state,changeView,rerun,guidanceAction,startTal
     if(thread!=='기본')$('#session').dispatchEvent(new window.Event('change'))
     else openNotice()
   }
-  $('#menuToggle').hidden=false
   $('#quickOptions').querySelector('.session').hidden=true
-  $('#newThread').hidden=$('#fresh').hidden=state.remote&&!state.grant
+  $('#fresh').hidden=state.remote&&!state.grant
   $('[data-screen=tools]').hidden=false
   if($('#devTools'))chooseTool($('#devTools'))
   if($('#devTools')&&$('#devTools').parentNode!==$('#toolsPage'))$('#toolsPage').append($('#devTools'))

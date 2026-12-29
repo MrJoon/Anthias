@@ -42,7 +42,7 @@ Allowed connections, preferences and the five-hour and weekly reserves of each a
 
 ## Commute preset and routing strategies
 
-In development mode open the model label **→ Autonomy, overnight work and routing → Commute · 1 hour**. This selects Auto and queues the job with a deadline one hour from now, including queue time. If both budgets are empty, it sets 50,000 tokens. In-flight calls can exceed the budget. Eligible single development jobs without attachments can resume once after server restart. The preset never applies, pushes or deploys anything.
+In development mode open **⋯** in the message box **→ Autonomy, overnight work and routing → Commute · 1 hour**. This selects Auto and queues the job with a deadline one hour from now, including queue time. If both budgets are empty, it sets 50,000 tokens. In-flight calls can exceed the budget. Eligible single development jobs without attachments can resume once after server restart. The preset never applies, pushes or deploys anything.
 
 | Routing strategy | Behavior |
 |---|---|

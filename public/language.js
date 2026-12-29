@@ -102,6 +102,12 @@ Object.assign(en,{
   '작업한 AI':'Worked on by',
   '검토한 AI':'Reviewed by',
   '진행 단계':'Progress',
+  '대화 찾기·관리':'Find and manage chats','다른 프로젝트로 바꾸기':'Switch project',
+  '반영 완료':'Applied','답변 완료':'Answered','함께한 AI':'AIs that took part',
+  '코드를 고쳤어요':'Changed the code','코드를 고치는 중이에요':'Changing the code','검토했어요':'Reviewed it','검토하는 중이에요':'Reviewing it',
+  '계획을 세웠어요':'Made the plan','문제 없음':'No problem','확인했어요':'Checked it',
+  '바뀐 코드 보기':'See the changed code','요청과 답변':'Request and answer','지금':'Now',
+  '반영할지 골라 주세요':'Choose whether to apply it','고칠 곳을 확인해 주세요':'Check what is left to fix',
   'AI 작업·검토':'AI work and review',
   '내가 확인':'Your check',
   '내 확인':'Your check',
@@ -1245,6 +1251,8 @@ export function translate(value){
   if((m=/^고칠 곳이 (\d+)개 남았어요$/.exec(value)))return m[1]==='1'?'1 thing left to fix':m[1]+' things left to fix'
   if((m=/^테스트 (\d+)개 모두 통과$/.exec(value)))return m[1]==='1'?'The 1 test passed':'All '+m[1]+' tests passed'
   if((m=/^다른 AI (\d+)개가 검토해서 문제없음$/.exec(value)))return m[1]==='1'?'Another AI reviewed it and found no problem':m[1]+' other AIs reviewed it and found no problem'
+  if((m=/^고칠 곳 (\d+)개$/.exec(value)))return m[1]==='1'?'1 thing to fix':m[1]+' things to fix'
+  if((m=/^직접 확인할 점 (\d+)개$/.exec(value)))return m[1]==='1'?'1 thing to check yourself':m[1]+' things to check yourself'
   if((m=/^바뀐 파일 (\d+)개$/.exec(value)))return m[1]==='1'?'1 changed file':m[1]+' changed files'
   if((m=/^승인 대기 (\d+)건$/.exec(value)))return m[1]+' awaiting approval'
   if((m=/^(\d+)분 (\d+)초 경과$/.exec(value)))return m[1]+'m '+m[2]+'s elapsed'

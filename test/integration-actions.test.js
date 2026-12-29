@@ -260,7 +260,7 @@ test('변경 비교에서 충돌을 안내하고 옮긴 변경의 미충족 항�
   await import('../public/app.js?integration-actions')
   await new Promise(resolve=>setImmediate(resolve))
   const el=selector=>document.querySelector(selector)
-  const compare=[...document.querySelectorAll('#jobs button')].find(button=>button.textContent==='변경 비교')
+  const compare=[...document.querySelectorAll('#jobs button')].find(button=>button.textContent==='바뀐 코드 보기')
   await compare.onclick()
   assert.match(el('#reviewStatus').textContent,/원본의 커밋이 바뀌었습니다/)
   assert.equal(el('#commitMessage').value,'요청'.repeat(36))

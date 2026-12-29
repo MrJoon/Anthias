@@ -79,6 +79,8 @@ test('탭 4개는 대화 목록 밖에 있어 휴대폰에서 목록이 닫혀 �
     await delay(0)
     assert.equal(el('#pageName').textContent,names[1])
 
+    assert.equal(el('#menuToggle').hidden,true)
+    tabs[0].click()
     el('#menuToggle').click()
     assert.deepEqual([el('#rail').inert,el('#surface').inert,el('#topline').inert,usable()],[false,true,true,true])
     tabs[3].click()
@@ -87,14 +89,17 @@ test('탭 4개는 대화 목록 밖에 있어 휴대폰에서 목록이 닫혀 �
   })
 })
 
-test('탭은 PC에서 44px 알약이고 휴대폰에서 안전 영역을 비운 56px 고정 막대다',()=>{
+test('탭은 PC에서 로고 옆 아이콘 없는 44px 알약이고 휴대폰에서 안전 영역을 비운 56px 고정 막대다',()=>{
   const css=postcss.parse(readFileSync('public/conversation.css','utf8'))
   const phone=css.nodes.filter(node=>node.type==='atrule'&&node.params==='(max-width:760px)').flatMap(node=>node.nodes)
   const style=(selector,scope=css.nodes)=>Object.fromEntries(scope.filter(node=>node.type==='rule'&&node.selectors.includes(selector))
     .flatMap(node=>node.nodes.filter(d=>d.type==='decl').map(d=>[d.prop,d.value])))
-  const pill=style('#destinations button')
-  assert.deepEqual([pill['min-height'],pill['border-radius']],['44px','999px'])
-  assert.equal(style('#destinations button[aria-current=true]').background,'var(--pill)')
+  const link=style('#destinations button'),current=style('#destinations button[aria-current=true]')
+  assert.deepEqual([link['min-height'],link.background,link['border-radius']],['44px','transparent','999px'])
+  // The C mockup marks the open tab with the light accent background, not an underline.
+  assert.deepEqual([current.color,current.background,current['box-shadow']],['var(--brand)','var(--pill)',undefined])
+  assert.equal(style('header b img').display,undefined)
+  assert.deepEqual([style('#destinations svg').display,style('#destinations svg',phone).display],['none','block'])
   const bar=style('#destinations',phone)
   assert.deepEqual([bar.position,bar.inset,bar.height],['fixed','auto 0 0','var(--tabs)'])
   assert.equal(style(':root',phone)['--tabs'],'calc(56px + env(safe-area-inset-bottom,0px))')
@@ -105,7 +110,7 @@ test('탭은 PC에서 44px 알약이고 휴대폰에서 안전 영역을 비운 
   assert.ok(Number(bar['z-index'])<Number(style('#sheetShade')['z-index']))
   assert.equal(style(':root[data-keyboard]')['--tabs'],'0px')
   assert.equal(style(':root[data-keyboard] #destinations',phone).display,'none')
-  for(const [selector,scope] of [['#modeChips button',css.nodes],['#modeChips button',phone],['#room #rail #fresh',css.nodes],['#firstRunGuide .first-run-go',css.nodes]])
+  for(const [selector,scope] of [['#modeChips button',css.nodes],['#room #rail #fresh',css.nodes],['#firstRunGuide .first-run-go',css.nodes]])
     assert.ok(parseInt(style(selector,scope)['min-height'])>=44,selector)
 })
 
@@ -125,23 +130,23 @@ const STATES=[
   ['미검증',{validation:{ok:true,unverified:true,checked:0,tests:{ran:false,reason:'no_test_script'},summary:'미검증: 긴 설명'}},'테스트 스크립트 없음','No test script','미검증'],
 ]
 
-test('대화 목록은 상태 이름 옆에 쉬운 말 한 줄을 한·영으로 적고 상태가 없으면 최근 답변을 보인다',async t=>{
+test('대화 목록은 제목과 쉬운 말 한 줄이고 보완 필요·미검증만 상태 이름을 함께 보인다',async t=>{
   const jobs=STATES.map(([name,job],i)=>({...base,...job,id:'j'+i,session:name,prompt:'요청 '+i,date:500-i}))
   jobs.push({...base,id:'idle',session:'끝남',prompt:'끝난 요청',changed:false,date:1})
   for(const lang of ['ko','en'])await t.test(lang,async t=>{
     const {all}=await page(t,{lang,jobs})
     const row=name=>all('#threadList .thread').find(button=>button.dataset.name===name)
     for(const [name,,ko,en,label] of STATES){
-      const lines=[...row(name).children].slice(2)
+      const lines=[...row(name).children].slice(1)
       assert.equal(lines.length,1,name+' 한 줄')
       assert.equal(row(name).querySelector('.thread-plain').textContent,lang==='ko'?ko:en,name)
       const word=row(name).querySelector('.thread-status').textContent
+      assert.equal(row(name).querySelector('.thread-status').classList.contains('x-sr-only'),!/^(보완|미검증)/.test(name),name)
       if(lang==='en')assert.doesNotMatch(word,HANGUL,name)
       else if(label instanceof RegExp)assert.match(word,label)
       else assert.equal(word,label)
     }
-    assert.equal(row('끝남').querySelector('.thread-line'),null)
-    assert.equal(row('끝남').querySelector('.thread-excerpt').textContent,'고쳤습니다')
+    assert.match(row('끝남').querySelector('.thread-line').textContent,lang==='ko'?/^답변 완료 · /:/^Answered · /)
   })
 })
 
@@ -246,5 +251,68 @@ test('원격 기기에는 보낼 수 있는 칩만 보이고 조회 전용이면
     assert.equal(ui.el('#startWork').getAttribute('aria-label'),'승인 요청 보내기')
     ui.chip('talk').click()
     assert.equal(ui.el('#startWork').getAttribute('aria-label'),'승인 요청 보내기')
+  })
+})
+
+test('대화 목록은 대화 화면에만 있고 현황·프로젝트·설정·상세는 전체 폭을 쓴다',async t=>{
+  const {window,el,all}=await page(t,{jobs:[{...base,id:'a',session:'기본',prompt:'요청',date:1}]})
+  const shown=()=>[window.document.body.dataset.page,el('#room').dataset.page,el('#rail').hidden,el('#menuToggle').hidden]
+  assert.deepEqual(shown(),['chat','chat',false,false])
+  for(const screen of ['dash','tools','prefs']){
+    el(`#destinations [data-screen=${screen}]`).click()
+    assert.deepEqual(shown(),[screen,screen,true,true])
+  }
+  window.dispatchEvent(new window.CustomEvent('anthias:detail',{detail:'a'}))
+  assert.deepEqual(shown(),['detail','detail',true,true])
+  el('#goBack').click()
+  assert.deepEqual(shown(),['chat','chat',false,false])
+  const css=postcss.parse(readFileSync('public/conversation.css','utf8'))
+  const value=(selector,prop)=>css.nodes.filter(n=>n.type==='rule'&&n.selector===selector).flatMap(n=>n.nodes).findLast(d=>d.prop===prop)?.value
+  assert.equal(value('#room:not([hidden],[data-page=chat])','grid-template-columns'),'minmax(0,1fr)')
+  assert.match(value('#surface>section:not(#chatPage)','width'),/1120px/)
+  assert.equal(all('#rail').length,1)
+})
+
+test('프로젝트 선택·검색·관리는 버튼 하나 뒤에 있고 닫으면 검색을 지운다',async t=>{
+  const {window,el,all}=await page(t,{jobs:[{...base,id:'a',session:'하나',prompt:'하나',date:2},{...base,id:'b',session:'둘',prompt:'둘',date:1}]})
+  const tools=el('#listTools'),more=el('#listMore')
+  for(const id of ['quickRepo','findThread','searchThread','threadManage','attentionFilter'])assert.ok(tools.contains(el('#'+id)),id)
+  assert.deepEqual([tools.hidden,more.getAttribute('aria-expanded'),more.getAttribute('aria-controls')],[true,'false','listTools'])
+  more.click()
+  assert.deepEqual([tools.hidden,more.getAttribute('aria-expanded')],[false,'true'])
+  assert.equal(window.document.activeElement,el('#searchThread'))
+  const visible=()=>all('#threadList .thread').filter(b=>!b.hidden).map(b=>b.dataset.name)
+  const before=visible()
+  el('#searchThread').value='하나'
+  el('#searchThread').dispatchEvent(new window.Event('input',{bubbles:true}))
+  assert.deepEqual(visible(),['하나'])
+  more.click()
+  assert.deepEqual([tools.hidden,el('#searchThread').value,visible()],[true,'',before])
+  // The shortcut works from every screen.
+  el('#destinations [data-screen=dash]').click()
+  window.document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))
+  assert.deepEqual([el('#chatPage').hidden,tools.hidden,window.document.activeElement===el('#searchThread')],[false,false,true])
+})
+
+test('머리글 오른쪽은 연결된 AI 수와 프로젝트를 한 줄로 적고 프로젝트를 누르면 프로젝트 화면이 열린다',async t=>{
+  const provider=(name,ready=true,enabled=true)=>({name,ready,enabled})
+  for(const [lang,ais] of [['ko','AI 2개 연결됨'],['en','2 AIs connected']])await t.test(lang,async t=>{
+    const {el}=await page(t,{lang,providers:[provider('Codex'),provider('Claude'),provider('Gemini',false),provider('Grok',true,false)]})
+    assert.equal(el('#headAis').textContent,ais)
+    assert.equal(el('#headInfo').textContent,ais+' · '+el('#project').textContent)
+    assert.equal(el('#connection').classList.contains('is-ok'),true)
+    el('#headProject').click()
+    assert.equal(el('#toolsPage').hidden,false)
+  })
+})
+
+test('입력창에는 첨부·옵션·보내기만 있고 이어서 작업과 토의는 옵션 안에 있다',async t=>{
+  for(const [lang,send] of [['ko','보내기'],['en','Send']])await t.test(lang,async t=>{
+    const {el,all}=await page(t,{lang,mainChat:CHAT})
+    for(const id of ['continueChoice','talkTools','intentSwitch'])assert.ok(el('#quickOptions').contains(el('#'+id)),id)
+    assert.deepEqual(all('#compose>footer>*').map(n=>n.id).sort(),['activeModel','attachFile','cd-chat-submit','startWork'].sort())
+    assert.deepEqual([el('#startWork').dataset.send,el('#cd-chat-submit').dataset.send],[send,send])
+    el('#activeModel').click()
+    assert.equal(el('#quickOptions').hidden,false)
   })
 })

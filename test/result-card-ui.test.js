@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
-import {passedTests,resultActions,resultChecks,resultView,timelineRows} from '../public/detail.js'
+import {passedTests,peopleRows,resultActions,resultChecks,resultView,timelineRows} from '../public/detail.js'
 
 // The result card and the task page, on a simulated DOM with a mocked server.
 const HTML=readFileSync('public/index.html','utf8')
@@ -110,13 +110,19 @@ async function page(t,jobs,{lang='ko',diff={hash:'h',diff:'diff',files:FILES,sou
   return {window,state,sent,diffs,asked,el,all,until,refresh}
 }
 
-test('결과 카드는 단계·제목·답변·확인 목록·버튼 순서이고 작업한 AI와 검토한 AI를 계속 보인다',async t=>{
+test('단계는 카드 위에, 카드는 요청·제목·답변·확인 목록·버튼 순서로, 함께한 AI는 카드 옆에 있다',async t=>{
   for(const lang of ['ko','en'])await t.test(lang,async t=>{
     const {el,all}=await page(t,met,{lang}),ko=lang==='ko'
-    const order=['.author','.result-steps','.result-title','.prose','.result-checks','.result-actions','.footnote'].map(s=>el('#messages .reply>'+s))
+    const order=['.result-steps','.reply>.request','.reply>.result-title','.reply>.prose','.reply>.result-checks','.reply>.result-actions','.reply>.footnote','.result-people'].map(s=>el('#messages '+s))
     order.forEach((node,i)=>assert.ok(node&&(!i||order[i-1].compareDocumentPosition(node)&4),String(i)))
-    assert.equal(el('#messages .author').hidden,false)
-    assert.equal(el('#messages .people').textContent,ko?'작업한 AI Codex · 검토한 AI Claude':'Worked on by Codex · Reviewed by Claude')
+    assert.equal(el('#messages .reply .result-steps'),null)
+    assert.equal(el('#messages .reply .result-people'),null)
+    assert.equal(el('#messages .reply .ask-label').textContent,ko?'요청:':'Request:')
+    assert.deepEqual(all('#messages .result-people li').map(li=>[...li.children].map(n=>n.textContent)),ko
+      ?[['Codex','코드를 고쳤어요 · 1분'],['Claude','검토했어요 · 문제 없음']]:[['Codex','Changed the code · 1m'],['Claude','Reviewed it · No problem']])
+    // Tokens and the copy button wait on the task page.
+    assert.equal(el('#messages .usageItem'),null)
+    assert.equal(el('#messages .copyReply'),null)
     assert.equal(all('#messages [aria-current=step]').length,1)
     assert.match(el('#messages [aria-current=step]').textContent,ko?/내가 확인/:/Your check/)
     assert.equal(el('#messages .result-title').textContent,ko?'다 고쳤어요. 확인하고 반영해 주세요':'All done. Check it and apply')
@@ -191,20 +197,30 @@ test('상세는 요약과 주요 버튼, 검토, 바뀐 파일, 진행 기록을
 
     assert.equal(el('#jobs .detail-verdicts').open,true)
     assert.match(el('#jobs .detail-verdicts summary').textContent,ko?/^다른 AI의 검토/:/^Review by another AI/)
-    assert.deepEqual(all('#jobs .detail-verdicts li').map(li=>[...li.querySelectorAll('.check-icon,b,.verdict,.verdict-by')].map(n=>n.textContent)),ko
-      ?[['!','고칠 곳','미충족','검토한 AI Claude'],['✓','문제없음','충족','검토한 AI Claude'],['?','직접 확인 필요','미확인','검토한 AI Claude']]
-      :[['!','To fix','Unmet','Reviewed by Claude'],['✓','No problem','Met','Reviewed by Claude'],['?','Check it yourself','Unconfirmed','Reviewed by Claude']])
+    assert.deepEqual(all('#jobs .detail-verdicts li').map(li=>[...li.querySelectorAll('.check-icon,b,.verdict-name,.verdict-by')].map(n=>n.textContent)),ko
+      ?[['!','고칠 곳','미충족','Claude'],['✓','문제없음','충족','Claude'],['?','직접 확인 필요','미확인','Claude']]
+      :[['!','To fix','Unmet','Claude'],['✓','No problem','Met','Claude'],['?','Check it yourself','Unconfirmed','Claude']])
 
     await ui.until(()=>el('#jobs .detail-files li'),'files')
     assert.equal(el('#jobs .detail-files h2').textContent,ko?'바뀐 파일 2개':'2 changed files')
     assert.deepEqual(all('#jobs .detail-files li').map(li=>[...li.querySelectorAll('span')].map(n=>n.textContent)),[['src/로그인.js','+3','−1'],['logo.png']])
-    assert.equal(all('#jobs .detail-timeline li').length,4)
+    assert.equal(el('#jobs .detail-files button').textContent,ko?'바뀐 코드 보기':'See the changed code')
+    assert.deepEqual([...el('#jobs .detail-columns').children].map(n=>n.className),['detail-main','detail-timeline'])
+    assert.deepEqual([...el('#jobs .detail-main').children].map(n=>n.classList[0]).slice(-3),['detail-verdicts','detail-files','detail-record'])
+    assert.equal(el('#jobs .detail-record').open,false)
+    assert.deepEqual(all('#jobs .detail-timeline li').map(li=>[...li.children].map(n=>n.textContent)),ko
+      ?[['개발','1분 0초','Codex · 코드를 고쳤어요'],['자동 테스트','1분 5초','테스트 12개 모두 통과'],['검토','30초','Claude · 확인했어요'],['내 확인','지금','고칠 곳을 확인해 주세요']]
+      :all('#jobs .detail-timeline li').map(li=>[...li.children].map(n=>n.textContent)))
 
     assert.equal(el('#jobTrace').open,false)
     assert.equal(all('#jobTrace .detail-step').length,2)
     assert.match(el('#jobLog').textContent,/1,200/)
     assert.doesNotMatch(el('#jobs').textContent,/1,200/)
     assert.ok(el('#jobTrace #jobGraph'))
+    assert.equal(el('#jobs .detail-trace').textContent,ko?'자세한 실행 기록과 로그':'Detailed run record and logs')
+    el('#jobs .detail-trace').click()
+    assert.equal(el('#jobTrace').open,true)
+    assert.equal(ui.window.document.activeElement,el('#jobTrace>summary'))
     if(!ko)assert.doesNotMatch(el('#jobs article').textContent.replace('로그인',''),HANGUL)
   })
 })
@@ -264,4 +280,25 @@ test('상세의 승인 버튼과 실패 작업의 할 수 있는 일은 설명�
     assert.equal(el('#jobs .detail-side'),null)
     assert.ok(el('#jobs .failure-guidance .guidance-text'))
   })
+})
+
+test('함께한 AI는 기록에 있는 일만 적고 판정이 없으면 문제 없음이라고 하지 않는다',()=>{
+  const rows=job=>peopleRows({...base,...job}).map(p=>[p.name,...p.lines])
+  assert.deepEqual(rows({}),[['Codex','코드를 고쳤어요 · 1분'],['Claude','검토했어요']])
+  assert.deepEqual(rows(unmet)[1],['Claude','검토했어요 · 고칠 곳 1개'])
+  assert.deepEqual(rows(judged(verdict('충족'),verdict('미확인')))[1],['Claude','검토했어요 · 직접 확인할 점 1개'])
+  assert.deepEqual(rows({steps:[{...steps[0],finished:undefined}]}),[['Codex','코드를 고쳤어요']])
+  assert.deepEqual(rows({steps:[{...steps[0],finished:21000}]}),[['Codex','코드를 고쳤어요 · 20초']])
+  assert.deepEqual(rows({steps:[{...steps[0],status:'실패'}]}),[['Codex','끝내지 못했어요']])
+  // The verdicts belong to the last review of the whole result, not to an earlier one.
+  assert.deepEqual(rows({...met,steps:[steps[0],{...steps[1],name:'Gemini'},steps[1]]}).slice(1),[['Gemini','검토했어요'],['Claude','검토했어요 · 문제 없음']])
+  assert.deepEqual(peopleRows({...base,mode:'Talk'}),[])
+})
+
+test('검토와 바뀐 파일이 없는 작업은 요청과 답변이 펼쳐져 있다',async t=>{
+  const {el}=await page(t,{chat:true,changed:false,baseCommit:undefined,validation:undefined,steps:[{name:'Codex',status:'완료',text:'Answer'}]})
+  el('#messages .openDetails').click()
+  assert.equal(el('#jobs .detail-record').open,true)
+  assert.equal(el('#jobs .detail-timeline'),null)
+  assert.equal(el('#jobs .detail-trace'),null)
 })

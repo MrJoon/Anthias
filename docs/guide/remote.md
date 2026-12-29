@@ -36,7 +36,7 @@ cloudflared tunnel --url http://127.0.0.1:4318
 2. For your own phone, choose **Owner**, a period (1, 7 or 30 days) and a confirmation password of at least eight characters. The key cannot be shown again once you close the window.
 3. Open the [HTTPS address](#turn-on-remote-access) and paste the key into the access key field. Existing temporary keys keep their rights.
 4. Create or switch projects under **Projects**. The project you pick on the phone applies only to the phone and does not change the screen on the PC. Conversations and memory are shared with the PC.
-5. Under the model label in the message box **→ Autonomy, overnight work and routing**, set an end time, a budget and the number of rounds. Instructions you add during a run apply from the next round. A call in progress can exceed the budget.
+5. Under **⋯** in the message box **→ Autonomy, overnight work and routing**, set an end time, a budget and the number of rounds. Instructions you add during a run apply from the next round. A call in progress can exceed the budget.
 6. Open **Check workspace screen** in task details and start the preview only if you trust the code. The PC needs Chrome, the project's dependencies and an npm dev script. Press the screen to mark what to fix, and stop the preview when you are done. Before a commit, a change can be undone only while the applied files are unchanged.
 7. To use another PC, prepare access to it in the same way and register its HTTPS address in Settings. Check the connection and the task request in the tab opened by **Connect for work**. Keep both tabs open. Only the request text is passed on, so sync files yourself.
 

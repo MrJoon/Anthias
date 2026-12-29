@@ -809,32 +809,23 @@ test('검토를 거절하면 창과 입력을 남겨 이유를 보여주고 확�
   assert.equal(ui.sent.length,1)
 })
 
-test('좁은 폭에서 토의 토글은 입력창과 같은 줄에, 수준 선택은 참여 AI 줄에 있어 별도 행이 없다',()=>{
+test('좁은 폭에서 토의 토글은 옵션 안에, 수준 선택은 참여 AI 줄에 있어 별도 행이 없다',()=>{
   const css=postcss.parse(readFileSync('public/conversation.css','utf8'))
   const mobile=css.nodes.filter(n=>n.type==='atrule'&&n.params==='(max-width:760px)').flatMap(n=>n.nodes)
   const own=(selector,scope)=>Object.fromEntries(scope.filter(n=>n.type==='rule'&&n.selectors.includes(selector))
     .flatMap(n=>n.nodes.filter(d=>d.type==='decl').map(d=>[d.prop,d.value])))
   const style=selector=>({...own(selector,css.nodes),...own(selector,mobile)})
-  // Everything in the form shares its first row.
-  for(const [selector,area] of [['#dock textarea','1/1/2/3'],['#dock footer #activeModel','1/1'],['#dock footer :is(#startWork,#cd-chat-submit)','1/2']])
+  // Everything in the form shares one row.
+  for(const [selector,area] of [['#dock footer #attachFile','2/1'],['#dock textarea','2/2'],['#dock footer #activeModel','2/3'],['#dock footer :is(#startWork,#cd-chat-submit)','2/4']])
     assert.equal(style(selector)['grid-area'],area,selector)
   assert.equal(own('#dock footer :is(#cd-chat-submit,#startWork)',mobile)['grid-area'],undefined)
-  assert.equal(style('#talkTools').display,'contents')
-  const attach=style('#dock footer #attachFile'),toggle=style('#dock footer #talkStart')
-  assert.deepEqual([toggle.position,toggle.width,toggle.height,toggle.bottom],['absolute','44px','44px',attach.bottom])
-  assert.ok(parseInt(toggle.left)>=parseInt(attach.width))
-  assert.ok(parseInt(style('#dock #compose:has(#talkStart:not([hidden]))')['padding-left'])>=parseInt(toggle.left)+44)
-  // The text never runs under the buttons inside the box.
-  const inside=parseInt(style('#dock footer #activeModel').margin.split(' ')[1])
-  assert.ok(parseInt(style('#dock textarea:placeholder-shown')['padding-right'])>=inside+parseInt(style('#dock footer #activeModel')['max-width']))
-  assert.ok(parseInt(style('#dock textarea').padding.split(' ')[1])>=inside+44)
   const {window}=new JSDOM(HTML),el=q=>window.document.querySelector(q)
   assert.equal(el('#talkLevelPick').parentElement,el('#talkInfo').parentElement)
   assert.equal(el('#talkLevelPick').closest('#compose'),null)
   assert.equal(el('#attachFile').nextElementSibling.firstElementChild,el('#talkStart'))
   window.close()
   const pick=style('#dock #talkLevelPick'),info=style('.talk-info')
-  assert.equal(style('#talkReady').display,'flex')
+  assert.equal(style('#talkReady:has(>:not([hidden]))').display,'flex')
   // Smaller text makes iPhones zoom in when the list opens.
   assert.deepEqual([pick.height,pick['font-size'],pick.position],['44px','16px',undefined])
   assert.deepEqual([info['overflow-wrap'],info.overflow,info['min-width'],Boolean(info['max-height'])],['anywhere','auto','0',true])
@@ -843,13 +834,14 @@ test('좁은 폭에서 토의 토글은 입력창과 같은 줄에, 수준 선�
 test('390×844 화면에서 탭과 선택 칩까지 빼도 본문이 60% 이상이고 작업 띠가 접혀 있거나 토의를 준비할 때도 절반을 넘는다',()=>{
   const css=postcss.parse(readFileSync('public/conversation.css','utf8'))
   const mobile=css.nodes.filter(n=>n.type==='atrule'&&n.params==='(max-width:760px)').flatMap(n=>n.nodes)
-  const get=(selector,prop)=>mobile.filter(n=>n.type==='rule'&&n.selectors.includes(selector))
+  const get=(selector,prop)=>[...css.nodes,...mobile].filter(n=>n.type==='rule'&&n.selectors.includes(selector))
     .flatMap(n=>n.nodes.filter(d=>d.prop===prop)).at(-1).value
   // Notch and home indicator of an iPhone app opened from the home screen.
   const top=47,bottom=34
   const banner=parseInt(get('#requestBanner button','min-height'))+2*parseInt(get('#requestBanner:not([hidden])','padding'))+1
   const dock=parseInt(get('#dock','padding'))+parseInt(get('#dock textarea','height'))+parseInt(get('#room','--bottom'))
-  const ready=parseInt(get('#dock #talkLevelPick','height'))+parseInt(get('#dock #talkLevelPick','margin-bottom'))
+    +2*parseInt(get('#dock #compose','padding'))+2
+  const ready=parseInt(get('#dock #talkLevelPick','height'))+parseInt(get('#talkReady:has(>:not([hidden]))','margin-bottom'))
   // The tab bar holds the home indicator's space, so the message box only adds its own margin.
   const tabs=parseInt(get(':root','--tabs').match(/calc\((\d+)px/)[1])+bottom
   const chips=parseInt(get('#modeChips button','min-height'))+parseInt(get('#modeChips:not([hidden])','margin-bottom'))

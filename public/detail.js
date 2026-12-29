@@ -66,6 +66,12 @@ export function elapsed(ms){
   return english()?(m?m+'m ':'')+s%60+'s':(m?m+'분 ':'')+s%60+'초'
 }
 
+// Whole minutes are enough where the exact time is one click away.
+const roughly=ms=>{
+  const s=Math.max(0,Math.round(ms/1000)),m=Math.round(s/60)
+  return s<60?english()?s+'s':s+'초':english()?m+'m':m+'분'
+}
+
 function fold(parent,key,body,long){
   if(!long)return
   const toggle=add(parent,'button','light detail-more')
@@ -259,7 +265,8 @@ export function validationStatusLine(validation,{prefix=false}={}){
   return [mark+tr(head),...parts].filter(Boolean).join(' · ')
 }
 
-export function renderSummary(card,job){
+// Problems go to `alerts`, so they can stay in sight while the rest is folded.
+export function renderSummary(card,job,alerts=card){
   const head=add(card,'div','detail-head')
   add(head,'em','detail-status '+tone(job),tr(statusLabel(job)))
   const facts=[modeLabel(job)]
@@ -286,7 +293,7 @@ export function renderSummary(card,job){
   const blocked=publishBlock(job,{acceptUnverified:true})
   const riskyBlocked=blocked?.code==='risky_unreviewed'
   if(open.length||note||failed||unverified||riskyBlocked){
-    const alert=add(card,'section','detail-alert'+(open.length||failed||riskyBlocked?' is-bad':''))
+    const alert=add(alerts,'section','detail-alert'+(open.length||failed||riskyBlocked?' is-bad':''))
     if(open.length){
       add(alert,'b','',english()?'Push blocked · '+open.length+' unmet':'푸시 차단 · 미충족 '+open.length+'건')
       const list=add(alert,'ul')
@@ -393,6 +400,21 @@ function renderExtend(parent,job,onExtend){
   }
 }
 
+// Copies an answer as text. Browsers without a clipboard get no button.
+export function copyButton(parent,read){
+  if(!globalThis.navigator?.clipboard?.writeText)return null
+  const copy=add(parent,'button','light copyReply',tr('복사'))
+  copy.type='button'
+  copy.setAttribute('aria-label',tr('답변 복사'))
+  copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(read());copy.textContent=tr('복사됨')}
+    catch{copy.textContent=tr('복사 실패')}
+    copy.classList.add('copied')
+    setTimeout(()=>{copy.classList.remove('copied');copy.textContent=tr('복사')},1600)
+  }
+  return copy
+}
+
 export function renderAnswer(card,job,onExtend){
   const step=finalStep(job)
   if(!step||job.status==='실행 중')return
@@ -400,6 +422,7 @@ export function renderAnswer(card,job,onExtend){
   add(box,'h2','',tr(step.role==='합의'?'합의 결과':step.role===TALK_ROLE?step.talkPart||TALK_ROLE:'최종 답변')+' · '+step.name)
   const body=add(box,'div','prose')
   renderReply(body,step.text)
+  copyButton(box,()=>body.innerText??body.textContent)
   fold(box,job.id+':a',body,step.text.length>600||step.text.split('\n').length>12)
   renderExtend(box,job,onExtend)
   return step
@@ -424,11 +447,11 @@ export function renderVerdicts(card,job){
     const [icon,word]=VERDICT_WORDS[v.status]||VERDICT_WORDS.미확인
     add(li,'span','check-icon is-'+v.status,icon).setAttribute('aria-hidden','true')
     const text=add(li,'div','')
-    const head=add(text,'p','verdict-head')
-    add(head,'b','',tr(word))
-    add(head,'span','verdict is-'+v.status,tr(v.status))
-    if(reviewer)add(head,'small','verdict-by',tr('검토한 AI')+' '+reviewer)
     add(text,'p','verdict-text',plain(v.reason||v.item))
+    const head=add(text,'p','verdict-head')
+    add(head,'b','is-'+v.status,tr(word))
+    add(head,'span','verdict-name',tr(v.status))
+    if(reviewer)add(head,'span','verdict-by',reviewer)
   }
   return box
 }
@@ -446,6 +469,49 @@ export function peopleLine(job){
   if(!isDevelopment(job))return ''
   const writers=[...authorsOf(job.steps||[])],reviewers=unique(finishedReviews(job).map(s=>s.name))
   return [writers.length&&tr('작업한 AI')+' '+writers.join(', '),reviewers.length&&tr('검토한 AI')+' '+reviewers.join(', ')].filter(Boolean).join(' · ')
+}
+
+// What each AI did in a task, one line per part it played. A result is only named when the review says so.
+export function peopleRows(job){
+  if(!isDevelopment(job))return []
+  const people=new Map(),review=(job.steps||[]).findLast(s=>REVIEWS.includes(s?.role)&&s.status==='완료'&&s.lane==null)
+  for(const step of job.steps||[]){
+    if(!step?.name||isUserTurn(step))continue
+    if(!people.has(step.name))people.set(step.name,[])
+    people.get(step.name).push(step)
+  }
+  return [...people].map(([name,steps])=>{
+    const lines=[],done=roles=>steps.filter(s=>roles.includes(s.role)&&s.status==='완료'),live=roles=>steps.some(s=>roles.includes(s.role)&&s.status==='실행 중')
+    const edits=done(EDITS),reviews=done(REVIEWS),last=reviews.at(-1)
+    if(done(['계획']).length)lines.push('계획을 세웠어요')
+    if(live(EDITS))lines.push('코드를 고치는 중이에요')
+    else if(edits.length){
+      const timed=edits.every(s=>Number.isFinite(s.started)&&Number.isFinite(s.finished))
+      lines.push(tr('코드를 고쳤어요')+(timed?' · '+roughly(edits.reduce((sum,s)=>sum+s.finished-s.started,0)):''))
+    }
+    if(live(REVIEWS))lines.push('검토하는 중이에요')
+    else if(last){
+      const verdicts=Array.isArray(last.verdicts)?last.verdicts:last===review?verdictsOf(job):[]
+      const count=status=>verdicts.filter(v=>v?.status===status).length
+      const found=count('미충족')?`고칠 곳 ${count('미충족')}개`:count('미확인')?`직접 확인할 점 ${count('미확인')}개`:count('충족')?'문제 없음':''
+      lines.push(tr('검토했어요')+(found?' · '+tr(found):''))
+    }
+    if(!lines.length)lines.push(steps.some(s=>s.status==='완료')?'확인했어요':steps.some(s=>s.status==='실행 중')?'AI가 작업 중':'끝내지 못했어요')
+    return {name,lines:lines.map(tr)}
+  })
+}
+export function renderPeople(parent,job){
+  const rows=peopleRows(job)
+  if(!rows.length)return null
+  const box=add(parent,'section','result-people')
+  add(box,'h4','',tr('함께한 AI'))
+  const list=add(box,'ul')
+  for(const {name,lines} of rows){
+    const li=add(list,'li')
+    add(li,'b','',name)
+    for(const line of lines)add(li,'span','',line)
+  }
+  return box
 }
 
 const ENDED=new Set(['실패','중단','시간 종료','예산 도달','한도 도달','검증 실패','인증 필요','통합 보류'])
@@ -579,6 +645,8 @@ export function renderTop(card,job,{remote=false,onAction}={}){
   add(words,'h1','detail-title',letters.length>72?letters.slice(0,71).join('')+'…':letters.join('')||tr('작업 상세'))
   const view=resultView(job,remote)
   add(words,'p','detail-plain',tr(view?.title||(job.status==='실행 중'?['Talk','Discuss'].includes(job.mode)?'AI들이 의논 중':'AI가 작업 중':statusLabel(job))))
+  // A state other than done keeps its name next to the plain words.
+  if(statusLabel(job)!=='완료'&&view)add(words,'em','detail-status '+tone(job),tr(statusLabel(job)))
   // The changed files have their own button below.
   renderActions(top,resultActions(job,remote).filter(a=>a.id!=='changes'),job,onAction)
   return top
@@ -610,7 +678,7 @@ export function renderFiles(card,job,files,onCompare){
   box.id='files'+job.id
   const head=add(box,'div','detail-files-head')
   add(head,'h2')
-  const button=add(head,'button','light',tr('변경 비교'))
+  const button=add(head,'button','light',tr('바뀐 코드 보기'))
   button.type='button'
   button.onclick=()=>onCompare(job)
   add(box,'div','detail-file-list')
@@ -626,7 +694,9 @@ export function timelineRows(job){
   for(const step of job.steps){
     if(!step?.role)continue
     const laned=step.lane!=null,last=groups.at(-1)
-    const group=laned?groups.find(g=>g.laned&&g.role===step.role):!last?.laned&&last?.role===step.role?last:undefined
+    // Each reviewer of the whole result has its own line.
+    const same=!last?.laned&&last?.role===step.role&&(!REVIEWS.includes(step.role)||last.steps[0].name===step.name)
+    const group=laned?groups.find(g=>g.laned&&g.role===step.role):same?last:undefined
     if(group)group.steps.push(step)
     else groups.push({role:step.role,laned,steps:[step]})
   }
@@ -649,17 +719,34 @@ export function timelineRows(job){
   }
   return rows
 }
-export function renderTimeline(card,job){
+// What happened in a stage, in plain words. Anything but a finished stage keeps its status.
+function timelineText(job,{label,names,status}){
+  if(label==='자동 테스트'){
+    const count=status==='통과'?passedTests(job.validation?.tests):null
+    return tr(count?`테스트 ${count}개 모두 통과`:status==='통과'?'테스트 모두 통과':status)
+  }
+  if(label==='내 확인')return tr(status!=='기다리는 중'?status:resultView(job)?.kind==='fix'?'고칠 곳을 확인해 주세요':'반영할지 골라 주세요')
+  const done=status!=='완료'?status:EDITS.includes(label)?'코드를 고쳤어요':REVIEWS.includes(label)?'확인했어요':status
+  return [names.join(', '),tr(done)].filter(Boolean).join(' · ')
+}
+export function renderTimeline(card,job,onLog){
   const rows=timelineRows(job)
   if(!rows.length)return null
   const box=add(card,'section','detail-timeline')
   add(box,'h2','',tr('진행 기록'))
   const list=add(box,'ol')
-  for(const {label,names,status,ms} of rows){
+  for(const row of rows){
+    const {label,status,ms}=row
     const li=add(list,'li',['완료','통과','반영함'].includes(status)?'is-done':['실행 중','기다리는 중'].includes(status)?'is-current':'')
     add(li,'b','',tr(label))
-    if(names.length)add(li,'span','',names.join(', '))
-    add(li,'span','timeline-state',[tr(status),ms>=0&&elapsed(ms)].filter(Boolean).join(' · '))
+    const time=ms>=0?elapsed(ms):status==='기다리는 중'?tr('지금'):''
+    if(time)add(li,'span','timeline-time',time)
+    add(li,'span','timeline-state',timelineText(job,row))
+  }
+  if(onLog){
+    const open=add(box,'button','light detail-trace',tr('자세한 실행 기록과 로그'))
+    open.type='button'
+    open.onclick=onLog
   }
   return box
 }

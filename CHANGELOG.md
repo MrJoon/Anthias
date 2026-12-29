@@ -4,6 +4,12 @@
 
 - **The main color is now logo blue**, the blue of the Anthias fish, instead of ink teal, in light and dark mode.
 - **Try Anthias without installing it.** A [public demo](https://mrjoon.github.io/Anthias/) shows the real interface with sample data, in English and Korean, light and dark. No AI is connected and nothing you type is sent. A banner says so on every screen, and actions that need the app show a short notice.
+- **The header, Chat and task details now follow the approved mockups.**
+  - The header has the Anthias name, the four tabs as plain links, and one line at the right with the number of connected AIs and the project. The conversation list is only on **Chat**; the other screens use the full width.
+  - Each conversation in the list is a title and one plain line. The project picker, search, chat management and **Needs attention** are behind the magnifier next to **Start something new**.
+  - The steps stand above the result card, and **AIs that took part** next to it says what each AI did. Token counts and the copy button moved to **Details**.
+  - The message box is one white box with attach, **⋯** and **Send**. The model, **Talk**, and the choice between continuing and starting fresh are behind **⋯**.
+  - Task details have two columns: the review and the changed files on the left, the timeline on the right with a link to the detailed logs. The request and the full answer are folded under **Request and answer**.
 - **The README shows the current screens again.** Its pictures are taken from the demo each time the interface changes. The old pictures of the previous design are gone.
 - **Fixed:** On phones, the hint in the empty message box no longer runs under the model picker. It now ends with "…" before it.
 

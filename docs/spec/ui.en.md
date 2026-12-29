@@ -38,14 +38,18 @@ A few helper names sit in the same place: `--mist` for light gray areas, `--on-b
 ### Navigation
 
 - `#destinations` sits in the `header` and holds **Chat · Dashboard · Projects · Settings**. It is separate from the conversation list (`#rail`), so it works even while the list is `inert`.
-- On a computer they are 44px pill tabs. The selected tab has the `--pill` background and `--brand` text. Between 761px and 1100px wide the icons are hidden.
+- From left to right the header has the `Anthias` wordmark, the four tabs and one status line at the far right. The status line (`#headInfo`) reads **N AIs connected · project name**; the project name (`#headProject`) opens **Projects**. N counts the AIs that are installed, signed in and switched on. On remote devices it counts the AIs that can take work.
+- While the server is reachable, `#connection` is a single dot. A problem is written out. The language button is plain text without a border. Phones hide the status line and the language button; the language is under **Settings → Display & language**.
+- On a computer the header has the logo and **Anthias** at the left with the tabs right beside them. The tabs are 44px pills without icons; the selected tab has `--brand` text on a `--pill` background.
 - At 760px or less they are a 56px bar fixed to the bottom. Its height is `--tabs` (56px plus the home indicator), and the page and the open list both end above it. The options sheet covers the bar, and the bar hides while the on-screen keyboard is up.
+- The conversation list (`#rail`) is only on **Chat**. Dashboard, Projects, Settings and the task page use the full width, with a centered column of at most 1120px. `data-page` on `#room` and `body` names the current screen.
 - The Korean tab and page title are **현황**; English keeps **Dashboard**. The internal name is still `dash`.
 
 ### Conversation list
 
-- The primary button **Start something new** (`#fresh`) is at the top.
-- Each item has a title, a time and one status line. `threadState` returns the status name (`label`) together with the plain wording (`plain`).
+- The primary button **Start something new** (`#fresh`) is at the top, next to a magnifier button (`#listMore`, **Find and manage chats**).
+- The magnifier opens `#listTools` with the project picker, search, chat management and **Needs attention N**. Closing it clears the search and the **Needs attention** filter. ⌘K / Ctrl+K opens the search on the chat screen from any screen.
+- Each item has a title and one status line. The selected one is a white card. `threadState` returns the status name (`label`) together with the plain wording (`plain`). The screen shows only the plain wording; the name stays in the tooltip and for screen readers. **Needs fixes** and **Unverified** also show their name.
 
 | Status | Plain wording |
 |---|---|
@@ -56,7 +60,7 @@ A few helper names sit in the same place: `--mist` for light gray areas, `--on-b
 | Failed, Checks failed | **Could not finish** |
 | Unverified | The actual reason from the check record; only the status name if there is none |
 
-**Queued** and **Needs review** show only the status name. With no status, the start of the latest answer is shown.
+**Queued** and **Needs review** show only the status name. A conversation with nothing left to do says **Applied**, **Answered**, **Undone** or similar, with the time.
 
 ### Mode chips
 
@@ -71,6 +75,12 @@ A few helper names sit in the same place: `--mist` for light gray areas, `--on-b
 - While a Talk runs, **Talk it over** stays on and messages go to that Talk. Choosing another chip applies once the Talk ends.
 - The chips are hidden on devices that cannot send requests. The approval rules are unchanged.
 
+### Message box
+
+- `#compose` is one white box with attach (＋), the text, options (⋯, `#activeModel`) and **Send** only. Screen readers hear what **Send** will really do, such as **Start task** or **Add to queue**. At 374px or less it shows ↑ instead of **Send**.
+- The model name is in the label and tooltip of the options button and in the options window.
+- The choice between continuing from the last result and starting fresh (`#continueChoice`), **Chat / Task** (`#intentSwitch`) and **Talk** (`#talkStart`) are at the top of the options window (`#quickOptions`).
+
 ### First run
 
 - With no task history, `#firstRunGuide` shows three cards: **Connect an AI → Choose a folder → Send your first request**. The first two open the matching step of the existing welcome window (`#intro`). Owner devices cannot use that window, so their buttons open **Settings** and **Projects**.
@@ -79,7 +89,7 @@ A few helper names sit in the same place: `--mist` for light gray areas, `--on-b
 
 ### Result card
 
-The answer of a finished development task, and of a task awaiting approval, is shown as a card: step tracker, title, the AI's answer, checklist, buttons. `resultView` decides the state and `resultActions` the buttons.
+The answer of a finished development task, and of a task awaiting approval, is shown as a card. The steps stand above the card. Inside, the order is one **Request:** line, title, the AI's answer, checklist, buttons. `resultView` decides the state and `resultActions` the buttons.
 
 | State | Title | Primary button | Others |
 |---|---|---|---|
@@ -94,7 +104,9 @@ The answer of a finished development task, and of a task awaiting approval, is s
 - **Apply** and **What changed?** open the existing comparison window (`#review`). Applying, its confirmation and the checkbox for **Unmet** items stay in that window.
 - **Fix it again** does the same as the existing **Continue task**.
 - On remote devices the buttons are hidden and the title says where the change can be applied.
-- The names of the AIs that did the work and reviewed it stay above the answer after the task ends, together with the existing status name.
+- **AIs that took part** (`renderPeople`) stands to the right of the card, with a small card per AI saying what it did, such as **Changed the code · 4m** or **Reviewed it · No problem**. At 1100px or less it moves below the card. A time that was not recorded is left out, and a review without recorded verdicts says only **Reviewed it**.
+- The name of any status other than done stays above the card title.
+- The card has no token count or copy button. Both are on the task page. Answers without a card keep them.
 - Tasks without changes, chats, Talks, Multi-LLM Discuss and results included in a later task have no card.
 
 The checklist (`resultChecks`) states only what is on record.
@@ -106,10 +118,12 @@ The checklist (`resultChecks`) states only what is on record.
 ### Task page
 
 - `#goBack` (**‹ Back to the chat**), the title and a one-line summary come first, with the main buttons at the top right. The approve buttons stand there with what approving changes, and the next steps of a failed task stand there with the reason. Without next steps, such as on remote devices, only the reason appears, in the page body. On narrow screens this moves below the title.
-- **Review by another AI** puts plain words and a mark next to each verdict: **Met** is No problem ✓, **Unmet** is To fix ! and **미확인** (Unconfirmed) is Check it yourself ?. The verdicts come from the latest review of the whole result, so that reviewer is named. If the AI that did the work reviewed it, the title is **Review verdicts**.
-- **N changed files** is read from `/diff/<task ID>` when the page opens. Remote devices do not have it.
-- **Timeline** lists the work, automatic tests, review and the owner's check with their durations. The start time of the tests is not recorded, so they stand after the last edit. The owner's check runs from the end of the task to applying it.
-- Step logs, tokens, technical information and the execution graph are inside `#jobTrace` (**Detailed run record and logs**). It is open for running tasks, Talks and Multi-LLM Discuss. The log of the open task is moved from its card in `#jobs` to `#jobLog`.
+- The page has two columns: open problems, **Review by another AI**, the changed files and **Request and answer** on the left, the **Timeline** on the right. At 900px or less there is one column.
+- **Review by another AI** gives the text of each verdict, then the plain words, the verdict name and the reviewer below it: **Met** is No problem ✓, **Unmet** is To fix ! and **미확인** (Unconfirmed) is Check it yourself ?. The verdicts come from the latest review of the whole result, so that reviewer is named. If the AI that did the work reviewed it, the title is **Review verdicts**.
+- **N changed files** is read from `/diff/<task ID>` when the page opens. **See the changed code** opens the comparison window. Remote devices do not have it.
+- **Request and answer** (`.detail-record`) holds the request, the final answer with its copy button, reaction corrections and the remaining task buttons. It is folded when there is a review or a list of changed files, and open when there is neither or the task is running, queued or awaiting approval.
+- **Timeline** lists the work, automatic tests, review (one line per reviewer) and the owner's check with their durations and a short sentence. The start time of the tests is not recorded, so they stand after the last edit. The owner's check runs from the end of the task to applying it.
+- Step logs, tokens, technical information and the execution graph are inside `#jobTrace` (**Detailed run record and logs**). The link **Detailed run record and logs ›** under the timeline opens it. It is open for running tasks, Talks and Multi-LLM Discuss. The log of the open task is moved from its card in `#jobs` to `#jobLog`.
 
 ### Dashboard
 
@@ -185,6 +199,7 @@ The source for every row is the request that created this page (2026-12-29), wri
 | 2026-12-29 | Guide the first run with three cards and add no second guide | No reason on record | 2 |
 | 2026-12-29 | Name the usage chart **이 PC 기록** (records on this PC) and split it into **Anthias** and **직접 사용** (direct use) | No reason on record | 4 |
 | 2026-12-29 | Quota cards show the five-hour and weekly windows; Grok shows its plan only | No reason on record | 4 |
+| 2026-12-29 | The screens follow the layout of the concept C mockups. The header and page width, Chat and the task page come first; the content of Dashboard, Projects and Settings follows | User request (2026-12-29) | After 5 |
 
 ### The five phases
 
@@ -211,7 +226,7 @@ The user set the scope of every phase.
 
 - [index.html](../../public/index.html) — markup of the tabs, list, chips, dashboard, projects and settings
 - [conversation.js](../../public/conversation.js) — `threadState`, `paintChips`, `chooseAsk`, `renderFirstRunGuide`, layout of the result card
-- [detail.js](../../public/detail.js) — `resultView`, `resultActions`, `resultChecks`, `renderTop`, `renderVerdicts`, `renderFiles`, `renderTimeline`
+- [detail.js](../../public/detail.js) — `resultView`, `resultActions`, `resultChecks`, `renderTop`, `renderVerdicts`, `renderFiles`, `renderTimeline`, `renderPeople`
 - [dashboard.js](../../public/dashboard.js) — `renderMeters`, `aggregateLocalModels`, `aggregateLocalTrend`, `renderLocalUsage`, `renderWeekSummary`
 - [manage.js](../../public/manage.js) — current and other project cards, top registration/creation actions, `Details` work-copy cleanup and list management
 - [station.js](../../public/station.js) — five-group settings navigation, AI connection cards, reserve on/off switch, folded 24-hour trend
@@ -229,8 +244,8 @@ The user set the scope of every phase.
 ## Related tests
 
 - [mobile-style.test.js](../../test/mobile-style.test.js) — contrast, touch targets, reduced motion, AI bar colors, aliases, old colors
-- [redesign-ui.test.js](../../test/redesign-ui.test.js) — tabs, plain wording in the list, mode chips
-- [result-card-ui.test.js](../../test/result-card-ui.test.js) — result card and task page
+- [redesign-ui.test.js](../../test/redesign-ui.test.js) — header and tabs, the list only on Chat, finding and managing chats, plain wording in the list, mode chips, the buttons left in the message box
+- [result-card-ui.test.js](../../test/result-card-ui.test.js) — result card, the AIs that took part and the two columns of the task page
 - [first-run-guide-ui.test.js](../../test/first-run-guide-ui.test.js) — first-run cards
 - [talk-chat-ui.test.js](../../test/talk-chat-ui.test.js) — how much height the content keeps on a phone
 - [phase4-ui.test.js](../../test/phase4-ui.test.js) — dashboard quota cards, `localUsage` charts/table, folded Details, project cards and cleanup warning, five-group settings and reserve toggle (Korean and English)
@@ -245,6 +260,7 @@ The user set the scope of every phase.
 - How the new colors look in real browsers and on real devices. Contrast was computed from the CSS values.
 - The layout of the tabs, chips, conversation list and first-run cards in real browsers and on real devices, and how the bottom bar behaves with the home indicator and the on-screen keyboard. These were checked only on a simulated DOM and from the CSS values.
 - Layout, line breaks and focus movement of the result card and task page in real browsers and on real devices. These were checked only on a simulated DOM and from the CSS values.
+- Whether the header, conversation list, message box, chat and two-column task page look like the concept C mockups in a real browser. The work environment could not start a browser, so no screenshots were compared.
 - Layout, contrast, hover/focus tooltips and phone views of phase 4 (dashboard quota cards, **Records on this PC** SVG charts and table, project cards, five-group settings) in real browsers and on real devices.
 - How the English wording fits in real browsers and on real devices (line breaks, cut-off text). Phase 5 was checked only on a simulated DOM.
 - The README screenshots, which GitHub Actions takes from the public demo. They have not been seen on the real site.

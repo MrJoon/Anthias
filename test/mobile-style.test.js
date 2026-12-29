@@ -26,9 +26,12 @@ test('모바일 터치 영역과 입력 행 높이를 유지하는 스타일을 
     assert.equal(target['min-height'],'44px')
     assert.equal(target['max-width'],'100%')
   }
-  for(const selector of ['#menuToggle','#newThread','.lang-pill','#dock footer #activeModel','#messages .footnote button','.st-ios-guide-btn']){
+  for(const selector of ['#menuToggle','#newThread','.lang-pill','#messages .footnote button','.st-ios-guide-btn']){
     assert.equal(style(selector,rules)['min-height'],'44px',selector)
   }
+  for(const selector of ['#dock footer #activeModel','#dock footer #attachFile','#quickOptions #talkStart','.head-right #headProject','#jobs .detail-trace','#jobs .detail-record .copyReply'])
+    assert.equal(style(selector)['min-height'],'44px',selector)
+  assert.ok(parseInt(style('#rail .libraryHead #listMore')['min-height'])>=44)
   const choice=style('#continueChoice button')
   assert.equal(choice['min-height'],'44px')
   assert.equal(choice['min-width'],'44px')
@@ -41,7 +44,7 @@ test('모바일 터치 영역과 입력 행 높이를 유지하는 스타일을 
   assert.match(style('#surface .result-actions button:focus-visible').outline,/^2px solid/)
   const input=style('#dock textarea',rules)
   const send=style('#dock footer :is(#cd-chat-submit,#startWork)',rules)
-  assert.equal(send.width,'44px')
+  assert.ok(parseInt(send['min-width'])>=44)
   assert.equal(send.height,'44px')
   assert.equal(parseInt(send.height)+2*parseInt(send.margin),parseInt(input.height))
   assert.equal(style('#quickOptions',rules).position,'fixed')
@@ -54,18 +57,14 @@ test('모바일 터치 영역과 입력 행 높이를 유지하는 스타일을 
   assert.equal(style('#approvalBox button')['min-height'],'44px')
 })
 
-test('넓은 화면의 입력창은 버튼이 겹치지 않는 기존 배치를 유지한다',()=>{
-  const wide=[...css.nodes,...css.nodes.filter(rule=>rule.type==='atrule'&&rule.params==='(min-width:761px)').flatMap(rule=>rule.nodes)]
-  const box=selector=>{const {left,width,bottom,position}=style(selector,wide);return {left:parseInt(left),end:parseInt(left)+parseInt(width),bottom,position}}
-  const [attach,talk,level]=['#dock footer #attachFile','#dock footer #talkStart','#dock #talkLevelPick'].map(box)
-  assert.deepEqual([attach,talk,level].map(b=>b.position),['absolute','absolute','absolute'])
-  assert.equal(new Set([attach,talk,level].map(b=>b.bottom)).size,1)
-  assert(attach.end<=talk.left&&talk.end<=level.left)
-  assert(parseInt(style('#dock #compose:has(#talkStart:not([hidden]))')['padding-left'])>=talk.end)
-  assert(parseInt(style('#dock:has(#talkLevelPick:not([hidden])) #compose',wide)['padding-left'])>=level.end)
-  assert.equal(style('#dock textarea')['grid-area'],'1/1/2/3')
-  assert.equal(style('#dock textarea').height,'48px')
-  assert.equal(style('#talkReady').display,undefined)
+test('입력창은 첨부·글·옵션·보내기가 겹치지 않는 흰 상자 하나다',()=>{
+  const box=style('#dock #compose')
+  assert.equal(box.background,'var(--paper)')
+  assert.equal(box['grid-template-columns'],'auto minmax(0,1fr) auto auto')
+  assert.deepEqual(['#dock footer #attachFile','#dock textarea','#dock footer #activeModel','#dock footer :is(#startWork,#cd-chat-submit)'].map(s=>style(s)['grid-area']),['2/1','2/2','2/3','2/4'])
+  assert.equal(style('#dock textarea').background,'transparent')
+  assert.equal(style('#dock footer :is(#startWork,#cd-chat-submit)::before').content,'attr(data-send)')
+  assert.match(style('#dock #compose:not([hidden]):has(>textarea:focus)').outline,/^2px solid/)
 })
 
 test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 이상이다',()=>{
@@ -93,10 +92,10 @@ test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 �
     const narrow=mobile.flatMap(rule=>rule.nodes),strip=style('#requestBanner:not([hidden])').background
     check('완료 칩',style('#requestBanner #requestFold:not([hidden])',narrow).color,'var(--paper)',strip)
     check('요청 닫기',style('#requestList .request-close',narrow).color,'var(--paper)',strip)
-    check('토의 켜짐',style('#dock footer #talkStart[aria-pressed=true]').color,style('#dock footer #talkStart[aria-pressed=true]').background)
+    check('토의 켜짐',style('#quickOptions #talkStart[aria-pressed=true]').color,style('#quickOptions #talkStart[aria-pressed=true]').background)
     for(const [label,rule] of [['탭','#destinations button[aria-current=true]'],['선택 칩','#modeChips button[aria-pressed=true]']]){
       const on=style(rule),off=style(rule.replace(/\[.*/,''))
-      check(label+' 켜짐',on.color,'var(--paper)',on.background)
+      check(label+' 켜짐',on.color,'var(--paper)',...on.background?[on.background]:[])
       check(label,off.color,'var(--paper)','var(--mist)')
     }
     check('쓸 수 없는 칩',style('#modeChips button[aria-disabled=true]').color,'var(--paper)','var(--mist)')
@@ -114,7 +113,17 @@ test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 �
       check(selector,style(selector).color,'var(--paper)')
     for(const kind of ['running','queued','warn','failed'])for(const row of ['var(--mist)','var(--pill)'])
       check('목록 '+kind,style('#threadList .thread-status.is-'+kind).color,'var(--canvas)',row)
-    check('목록 쉬운 말',style('#threadList .thread-plain').color,'var(--canvas)','var(--pill)')
+    // The selected chat is a white card, the others lie on the page.
+    for(const kind of ['.is-running','.is-warn','.is-failed',':is(.is-approval,.is-apply)'])for(const row of ['var(--paper)','var(--canvas)'])
+      check('목록 쉬운 말 '+kind,style('#threadList .thread-plain'+kind).color,row,'var(--mist)')
+    for(const surface of ['var(--paper)','var(--canvas)'])check('목록 끝난 대화',style('.thread span').color,surface)
+    for(const selector of ['.head-right #headProject','.head-right','.result-card>.request','.result-people li','.result-people b','#jobs .timeline-time','#jobs .detail-trace','#jobs .verdict-head','#jobs .verdict-head b','#jobs .verdict-head b.is-충족','#jobs .verdict-head b.is-미충족','#jobs .verdict-text'])
+      check(selector,style(selector).color,'var(--paper)')
+    check('함께한 AI',style('.result-people h4').color,'var(--canvas)')
+    const sendButton=style('#dock footer :is(#startWork,#cd-chat-submit)')
+    check('보내기','#ffffff',sendButton.background)
+    const step=style('#firstRunGuide .first-run-steps .is-done strong::before')
+    check('끝낸 순서',step.color,'var(--paper)',step.background)
     check('옵션 버튼',style('#dock footer #activeModel').color,'var(--paper)','var(--mist)')
     check('토의 수준',style('#dock #talkLevelPick').color,'var(--paper)','var(--mist)')
     for(const status of ['ok','bad']){

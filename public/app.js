@@ -7,7 +7,7 @@ import {statusLabel,SPARE_REASON,sequentialOrder,sequentialPreset} from './alloc
 import {previewAssignment,renderAssignmentMismatch} from './assignment.js'
 import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
 import {deviceRoleLabel,mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
-import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch,renderFirstRunGuide} from './conversation.js'
+import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch,renderFirstRunGuide,usageLine} from './conversation.js'
 import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,fillFiles,renderFiles,renderTimeline,renderTop,resultActions,resultView,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderLaneReviews,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction,isFinalAnswer,isUserTurn,modeLabel,specification,stepTitle,talkRefusal} from './detail.js'
 import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart,waitReasonText,exhaustedAgents,limitRefusal,limitReservation,limitRetryBody} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
@@ -1355,12 +1355,21 @@ function draw(data){
       box.className='detail-side'
       return box
     }
-    renderSummary(card,j)
-    renderAssignmentMismatch(card,j,uiLabel)
-    renderHold(card,j)
-    renderLaneReviews(card,j)
-    renderFailureGuidance(normalizeGuidance(j)?.actions.length?side():card,j,{onAction:handleGuidanceAction})
-    if(j.status==='승인 대기')element(card,'p',(j.model||uiLabel('모델 자동'))+' · '+(j.effort||uiLabel('자동')))
+    // Left: open problems, the review, the changed files, then the request and answer. Right: the timeline.
+    const columns=element(card,'div','')
+    columns.className='detail-columns'
+    const main=element(columns,'div','')
+    main.className='detail-main'
+    const record=element(main,'details','')
+    record.className='detail-record'
+    record.id='record'+j.id
+    element(record,'summary',uiLabel('요청과 답변'))
+    renderSummary(record,j,main)
+    renderAssignmentMismatch(record,j,uiLabel)
+    renderHold(main,j)
+    renderLaneReviews(record,j)
+    renderFailureGuidance(normalizeGuidance(j)?.actions.length?side():main,j,{onAction:handleGuidanceAction})
+    if(j.status==='승인 대기')element(record,'p',(j.model||uiLabel('모델 자동'))+' · '+(j.effort||uiLabel('자동')))
     if(j.status==='승인 대기'&&!data.remote){
       const approval=side()
       const actions=element(approval,'section','')
@@ -1399,31 +1408,36 @@ function draw(data){
       }
     }
     const limited=j.status==='대기열'&&j.waiting==='limit'
-    if(limited)element(card,'p',waitReasonText(j.waiting,data.limits,j)).className='detail-note'
+    if(limited)element(record,'p',waitReasonText(j.waiting,data.limits,j)).className='detail-note'
     if(j.status==='대기열'&&!data.remote){
-      if(isQueuedForRestart(j,data.restart))element(card,'p',uiLabel('재시작 후 시작됩니다.')).className='detail-note'
-      if(j.when&&!limited)element(card,'p',uiLabel('예약 시각')+' · '+new Date(j.when).toLocaleString(inEnglish()?'en':'ko'))
-      const actions=element(card,'section','')
+      if(isQueuedForRestart(j,data.restart))element(record,'p',uiLabel('재시작 후 시작됩니다.')).className='detail-note'
+      if(j.when&&!limited)element(record,'p',uiLabel('예약 시각')+' · '+new Date(j.when).toLocaleString(inEnglish()?'en':'ko'))
+      const actions=element(record,'section','')
       actions.className='actions'
       const cancel=element(actions,'button',uiLabel('대기 취소'))
       cancel.className='light'
       cancel.onclick=()=>post('/queue/cancel',{id:j.id})
     }
-    const final=renderAnswer(card,j,canSubmit?extendTalk:undefined)
-    renderHeld(card,j,{canRerun:canSubmit,disabled:isRerunBlocked(data,j),onRerun:rerunWithoutReserve})
-    renderReaction(card,j,data.jobs,{canCorrect:canCorrectReaction(data,j),onCorrect:correctReaction})
-    const verdicts=renderVerdicts(card,j)
+    const final=renderAnswer(record,j,canSubmit?extendTalk:undefined)
+    renderHeld(main,j,{canRerun:canSubmit,disabled:isRerunBlocked(data,j),onRerun:rerunWithoutReserve})
+    renderReaction(record,j,data.jobs,{canCorrect:canCorrectReaction(data,j),onCorrect:correctReaction})
+    const verdicts=renderVerdicts(main,j)
     if(verdicts)keep(verdicts,true)
-    if(canCompare(j,data))renderFiles(card,j,knownFiles(j),compareChanges)
-    const tools=element(card,'section','')
+    const files=canCompare(j,data)&&renderFiles(main,j,knownFiles(j),compareChanges)
+    // With a review or changed files to read first, the request and answer wait behind one heading.
+    main.append(record)
+    keep(record,!verdicts&&!files||['실행 중','대기열','승인 대기'].includes(j.status))
+    const tools=element(record,'section','')
     tools.className='detail-actions'
     controls(tools,j,data,running,byId)
     if(!tools.childNodes.length)tools.remove()
-    renderTimeline(card,j)
+    renderTimeline(columns,j,openTrace)
     const log=element(card,'div','')
     log.className='detail-log'
     if(known.length)element(log,'p',count(known.reduce((sum,s)=>sum+s.usage.input+s.usage.output,0))+' '+uiLabel('토큰')+
       (priced.length?' · '+money(priced.reduce((sum,s)=>sum+s.usage.usd,0)):'')+(priced.length<j.steps.length?' ('+uiLabel('일부만 집계')+')':'')).className='detail-note'
+    const used=usageLine(j)
+    if(used)element(log,'p',used).className='detail-note detail-usage'
     if(j.steps.length)element(log,'h2',uiLabel('진행 과정'))
     let phase
     j.steps.forEach((s,i)=>{
@@ -1463,6 +1477,13 @@ function draw(data){
     })
     technical(log,j,keep)
   }
+}
+// Opens the logs, tokens and graph under the page.
+function openTrace(){
+  const trace=$('#jobTrace'),summary=trace.querySelector('summary')
+  trace.open=true
+  summary.focus({preventScroll:true})
+  trace.scrollIntoView?.({block:'start'})
 }
 function technical(card,j,keep){
   const box=element(card,'details','')
@@ -1666,6 +1687,11 @@ async function redeemLocal(){
     if(validKey(value)){accessKey.set('');localAccess.set(value)}
   }catch{}
 }
+// A working connection is only a dot in the header. Anything else is written out.
+function showConnection(text,ok=false){
+  $('#connection').textContent=text
+  $('#connection').classList.toggle('is-ok',ok)
+}
 function requireKey(){
   closeDirtyConfirm?.()
   pendingSubmission.reset()
@@ -1708,7 +1734,7 @@ function requireKey(){
   $('#compose').reset()
   if(savedPrompt&&promptBox)promptBox.value=savedPrompt
   $('#login').hidden=false
-  $('#connection').textContent='인증 필요'
+  showConnection('인증 필요')
   $('#retry').hidden=true
   $('#error').textContent=expired?'키가 만료되었거나 올바르지 않습니다. 서버 설정에서 현재 키를 확인해 주세요.':''
 }
@@ -1775,7 +1801,7 @@ async function refreshState(){
       return requireKey()
     }
     if(!r.ok){
-      $('#connection').textContent=uiLabel('서버 응답 오류')+' ('+r.status+')'
+      showConnection(uiLabel('서버 응답 오류')+' ('+r.status+')')
       $('#retry').hidden=false
       return
     }
@@ -1811,11 +1837,11 @@ async function refreshState(){
       window.history.replaceState(null,'',window.location.pathname+window.location.search)
       void openJob(jobLink)
     }
-    $('#connection').textContent='● 연결됨'
+    showConnection('● 연결됨',true)
     $('#retry').hidden=true
   }catch{
-    $('#connection').textContent=uiLabel(stage==='render'?'화면 표시 오류':stage==='response'?'서버 응답 확인 필요':
-      controller.signal.aborted?'응답 시간 초과':navigator.onLine===false?'인터넷 연결 끊김':'서버 연결 실패')
+    showConnection(uiLabel(stage==='render'?'화면 표시 오류':stage==='response'?'서버 응답 확인 필요':
+      controller.signal.aborted?'응답 시간 초과':navigator.onLine===false?'인터넷 연결 끊김':'서버 연결 실패'))
     $('#retry').hidden=false
   }finally{
     clearTimeout(timer)
@@ -2073,7 +2099,7 @@ function init(){
     loginAttempt=true
     field.value=''
     $('#error').textContent=''
-    $('#connection').textContent='인증 중'
+    showConnection('인증 중')
     await refresh()
   }
   $('#compose').onsubmit=async e=>{

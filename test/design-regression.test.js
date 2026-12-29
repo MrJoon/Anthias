@@ -228,7 +228,7 @@ async function compare(t,{count,lang,sourceBranch='main'}){
     ],sourceBranch,target:null,source:{clean:true,moved:false},validation:{ok:true}},
     jobs:[{id:'pay',prompt:'수수료 변경',status:'완료',mode:'Auto',date:100,baseCommit:'base',changed:true,validation:{ok:true},
       steps:names.map((name,i)=>({name,role:i?'검토':'개발',status:'완료',text:'완료'}))}]})
-  await buttonNamed(app.el('#jobs'),'변경 비교','Compare changes').onclick()
+  await buttonNamed(app.el('#jobs'),'바뀐 코드 보기','See the changed code').onclick()
   assert.equal(app.el('#review').open,true)
   return app
 }

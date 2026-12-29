@@ -10,7 +10,7 @@ In **Projects**, choose **Add existing folder** and register the top folder of a
 
 ## Review, checks and pushing
 
-Choose how a task runs from **Task options**, opened from the model label in the message box.
+Choose how a task runs from **Task options**, opened with **⋯** in the message box.
 
 - **Auto** combines the five-hour and weekly balances of the AIs, the recent success rate of up to 30 similar requests and average cost. If you set a [quota reserve](quota.md#quota-reserves), a CLI at or below the reserve in effect now is left out. The reserve shrinks as the reset approaches. Balances of different services cannot be compared as absolute token counts. Limits other than Claude's are read at startup, every five minutes and around tasks; for Claude, see [Reading the dashboard](quota.md#reading-the-dashboard). Unknown and exhausted are treated differently.
 - **Develop + review**, or an automatic review added by [Work depth](work-depth.md#work-depth), passes a summary of the change and the developer's result to another AI, which judges each requirement as met, unmet or unconfirmed. The review is requested as read-only but has no separate security boundary. **Unmet** findings are fixed automatically and re-checked by the same AI according to Work depth (risky tasks only and once in Lean, once in Standard, up to twice in Thorough).
@@ -65,7 +65,7 @@ A reviewing AI cannot run tests itself. So right before a cross-review, a re-rev
 
 Give each conversation its own job and they run together: **one per conversation**, **three per project** and **four across the server**. Extra requests queue and start in order. Each AI handles up to **two calls** at a time across all projects. Light chat does not count toward the project limit.
 
-- The conversation list shows what is running, queued and why, waiting for approval, needing fixes or ready to apply. **Needs attention** shows only conversations that need you, and phones show the count on the list button.
+- The conversation list shows what is running, queued and why, waiting for approval, needing fixes or ready to apply. **Needs attention**, behind the magnifier, shows only conversations that need you, and phones show the count on the list button.
 - **Cancel queued** removes a waiting request. The server holds up to 20. A scheduled request holds up later requests in the same conversation.
 - You can compare, apply, push or undo finished work while other tasks run.
 - Drafts and attachments stay with their conversation.
@@ -76,7 +76,7 @@ Give each conversation its own job and they run together: **one per conversation
 
 A follow-up development request in the same conversation starts from the earlier unapplied change, in a new copy. The earlier result and its review stay as they were, so you can still apply it if the follow-up fails. The new result contains both changes, so you only apply the last one.
 
-- Choose **Start fresh** above the message box to begin from your source instead.
+- Open **⋯** in the message box and choose **Start fresh** to begin from your source instead.
 - Unmet items and the risky flag carry over, and the AI that wrote the earlier change does not count as an independent reviewer.
 - If your source has new commits, the follow-up starts from them. If they conflict, it starts from the original commit and tells you to move it later.
 - Committed or undone tasks cannot be continued. New requests then start from the current commit.
@@ -86,7 +86,7 @@ A follow-up development request in the same conversation starts from the earlier
 
 Each task gets a clone of the last commit under `~/.anthias`, with its remotes removed. Uncommitted edits in the original repository are not included, and nothing is applied while they remain. See [Uncommitted changes in the original repository](terminal.md#uncommitted-changes-in-the-original-repository) for the confirmation shown before an editable task is sent.
 
-Open **What changed?** on the result card or **Details → Compare changes** to see each file’s added and deleted lines above the diff. Above **Apply**, review the original branch, file count and whether applying creates a commit.
+Open **What changed?** on the result card or **Details → See the changed code** to see each file’s added and deleted lines above the diff. Above **Apply**, review the original branch, file count and whether applying creates a commit.
 
 | Button | Result |
 |---|---|

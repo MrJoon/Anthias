@@ -2,7 +2,7 @@
 
 [Guide contents](../guide.md) · [한국어](memory.ko.md) · Design and decisions: [Session memory and context](../spec/session-memory.en.md)
 
-Anthias keeps a short summary of the goal, key decisions, open issues and recent flow of a conversation and passes it to the next task. However long the conversation gets, the amount sent stays within [set limits](#automatic-context). To edit or clear it, press the model label and open **Task options → Edit session memory**. Memory from local and remote requests is kept apart, and text that looks like a credential is not saved.
+Anthias keeps a short summary of the goal, key decisions, open issues and recent flow of a conversation and passes it to the next task. However long the conversation gets, the amount sent stays within [set limits](#automatic-context). To edit or clear it, press **⋯** in the message box and open **Task options → Edit session memory**. Memory from local and remote requests is kept apart, and text that looks like a credential is not saved.
 
 ## Automatic context
 

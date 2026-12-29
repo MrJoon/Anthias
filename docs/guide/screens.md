@@ -6,25 +6,25 @@ What the conversation screen does, the guide shown on first run and features tha
 
 ## Conversation screen
 
-The tabs at the top, **Chat · Dashboard · Projects · Settings**, switch screens. On a phone the same tabs are at the bottom.
+The tabs at the top, **Chat · Dashboard · Projects · Settings**, switch screens. On a phone the same tabs are at the bottom. On a computer the top right shows how many AIs are connected and the project name; select the name to open **Projects**. The conversation list is only on **Chat**.
 
-Start right away with **Start something new** at the top of the conversation list, or pick a conversation under **Recent chats**. The first request becomes its title. Remaining quota and **Records on this PC** are under **Dashboard**, project cards and Git tools under **Projects**, and five grouped sections (**Connect an AI · How AI works · Phone access & alerts · Display & language · Advanced**) under **Settings**. Select **EN / KO** at the top to change the language, or choose **Automatic**, **English** or **한국어** under **Settings → Display & language → Language**. The detailed text of checks and reviews can still appear in Korean.
+Start right away with **Start something new** at the top of the conversation list, or pick a conversation in the list below it. The first request becomes its title. Remaining quota and **Records on this PC** are under **Dashboard**, project cards and Git tools under **Projects**, and five grouped sections (**Connect an AI · How AI works · Phone access & alerts · Display & language · Advanced**) under **Settings**. Select **EN / KO** at the top (on a computer) to change the language, or choose **Automatic**, **English** or **한국어** under **Settings → Display & language → Language**. The detailed text of checks and reviews can still appear in Korean.
 
 - **Send** — On a computer, Enter sends and Shift+Enter adds a line. **＋** attaches files or photos.
-- **Search** — Command+K or Ctrl+K searches conversation titles and requests. **Show more** unfolds a long request.
+- **Find and manage chats** — The magnifier next to **Start something new** opens the project picker, search, chat management and **Needs attention**. Command+K or Ctrl+K goes straight to the search. It covers conversation titles and requests. **Show more** unfolds a long request.
 - **Choose what to do** — Use the three large chips above the message box.
   - **Build or fix** — Ask an AI to create or edit files.
   - **Ask** — Get an answer without changing files. It needs a default LLM; without one, selecting it tells you why. It is not shown over remote access.
-  - **Talk it over** — Several AIs hold a [Talk](talk.md#talk). It is the same setting as the **Talk** button next to the message box. While a Talk runs this chip stays on, and choosing another one applies once the Talk ends.
-- **Task options** — Select the current model label to open them. Choose how a task runs, switch between **Chat** and **Task**, and find templates, schedules, budgets and model choices.
-- **Talk** — Switch on **Talk** next to the message box and what you send, files included, becomes a [Talk](talk.md#talk) between several AIs. You can also type `/토의 <topic>` or `/검토`. It works on any device that can request tasks, even without a default chat AI.
+  - **Talk it over** — Several AIs hold a [Talk](talk.md#talk). It is the same setting as the **Talk** button in the options. While a Talk runs this chip stays on, and choosing another one applies once the Talk ends.
+- **Task options** — Select **⋯** in the message box to open them. Choose whether to continue from the last result or start fresh and how a task runs, and switch **Chat / Task** and **Talk**. Templates, schedules, budgets and model choices are here too.
+- **Talk** — Choose **Talk it over**, or switch on **Talk** in the options, and what you send, files included, becomes a [Talk](talk.md#talk) between several AIs. You can also type `/토의 <topic>` or `/검토`. It works on any device that can request tasks, even without a default chat AI.
 - **On a phone** — The arrow at the top left opens the conversation list. The tabs at the bottom keep working while the list is open, and hide while the on-screen keyboard is up. Swipe the top of the options window down to close it.
 
 If the original repository has uncommitted changes, a confirmation opens before a task that can edit files is sent. See [Uncommitted changes in the original repository](terminal.md#uncommitted-changes-in-the-original-repository).
 
 ### Status in the conversation list
 
-Under each title, one plain line says what is happening, with the name of the status next to it.
+Under each title, one plain line says what is happening. **Needs fixes** and **Unverified** also show their name. A conversation with nothing left to do says **Applied** or **Answered** and when.
 
 | What the list says | Status | Meaning |
 |---|---|---|
@@ -40,7 +40,7 @@ Under each title, one plain line says what is happening, with the name of the st
 
 ### Result card
 
-When a task that edits files ends, its answer appears as a result card. From top to bottom it shows the steps **Request → AI work and review → Your check**, one line about the result, the AI's answer, what was checked, and the buttons. The names of the AIs that did the work and reviewed it stay visible.
+When a task that edits files ends, its answer appears as a result card. The steps **Request → AI work and review → Your check** stand above it. The card has the request, one line about the result, the AI's answer, what was checked, and the buttons. **AIs that took part**, next to the card, says what each AI did; on narrow screens it is below the card.
 
 | Result line | Main button | Other buttons |
 |---|---|---|
@@ -56,12 +56,13 @@ When a task that edits files ends, its answer appears as a result card. From top
 
 ### Below an answer and in Details
 
-- **Usage** — 32k means about 32,000 tokens; **Details** shows the exact number. A ≈ value is the difference in five-hour quota measured before and after the run. It can include other activity on the same account or reporting delays. For parallel runs, resumed tasks, quota resets or missing readings, only the confirmed tokens or the name appear.
-- **Details** — Starts with the title, one line about the result and the main buttons at the top right. The approve buttons, and the **Reason** and **What you can do** of a stopped task, are there too. Open problems, the final answer and the parts below follow. **‹ Back to the chat** returns to the conversation.
+- **Usage** — A result card has no token count or copy button; both are in **Details**. On other answers, 32k means about 32,000 tokens; **Details** shows the exact number. A ≈ value is the difference in five-hour quota measured before and after the run. It can include other activity on the same account or reporting delays. For parallel runs, resumed tasks, quota resets or missing readings, only the confirmed tokens or the name appear.
+- **Details** — Starts with the title, one line about the result and the main buttons at the top right. The approve buttons, and the **Reason** and **What you can do** of a stopped task, are there too. Below, open problems, the review, the changed files and the answer are on the left and the timeline is on the right. **‹ Back to the chat** returns to the conversation.
   - **Review by another AI** — Each item says **No problem ✓** (Met), **To fix !** (Unmet) or **Check it yourself ?** (Unconfirmed), with the reviewer's name.
-  - **N changed files** — Lines added (+) and deleted (−) per file. **Compare changes** opens the diff. Remote screens do not show it.
-  - **Timeline** — How long the work, automatic tests, review and your check took. A time that was not recorded is left out.
-  - **Detailed run record and logs** — Step logs, rating buttons, tokens, technical information and the execution graph. It is open for running tasks and Talks and folded otherwise.
+  - **N changed files** — Lines added (+) and deleted (−) per file. **See the changed code** opens the diff. Remote screens do not show it.
+  - **Request and answer** — The request, the final answer with a copy button, and the remaining task buttons. It is folded when there is a review or a list of changed files.
+  - **Timeline** — What happened in the work, automatic tests, review and your check, and how long each took. A time that was not recorded is left out.
+  - **Detailed run record and logs** — Opens from the link under the timeline: step logs, rating buttons, tokens, technical information and the execution graph. It is open for running tasks and Talks and folded otherwise.
 - **Unconfirmed summary** — Up to three **Unconfirmed** verdicts are summarized without unfolding.
 - **Needs fixes and Unverified** — A finished task with an **Unmet** verdict shows **Needs fixes** in the conversation, recent tasks, details and alerts. One with nothing that could be checked shows **Unverified**.
 - **Approvals** — The approval inbox and details explain that an approved task runs in a separate work copy, and why something cannot be approved right now.

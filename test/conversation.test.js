@@ -386,7 +386,7 @@ test('보완 필요·미검증 표시는 대화·최근 작업·상세·알림�
  assert(el('#jobs .detail-status').classList.contains('is-warn'))
  assert.equal(notices.at(-1).title,'Anthias · 보완 필요')
 
- const diffBtn=[...document.querySelectorAll('#jobs button')].find(b=>b.textContent==='변경 비교')
+ const diffBtn=[...document.querySelectorAll('#jobs button')].find(b=>b.textContent==='바뀐 코드 보기')
  assert(diffBtn)
  await diffBtn.onclick()
  assert.equal(el('#apply').hidden,false)
