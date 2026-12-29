@@ -150,7 +150,12 @@ On Dashboard, Projects and Settings, features that are not used often are folded
 
 - The heading and a one-line summary are on the left. **Add existing folder** (primary button, `#addRepo`) and **Create project** (`#newProjectTop`) are on the same line at the right.
 - The card of the active project (`.project-current-card`) has a folder icon, the name with **In use now**, the path and branch, one status line (N unsaved changes, or clean) and the number of running tasks at the right. It has no buttons. The branch is read from `/files` each time this screen opens; other screens never request it.
-- **Other projects** stand three to a row. Each card has the name, the path, one status line and **Switch to this project**.
+- **Other projects** stand three to a row. Each card has the name, the path, one status line, **Switch to this project** and a quiet **Remove** (`.project-remove-btn`). **Remove** is disabled for the project used for remote access. Collaborators and guests do not see it.
+- **Remove**, and **Remove from list** under **Advanced**, open the same window (`dialog[data-remove-project]`).
+  - Registered folders — a note that the project leaves Anthias only and the folder and records stay, with **Remove** and **Cancel**.
+  - Projects Anthias created or cloned (`origin` is `created` or `cloned`) — also **Move the folder to the Trash too** (`.project-trash`). It shows uncommitted changes, commits that are on no remote (stashes included) and the size, with **Delete the chat history too** (off by default) and a field for the name. **Move folder to Trash** works only once those facts are shown and the name matches exactly.
+  - Existing projects without the mark count as registered folders. Owner devices can only remove a project from Anthias.
+  - If the folder cannot go to the Trash, the folder and the project stay and the window says so. Permanent deletion is never used instead.
 - Below are two folded rows.
   - **Work copies for AIs** (`#projectCopies`) — cleaning up temporary work copies and storage. The warning that cleaned tasks cannot be resumed stays.
   - **Advanced** (`#projectAdvanced`) — file upload, project settings, rename/favorite/remove, remote access default, GitHub import, remote creation policy and environment check. Two more folded parts are inside it.
@@ -215,6 +220,7 @@ The source for every row is the request that created this page (2026-12-29), wri
 | 2026-12-29 | Name the usage chart **이 PC 기록** (records on this PC) and split it into **Anthias** and **직접 사용** (direct use) | No reason on record | 4 |
 | 2026-12-29 | Quota cards show the five-hour and weekly windows; Grok shows its plan only | No reason on record | 4 |
 | 2026-12-29 | Every screen follows the layout of the concept C mockups. Features the mockups do not show are kept in folded rows, one or two clicks away | User request (2026-12-29) | After 5 |
+| 2026-12-29 | A project Anthias made may be deleted with its folder (to the Trash only); a registered existing folder is only removed from Anthias | User decision (2026-12-29) | After 5 |
 
 ### The five phases
 
@@ -244,6 +250,7 @@ The user set the scope of every phase.
 - [detail.js](../../public/detail.js) — `resultView`, `resultActions`, `resultChecks`, `renderTop`, `renderVerdicts`, `renderFiles`, `renderTimeline`, `renderPeople`
 - [dashboard.js](../../public/dashboard.js) — `renderMeters`, `aggregateLocalModels`, `aggregateLocalTrend`, `renderLocalUsage`, `renderWeekSummary`
 - [manage.js](../../public/manage.js) — current and other project cards, top registration/creation actions, the rows **Work copies for AIs** and **Advanced**
+- [remove-folder.js](../../server/projects/remove-folder.js) — checks whether a folder may be moved, preview, moving to the Trash
 - [station.js](../../public/station.js) — five-group settings navigation, AI connection cards, reserve on/off switch, the head of folded rows (`moreHead`), 24-hour trend
 - [hub-ui.js](../../public/hub-ui.js) — hides the project tools disclosure on remote screens
 - [app.js](../../public/app.js) — `compareChanges`, `resumeJob`, `loadFiles`
@@ -267,6 +274,7 @@ The user set the scope of every phase.
 - [dashboard-usage.test.js](../../test/dashboard-usage.test.js) — dashboard quota cards, Grok plan limit, project settings
 - [design-regression.test.js](../../test/design-regression.test.js) — regression checks for 1-, 2- and 4-AI setups
 - [depth.test.js](../../test/depth.test.js) — Work depth and advanced settings structure
+- [remove-project.test.js](../../test/remove-project.test.js) — the window for removing a project, folder checks, preview, moving to the Trash and deleting records
 - [i18n.test.js](../../test/i18n.test.js) — static and dynamic English translations
 - [screen-language.test.js](../../test/screen-language.test.js) — no Korean left on the English screens and no English left on the Korean ones: four tabs, every conversation status, task details (including unavailable step cost), dashboard failover rows (Failed / Stopped), first run, windows and questions, work management and deployment tools, remote screens (including blocked-request notices), owner devices (including the Screen review preview path), and device role labels in the device list and permission summary. Also that every Korean sentence in the interface code has an English version
 

@@ -916,6 +916,23 @@ Object.assign(en,{
   '☆ 즐겨찾기':'☆ Favorite',
   '이름 변경':'Rename',
   '등록 해제':'Remove from list',
+  '프로젝트 제거':'Remove project',
+  '제거':'Remove',
+  'Anthias에서만 제거':'Remove from Anthias only',
+  'Anthias에서만 제거합니다. 폴더와 대화 기록, Orca·Cursor 원본은 그대로 남고, 같은 폴더를 다시 등록하면 기록이 다시 붙습니다.':'This removes the project from Anthias only. The folder, the chat history and the originals in Orca and Cursor stay, and adding the same folder again brings the history back.',
+  '폴더까지 휴지통으로':'Move the folder to the Trash too',
+  '폴더를 이 컴퓨터의 휴지통으로 옮기고 Anthias에서도 제거합니다.':'Moves the folder to the Trash on this computer and removes the project from Anthias.',
+  '폴더 상태를 확인하는 중':'Checking the folder',
+  '대화 기록도 삭제':'Delete the chat history too',
+  '확인을 위해 프로젝트 이름을 그대로 입력하세요':'To confirm, type the project name exactly',
+  '폴더를 휴지통으로 옮기기':'Move folder to Trash',
+  '원격 저장소가 없어 커밋이 이 폴더에만 있습니다.':'There is no remote, so the commits exist only in this folder.',
+  '커밋하지 않은 변경과 푸시하지 않은 커밋이 없습니다.':'No uncommitted changes and no unpushed commits.',
+  '폴더 상태를 확인하지 못했습니다. 폴더가 있는지 확인하세요.':'Could not check the folder. Make sure it still exists.',
+  '폴더를 휴지통으로 옮기지 못했습니다. 폴더와 프로젝트는 그대로 있습니다.':'Could not move the folder to the Trash. The folder and the project are unchanged.',
+  '프로젝트 이름과 폴더 상태를 확인하세요.':'Check the project name and the folder.',
+  '폴더는 휴지통으로 옮겼지만 대화 기록이나 목록을 모두 정리하지 못했습니다.':'The folder is in the Trash, but the chat history or the list could not be cleaned up completely.',
+  '외부 접속에 사용할 프로젝트는 제거할 수 없습니다.':'The project used for remote access cannot be removed.',
   '추가 관리':'More options',
   '설정 분류':'Settings sections',
   '작업 방식':'How AI works',
@@ -1091,7 +1108,6 @@ Object.assign(en,{
   '저장 공간 정리':'Clean up storage',
   '임시 작업본을 삭제할까요?':'Delete these temporary work copies?',
   '답변과 사용량을 남기고 종료된 작업의 단계 로그를 삭제할까요?':'Delete the step logs of finished tasks? Answers and usage are kept.',
-  '목록에서만 제거합니다. 폴더와 기록은 유지됩니다.':'This only removes it from the list. The folder and history are kept.',
   '개발 환경':'Development environment',
   'npm 의존성 설치':'Install npm dependencies',
   '현재 프로젝트에서 npm install --ignore-scripts를 실행합니다. 잠금 파일과 설치 폴더가 변경될 수 있습니다.':'Runs npm install --ignore-scripts in the current project. The lockfile and installed packages may change.',
@@ -1260,6 +1276,9 @@ export function translate(value){
     return `Refills ${date}, ${m[3]}`
   }
   if((m=/^(\d{2}:\d{2})에 다시 채워져요$/.exec(value)))return 'Refills at '+m[1]
+  if((m=/^커밋하지 않은 변경 (\d+)개가 있습니다\.$/.exec(value)))return m[1]==='1'?'There is 1 uncommitted change.':`There are ${m[1]} uncommitted changes.`
+  if((m=/^원격 저장소에 없는 커밋 (\d+)개가 있습니다\.$/.exec(value)))return m[1]==='1'?'There is 1 commit that is not on any remote.':`There are ${m[1]} commits that are not on any remote.`
+  if((m=/^폴더 크기 ([\d.]+)MB( 이상)?$/.exec(value)))return `Folder size: ${m[2]?'at least ':''}${m[1]} MB`
   if((m=/^이전 Anthias 대화 (\d+)개를 가져왔습니다$/.exec(value)))return `Brought in ${m[1]} earlier Anthias chat${m[1]==='1'?'':'s'}`
   if((m=/^(Claude Code|Codex) 대화 폴더를 읽을 수 없어 건너뛰었습니다\.$/.exec(value)))return `The ${m[1]} chat folder could not be read, so it was skipped.`
   if((m=/^읽을 수 없는 (Claude Code|Codex) 기록 (\d+)개를 건너뛰(었습니다\.|고 있습니다\. 이 컴퓨터의 파일 권한을 확인하세요\.)$/.exec(value))){
@@ -1445,7 +1464,7 @@ export function mountLanguage(){
   }
   document.documentElement.lang='en'
   document.title='Anthias · Workspace'
-  const controls='#fresh>span,#destinations span,#modeChips span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#toolsPage p,#toolsPage span,#toolsPage strong,#toolsPage small,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#prefsPage b,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,.st-dag-wave-label,.st-ios-guide,.st-ios-guide span,.exp-meta,.exp-git-heading,.exp-current-branch,.exp-empty,.exp-tab,.dev-check,#devTools h3,.dev-warn-sub,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage,#firstRunGuide p,#firstRunGuide span,#firstRunGuide strong,#talkStart span'
+  const controls='#fresh>span,#destinations span,#modeChips span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box section p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#toolsPage p,#toolsPage span,#toolsPage strong,#toolsPage small,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#prefsPage b,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,.st-dag-wave-label,.st-ios-guide,.st-ios-guide span,.exp-meta,.exp-git-heading,.exp-current-branch,.exp-empty,.exp-tab,.dev-check,#devTools h3,.dev-warn-sub,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage,#firstRunGuide p,#firstRunGuide span,#firstRunGuide strong,#talkStart span'
   const skip='[translate=no],[data-language],.quota-tasks,#messages .question,#messages .prose,#messages .usageItem,#threads,#threadList,#jobs,#jobLog,#timeline,#intro,pre,code,textarea,.prose,#repo,#quickRepo'
   function convert(node){
     if(node.nodeType===3){

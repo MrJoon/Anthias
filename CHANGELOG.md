@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Remove a project from its card.** Every card under **Projects → Other projects** has a **Remove** button. It takes the project off the list and keeps the folder, the chat history and the originals in Orca and Cursor. Adding the same folder again brings the history back. The current project, the one used for remote access and projects with waiting or running tasks cannot be removed.
+- **Move a folder Anthias made to the Trash.** For projects created or cloned in Anthias from this version on, the same window can also move the folder to the Trash.
+  - It first shows uncommitted changes, commits that are on no remote and the folder size, and asks you to type the project name. Deleting the chat history too is a separate checkbox, off by default.
+  - The folder is never deleted for good. If the Trash does not take it, nothing changes and Anthias says so.
+  - Folders you added yourself, and projects created before this version, can only be removed from the list. An owner's phone cannot move folders to the Trash.
+
 ## 0.2.2 — 2026-12-29
 
 - **Chats you already have appear when you register a folder.** If you used Anthias from source on the same computer, **Projects → Add existing folder** brings in the finished chats and session memory it kept for that folder and tells you how many. The original records are not changed.

@@ -600,7 +600,7 @@ async function createFromName(name,owner){
   if(fs.existsSync(path))return false
   managing=true
   try{
-    const project=await manage.createProject(path)
+    const project={...await manage.createProject(path),origin:'created'}
     config.items.push(project)
     saveProjects()
     switchRequest=project.id

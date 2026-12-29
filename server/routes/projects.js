@@ -10,6 +10,7 @@ import {earlierHistories} from '../projects/earlier-history.js'
 import {exportHistory,mergeByDate,readHistory} from '../projects/history.js'
 import {LINKED_TOOLS} from '../projects/linked-chats.js'
 import * as manage from '../projects/management.js'
+import {madeHere,moveToTrash,previewFolder,removableFolder} from '../projects/remove-folder.js'
 import {git,clearDirtyCache,project as register} from '../projects/workspace.js'
 import {state} from '../state.js'
 
@@ -66,6 +67,60 @@ async function linkChats(project,{linkedChats,remove}){
     else kept+=state.linkedChats.count(project.id,tool)
   }
   return [200,{linkedChats:next,found,removed,kept}]
+}
+
+// Off the list and kept aside, so that adding the same folder again brings it back.
+function detach(item){
+  state.config.items.splice(state.config.items.indexOf(item),1)
+  ;(state.config.detached??=[]).push(item)
+}
+function closeProject(item){
+  state.queues.get(item.id)?.close()
+  state.queues.delete(item.id)
+  state.linkedChats.refresh()
+  if(state.switchRequest===item.id)state.switchRequest=null
+}
+async function deleteRecords(item){
+  for(const tool of LINKED_TOOLS)await state.linkedChats.remove(item.id,tool)
+  // The question about these chats comes again if the folder is added again.
+  delete item.linkedChats
+  // Other parts of the server hold on to this list, so it is changed in place.
+  for(let i=state.jobs.length-1;i>=0;i--)if(state.jobs[i].projectId===item.id)state.jobs.splice(i,1)
+  state.save()
+  state.sessionMemory.clearProject(item.id)
+  state.saveProjects()
+}
+// Moves the folder of a project Anthias made to the Trash and takes the project off the list -> [status, answer].
+async function deleteFolder(item,root,records){
+  const {items}=state.config,at=items.indexOf(item),{origin}=item
+  state.managing=true
+  try{
+    // The list is written first: if that fails the folder has not been touched. While the folder moves, nobody
+    // can add a task to the project.
+    try{
+      detach(item)
+      // A folder that turns up here later is not the one Anthias made.
+      delete item.origin
+      state.saveProjects()
+      await devAction(root,{action:'preview.stop'}).catch(()=>{})
+      await moveToTrash(root)
+    }catch(error){
+      console.error('폴더를 휴지통으로 옮기지 못했습니다: '+(error?.code||error?.name))
+      item.origin=origin
+      state.config.detached=state.config.detached.filter(other=>other!==item)
+      items.splice(at,0,item)
+      state.saveProjects()
+      return [422,{error:'trash'}]
+    }
+    // The folder is in the Trash by now, so nothing below may turn the answer into an error.
+    let incomplete=false
+    try{
+      closeProject(item)
+      clearDirtyCache(root)
+      if(records)await deleteRecords(item)
+    }catch{incomplete=true}
+    return [200,{trashed:true,incomplete}]
+  }finally{state.managing=false;state.queue.pump()}
 }
 
 export async function handleProjectRoutes(req,reply,ctx,body){
@@ -191,7 +246,7 @@ export async function handleProjectRoutes(req,reply,ctx,body){
             if(action==='clone'&&!body.slug)return reply(400)
             const target=action==='create'&&body.name!==undefined
               ?manage.creationPath(manage.creationFolder(body.parent||state.current().creation?.root),body.name):body.path
-            const created=await manage.createProject(target,action==='clone'?body.slug:undefined)
+            const created={...await manage.createProject(target,action==='clone'?body.slug:undefined),origin:action==='clone'?'cloned':'created'}
             state.config.items.push(created)
             state.saveProjects()
             return reply(200,{id:created.id})
@@ -204,15 +259,19 @@ export async function handleProjectRoutes(req,reply,ctx,body){
           item.policy=manage.policy(body.policy)
           if(item.id===state.config.selected&&!item.policy.allowRemote)state.creationRequest=null
         }
-        else if(action==='remove'){
+        else if(['remove','deletePreview','deleteFolder'].includes(action)){
+          if(action!=='remove'&&(device||!madeHere(item)))return reply(403)
           if(item===state.current()||item.id===state.config.selected||state.active(item.id)||state.jobs.some(j=>j.projectId===item.id&&manage.busy(j)))return reply(409)
-          state.config.items.splice(state.config.items.indexOf(item),1)
-          ;(state.config.detached??=[]).push(item)
-          state.queues.get(item.id)?.close()
-          state.queues.delete(item.id)
-          state.linkedChats.refresh()
+          if(action!=='remove'){
+            if(action==='deleteFolder'&&(body.confirm!==item.name||body.records!==undefined&&typeof body.records!=='boolean'))return reply(400)
+            const root=removableFolder(item,{items:state.config.items,detached:state.config.detached,
+              keep:[process.cwd(),state.base,import.meta.dirname]})
+            return reply(...action==='deletePreview'?[200,await previewFolder(root)]:await deleteFolder(item,root,body.records===true))
+          }
+          detach(item)
+          closeProject(item)
         }else return reply(400)
-        if(!item.policy?.listed||action==='remove')if(state.switchRequest===item.id)state.switchRequest=null
+        if(!item.policy?.listed)if(state.switchRequest===item.id)state.switchRequest=null
         state.saveProjects()
       }else return reply(400)
       return reply(200)
@@ -264,7 +323,8 @@ export async function handleProjectRoutes(req,reply,ctx,body){
         const item=register(body.path)
         selected=items.find(p=>p.root===item.root)
         if(!selected){
-          selected=detached?.find(p=>p.root===item.root)||item
+          // The latest one, if folders with this path were added more than once.
+          selected=detached?.findLast(p=>p.root===item.root)||item
           if(detached)detached=detached.filter(p=>p!==selected)
           items=[...items,selected]
         }

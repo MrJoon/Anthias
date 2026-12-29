@@ -327,6 +327,14 @@ export function createSessionMemory(filePath){
     return existed
   }
 
+  // Takes out everything remembered for a project.
+  function clearProject(projectId){
+    let count=0
+    for(const [key,entry] of entries)if(entry.projectId===projectId){entries.delete(key);count++}
+    if(count)persist()
+    return count
+  }
+
   const scopes=[false,true]
   function exists(projectId,session){
     return scopes.some(remote=>hasContent(entries.get(locate(projectId,session,remote).key)))
@@ -384,7 +392,7 @@ export function createSessionMemory(filePath){
   }
 
   const renderContext=(...args)=>sessionContext(...args).text
-  return {get,list,recordTurn,update,clear,exists,rename,entriesOf,includes,add,buildContext:sessionContext,renderContext}
+  return {get,list,recordTurn,update,clear,clearProject,exists,rename,entriesOf,includes,add,buildContext:sessionContext,renderContext}
 }
 
 export function buildContext(entry,prompt='',{chat,mode,maxChars}={}){

@@ -150,7 +150,12 @@
 
 - 제목과 한 줄 설명은 왼쪽, **기존 폴더 등록**(주요 버튼, `#addRepo`)과 **새 프로젝트 만들기**(`#newProjectTop`)는 같은 줄 오른쪽에 있습니다.
 - 현재 프로젝트 카드(`.project-current-card`)는 폴더 아이콘, 이름과 **지금 쓰는 중**, 경로와 브랜치, 상태 한 줄(저장 안 한 변경 N개 또는 깨끗함), 오른쪽의 진행 중인 작업 수로 이뤄집니다. 카드에는 버튼이 없습니다. 브랜치는 이 화면을 열 때마다 `/files`에서 읽고, 다른 화면에서는 요청하지 않습니다.
-- **다른 프로젝트**는 한 줄에 세 장씩 놓습니다. 카드마다 이름, 경로, 상태 한 줄과 **이 프로젝트로 바꾸기**가 있습니다.
+- **다른 프로젝트**는 한 줄에 세 장씩 놓습니다. 카드마다 이름, 경로, 상태 한 줄, **이 프로젝트로 바꾸기**와 눈에 덜 띄는 **제거**(`.project-remove-btn`)가 있습니다. 외부 접속에 사용할 프로젝트의 **제거**는 누를 수 없습니다. 협업자와 게스트의 화면에는 **제거**가 없습니다.
+- **제거**와 **고급**의 **등록 해제**는 같은 창(`dialog[data-remove-project]`)을 엽니다.
+  - 등록한 폴더 — Anthias에서만 제거하고 폴더와 기록은 남는다는 설명, **제거**와 **취소**.
+  - Anthias가 만들거나 복제한 프로젝트(`origin`이 `created`·`cloned`) — 위 내용에 더해 **폴더까지 휴지통으로**(`.project-trash`)가 있습니다. 커밋하지 않은 변경, 원격 저장소에 없는 커밋(스태시 포함)과 크기를 보여 주고, **대화 기록도 삭제**(기본 꺼짐)와 이름 입력칸을 둡니다. 확인 결과가 나오고 이름이 정확히 같을 때만 **폴더를 휴지통으로 옮기기**를 누를 수 있습니다.
+  - 표시가 없는 기존 프로젝트는 등록한 폴더로 다룹니다. 소유자 기기에서는 Anthias에서만 제거할 수 있습니다.
+  - 휴지통으로 옮기지 못하면 폴더와 프로젝트를 그대로 두고 창에서 알립니다. 완전 삭제로 대신하지 않습니다.
 - 그 아래는 접힌 줄 두 개입니다.
   - **AI 작업용 사본**(`#projectCopies`) — 임시 작업본과 저장 공간 정리. 정리한 작업은 재개할 수 없다는 경고를 유지합니다.
   - **고급**(`#projectAdvanced`) — 파일 업로드, 프로젝트 설정, 이름 변경·즐겨찾기·등록 해제, 외부 접속 기본값, GitHub 가져오기, 원격 생성 권한, 환경 점검. 그 안에 다시 접힌 두 부분이 있습니다.
@@ -215,6 +220,7 @@
 | 2026-12-29 | 사용량 그래프의 이름은 **이 PC 기록**이고 **Anthias**와 **직접 사용**으로 나눈다 | 근거 기록 없음 | 4 |
 | 2026-12-29 | 한도 카드는 5시간과 주간을 보여 주고, Grok은 요금제만 보여 준다 | 근거 기록 없음 | 4 |
 | 2026-12-29 | 모든 화면은 시안 C의 배치를 따른다. 시안에 없는 기능은 지우지 않고 한두 번 눌러 여는 접힌 줄에 둔다 | 사용자 요청(2026-12-29) | 5단계 뒤 |
+| 2026-12-29 | Anthias가 만든 프로젝트는 폴더까지 지울 수 있고(휴지통으로만), 등록한 기존 폴더는 Anthias에서만 제거한다 | 사용자 결정(2026-12-29) | 5단계 뒤 |
 
 ### 5단계
 
@@ -244,6 +250,7 @@
 - [detail.js](../../public/detail.js) — `resultView`, `resultActions`, `resultChecks`, `renderTop`, `renderVerdicts`, `renderFiles`, `renderTimeline`, `renderPeople`
 - [dashboard.js](../../public/dashboard.js) — `renderMeters`, `aggregateLocalModels`, `aggregateLocalTrend`, `renderLocalUsage`, `renderWeekSummary`
 - [manage.js](../../public/manage.js) — 현재/다른 프로젝트 카드, 상단 등록·생성 버튼, **AI 작업용 사본**과 **고급** 줄
+- [remove-folder.js](../../server/projects/remove-folder.js) — 옮겨도 되는 폴더인지 검사, 미리보기, 휴지통 이동
 - [station.js](../../public/station.js) — 설정 5개 분류 이동, AI 연결 카드 보강, 사용량 남겨 두기 켜기/끄기, 접힌 줄의 머리(`moreHead`), 24시간 추이
 - [hub-ui.js](../../public/hub-ui.js) — 원격에서 프로젝트 도구 접힘 영역 숨김
 - [app.js](../../public/app.js) — `compareChanges`, `resumeJob`, `loadFiles`
@@ -267,6 +274,7 @@
 - [dashboard-usage.test.js](../../test/dashboard-usage.test.js) — 현황 한도 카드, Grok 요금제 한도, 프로젝트 설정
 - [design-regression.test.js](../../test/design-regression.test.js) — 1·2·4개 AI 구성별 회귀 검사
 - [depth.test.js](../../test/depth.test.js) — 작업 강도와 고급 설정 구조
+- [remove-project.test.js](../../test/remove-project.test.js) — 프로젝트 제거 창, 폴더 검사, 미리보기, 휴지통 이동과 기록 삭제
 - [i18n.test.js](../../test/i18n.test.js) — 정적·동적 영어 번역
 - [screen-language.test.js](../../test/screen-language.test.js) — 영어 화면에 남은 한국어와 한국어 화면에 남은 영어: 탭 네 개, 모든 대화 상태, 작업 상세(비용 미제공 포함), 현황 전환 행(실패·중단), 첫 실행, 창과 확인 질문, 작업 관리와 배포 도구, 외부 접속(요청 차단 안내 포함)과 소유자 기기(화면 검토 경로 안내 포함), 기기 목록과 권한 안내의 역할 이름. 화면 코드의 한국어 문장에 영어판이 있는지도 검사
 

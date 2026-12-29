@@ -1264,7 +1264,15 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 .project-card :is(.project-path,.project-card-status){font-size:14px;line-height:1.5}
 .project-card-status{color:var(--quiet);letter-spacing:0;text-transform:none}
 .project-card-status.is-active{color:var(--brand)}
-#surface #toolsPage .project-switch-btn{align-self:flex-start;margin-top:auto;min-height:44px;min-width:44px;padding:8px 16px;border-radius:14px;font-size:15px;font-weight:500}
+.project-card-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:auto}
+#surface #toolsPage button.light.project-remove-btn{min-height:44px;min-width:44px;padding:8px 12px;border:none;background:none;color:var(--quiet);font-size:15px;font-weight:500}
+#surface #toolsPage button.light.project-remove-btn:hover:not(:disabled){background:var(--mist);color:var(--ink)}
+.project-remove-btn:disabled{opacity:.5;cursor:not-allowed}
+.manage-box h3{margin:18px 0 6px;font-size:16px}
+.manage-box .project-trash{margin-top:20px;border-top:1px solid var(--line)}
+.manage-box .danger{color:var(--bad-text);background:var(--bad-bg);border:none}
+.manage-box .danger:disabled{opacity:.5;cursor:not-allowed}
+#surface #toolsPage .project-switch-btn{min-height:44px;min-width:44px;padding:8px 16px;border-radius:14px;font-size:15px;font-weight:500}
 #toolsPage .more-row{margin-bottom:10px}
 /* Sections that open inside Advanced. Remote visitors may have none of them. */
 #projectAdvanced:has(>#projectAdvancedBody:empty):has(>#designRequest[hidden]):has(>#projectToolsDetails[hidden]){display:none}

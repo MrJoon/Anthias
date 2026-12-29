@@ -49,7 +49,7 @@ function fixture(ko,extra){
   const {jobs:_,...rest}=extra||{}
   return {
     remote:false,projectId:'p1',project:'demo',defaultProjectId:'p1',sourceDirty:{count:2,files:['a.js','b.js']},
-    projects:[{id:'p1',name:'demo',root:'/tmp/demo',favorite:true},{id:'p2',name:'docs',root:'/tmp/docs'}],
+    projects:[{id:'p1',name:'demo',root:'/tmp/demo',favorite:true},{id:'p2',name:'docs',root:'/tmp/docs',origin:'cloned'}],
     projectSummary:[{id:'p1',name:'demo',running:2,active:2,attention:1,applied:2,periods:metrics(jobs,now).periods},{id:'p2',name:'docs',running:1,active:1,attention:2,applied:0,periods:metrics([],now).periods}],
     creationFolder:'/tmp/new',creationMode:'ask',threads:{},available:['Claude','Codex','Grok'],order:['Claude','Codex','Grok'],
     providers:[
@@ -108,6 +108,7 @@ async function page(t,lang,extra){
           'preview.status':preview,'preview.start':preview,'preview.stop':preview&&{running:false}
         }[action]
         if(reply)return Response.json(reply)
+        if(action==='deletePreview')return Response.json({dirty:2,unpushed:1,size:1572864,sizeLimited:true})
         return Response.json(action==='storage'?{ids:['a','b'],logs:3}:action==='environment'?{node:'24.0.0',package:true,lock:true,modules:false}:action==='repos'?{repos:[]}:{})
       }
       if(url.startsWith('/diff/'))return Response.json({hash:'h',diff:'diff',files,source:{clean:false,moved:true},validation:{ok:true}})

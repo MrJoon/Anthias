@@ -181,9 +181,9 @@ export function mountManagement(state,headers,refresh,post,selectView){
   if(remote)openBranch=null
   async function send(action,values={}){
     const r=await authorized('/manage',{method:'POST',headers:{'Content-Type':'application/json',...headers()},body:JSON.stringify({action,projectId,...values})})
-    if(!r.ok)throw Error(r.status===409?'작업 중이거나 프로젝트가 변경되었습니다.':({repos:'gh 설치와 GitHub 로그인을 확인하세요.',clone:'저장소 권한과 대상 경로를 확인하세요. 실패한 폴더가 남아 있을 수 있습니다.',create:'이름이 중복되거나 유효하지 않습니다. 저장 위치도 확인하세요.',install:'npm 설치 실패. 프로젝트와 네트워크를 확인하세요.',restore:'백업 형식 또는 설정값을 확인하세요.',historyImport:r.status===413?HISTORY_TOO_LARGE:'대화 기록 파일이 아니거나 형식이 맞지 않습니다.'})[action]||'입력값과 작업 상태를 확인하세요.')
+    if(!r.ok)throw Error(r.status===409?'작업 중이거나 프로젝트가 변경되었습니다.':({repos:'gh 설치와 GitHub 로그인을 확인하세요.',clone:'저장소 권한과 대상 경로를 확인하세요. 실패한 폴더가 남아 있을 수 있습니다.',create:'이름이 중복되거나 유효하지 않습니다. 저장 위치도 확인하세요.',install:'npm 설치 실패. 프로젝트와 네트워크를 확인하세요.',deletePreview:'폴더 상태를 확인하지 못했습니다. 폴더가 있는지 확인하세요.',deleteFolder:r.status===422?'폴더를 휴지통으로 옮기지 못했습니다. 폴더와 프로젝트는 그대로 있습니다.':'프로젝트 이름과 폴더 상태를 확인하세요.',restore:'백업 형식 또는 설정값을 확인하세요.',historyImport:r.status===413?HISTORY_TOO_LARGE:'대화 기록 파일이 아니거나 형식이 맞지 않습니다.'})[action]||'입력값과 작업 상태를 확인하세요.')
     const data=await r.json()
-    if(!['repos','environment','export','historyExport','storage'].includes(action))await refresh()
+    if(!['repos','environment','export','historyExport','storage','deletePreview'].includes(action))await refresh()
     return data
   }
   function linkedSwitches(parent,project){
@@ -254,6 +254,57 @@ export function mountManagement(state,headers,refresh,post,selectView){
         }
       },'primary')
     })
+  }
+  const canRemove=p=>p.id!==projectId&&p.id!==state.defaultProjectId
+  // Only the folder of a project Anthias made can go to the Trash, and only from this computer.
+  function removeProject(p){
+    const box=dialog('프로젝트 제거')
+    box.dataset.removeProject=p.id
+    add(box,'strong',p.name).translate=false
+    if(p.root)add(box,'p',p.root,'project-path').translate=false
+    const made=!state.device&&['created','cloned'].includes(p.origin)
+    const soft=add(box,'section')
+    if(made)add(soft,'h3','Anthias에서만 제거')
+    add(soft,'p','Anthias에서만 제거합니다. 폴더와 대화 기록, Orca·Cursor 원본은 그대로 남고, 같은 폴더를 다시 등록하면 기록이 다시 붙습니다.')
+    const row=add(soft,'div','','actions')
+    button(row,'제거',async()=>{await send('remove',{id:p.id});box.close()},'primary')
+    button(row,'취소',()=>box.close())
+    if(!made)return
+    const hard=add(box,'section','','project-trash')
+    add(hard,'h3','폴더까지 휴지통으로')
+    add(hard,'p','폴더를 이 컴퓨터의 휴지통으로 옮기고 Anthias에서도 제거합니다.')
+    const facts=add(hard,'div')
+    facts.setAttribute('role','status')
+    add(facts,'p','폴더 상태를 확인하는 중')
+    const records=field(hard,'대화 기록도 삭제',false,'checkbox')
+    const name=field(hard,'확인을 위해 프로젝트 이름을 그대로 입력하세요')
+    name.autocomplete='off'
+    name.placeholder=p.name
+    name.translate=false
+    let checked=false
+    const go=button(add(hard,'div','','actions'),'폴더를 휴지통으로 옮기기',async()=>{
+      if(!checked||name.value!==p.name)return
+      name.disabled=records.disabled=true
+      try{
+        const {incomplete}=await send('deleteFolder',{id:p.id,confirm:name.value,records:records.checked})
+        box.close()
+        if(incomplete)window.alert(tr('폴더는 휴지통으로 옮겼지만 대화 기록이나 목록을 모두 정리하지 못했습니다.'))
+      }finally{name.disabled=records.disabled=false}
+    },'danger')
+    const ready=()=>{go.disabled=!checked||name.value!==p.name}
+    name.oninput=ready
+    ready()
+    void send('deletePreview',{id:p.id}).then(({dirty,unpushed,size,sizeLimited})=>{
+      facts.replaceChildren()
+      if(dirty)add(facts,'p',`커밋하지 않은 변경 ${dirty}개가 있습니다.`,'project-status is-warn')
+      if(unpushed==='no remote')add(facts,'p','원격 저장소가 없어 커밋이 이 폴더에만 있습니다.','project-status is-warn')
+      else if(unpushed)add(facts,'p',`원격 저장소에 없는 커밋 ${unpushed}개가 있습니다.`,'project-status is-warn')
+      if(!dirty&&!unpushed)add(facts,'p','커밋하지 않은 변경과 푸시하지 않은 커밋이 없습니다.','project-status is-ok')
+      const mb=(size/1048576).toFixed(1)
+      add(facts,'p',`폴더 크기 ${mb}MB${sizeLimited?' 이상':''}`)
+      checked=true
+      ready()
+    },error=>{facts.replaceChildren();add(facts,'p',error.message,'project-status is-warn')})
   }
   const quick=$('#quickRepo'), choices=remote?state.choices||[]:sorted(projects)
   quick.hidden=!choices.length
@@ -413,7 +464,12 @@ export function mountManagement(state,headers,refresh,post,selectView){
       const status=[active&&(en?`${active} running`:`실행 중 ${active}건`),attention&&(en?`${attention} need attention`:`확인 필요 ${attention}건`)].filter(Boolean).join(' · ')
         ||(applied?(en?'Last applied task · ':'마지막으로 반영한 작업 · ')+ago(applied):'진행 중인 작업 없음')
       add(card,'small',status,'project-card-status'+(attention?' is-warn':active?' is-active':''))
-      button(card,'이 프로젝트로 바꾸기',()=>change(p.id),'light project-switch-btn')
+      const row=add(card,'div','','project-card-buttons')
+      button(row,'이 프로젝트로 바꾸기',()=>change(p.id),'light project-switch-btn')
+      const remove=button(row,'제거',()=>removeProject(p),'light project-remove-btn')
+      remove.setAttribute('aria-label',p.name+' '+tr('제거'))
+      remove.disabled=!canRemove(p)
+      if(remove.disabled)remove.title=tr('외부 접속에 사용할 프로젝트는 제거할 수 없습니다.')
     }
   }
 
@@ -464,7 +520,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
       const update=async(action,extra)=>{await send(action,{id:p.id,...extra})}
       button(row,p.favorite?'★ 해제':'☆ 즐겨찾기',()=>update('favorite'))
       button(row,'이름 변경',async()=>{const name=await askText(tr('표시 이름'),p.name);if(name)return update('rename',{name})})
-      if(p!==current&&p.id!==state.defaultProjectId)button(row,'등록 해제',()=>{if(confirm(tr('목록에서만 제거합니다. 폴더와 기록은 유지됩니다.')))return update('remove')})
+      if(canRemove(p))button(row,'등록 해제',()=>removeProject(p))
       if(!state.device)linkedSwitches(row,p)
     }
   }
