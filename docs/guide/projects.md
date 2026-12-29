@@ -6,23 +6,23 @@ Managing projects and conversations, attaching and uploading files, the task boa
 
 ## Managing projects and conversations
 
-At the top of **Projects**, **Add existing folder** (primary) and **Create project** stand first. The active project appears as a large card showing its name, path, branch, clean or N unsaved changes and running jobs. Other projects appear as cards with **Switch to this project**. You can also switch with the project picker behind the magnifier in the conversation list while tasks run. Cleaning up temporary work copies, renaming or removing projects, GitHub import, remote access default, remote creation policy and environment check are folded under **Details · Temporary work copies and project management**. People who connect with a temporary key or a webhook see the project marked **Use for remote access**. Changing that one expires all current remote access keys.
+At the top of **Projects**, **Add existing folder** (primary) and **Create project** stand first. The card marked **In use now** shows the name, path, branch, number of unsaved changes and running tasks. Other projects appear as cards with **Switch to this project**. You can also switch with the project picker behind the magnifier in the conversation list while tasks run. Two folded rows follow: **Work copies for AIs** cleans up temporary work copies; **Advanced** has file upload, project settings, renaming or removing projects, GitHub import, remote access default, remote creation policy and environment check. The file explorer and developer tools are inside **Advanced**, under **Work management and deployment tools**. People who connect with a temporary key or a webhook see the project marked **Use for remote access**. Changing that one expires all current remote access keys.
 
 - **Projects → Add existing folder** takes the absolute path of a repository with at least one commit. **Create project** needs only a name and creates main with an empty commit in the default folder. You can also choose the parent folder.
-- **Import from GitHub** (under **Details**) uses the local gh sign-in. List up to 100 of your own repositories or enter an owner/repository name you can access. The clone target must not overlap an existing folder.
-- **Registered projects** (under **Details**) lets you rename, favorite or remove projects from the list. The current project and projects with waiting tasks cannot be removed. Removing one keeps its folder and records, and adding the same path again reconnects it.
-- **Project settings** sets the preferred AI for automatic routing, instructions, token and USD limits per task, and whether remote requests are allowed. The smaller positive limit of the request and the project applies. A call in progress can exceed it. Keep credentials out of the instructions.
+- **Import from GitHub** (under **Advanced**) uses the local gh sign-in. List up to 100 of your own repositories or enter an owner/repository name you can access. The clone target must not overlap an existing folder.
+- **Registered projects** (under **Advanced**) lets you rename, favorite or remove projects from the list. The current project and projects with waiting tasks cannot be removed. Removing one keeps its folder and records, and adding the same path again reconnects it.
+- **Project settings** (under **Advanced**) sets the preferred AI for automatic routing, instructions, token and USD limits per task, and whether remote requests are allowed. The smaller positive limit of the request and the project applies. A call in progress can exceed it. Keep credentials out of the instructions.
 - **Show project name to remote users** lets remote users who can request tasks ask to switch to that project. After a local administrator approves it at the top of the screen, they reconnect with a key for the new project.
 - **The magnifier in the conversation list → Manage** searches, pins, renames, archives, restores and deletes conversations. Deleting one also deletes its usage records. To remove its temporary folders too, clean them up under Storage before you delete the conversation.
-- **Environment check** (under **Details**) looks at the Node version and npm files. Install packages only in projects you trust. Install scripts are skipped, so a separate build may be needed.
-- **Temporary work copies · Storage** (under **Details**) cleans up step logs of finished tasks, or the work copies of single tasks without changes. Only unchanged temporary work copies are cleaned up, and a task whose copy is deleted cannot be resumed.
+- **Environment check** (under **Advanced**) looks at the Node version and npm files. Install packages only in projects you trust. Install scripts are skipped, so a separate build may be needed.
+- **Temporary work copies · Storage** (under **Work copies for AIs**) cleans up step logs of finished tasks, or the work copies of single tasks without changes. Only unchanged temporary work copies are cleaned up, and a task whose copy is deleted cannot be resumed.
 - **Settings → Advanced → Back up AI settings** moves only the shared AI choices, on/off states, preferences and limits. Project paths, instructions, keys, accounts and conversations are not included.
 
 ## Creating a project remotely
 
 On your own phone, you can create and switch projects directly after [registering an owner key](remote.md#work-from-your-own-phone). The steps below are for ordinary request keys.
 
-1. On the host, **Settings → Advanced → Remote project creation → Edit** sets whether people connected to the current project can create projects. **Projects → Remote creation** opens the same setting.
+1. On the host, **Settings → Advanced → Remote project creation → Edit** sets whether people connected to the current project can create projects. **Projects → Advanced → Remote creation** opens the same setting.
 2. **Approve each time on the host** shows the request for up to 10 minutes. **Instant**, the default, creates the folder without approval, and **Blocked** prevents creation. View-only connections cannot create projects.
 3. On the phone, open **Projects → Create project** from the menu and enter a name. The folder path can be set only on the host. Existing folders are never overwritten.
 4. When the host approves the creation, a request to switch appears. **Instant** also needs a separate approval to switch. Switching expires the earlier access key, so reconnect with a key for the new project.
@@ -39,7 +39,7 @@ You can attach 10 files of up to 10 MiB each, with any AI or automatic selection
 
 Upload material to the project if you will use it in several requests.
 
-New projects are created under `~/Anthias-Projects/<name>` on the host by default. In **Projects → Upload files**, choose the files and press **Upload**. The host, owners and webhook sessions that run right away can upload to the current project. If you created a project with an ordinary request key, the button that uploads to that project works from the same connection even before the switch, for the last project you created.
+New projects are created under `~/Anthias-Projects/<name>` on the host by default. In **Projects → Advanced → Upload files**, choose the files and press **Upload**. The host, owners and webhook sessions that run right away can upload to the current project. If you created a project with an ordinary request key, the button that uploads to that project works from the same connection even before the switch, for the last project you created.
 
 Files are kept in the project's `anthias-uploads/` folder, which is left out of Git changes. Limits are 10 MiB per file, and 100 MiB and 100 files per project. Existing files are never overwritten, and files can be deleted on the host. From the host, an owner device or a session that runs right away, a request such as `@uploads Create an intro page from the attached material` copies every file in that folder into the AI's work folder. Do not upload sensitive material.
 
@@ -50,7 +50,7 @@ Files are kept in the project's `anthias-uploads/` folder, which is left out of 
 
 ## Managing work
 
-**Projects → Details · Work management and deployment tools → Manage work** appears on the host and on remote owner devices. With an ordinary request key, see [how to register as an owner](remote.md#work-from-your-own-phone).
+**Projects → Advanced → Work management and deployment tools → Manage work** appears on the host and on remote owner devices. With an ordinary request key, see [how to register as an owner](remote.md#work-from-your-own-phone).
 
 | Menu | How to use it |
 | --- | --- |
@@ -76,6 +76,6 @@ Open **Settings → How AI works → Design** on the host or an owner device. Th
 1. Install [Google Stitch CLI](https://www.npmjs.com/package/@google/stitch) on the host with `npm install -g @google/stitch`. Sign in with the **Google sign-in** button on the host or `stitch login`. Depending on Canvas permissions, a separate API key may be needed. **Check connection** only tries to read the project list.
 2. Claude can be used once you sign in on the host with `claude auth login`. **Check connection** sends one short model request. Anthias strips scripts and external resources from the HTML draft Claude makes and renders it as an image on this computer. Nothing is published to claude.ai.
 3. Choose a tool and press **Save default**. Check the connection again after a server restart.
-4. In **Projects → Design draft**, enter the screen size and request. Drafts run in a separate temporary folder and can use quota of the selected service. Stitch creates a new project. Drafts are saved on this computer per project. Nothing changes your code or goes to another tool until you pick a draft and attach it.
+4. In **Projects → Advanced → Design draft**, enter the screen size and request. Drafts run in a separate temporary folder and can use quota of the selected service. Stitch creates a new project. Drafts are saved on this computer per project. Nothing changes your code or goes to another tool until you pick a draft and attach it.
 
 Ordinary request keys and webhook sessions do not see design settings. On an owner device, requesting a draft and testing the Claude connection need the confirmation password.

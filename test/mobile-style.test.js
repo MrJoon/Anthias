@@ -149,6 +149,12 @@ test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 �
     check('임시 작업본 경고',cleanWarn.color,'var(--paper)',cleanWarn.background)
     const prefsNavOn=style('#surface #prefsPage #prefsNav button[aria-current=true]')
     check('설정 선택 항목',prefsNavOn.color,'var(--paper)',prefsNavOn.background)
+    const depthOn=style('#surface #prefsPage .depth-option[aria-pressed=true]')
+    check('고른 작업 강도',depthOn.color,'var(--paper)',depthOn.background)
+    for(const selector of ['.page-lead','.prefs-lead','#surface .more-head','.more-hint','.more-go'])for(const surface of ['var(--paper)','var(--canvas)'])
+      check(selector,style(selector).color,surface)
+    for(const selector of ['.project-status.is-ok','.project-status.is-warn','.project-where','.project-running','.project-card-status','.project-card-status.is-active','#connections .ai-login-state','#connections .needs-connect .ai-login-state','#connections .ai-use','#meters .tide-meter .quota-rest','#meters .quota-left','#localUsage .lu-subtitle','#localUsage .lu-group-head small'])
+      check(selector,style(selector).color,'var(--paper)')
     check('설정 기본 항목',style('#surface #prefsPage #prefsNav button').color,'var(--paper)')
   }
 })
@@ -164,6 +170,12 @@ test('4단계 화면의 주요 버튼은 44px 이상이고 움직임 줄이기 �
     '#connections .ai-card button',
     '.project-adv-section button',
     '.reserve-adv-row select',
+    '#surface .more-head',
+    '#surface #prefsPage .depth-option',
+    '#meters .tide-more summary',
+    '#connections .ai-use',
+    '#surface #prefsPage #connectionTests button',
+    '#reopenIntro',
     '.reserve-switch',
     '#dashAlerts #alerts',
     '#surface #dashPage .week-item'
@@ -171,8 +183,19 @@ test('4단계 화면의 주요 버튼은 44px 이상이고 움직임 줄이기 �
     assert.ok(parseInt(style(selector)['min-height'])>=44,selector)
   }
   assert.equal(style('#localUsage .lu-chart-scroll')['overflow-x'],'auto')
-  assert.ok(parseInt(style('#localUsage .lu-vbar-svg')['min-width'])>=276)
-  assert.ok(parseInt(style('#localUsage .lu-vbar-svg[data-cols="7"]')['min-width'])>=360)
+  // Four quota cards in one row, 2×2 on a tablet, one column on a phone. Other projects are three to a row.
+  assert.equal(style('#meters .tide-grid')['grid-template-columns'],'repeat(4,minmax(0,1fr))')
+  const at=width=>css.nodes.filter(rule=>rule.type==='atrule'&&rule.params===`(max-width:${width}px)`).flatMap(rule=>rule.nodes)
+  assert.equal(style('#meters .tide-grid',at(1100))['grid-template-columns'],'repeat(2,minmax(0,1fr))')
+  assert.equal(style('#meters .tide-grid',at(650))['grid-template-columns'],'minmax(0,1fr)')
+  assert.equal(style('.project-card-grid')['grid-template-columns'],'repeat(3,minmax(0,1fr))')
+  // Four trend charts in one row on a computer, two on a tablet and one on a phone, where each day is 44px wide or more
+  assert.equal(style('#localUsage .lu-multiples')['grid-template-columns'],'repeat(4,minmax(0,1fr))')
+  assert.equal(style('#localUsage .lu-multiples',at(1100))['grid-template-columns'],'repeat(2,minmax(0,1fr))')
+  assert.equal(style('#localUsage .lu-multiples',at(760))['grid-template-columns'],'1fr')
+  assert.equal(style('#localUsage .lu-vbar-svg')['min-width'],undefined)
+  assert.ok(parseInt(style('#localUsage .lu-vbar-svg',at(760))['min-width'])*49/234>=44)
+  assert.ok(parseInt(style('#localUsage .lu-vbar-svg[data-cols="7"]',at(760))['min-width'])*28/234>=44)
   const reduced=css.nodes.filter(rule=>rule.type==='atrule'&&rule.name==='media'&&rule.params==='(prefers-reduced-motion:reduce)')
   assert.ok(reduced.length>=1,'prefers-reduced-motion media query missing')
 })
@@ -210,6 +233,17 @@ test('공유 색은 어느 배경에 놓아도 4.5:1 이상이다',()=>{
     for(const status of ['ok','warn','bad'])for(const fg of ['ink','quiet',`${status}-text`])check(fg,`${status}-bg`)
     check('on-brand','brand')
     for(const fg of ['code-text','code-quiet','code-accent'])check(fg,'code-bg')
+    for(const bg of ['bubble','grok-bg'])check('on-bubble',bg)
+    for(const name of ['claude','gemini'])check(name+'-text',name+'-bg')
+  }
+})
+
+test('색상 값은 conversation.css에만 적는다',()=>{
+  const folder=new URL('../public/',import.meta.url)
+  for(const file of readdirSync(folder).filter(name=>name.endsWith('.css')&&name!=='conversation.css')){
+    postcss.parse(readFileSync(new URL(file,folder),'utf8')).walkDecls(({prop,value})=>{
+      assert.doesNotMatch(value,/#[\da-f]{3,8}\b|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(|(?<![\w-])(?:white|black|red|green|blue|gray|grey|orange|yellow|purple)(?![\w-])/i,`${file} ${prop}`)
+    })
   }
 })
 

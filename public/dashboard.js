@@ -3,6 +3,7 @@ import {statusLabel} from './allocation.js'
 import {pauseWindowText} from './conductor.js'
 import {devTiers,effectiveReserve,learn,reserveAllows} from './routing.js'
 const local=(ko,en)=>english()?en:ko
+export const CLI_NAMES={Claude:'Claude Code',Codex:'Codex CLI',Gemini:'Antigravity CLI',Grok:'Grok CLI'}
 const intFmt = new Intl.NumberFormat('ko-KR');
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const fmtInt = (v) => intFmt.format(Math.round(num(v)));
@@ -267,11 +268,15 @@ export function renderMeters(parent, state, now = Date.now()) {
   if (!names.length) {
     parent.replaceChildren(head, meterElement(doc, 'p', 'tide-empty', en?'No available agents.':'사용 가능한 에이전트가 없습니다.'));
     if (parent.id === 'meters') {
+      renderWorkRow(doc, state, []);
       renderLocalUsage(doc.getElementById('localUsage'), state);
       renderWeekSummary(doc.getElementById('weekSummary'), state, now);
     }
     return;
   }
+  // The cards are drawn again on every update, so an open one stays open and keeps the focus.
+  const opened = new Set([...parent.querySelectorAll('.tide-more[open]')].map((d) => d.closest('[data-provider]').dataset.provider));
+  const focused = doc.activeElement?.closest?.('.tide-more')?.closest('[data-provider]')?.dataset.provider;
   const grid = meterElement(doc, 'div', 'tide-grid');
   const showLearning = !state?.remote || state?.stats != null || state?.tiers != null;
   const resolvedStats = showLearning
@@ -338,38 +343,44 @@ export function renderMeters(parent, state, now = Date.now()) {
         const at=q?.[key+'ResetAt']
         const caption=meterElement(doc,'div','quota-caption')
         const rowTitle=en?(key==='plan'?'Plan limit':key==='five'?'5-hour':'Weekly'):label
-        caption.append(meterElement(doc,'small',null,rowTitle))
+        const left=meterElement(doc,'span','quota-left')
+        left.append(meterElement(doc,'b',null,value===null?'—':value+'%'))
+        if(value!==null)left.append(en?' left':' 남음')
+        caption.append(meterElement(doc,'small',null,rowTitle),left)
+        if(value!==null){
+          const bar=meterElement(doc,'progress','quota-level')
+          bar.max=100
+          bar.value=value
+          bar.dataset.low=String(value<=20)
+          bar.setAttribute('aria-label',name+' '+rowTitle+' '+value+'%')
+          caption.append(bar)
+        }
         if(Number.isFinite(at)){
-          const reset=formatResetAt(at, now, en)
-          const stamp=meterElement(doc,'small','quota-reset',reset)
+          const stamp=meterElement(doc,'small','quota-reset',formatResetAt(at, now, en))
           stamp.title=new Date(at).toLocaleString(en?'en':'ko')
           caption.append(stamp)
         }
-        caption.append(meterElement(doc,'b',null,value===null?'—':value+'%'))
         info.append(caption)
-        if(value===null)continue
-        const bar=meterElement(doc,'progress','quota-level')
-        bar.max=100
-        bar.value=value
-        bar.dataset.low=String(value<=20)
-        bar.setAttribute('aria-label',name+' '+rowTitle+' '+value+'%')
-        info.append(bar)
       }
       if(isPlanOnly){
         info.append(meterElement(doc,'small','quota-plan-note',en?'No 5-hour limit':'5시간 한도가 없어요'))
       }
     }
+    if(heldByReserve&&!active&&!paused&&!usedUp)info.append(meterElement(doc,'small','quota-rest',en?'Resting to keep your reserve':'남겨 두는 몫에 닿아 쉬어요'))
+    const more=meterElement(doc,'details','tide-more');
+    more.append(meterElement(doc,'summary',null,en?'More':'더 보기'));
+    more.open=opened.has(name);
     const checked=measuredLabel(q?.checkedAt, now);
     if(checked){
       const stamp=meterElement(doc,'time','tide-checked',t(checked));
       const date=new Date(q.checkedAt);
       stamp.dateTime=date.toISOString();
       stamp.title=date.toLocaleString(en?'en':'ko');
-      info.append(stamp);
+      more.append(stamp);
     }
     const effective=state.effectiveQuota?.[name]
     for(const [amount,label] of [[effective?.held,en?'Reserved for current jobs':'동시 작업 예상 사용'],[effective?.weekHeld,en?'Weekly estimate':'주간 예상 사용']]){
-      if(amount)info.append(meterElement(doc,'small',null,label+' '+amount.toFixed(1)+(en?' pp':'%p')))
+      if(amount)more.append(meterElement(doc,'small',null,label+' '+amount.toFixed(1)+(en?' pp':'%p')))
     }
     const pause=state.paused?.[name]
     if(pause){
@@ -379,20 +390,23 @@ export function renderMeters(parent, state, now = Date.now()) {
     }
     if(reserve>0){
       const current=Math.round(effectiveReserve(q,reserve,now))
-      info.append(meterElement(doc,'small','quota-reserve',en?`Reserve ${reserve}% · now ${current}%`:`보존 ${reserve}% · 지금 ${current}%`))
+      more.append(meterElement(doc,'small','quota-reserve',en?`Reserve ${reserve}% · now ${current}%`:`보존 ${reserve}% · 지금 ${current}%`))
     }
     if(showLearning){
       const {count,tier,tierLabel}=learningSummary(state,name,resolvedStats,resolvedTiers)
       const learning=meterElement(doc,'small','quota-learning',t(`학습 기록 ${count}건 · 개발 등급 ${tierLabel}`))
       learning.dataset.records=String(count)
       learning.dataset.tier=tier
-      info.append(learning)
+      more.append(learning)
     }
+    if(more.childElementCount>1)info.append(more)
     meter.append(makeRing(doc, name, five), info);
     grid.append(meter);
   }
   parent.replaceChildren(head, grid)
+  if(focused)grid.querySelector(`[data-provider="${focused}"] .tide-more summary`)?.focus()
   const tasks=state.jobs?.filter(j=>['실행 중','승인 대기','검토 필요'].includes(j.outcome||j.status))||[]
+  if(parent.id==='meters')renderWorkRow(doc,state,tasks)
   if(parent.id==='meters'&&tasks.length){
     const runningTasks=tasks.filter(j=>j.status==='실행 중')
     const otherTasks=tasks.filter(j=>j.status!=='실행 중').slice(0,3)
@@ -405,7 +419,7 @@ export function renderMeters(parent, state, now = Date.now()) {
       entry.onclick=()=>window.dispatchEvent(new window.CustomEvent('anthias:detail',{detail:task.id}))
       jobs.append(entry)
     }
-    parent.append(jobs)
+    ;(doc.getElementById('dashTasks')||parent).append(jobs)
   }
   const exp=state?.remote?state?.remoteExperiment:state?.hub?.experiment
   const expBadge=doc.getElementById('experimentBadge')
@@ -416,6 +430,24 @@ export function renderMeters(parent, state, now = Date.now()) {
     renderLocalUsage(doc.getElementById('localUsage'), state);
     renderWeekSummary(doc.getElementById('weekSummary'), state, now);
   }
+}
+
+// The closed row says how much is running or waiting, and leaves when there is nothing to show.
+function renderWorkRow(doc, state, tasks) {
+  doc.getElementById('dashTasks')?.replaceChildren();
+  const row = doc.getElementById('dashWork'), hint = doc.getElementById('workHint');
+  if (!row || !hint) return;
+  const en = doc.documentElement.lang === 'en';
+  const jobs = Array.isArray(state?.jobs) ? state.jobs : [];
+  const running = jobs.filter((j) => j.status === '실행 중').length;
+  const queued = jobs.filter((j) => j.status === '대기열').length;
+  const waiting = tasks.filter((j) => j.status !== '실행 중').length;
+  row.hidden = !(running || queued || waiting);
+  hint.textContent = [
+    running && (en ? `${running} running` : `실행 중 ${running}건`),
+    queued && (en ? `${queued} queued` : `대기열 ${queued}건`),
+    waiting && (en ? `${waiting} to check` : `확인할 작업 ${waiting}건`),
+  ].filter(Boolean).join(' · ');
 }
 
 const SOURCE_AI_ORDER = ['Claude', 'Codex', 'Gemini', 'Grok'];
@@ -551,16 +583,19 @@ export function renderLocalUsage(root, state) {
     root.querySelector(selector)?.focus();
   };
 
+  let scanned;
   const head = mk('div', 'lu-head');
   const titleWrap = mk('div', 'lu-title-wrap');
-  titleWrap.append(
-    mk('h2', null, en ? 'Usage' : '사용량'),
-    mk('span', 'lu-subtitle', en ? 'Records on this PC' : '이 PC 기록'),
-  );
+  const subtitle = view === 'models'
+    ? (en ? 'Records on this PC · The whole bar is every token used on this PC. The colored part is Anthias' : '이 PC 기록 · 막대 전체가 이 PC에서 쓴 토큰, 그중 색칠한 부분이 Anthias')
+    : periodKey === 'weekly'
+      ? (en ? 'Records on this PC · Tokens used each week. The colored part is Anthias' : '이 PC 기록 · 주마다 쓴 토큰, 그중 색칠한 부분이 Anthias')
+      : (en ? 'Records on this PC · Tokens used each day. The colored part is Anthias' : '이 PC 기록 · 날마다 쓴 토큰, 그중 색칠한 부분이 Anthias');
+  titleWrap.append(mk('h2', null, en ? 'Usage' : '사용량'), mk('p', 'lu-subtitle', subtitle));
   if (Number.isFinite(usage.scannedAt)) {
     const scanStamp = mk('small', 'lu-scanned', (en ? 'Scanned ' : '집계 ') + formatClock(usage.scannedAt));
     scanStamp.title = new Date(usage.scannedAt).toLocaleString(en ? 'en' : 'ko');
-    titleWrap.append(scanStamp);
+    scanned = scanStamp;
   }
   head.append(titleWrap);
 
@@ -597,9 +632,9 @@ export function renderLocalUsage(root, state) {
 
   const legend = mk('div', 'lu-legend');
   legend.append(
-    mk('span', 'lu-legend-whole', en ? 'Whole bar = Records on this PC' : '전체 막대 = 이 PC 기록'),
     (() => { const s = mk('span', 'lu-legend-item'); s.append(mk('i', 'lu-swatch is-anthias'), 'Anthias'); return s; })(),
     (() => { const s = mk('span', 'lu-legend-item'); s.append(mk('i', 'lu-swatch is-direct'), en ? 'Direct use' : '직접 사용'); return s; })(),
+    ...(scanned ? [scanned] : []),
   );
 
   const tooltip = mk('div', 'lu-tooltip');
@@ -733,8 +768,23 @@ export function renderLocalUsage(root, state) {
       body.append(mk('p', 'empty', en ? 'No usage records in this period.' : '이 기간의 사용 기록이 없어요.'));
     } else {
       const maxTotal = Math.max(1, ...modelRows.map((r) => Math.max(r.total ?? 0, r.anthias)));
-      const list = mk('ul', 'lu-model-list');
+      // One group per AI, in the order of its most used model.
+      const groups = new Map();
       for (const r of modelRows) {
+        let list = groups.get(r.name);
+        if (!list) {
+          const group = mk('section', 'lu-group');
+          group.dataset.ai = r.name;
+          const title = mk('div', 'lu-group-head');
+          const heading = mk('h3', null, r.name);
+          heading.setAttribute('translate', 'no');
+          title.append(heading);
+          if (CLI_NAMES[r.name]) title.append(mk('small', null, en ? `Anthias + ${CLI_NAMES[r.name]} on this PC` : `Anthias + 이 PC의 ${CLI_NAMES[r.name]}`));
+          list = mk('ul', 'lu-model-list');
+          group.append(title, list);
+          groups.set(r.name, list);
+          body.append(group);
+        }
         const li = mk('li', 'lu-model-row' + (r.mismatch ? ' is-mismatch' : ''));
         li.tabIndex = 0;
         li.dataset.ai = r.name;
@@ -742,9 +792,7 @@ export function renderLocalUsage(root, state) {
         const labelBox = mk('div', 'lu-model-label');
         const mName = mk('strong', 'lu-model-name', r.model);
         mName.setAttribute('translate', 'no');
-        const aiBadge = mk('span', 'lu-ai-tag', r.name);
-        aiBadge.setAttribute('translate', 'no');
-        labelBox.append(mName, aiBadge);
+        labelBox.append(mName);
 
         const barWrap = mk('div', 'lu-bar-wrap');
         const svg = svgEl(doc, 'svg', {
@@ -791,7 +839,6 @@ export function renderLocalUsage(root, state) {
         li.append(labelBox, barWrap, valBox);
         list.append(li);
       }
-      body.append(list);
     }
   } else {
     const grid = mk('div', 'lu-multiples');
@@ -812,8 +859,9 @@ export function renderLocalUsage(root, state) {
       card.append(cardHead);
 
       const n = Math.max(1, series.buckets.length);
-      const left = 44, right = 8, top = 12, bottom = 26;
-      const stepW = Math.max(44, Math.floor(224 / n));
+      // Narrow enough for four charts in one row. On phones the style sheet widens the days for touch.
+      const left = 34, right = 4, top = 12, bottom = 26;
+      const stepW = Math.max(28, Math.floor(196 / n));
       const plotW = stepW * n, plotH = 110;
       const svgW = left + plotW + right, svgH = top + plotH + bottom;
       const svg = svgEl(doc, 'svg', {
@@ -922,7 +970,8 @@ export function renderWeekSummary(root, state, now = Date.now()) {
   const count = week ? num(week.count) : weekJobs.length;
   const completed = week && Number.isFinite(week.completed) ? num(week.completed) : weekJobs.filter((j) => j.status === '완료').length;
 
-  const heading = mk('h2', null, en ? 'This week' : '이번 주 한 일');
+  const hint = doc.getElementById('weekHint');
+  if (hint) hint.textContent = en ? `${fmtInt(count)} requested · ${fmtInt(appliedCount)} applied` : `요청 ${fmtInt(count)}건 · 반영 ${fmtInt(appliedCount)}건`;
   const stats = mk('div', 'week-stats');
   const items = en
     ? [['Requests', `${fmtInt(count)}`], ['Done', `${fmtInt(completed)}`], ['Applied', `${fmtInt(appliedCount)}`]]
@@ -935,7 +984,7 @@ export function renderWeekSummary(root, state, now = Date.now()) {
 
   const recent = weekJobs.filter((j) => j.status === '완료' || j.applied).slice(0, 3);
   if (!recent.length) {
-    root.replaceChildren(heading, stats, mk('p', 'week-empty', en ? 'No finished tasks this week yet.' : '이번 주에 마친 작업이 아직 없어요.'));
+    root.replaceChildren(stats, mk('p', 'week-empty', en ? 'No finished tasks this week yet.' : '이번 주에 마친 작업이 아직 없어요.'));
     return;
   }
   const list = mk('div', 'week-recent');
@@ -949,7 +998,7 @@ export function renderWeekSummary(root, state, now = Date.now()) {
     btn.onclick = () => window.dispatchEvent(new window.CustomEvent('anthias:detail', { detail: job.id }));
     list.append(btn);
   }
-  root.replaceChildren(heading, stats, list);
+  root.replaceChildren(stats, list);
 }
 
 let period=0, scopeId='project', lastProjectId

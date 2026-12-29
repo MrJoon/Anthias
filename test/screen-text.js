@@ -21,7 +21,7 @@ export const place=node=>{const names=[];for(let n=node;n&&names.length<4&&n.tag
 
 // Names, model ids, effort levels, paths, formats and the values of the fixture stay as they are in both languages.
 // Korean text is checked for English words even when only part of it is English.
-const NAMES=/https?:\/\/\S+|[\w.@-]*\/[\w.@/-]+|\b(?:claude|gpt|gemini|grok)-[\w.-]+|\b[\w-]+\.(?:js|json|png|md)\b|\bnode_modules\b|@uploads|\banthias-uploads\b|\bnpm (?:test|run dev|dev)\b|\bllama-3\b|\"origin\"|\bdeploy\.yml\b|\b(?:npm|gh)\b|\bmain(?= 브랜치| [·→])|\d+MB|\b(?:AI|PC|LLM|CLI|API|URL|PWA|README|IP|MCP|OK|HEAD)(?![A-Za-z])|\b(?:Anthias|Claude|Codex|Gemini|Grok|Orca|Cursor|Google Chat|Google|Stitch|Cloudflare|Slack|Discord|Microsoft|Windows|Mac|Spotlight|Ollama|Docker|CI|Teams|Mattermost|Telegram|GitHub|Actions|Git|PR|UI|UX|HTTPS|LTS|Custom|JSON|Node|USD|MCP|AM|PM|Auto|low|medium|high|xhigh|max|demo|docs|phone|tablet|admin|chat$)\b/g
+const NAMES=/https?:\/\/\S+|[\w.@-]*\/[\w.@/-]+|\b(?:claude|gpt|gemini|grok)-[\w.-]+|\b[\w-]+\.(?:js|json|png|md)\b|\bnode_modules\b|@uploads|\banthias-uploads\b|\bnpm (?:test|run dev|dev)\b|\bllama-3\b|\"origin\"|\bdeploy\.yml\b|\b(?:npm|gh)\b|\bmain(?= 브랜치| [·→])|\d+MB|\b(?:AI|PC|LLM|CLI|API|URL|PWA|README|IP|MCP|OK|HEAD)(?![A-Za-z])|\b(?:Anthias|Claude Code|Claude|Antigravity|Codex|Gemini|Grok|Orca|Cursor|Google Chat|Google|Stitch|Cloudflare|Slack|Discord|Microsoft|Windows|Mac|Spotlight|Ollama|Docker|CI|Teams|Mattermost|Telegram|GitHub|Actions|Git|PR|UI|UX|HTTPS|LTS|Custom|JSON|Node|USD|MCP|AM|PM|Auto|low|medium|high|xhigh|max|demo|docs|phone|tablet|admin|chat$)\b/g
 export const wrong={
   en:text=>HANGUL.test(text),
   ko:text=>/[A-Za-z]{2}/.test(text.replace(NAMES,''))

@@ -70,7 +70,7 @@ const VIEWS={
   result:['#chatPage',['All done. Check it and apply','다 고쳤어요. 확인하고 반영해 주세요']],
   detail:['#detailPage',['src/cart.js','src/cart.js']],
   dashboard:['#dashPage',['Records on this PC','이 PC 기록']],
-  projects:['#toolsPage',['Current project','현재 프로젝트']],
+  projects:['#toolsPage',['In use now','지금 쓰는 중']],
   settings:['#prefsPage',['Connect an AI','AI 연결']]
 }
 for(const lang of ['en','ko'])for(const [name,[selector,words]] of Object.entries(VIEWS)){

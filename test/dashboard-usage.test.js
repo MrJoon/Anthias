@@ -62,13 +62,13 @@ test('영문 실측 보고서는 유효 표본과 제외 사유를 보여주고 
 
 test('프로젝트 설정은 작업 규칙을 담은 뒤 예산·원격 허용·공개 설정까지 표시한다',async t=>{
   setup(t)
-  document.body.innerHTML='<select id="quickRepo"></select><select id="repo"></select><div id="projectManager"></div><div id="settingsBackup"></div><div id="switchNotice"></div><div id="creationSettings"></div><button id="threadManage"></button>'
+  document.body.innerHTML='<select id="quickRepo"></select><select id="repo"></select><div id="projectManager"></div><details id="projectAdvanced"><summary><span class="more-hint"></span></summary><div id="projectAdvancedBody"></div></details><div id="settingsBackup"></div><div id="switchNotice"></div><div id="creationSettings"></div><button id="threadManage"></button>'
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
   const {mountManagement}=await import('../public/manage.js')
   const project={name:'Demo',id:'a',favorite:true,policy:{rules:'Use UTF-8',tokens:3000,allowRemote:false}}
   mountManagement({projectId:'a',project:'Demo',projects:[project],providers:[]})
   assert.equal(document.querySelector('#repo option').textContent,'★ Demo')
-  const open=[...document.querySelectorAll('#projectManager button')].find(b=>['Project settings','프로젝트 설정'].includes(b.textContent))
+  const open=[...document.querySelectorAll('#projectAdvanced button')].find(b=>['Project settings','프로젝트 설정'].includes(b.textContent))
   await open.onclick()
   const box=document.querySelector('dialog')
   assert.equal(box.querySelector('textarea').value,'Use UTF-8')

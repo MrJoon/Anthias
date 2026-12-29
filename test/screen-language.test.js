@@ -205,7 +205,7 @@ for(const lang of ['en','ko']){
   test(`${lang}: 프로젝트·설정에서 여는 창과 확인 질문에 다른 언어가 섞이지 않는다`,async t=>{
     const view=await page(t,lang),walk=collector(lang,view)
     await walk.open('tools')
-    await walk.buttons('#toolsPage #projects button, #projectManager button')
+    await walk.buttons('#toolsPage #projects button, #projectManager button, #projectAdvancedBody button')
     await walk.open('prefs')
     await walk.buttons('#prefsPage button')
     await walk.open('chat')
@@ -262,7 +262,7 @@ for(const lang of ['en','ko']){
     const view=await page(t,lang,{device:{name:'phone',role:'owner',expires:Date.now()+3600000},localUsage:undefined}),walk=collector(lang,view)
     await walk.tabs()
     await walk.open('tools')
-    await walk.buttons('#projectManager button')
+    await walk.buttons('#projectManager button, #projectAdvancedBody button')
     await walk.open('prefs')
     await walk.buttons('#prefsPage button')
     walk.check()

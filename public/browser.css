@@ -429,7 +429,7 @@
   border-radius: 10px;
   background: var(--exp-bg);
   overflow: hidden;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 16px 40px var(--shade-modal);
 }
 
 #explorer-modal .exp-modal-header {

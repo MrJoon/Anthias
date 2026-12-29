@@ -22,6 +22,14 @@ Start right away with **Start something new** at the top of the conversation lis
 
 If the original repository has uncommitted changes, a confirmation opens before a task that can edit files is sent. See [Uncommitted changes in the original repository](terminal.md#uncommitted-changes-in-the-original-repository).
 
+### Dashboard, Projects and Settings
+
+These screens show what you look at most first and fold the rest into one line each. Select a line with **Details** to open it in place.
+
+- **Dashboard** — Starts with four quota cards, one per AI, and **Records on this PC**. Running tasks, this week, notifications, cost and success statistics, the 24-hour quota trend and logs are in the rows below. [Reading the dashboard](quota.md#reading-the-dashboard)
+- **Projects** — Shows the project in use and cards for the others. **Work copies for AIs** and **Advanced** are in the rows below; the file explorer and developer tools are inside **Advanced**. [Projects](projects.md)
+- **Settings** — Choose a group on the left. Under **Connect an AI**, turn each AI on or off; an AI that needs a sign-in shows **Connect**. **Refresh**, connection tests, the default LLM and the preferred AI by task are under **More**.
+
 ### Status in the conversation list
 
 Under each title, one plain line says what is happening. **Needs fixes** and **Unverified** also show their name. A conversation with nothing left to do says **Applied** or **Answered** and when.
@@ -79,7 +87,7 @@ A note under the cards reminds you to review the changes when a task finishes. R
 
 On owner devices the buttons open **Settings** and **Projects** instead of the welcome window. The first card points you to Settings on the host computer and notes that owner devices can run the test themselves with the confirmation password.
 
-**Close** is remembered in that browser, so the guide does not come back. Other browsers and devices remember it separately, and clearing the browser's site data can bring it back. It also goes away once there is any history, even if you do not close it. It appears only on the host computer and owner devices. The welcome window does not open by itself while the cards are showing. Open it with the buttons on the cards or from **Settings → Quick start**.
+**Close** is remembered in that browser, so the guide does not come back. Other browsers and devices remember it separately, and clearing the browser's site data can bring it back. It also goes away once there is any history, even if you do not close it. It appears only on the host computer and owner devices. The welcome window does not open by itself while the cards are showing. Open it with the buttons on the cards or from **Settings → Display & language → Quick start**.
 
 ## Easy-to-miss features
 

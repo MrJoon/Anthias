@@ -10,7 +10,7 @@
   --st-accent-soft: var(--pill);
   --st-accent-fg: var(--on-brand);
   --st-user-bubble: var(--bubble);
-  --st-user-bubble-fg: #fff;
+  --st-user-bubble-fg: var(--on-bubble);
   --st-bot-bubble: var(--paper);
   --st-log-bg: var(--code-bg);
   --st-log-fg: var(--code-text);
@@ -21,12 +21,12 @@
   --st-warn-soft: var(--warn-bg);
   --st-danger: var(--bad-text);
   --st-danger-soft: var(--bad-bg);
-  --st-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+  --st-shadow: 0 6px 20px var(--shade-panel);
   --st-radius: 16px;
 }
 
 :root[data-theme="dark"] {
-  --st-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  --st-shadow: 0 8px 24px var(--shade-panel);
 }
 
 #room[data-studio-view="chat"] #jobs {
@@ -355,7 +355,7 @@
   grid-template-columns: auto auto 1fr;
   gap: 8px;
   padding: 3px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--code-line);
 }
 
 .st-log-row:last-child {
@@ -748,7 +748,7 @@
     padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
     background: var(--st-surface);
     border-top: 1px solid var(--st-border);
-    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 -4px 16px var(--shade-bar);
   }
 
   .st-mobile-nav button {

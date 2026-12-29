@@ -22,7 +22,7 @@ Install Anthias on one computer, then reach it from any browser. The first goal 
 3. Click **Preview first task** and read the question. **Run first task** sends your request and project information to the selected AI provider and uses tokens.
 4. Click **View reply**. An explanation of the practice README means the app is working.
 
-Try asking “Add a one-line greeting to the README.” Anthias works in a copy. Review the changes before applying them to your original files. If you closed the guide, reopen it from **Settings → Quick start**.
+Try asking “Add a one-line greeting to the README.” Anthias works in a copy. Review the changes before applying them to your original files. If you closed the guide, reopen it from **Settings → Display & language → Quick start**.
 
 ## On your phone or another computer: a browser
 

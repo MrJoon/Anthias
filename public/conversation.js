@@ -104,6 +104,10 @@ function filterThreads(){
   }
   $('#noThreads').hidden=buttons.some(b=>!b.hidden)
 }
+// Opens every closed section around a node.
+function reveal(node){
+  for(let box=node.parentElement?.closest('details');box;box=box.parentElement?.closest('details'))box.open=true
+}
 function chooseTool(panel){
   if(panel.querySelector('.tool-tabs'))return
   const cards=[...panel.querySelectorAll('.dev-card')]
@@ -1253,9 +1257,7 @@ function wizard(dialog,dismiss,tr,toggle,first=0){
       button(tr('연결 설정 열기 ›'),()=>{
         dismiss()
         show('prefs')
-        $('#providers').open=true
-        $('#providers summary').focus()
-        $('#providers').scrollIntoView?.({block:'start'})
+        openProvidersPanel()
       })
       button(tr('다시 확인'),()=>send('/providers',{action:'refresh'},0))
       button(tr('프로젝트 선택'),()=>render(1),true).disabled=!data.available.length
@@ -1320,8 +1322,8 @@ function setupIntro(){
   const dialog=add(document.body,'dialog','')
   dialog.id='intro'
   dialog.setAttribute('aria-labelledby','introTitle')
-  const reopen=add($('#prefsPage'),'button','light','시작 가이드 다시 보기')
-  ;($('#prefsPage .prefs-head')||$('#prefsPage h1')).after(reopen)
+  const reopen=add($('#prefsGroupDisplay'),'button','light','시작 가이드 다시 보기')
+  reopen.id='reopenIntro'
   const remember=()=>{try{window.localStorage.setItem(key,'done')}catch{}}
   dialog.oncancel=remember
   function open(first){
@@ -1603,6 +1605,7 @@ function setup(){
     const target=data?.remote?$('#remoteDefaultLlm'):$('#conductor')
     if(target){
       if(target.tagName==='DETAILS')target.open=true
+      reveal(target)
       target.scrollIntoView?.({block:'start'})
       target.querySelector('select')?.focus()
     }
@@ -1623,7 +1626,12 @@ function setup(){
     $('#attentionFilter').setAttribute('aria-pressed',String(attentionOnly))
     filterThreads()
   }
-  if($('#openProjectTools'))$('#openProjectTools').onclick=()=>show('tools')
+  if($('#openProjectTools'))$('#openProjectTools').onclick=()=>{
+    show('tools')
+    const tools=$('#projectToolsDetails')
+    tools.open=true
+    reveal(tools)
+  }
   window.addEventListener('anthias:default-llm-change',event=>{
     if(!data)return
     if(!data.remote&&event?.detail!==undefined)data.mainChat=event.detail
@@ -1778,12 +1786,12 @@ export function prepareAgentSwitch(job,agent){
 export function openProvidersPanel(){
   if(!data)return false
   show('prefs')
-  const panel=$('#providers')
-  if(panel){
-    panel.open=true
-    const target=panel.querySelector('#connections button:not(:disabled)')||panel.querySelector('summary')
-    target?.focus?.()
-    panel.scrollIntoView?.({block:'start'})
+  // An AI that needs a connection has its button in the list. The tests of the others are behind 더 보기.
+  const target=$('#connections button:not(:disabled)')||$('#connectionTests button:not(:disabled)')||$('#aiMore summary')
+  if(target){
+    reveal(target)
+    target.focus()
+    $('#prefsGroupAi').scrollIntoView?.({block:'start'})
   }
   return true
 }
@@ -1934,7 +1942,7 @@ export function mountConversation(state,changeView,rerun,guidanceAction,startTal
   $('#fresh').hidden=state.remote&&!state.grant
   $('[data-screen=tools]').hidden=false
   if($('#devTools'))chooseTool($('#devTools'))
-  if($('#devTools')&&$('#devTools').parentNode!==$('#toolsPage'))$('#toolsPage').append($('#devTools'))
+  if($('#devTools')&&$('#devTools').parentNode!==$('#projectToolsDetails'))$('#projectToolsDetails').append($('#devTools'))
   paint()
   renderFirstRunGuide($('#firstRunGuide'),state)
   syncSessionMemory()

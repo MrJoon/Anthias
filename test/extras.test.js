@@ -198,7 +198,7 @@ test('project explorer loads mock local files, previews file modal, inserts refe
 
   const panel = el('#explorer')
   assert.ok(panel, 'explorer panel should mount')
-  assert.equal(el('#projects').nextElementSibling, panel)
+  assert.ok(el('#projectToolsDetails #projectFiles').contains(panel))
   assert.equal(panel.hidden, false)
   assert.equal(calls.length, 0, 'should not fetch before expanding')
 

@@ -325,7 +325,7 @@ header > div {
 
 :root[data-theme="dark"] button:not(.light,.st-dag-node,.st-log-tab):not(.x-theme-toggle):not(.x-tool-btn) {
   background-color: var(--bubble);
-  color: #fff;
+  color: var(--on-bubble);
   border-color: transparent;
 }
 

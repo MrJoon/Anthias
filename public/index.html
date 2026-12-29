@@ -60,25 +60,30 @@
 </form>
 </div></section>
 <section id="dashPage" hidden>
-<div class="page-head"><h1>현황</h1><p id="dashLead" class="page-lead">AI별 남은 한도와 이 PC의 사용 기록을 한눈에 봅니다.</p></div>
+<div class="page-head"><div class="page-title"><h1>현황</h1><p id="dashLead" class="page-lead">AI들이 지금 얼마나 더 일할 수 있는지 보여 드려요</p></div></div>
 <div id="meters"></div>
 <section id="localUsage" class="panel local-usage" aria-label="이 PC 기록 사용량" hidden></section>
+<div id="dashMore" class="more-list">
+<details id="dashWork" class="more-row" hidden><summary class="more-head"><span class="more-title">작업 및 검토</span><span class="more-hint" id="workHint"></span><span class="more-go">자세히</span></summary>
+<div id="dashTasks"></div>
 <section id="monitor" aria-label="작업 현황">
 <div id="signal" aria-live="polite"></div>
 <ol id="timeline"></ol>
-</section>
-<div class="dash-cards">
-<section id="weekSummary" class="panel week-card" aria-label="이번 주 한 일"></section>
-<section id="dashAlerts" class="panel alerts-card" aria-label="알림"><h2>알림</h2><p class="alerts-desc">작업이 끝나면 이 브라우저에서 알림을 받아요.</p><div class="strip"><span id="limits"></span><button class="light" id="alerts">완료 알림 켜기</button></div></section>
-</div>
-<details id="dashStatsDetails" class="panel dash-more"><summary>자세히 · 작업 사용량과 통계</summary><div id="usageView"></div><div id="dashboard"></div><p>API 환산액 기준 · 성공률은 CLI 정상 완료 비율입니다. 기간별 통계는 최초 요청일 기준입니다.</p></details>
+</section></details>
+<details id="dashWeek" class="more-row"><summary class="more-head"><span class="more-title">이번 주 한 일</span><span class="more-hint" id="weekHint"></span><span class="more-go">자세히</span></summary><section id="weekSummary" class="week-card" aria-label="이번 주 한 일"></section></details>
+<details id="dashNotify" class="more-row"><summary class="more-head"><span class="more-title">알림</span><span class="more-hint">작업이 끝나면 이 브라우저로 알려 드려요</span><span class="more-go">자세히</span></summary><section id="dashAlerts" class="alerts-card" aria-label="알림"><div class="strip"><span id="limits"></span><button class="light" id="alerts">완료 알림 켜기</button></div></section></details>
+<details id="dashStatsDetails" class="more-row"><summary class="more-head"><span class="more-title">AI별 비용·성공률 통계</span><span class="more-hint">기간별, 모델별</span><span class="more-go">자세히</span></summary><div id="usageView"></div><div id="dashboard"></div><p>API 환산액 기준 · 성공률은 CLI 정상 완료 비율입니다. 기간별 통계는 최초 요청일 기준입니다.</p></details>
 <div id="quotaChart"></div>
-<details id="savingsDetails" class="panel dash-more"><summary><span>자세히 · 한도 비교 실험</span><span id="experimentBadge" class="cd-badge" hidden>실험 중</span></summary><div id="savings"></div></details>
-<details id="dashHistory" class="panel dash-more"><summary>자세히 · 실행 히스토리와 로그</summary><section id="studio-collab" class="st-collab"></section></details>
+<details id="savingsDetails" class="more-row"><summary class="more-head"><span class="more-title">한도 비교 실험</span><span class="more-hint">어느 AI가 더 아껴 쓰는지</span><span id="experimentBadge" class="cd-badge" hidden>실험 중</span><span class="more-go">자세히</span></summary><div id="savings"></div></details>
+<details id="dashHistory" class="more-row"><summary class="more-head"><span class="more-title">실행 기록과 로그</span><span class="more-hint">문제가 생겼을 때 보기</span><span class="more-go">자세히</span></summary><section id="studio-collab" class="st-collab"></section></details>
+</div>
 <div id="aggregate" hidden></div></section>
 <section id="toolsPage" hidden>
-<div class="page-head"><h1>프로젝트</h1><p id="toolsLead" class="page-lead">작업할 폴더를 고르거나 새 프로젝트를 만들어요.</p></div>
-<div id="projects" hidden class="actions project-top-actions"><button id="addRepo">기존 폴더 등록</button><button type="button" id="newProjectTop" class="light">새 프로젝트 만들기</button><span class="project-legacy-picker" hidden><select aria-label="프로젝트" id="repo"></select><button id="changeRepo" class="light">전환</button></span></div><div id="projectManager"></div><details id="designRequest" hidden class="panel"><summary>디자인 시안 · <span id="designTarget"></span></summary>
+<div class="page-head"><div class="page-title"><h1>프로젝트</h1><p id="toolsLead" class="page-lead">AI가 일할 폴더를 고르고 관리해요</p></div>
+<div id="projects" hidden class="actions project-top-actions"><button id="addRepo">기존 폴더 등록</button><button type="button" id="newProjectTop" class="light">새 프로젝트 만들기</button><span class="project-legacy-picker" hidden><select aria-label="프로젝트" id="repo"></select><button id="changeRepo" class="light">전환</button></span></div></div>
+<div id="projectManager"></div>
+<details id="projectAdvanced" class="more-row"><summary class="more-head"><span class="more-title">고급</span><span class="more-hint">표시 이름 바꾸기, 목록에서 빼기</span><span class="more-go">자세히</span></summary><div id="projectAdvancedBody"></div>
+<details id="designRequest" hidden class="project-sub-row"><summary>디자인 시안 · <span id="designTarget"></span></summary>
 <div class="design-card">
 <label>화면 크기<select id="designDevice"><option value="MOBILE">모바일</option><option value="DESKTOP">데스크톱</option></select></label>
 <label>디자인 요청<textarea id="designBrief" rows="4" maxlength="2000" placeholder="예: 이번 주 구독 사용량과 남은 한도를 보여주는 대시보드"></textarea></label>
@@ -87,54 +92,62 @@
 <div id="designResult" role="status"></div>
 <div id="designGallery"></div>
 <button type="button" class="light" id="designClear" hidden>로컬 시안 지우기</button>
-</div></details><details id="projectToolsDetails" class="panel project-more"><summary>자세히 · 작업 관리와 배포 도구</summary><div id="delivery"></div><div id="workspaceHub"></div></details>
+</div></details><details id="projectToolsDetails" class="project-sub-row"><summary class="more-head"><span class="more-title">작업 관리와 배포 도구</span><span class="more-hint">파일 보기, 화면 검토, 개발 도구</span><span class="more-go">자세히</span></summary><div id="projectFiles"></div><div id="workspaceHub"></div><div id="delivery"></div></details>
+</details>
 </section>
 <section id="prefsPage" hidden>
-<div class="page-head"><h1>설정</h1><p id="prefsLead" class="page-lead">AI 연결과 작업 방식, 휴대폰 알림을 관리해요.</p></div>
 <div class="prefs-shell">
+<div class="prefs-side"><h1>설정</h1>
 <nav id="prefsNav" class="prefs-nav" aria-label="설정 분류">
 <button type="button" class="light" data-prefs-group="ai" aria-current="true">AI 연결</button>
 <button type="button" class="light" data-prefs-group="work" aria-current="false">작업 방식</button>
 <button type="button" class="light" data-prefs-group="phone" aria-current="false">휴대폰 연결 · 알림</button>
 <button type="button" class="light" data-prefs-group="display" aria-current="false">화면 · 언어</button>
 <button type="button" class="light" data-prefs-group="advanced" aria-current="false">고급</button>
-</nav>
+</nav></div>
 <div class="prefs-content">
 <section class="prefs-group" id="prefsGroupAi" data-prefs-panel="ai">
 <h2>AI 연결</h2>
-<details class="panel" id="providers" open hidden>
-<summary>에이전트 연결 및 자동 선택</summary>
-<div class="strip"><b>이 컴퓨터의 CLI</b><span id="saving" role="status"></span><button class="light" id="rescan">다시 확인</button></div>
-<p id="setupCheck"></p><div id="connections"></div>
+<section id="providers" hidden>
+<p id="prefsLead" class="prefs-lead">Anthias가 함께 일할 AI예요. 끄면 그 AI에게는 일을 맡기지 않아요.</p>
+<div id="connections"></div>
+<p id="connectionsBusy" class="prefs-note" hidden>작업이 실행 중이라 지금은 바꿀 수 없어요.</p>
+<span id="saving" class="prefs-note" role="status"></span>
+</section>
+<details id="aiMore" class="more-row"><summary class="more-head"><span class="more-title">더 보기</span><span class="more-hint">다시 확인, 기본 LLM, 작업별 선호 AI</span><span class="more-go">자세히</span></summary>
+<div id="providerMore" hidden>
+<div class="strip"><p id="setupCheck"></p><button class="light" id="rescan">다시 확인</button></div>
 <p>사용을 허용하고 연결이 확인된 CLI만 실행합니다. 로그인이나 설치 후 다시 확인하세요. 실행 중에는 설정을 바꿀 수 없습니다.</p>
+<div id="connectionTests" class="actions" hidden></div>
 <h3>작업별 선호 에이전트</h3>
 <div id="preferred" class="choices"></div>
 <p>선호도는 자동 선택에 가산점으로 반영됩니다. 최근 결과를 펼쳐 평가하면 이 컴퓨터에서 같은 유형의 작업을 배정할 때 참고합니다. 평가를 다시 누르면 취소됩니다.</p>
-</details>
+</div></details>
 </section>
 <section class="prefs-group" id="prefsGroupWork" data-prefs-panel="work">
 <h2 id="modelSection">작업 방식</h2>
 <section id="workDepthPanel" class="panel depth-panel" hidden>
-<div class="depth-head"><strong>작업 강도</strong><span id="workDepthBadge" class="cd-badge" translate="no"></span></div>
-<div id="workDepthGroup" class="depth-presets" role="group" aria-label="작업 강도">
+<strong id="workDepthLabel" class="depth-question">얼마나 꼼꼼하게 할까요?</strong>
+<div id="workDepthGroup" class="depth-presets" role="group" aria-labelledby="workDepthLabel">
 <button type="button" class="light depth-option" data-depth="lean" aria-pressed="false"><span class="depth-plain">빠르게</span><strong class="depth-name" translate="no">절약</strong><small class="depth-desc">모델과 추론 강도를 한 단계 낮추고 위험한 작업만 검토합니다. 토의는 최대 3라운드입니다.</small></button>
 <button type="button" class="light depth-option" data-depth="standard" aria-pressed="false"><span class="depth-plain">보통</span><strong class="depth-name" translate="no">표준</strong><small class="depth-desc">난이도에 맞춰 배정하고 위험한 작업과 여러 파일에 걸친 어려운 작업을 검토합니다. 토의는 최대 5라운드입니다.</small></button>
 <button type="button" class="light depth-option" data-depth="thorough" aria-pressed="false"><span class="depth-plain">꼼꼼하게</span><strong class="depth-name" translate="no">꼼꼼</strong><small class="depth-desc">최상위 모델에 맡기고 쉬운 작업 외에는 모두 검토합니다. 토의는 최대 5라운드입니다.</small></button>
 </div>
+<p class="depth-note"><b id="workDepthBadge" translate="no"></b> · <span id="workDepthDesc" translate="no"></span></p>
 <p id="workDepthSingleNote" class="depth-note" hidden></p>
 <p id="workDepthStrategyNote" class="depth-note" hidden></p>
 <p id="workDepthStatus" class="depth-status" role="status" aria-live="polite"></p>
 </section>
 <section id="workReservePanel" class="panel reserve-panel" hidden>
 <div class="reserve-head">
-<div><strong>한도 여유 남겨 두기</strong><p class="reserve-desc">자동으로 AI를 고를 때 한도를 다 쓰지 않고 조금 남겨 둬요.</p></div>
+<div><strong>각 AI 사용량 남겨 두기</strong><p class="reserve-desc">직접 쓸 몫을 남겨 둬요. AI를 자동으로 고를 때 그만큼은 쓰지 않아요.</p></div>
 <label class="reserve-switch"><input type="checkbox" id="reserveToggle" role="switch"><span id="reserveToggleLabel">꺼짐</span></label>
 </div>
 <p id="reserveToggleStatus" class="depth-status" role="status" aria-live="polite"></p>
 </section>
 <section id="designPanel" hidden>
-<h3>디자인</h3>
-<div class="panel design-card">
+<details class="more-row"><summary class="more-head"><span class="more-title">디자인</span><span class="more-hint">개발 전에 화면 시안을 받는 도구</span><span class="more-go">자세히</span></summary>
+<div class="design-card">
 <div class="design-title"><strong>기본 디자인 도구</strong><span class="cd-badge" id="designBadge"></span></div>
 <p>대화와 개발에 쓰는 기본 LLM은 그대로 유지됩니다.</p>
 <div id="designConnections"></div>
@@ -147,7 +160,7 @@
 </select><button type="button" id="designSave">기본값 저장</button></div>
 <small>Claude 연결 확인은 짧은 모델 요청 1회를 사용합니다. Stitch는 프로젝트 목록 접근만 확인합니다. 시안은 생성하지 않습니다.</small>
 <div id="designStatus" role="status"></div>
-</div></section>
+</div></details></section>
 </section>
 <section class="prefs-group" id="prefsGroupPhone" data-prefs-panel="phone">
 <h2 id="externalSection">휴대폰 연결 · 알림</h2><section id="tunnelPanel" class="panel" hidden>
@@ -188,7 +201,7 @@
 </section>
 <section class="prefs-group" id="prefsGroupAdvanced" data-prefs-panel="advanced">
 <h2>고급</h2>
-<details id="advancedSettings" class="panel"><summary>고급</summary>
+<details id="advancedSettings" class="more-row"><summary class="more-head"><span class="more-title">세부 설정</span><span class="more-hint">접속 키, 기기 권한, 배정·검토, 다른 PC, 백업</span><span class="more-go">자세히</span></summary>
 <details id="access" class="panel" hidden>
 <summary>외부 접속 · 키 관리</summary>
 <h3>조회 키</h3>

@@ -16,7 +16,7 @@ import {mountDevUI} from './devui.js'
 if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>{})
 import {classify,categories} from './routing.js'
 import {mountManagement} from './manage.js'
-import {dashboard,pauseNote,usageView} from './dashboard.js'
+import {CLI_NAMES,dashboard,pauseNote,usageView} from './dashboard.js'
 import {estimate,models,publishBlock} from './planner.js'
 import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthLabel,difficultyLabel,normalizeEffort,resolveDepth} from './depth.js'
 import {mountExtras} from './extras.js'
@@ -360,6 +360,8 @@ function depthPanel(data){
   const disabled=data.jobs.some(j=>j.status==='실행 중')
   const badgeEl=$('#workDepthBadge')
   if(badgeEl)badgeEl.textContent=depthLabel(depth,en)
+  const picked=DEPTH_LABELS[depth],descEl=$('#workDepthDesc')
+  if(descEl)descEl.textContent=(en?picked?.descEn:picked?.descKo)||(en?'Set by hand under Advanced.':'고급에서 직접 정한 설정을 쓰고 있어요.')
   for(const button of panel.querySelectorAll('[data-depth]')){
     const key=button.dataset.depth
     const meta=DEPTH_LABELS[key]
@@ -368,7 +370,7 @@ function depthPanel(data){
     const nameEl=button.querySelector('.depth-name')
     const descEl=button.querySelector('.depth-desc')
     if(nameEl&&meta)nameEl.textContent=en?meta.en:meta.ko
-    if(descEl&&meta)descEl.textContent=en?meta.descEn:meta.descKo
+    if(descEl&&meta)button.title=descEl.textContent=en?meta.descEn:meta.descKo
     button.onclick=async()=>{
       if(button.disabled)return
       const status=$('#workDepthStatus')
@@ -401,9 +403,14 @@ function depthPanel(data){
     }
   }
 }
+function loginText(p,pause){
+  if(p.installed&&p.enabled&&(['로그인 필요','로그인 확인 필요'].includes(p.status)||pause?.reason==='인증 필요'))return uiLabel('로그인이 필요해요')
+  return (CLI_NAMES[p.name]||p.name)+' · '+uiLabel(p.ready?'로그인됨':p.status)
+}
 function providerPanel(data){
   const panel=$('#providers')
   panel.hidden=data.remote
+  $('#aiMore').hidden=$('#providerMore').hidden=data.remote
   if($('#routingAdvanced'))$('#routingAdvanced').hidden=data.remote
   if(data.remote)return
   const disabled=data.jobs.some(j=>j.status==='실행 중')
@@ -562,12 +569,21 @@ function providerPanel(data){
     }
   }
   const grid=$('#connections')
+  $('#connectionsBusy').hidden=!disabled
   grid.replaceChildren()
   for(const p of data.providers){
     const row=element(grid,'section','')
     row.className=p.ready?'connected':''
-    const label=element(row,'label',p.name)
-    const toggle=element(label,'input','')
+    const pause=p.installed&&p.enabled?data.paused?.[p.name]:null
+    const label=element(row,'label','')
+    const who=element(label,'span','')
+    who.className='ai-name'
+    element(who,'b',p.name).translate=false
+    const state=element(who,'small',loginText(p,pause))
+    state.className='ai-login-state'
+    const use=element(label,'span',inEnglish()?'Use':'사용')
+    use.className='ai-use'
+    const toggle=element(use,'input','')
     toggle.type='checkbox'
     toggle.checked=p.enabled&&p.installed
     toggle.disabled=disabled||!p.installed
@@ -576,8 +592,6 @@ function providerPanel(data){
       toggle.disabled=true
       if(!await configure({action:'toggle',name:p.name,enabled:toggle.checked}))providerPanel(data)
     }
-    const pause=p.installed&&p.enabled?data.paused?.[p.name]:null
-    element(row,'span',p.status)
     if(pause){
       const note=element(row,'small',uiLabel(pauseNote(data,p.name)))
       note.className='quota-pause'

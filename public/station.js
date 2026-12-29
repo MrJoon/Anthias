@@ -177,14 +177,24 @@ function delivery(state){
     })
   })
 }
+// One line that opens: a title, a quiet hint and "Details" at the end.
+export function moreHead(details,title,hint){
+  const head=node(details,'summary','','more-head')
+  node(head,'span',title,'more-title')
+  node(head,'span',hint,'more-hint')
+  node(head,'span','자세히','more-go')
+  return head
+}
 function trend(state){
   const en=document.documentElement.lang==='en',locale=en?'en':'ko'
   const root=$('#quotaChart')
   root.replaceChildren()
   const entries=Object.entries(state.quotaTrend||{}).filter(([,v])=>v.series.length)
   if(!entries.length)return
-  const details=node(root,'details','','panel dash-more')
-  node(details,'summary',en?'Details · 24-hour quota trend':'자세히 · 최근 24시간 한도 추이')
+  const details=node(root,'details','','more-row')
+  moreHead(details,en?'24-hour quota trend':'최근 24시간 한도 추이',en?'What was left, and when it may run out':'남은 한도의 변화와 예상 소진 시각')
+  details.open=root.dataset.open==='yes'
+  details.ontoggle=()=>{if(details.isConnected)root.dataset.open=details.open?'yes':'no'}
   for(const [name,{series,projection:p}] of entries){
     node(details,'h3',name)
     const bars=node(details,'div','','quota-bars')
@@ -204,13 +214,17 @@ const CONNECT_COMMANDS={
   Gemini:{installed:'agy login',missing:'https://antigravity.google/'},
   Grok:{installed:'grok login',missing:'https://docs.grok.com/build/overview'}
 }
+const openGuides=new Set()
 let savingReserve=false,watchedCards
-// Status dot, login state, use toggle and 연결하기 when needed. The % reserve controls move to Advanced.
+// Status dot, login state, and the use toggle or 연결하기. The % reserve controls move to Advanced and the
+// connection tests of working AIs to 더 보기.
 function connectionCards(state){
   const en=document.documentElement.lang==='en'
   const grid=$('#connections'), reserveAdv=$('#reserveAdvanced')
   if(grid?.children.length&&[...grid.children].every(row=>row.classList.contains('ai-card')))return
+  const tests=$('#connectionTests')
   if(reserveAdv)reserveAdv.replaceChildren()
+  tests?.replaceChildren()
   let movedReserveCount=0
   if(grid&&Array.isArray(state.providers)&&!state.remote&&state.device?.role!=='owner'){
     const sections=[...grid.children]
@@ -231,8 +245,6 @@ function connectionCards(state){
         dot.setAttribute('aria-hidden','true')
         mainLabel.prepend(dot)
       }
-      const stateSpan=[...row.children].find(c=>c.tagName==='SPAN'&&!c.classList.contains('ai-dot'))
-      if(stateSpan)stateSpan.classList.add('ai-login-state')
 
       // Move per-AI percentage reserve selects out of AI 연결 into Advanced
       const reserveLabels=[...row.querySelectorAll('label')].filter(l=>l.querySelector('select'))
@@ -245,29 +257,42 @@ function connectionCards(state){
       }
 
       // Add 연결하기 button when login/install/connection is needed
-      const needsConnect=!p.ready||pause?.reason==='인증 필요'
+      // An AI that is off or out of quota is signed in already.
+      const needsConnect=!p.ready&&!['사용 안 함','한도 소진'].includes(p.status)||pause?.reason==='인증 필요'
+      row.classList.toggle('needs-connect',needsConnect)
+      const test=[...row.children].find(c=>c.tagName==='BUTTON')
+      if(test&&!needsConnect&&tests){
+        test.textContent=p.name+' · '+(en?'Test connection':'연결 검사')
+        tests.append(test)
+      }
       const codeEl=[...row.children].find(c=>c.tagName==='CODE')
       if(needsConnect&&!row.querySelector('.ai-connect-btn')){
         const info=CONNECT_COMMANDS[p.name]
         const cmdText=codeEl?.textContent||(info?(p.installed?info.installed:info.missing):'')
         const guide=document.createElement('div')
         guide.className='ai-connect-guide'
-        guide.hidden=true
+        guide.hidden=!openGuides.has(p.name)
         if(codeEl)guide.append(codeEl)
         else if(cmdText)node(guide,'code',cmdText)
         if(cmdText)node(guide,'small',en?'Run this in a terminal, then click Refresh.':'터미널에서 실행한 뒤 다시 확인을 누르세요.')
-        const connectBtn=node(row,'button',en?'Connect':'연결하기','light ai-connect-btn')
+        if(test)guide.append(test)
+        const connectBtn=node(row,'button',en?'Connect':'연결하기','ai-connect-btn')
         connectBtn.type='button'
-        connectBtn.setAttribute('aria-expanded','false')
+        connectBtn.setAttribute('aria-expanded',String(!guide.hidden))
+        row.classList.toggle('is-open',!guide.hidden)
         connectBtn.onclick=()=>{
           const open=guide.hidden
           guide.hidden=!open
           connectBtn.setAttribute('aria-expanded',String(open))
+          // The toggle takes no part until the guide is open.
+          row.classList.toggle('is-open',open)
+          open?openGuides.add(p.name):openGuides.delete(p.name)
         }
         if(guide.childElementCount)row.append(guide)
       }
     })
   }
+  if(tests)tests.hidden=!tests.childElementCount
   if(reserveAdv){
     if(movedReserveCount){
       const heading=document.createElement('h3')
@@ -304,7 +329,6 @@ function enhanceSettings(state,post,refresh){
       b.onclick=()=>{
         for(const other of buttons)other.setAttribute('aria-current',String(other===b))
         if(key==='advanced'&&$('#advancedSettings'))$('#advancedSettings').open=true
-        if(key==='ai'&&$('#providers')&&!$('#providers').hidden)$('#providers').open=true
         const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
         target?.scrollIntoView?.({behavior:reduced?'auto':'smooth',block:'start'})
       }
@@ -395,7 +419,7 @@ export function mountStation(state,post,refresh){
   trend(state)
   enhanceSettings(state,post,refresh)
   if(state.device?.role==='owner'){
-    for(const s of ['#providers','#routingAdvanced','#settingsBackup','#creationSettings','#slackPanel','#access','#addRepo','#tunnelPanel','#workReservePanel'])if($(s))$(s).hidden=true
+    for(const s of ['#providers','#providerMore','#routingAdvanced','#settingsBackup','#creationSettings','#slackPanel','#access','#addRepo','#tunnelPanel','#workReservePanel'])if($(s))$(s).hidden=true
   }
   const approvals=$('#approvalBox')
   approvals.replaceChildren()

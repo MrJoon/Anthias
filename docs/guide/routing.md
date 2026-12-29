@@ -6,17 +6,17 @@ Which AI takes a task, and how to read the rules and reasons behind the choice.
 
 ## Chat model and automatic routing
 
-Change the default LLM (CLI, model and effort) under **Settings → Connect an AI → Default LLM · Chat**. Remote and mobile browsers save it per device. **Send chat** goes to the default LLM, and another available CLI can answer when it reaches its limit. Chat has no way to apply changes. It uses a separate work copy, and not every CLI enforces read-only access. With automatic selection, **Start task** favors the default LLM when quality and ratings are similar and enough quota remains, and prefers another CLI when its ratings are low or quota is short. Preferences by type of work, recent load, failures and rework, cost, and five-hour and weekly balances all count.
+Change the default LLM (CLI, model and effort) under **Settings → Connect an AI → More → Default LLM · Chat**. Remote and mobile browsers save it per device. **Send chat** goes to the default LLM, and another available CLI can answer when it reaches its limit. Chat has no way to apply changes. It uses a separate work copy, and not every CLI enforces read-only access. With automatic selection, **Start task** favors the default LLM when quality and ratings are similar and enough quota remains, and prefers another CLI when its ratings are low or quota is short. Preferences by type of work, recent load, failures and rework, cost, and five-hour and weekly balances all count.
 
 Balances and CLI information are read again every five minutes. The model of an automatic task changes only when the local lists of Codex or Gemini clearly show a newer version of the same family and tier. A model you chose yourself is kept. CLI installations and price tables are not updated automatically, and a new model may have no cost estimate.
 
-In the Edit, Branch, Git · PR and Preview tabs of **Projects → Local developer tools**, you can edit tracked text files, create and switch branches, commit selected files, push, create a PR with gh and preview with npm run dev. Sign in and install dependencies first. Project scripts run with your account's permissions, so use them only in repositories you trust. Check the project's own settings for the address its server actually listens on.
+In the Edit, Branch, Git · PR and Preview tabs of **Projects → Advanced → Work management and deployment tools → Local developer tools**, you can edit tracked text files, create and switch branches, commit selected files, push, create a PR with gh and preview with npm run dev. Sign in and install dependencies first. Project scripts run with your account's permissions, so use them only in repositories you trust. Check the project's own settings for the address its server actually listens on.
 
 On a phone, add Anthias to the home screen from the browser. It still needs a connection to the server, and if a temporary tunnel gets a new address you have to add it again from there. Turn on job alerts in the webhook settings on the host to hear about approvals and finished tasks.
 
 ## Agent connections and automatic selection
 
-Open **Agent connections and routing** on the local screen. Installation and sign-in are judged by the server's PATH and local accounts. A switch that is on means the AI is allowed; it becomes a candidate only after its connection is confirmed. After installing or signing in to a CLI, press **Refresh**. If you set the server to start at login and then installed a CLI in a new path, you may have to run the install script again.
+Open **Settings → Connect an AI** on the host computer. Installation and sign-in are judged by the server's PATH and local accounts. A switch that is on means the AI is allowed; it becomes a candidate only after its connection is confirmed. After installing or signing in to a CLI, press **Refresh** under **More**. If you set the server to start at login and then installed a CLI in a new path, you may have to run the install script again.
 
 | CLI | How it is checked |
 | --- | --- |

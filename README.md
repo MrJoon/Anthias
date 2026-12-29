@@ -112,7 +112,7 @@ Yes. Only cross-review, Talk and fallback need two or more.
 Anthias is free. Your AI tools' limits and prices still apply, and cross-review and Talk use more quota.
 
 **A tool I connected does not appear.**<br>
-Check that you are signed in to it on the computer running the server, then select **Refresh** under **Settings → Connect an AI**. `npm run doctor` also checks your setup.
+Check that you are signed in to it on the computer running the server, then select **Refresh** under **Settings → Connect an AI → More**. `npm run doctor` also checks your setup.
 
 ## Documentation
 

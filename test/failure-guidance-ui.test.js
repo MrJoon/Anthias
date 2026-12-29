@@ -326,7 +326,15 @@ test('5개 행동 버튼이 기존 다시 실행·이어하기·예산 변경·A
   assert.equal(connectionCheckTarget(baseState(jobs),jobs[2]),'')
   await all('#jobs article')[2].querySelector('[data-action="check-connection"]').onclick()
   assert.equal(el('#prefsPage').hidden,false)
-  assert.equal(el('#providers').open,true)
+  assert.equal(el('#providers').hidden,false)
+  // Codex needs a connection, so its button in the list comes first
+  assert(document.activeElement.matches('#connections [data-provider=Codex] .ai-connect-btn'))
+  // With nothing to connect, the tests under 더 보기 open instead
+  for(const button of all('#connections .ai-connect-btn'))button.hidden=button.disabled=true
+  for(const button of all('#connections .ai-connect-guide button'))button.disabled=true
+  await all('#jobs article')[2].querySelector('[data-action="check-connection"]').onclick()
+  assert.equal(el('#aiMore').open,true)
+  assert(el('#connectionTests').contains(document.activeElement))
 })
 
 test('원인은 HTML로 해석되지 않게 안전하게 이스케이프되고 failure.reason 폴백 및 반응형 CSS를 갖춘다',t=>{

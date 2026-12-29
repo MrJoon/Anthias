@@ -10,6 +10,10 @@
   - The steps stand above the result card, and **AIs that took part** next to it says what each AI did. Token counts and the copy button moved to **Details**.
   - The message box is one white box with attach, **⋯** and **Send**. The model, **Talk**, and the choice between continuing and starting fresh are behind **⋯**.
   - Task details have two columns: the review and the changed files on the left, the timeline on the right with a link to the detailed logs. The request and the full answer are folded under **Request and answer**.
+- **Dashboard, Projects and Settings now follow the approved mockups too.** Nothing was removed; what you use less often is folded into one line each, with **Details** to open it.
+  - **Dashboard** shows the four quota cards in one row, with the refill time under each bar, and then **Records on this PC**, where models are grouped by AI and the four **By AI trend** charts stand in one row. Running tasks, **This week**, **Notifications**, statistics, the 24-hour trend and logs are in folded rows below. When a quota was measured, the estimated run-out and the reserve are behind **More** in each card.
+  - **Projects** has its two buttons in the title row, a simpler card for the project **In use now** and three other projects per row. **Upload files** and **Project settings** moved to **Advanced**, storage cleanup to **Work copies for AIs**, and the design request, file explorer and developer tools are inside **Advanced** too.
+  - **Settings** shows one row per AI with its sign-in state and a switch, or **Connect** if it is not signed in. Codex now says **Sign-in needed** like the other AIs. **Refresh**, connection tests, the default LLM and the preferred AI by task are under **More**. The work depth is one joined **Fast / Medium / Careful** choice, and **Quick start** moved to **Display & language**.
 - **The README shows the current screens again.** Its pictures are taken from the demo each time the interface changes. The old pictures of the previous design are gone.
 - **Fixed:** On phones, the hint in the empty message box no longer runs under the model picker. It now ends with "…" before it.
 

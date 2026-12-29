@@ -125,36 +125,46 @@ The checklist (`resultChecks`) states only what is on record.
 - **Timeline** lists the work, automatic tests, review (one line per reviewer) and the owner's check with their durations and a short sentence. The start time of the tests is not recorded, so they stand after the last edit. The owner's check runs from the end of the task to applying it.
 - Step logs, tokens, technical information and the execution graph are inside `#jobTrace` (**Detailed run record and logs**). The link **Detailed run record and logs ›** under the timeline opens it. It is open for running tasks, Talks and Multi-LLM Discuss. The log of the open task is moved from its card in `#jobs` to `#jobLog`.
 
+### Folded rows
+
+On Dashboard, Projects and Settings, features that are not used often are folded into one line each (`details.more-row`). The line has a name, a short description and **Details**; selecting anywhere on it opens it in place. A row you opened stays open when the screen redraws.
+
 ### Dashboard
 
-- Opens with a heading (**Dashboard**), a one-line summary (`#dashLead`) and one quota card per AI (`#meters`).
-  - Claude, Codex and Gemini show two rows (**5-hour** and **Weekly**), each with remaining %, a per-AI colored bar (red at 20% or less) and refill times (`Refills at HH:MM`, or `Refills Mon D, HH:MM` on another day) from `/state` `quota` (`five`/`fiveResetAt`, `week`/`weekResetAt`).
-  - Grok shows one row (**Plan limit**, `planRemaining`/`planResetAt`) and notes that it has no 5-hour limit.
-  - Each card shows a status chip: **Room to spare** when available, **Resting** when exhausted or held by its reserve, **Paused** when paused, **Idle** when nothing has been measured, and existing offline states for uninstalled, sign-in required or disabled AIs.
-- The **Records on this PC** usage card (`#localUsage`, from `/state` `localUsage`) appears only on the host computer and owner devices and hides when `localUsage` is absent.
+- Below the heading (**Dashboard**) and a one-line summary (`#dashLead`) stands one quota card per AI (`#meters`): four in one row on a computer, two per row at 1100px or less and one per row at 650px or less.
+  - Claude, Codex and Gemini show **5-hour** and **Weekly**, each with remaining %, a per-AI colored bar (red at 20% or less) and the refill time below the bar (`Refills at HH:MM`, or `Refills Mon D, HH:MM` on another day). The values come from `/state` `quota` (`five`/`fiveResetAt`, `week`/`weekResetAt`).
+  - Grok shows only its **Plan limit** (`planRemaining`/`planResetAt`) and notes that it has no 5-hour limit.
+  - Each card shows a status chip: **Room to spare** when available, **Resting** when exhausted or held by its reserve, **Paused** when paused, **Idle** when nothing has been measured, and existing offline states for uninstalled, sign-in required or disabled AIs. A card held by its reserve also says so.
+  - When it was measured, the estimated run-out, the reserve and the learning records are behind **More** in the card.
+- Next comes the **Records on this PC** usage card (`#localUsage`, from `/state` `localUsage`). It appears only on the host computer and owner devices and hides when `localUsage` is absent.
   - Offers a view switch (**By model** / **By AI trend**), period (**7 days** / **4 weeks**) and **Table view** toggle, built with plain SVG and CSS and no charting library.
-  - **By model** draws horizontal stacked bars sorted descending by total, naming the AI next to each model. The full bar is **Records on this PC**, blue (`--lu-anthias`) is **Anthias**, gray (`--lu-direct`) is **Direct use**, and the right label shows total tokens and Anthias share.
-  - **By AI trend** draws four small-multiple daily (or weekly) vertical stacked bar charts, each AI with its own Y-axis.
+  - **By model** draws horizontal stacked bars grouped by AI, and each group heading says what is counted. The full bar is **Records on this PC**, blue (`--lu-anthias`) is **Anthias**, gray (`--lu-direct`) is **Direct use**, and the right label shows total tokens and Anthias share.
+  - **By AI trend** draws four small-multiple daily (or weekly) vertical stacked bar charts, each AI with its own Y-axis. They stand four to a row on a computer, two when the window is 1100px or narrower, and one on phones (760px or narrower). On phones each day is at least 44px wide and the chart scrolls sideways.
   - Mismatch cells (negative `direct` or `mismatch`) are never clamped and are marked **Count mismatch**. Unmeasured Anthias steps and missing, unreadable or still-reading log sources are shown as notes.
   - Hover/focus tooltips (they float over the bars without moving the layout, and close on leaving or with Esc) and the table view show exact token counts with cache reads listed separately. Chart text uses text colors (`--ink`, `--quiet`), never series colors.
   - A footnote states that only this PC's CLI logs are counted (input + output tokens, cache shown apart), excluding web, phone apps and other PCs, separately from subscription limits.
-- **This week** (`#weekSummary`) and **Notifications** (`#dashAlerts`) remain visible as cards; statistics (`#dashStatsDetails`), 24-hour quota trends (`#quotaChart`), quota comparison experiments (`#savingsDetails`) and run history/logs (`#dashHistory`) are folded behind **Details** disclosures.
+- Everything else is a folded row in `#dashMore`, in this order: **Work and review** (`#dashWork`: running, queued and to-check tasks and the live status), **This week** (`#dashWeek`), **Notifications** (`#dashNotify`), **Cost and success rate by AI** (`#dashStatsDetails`), **24-hour quota trend** (`#quotaChart`), **Quota comparison experiment** (`#savingsDetails`) and **Run record and logs** (`#dashHistory`).
+- The rows **Work and review** and **This week** show counts, such as **1 running** or **1 requested · 0 applied**. **Work and review** is hidden when nothing is running, waiting or left to check.
 
 ### Projects
 
-- Starts with **Add existing folder** (primary button, `#addRepo`) and **Create project** (`#newProjectTop`) at the top.
-- Shows the active project as a large card (`.project-current-card`) with name, path, branch, clean or N unsaved changes, running jobs count, and upload / project settings buttons. The branch is read from `/files` each time this screen opens; other screens never request it.
-- Lists other projects as cards with **Switch to this project**.
-- Folds temporary work copies cleanup (keeping the warning that cleaned tasks cannot be resumed), registered project rename/favorite/remove controls, GitHub import, remote access default, remote creation policy and environment check behind **Details · Temporary work copies and project management** (`#projectAdvanced`), and folds task management/preview/deploy behind **Details · Work management and deployment tools** (`#projectToolsDetails`).
+- The heading and a one-line summary are on the left. **Add existing folder** (primary button, `#addRepo`) and **Create project** (`#newProjectTop`) are on the same line at the right.
+- The card of the active project (`.project-current-card`) has a folder icon, the name with **In use now**, the path and branch, one status line (N unsaved changes, or clean) and the number of running tasks at the right. It has no buttons. The branch is read from `/files` each time this screen opens; other screens never request it.
+- **Other projects** stand three to a row. Each card has the name, the path, one status line and **Switch to this project**.
+- Below are two folded rows.
+  - **Work copies for AIs** (`#projectCopies`) — cleaning up temporary work copies and storage. The warning that cleaned tasks cannot be resumed stays.
+  - **Advanced** (`#projectAdvanced`) — file upload, project settings, rename/favorite/remove, remote access default, GitHub import, remote creation policy and environment check. Two more folded parts are inside it.
+    - **Design draft** (`#designRequest`) — shown only when a design tool is turned on.
+    - **Work management and deployment tools** (`#projectToolsDetails`) — file explorer, work management, screen review, deployment and local developer tools.
 
 ### Settings
 
-- Five groups navigated from a side list on desktop and a stacked list on phones (`#prefsNav`):
-  1. **Connect an AI** — status dot (ready/warn/off), login state, use toggle and **Connect** guidance when sign-in or installation is needed.
-  2. **How AI works** — **Fast** / **Medium** / **Careful** shown alongside **Lean** / **Standard** / **Thorough**, and **Keep quota in reserve** shown as an on/off switch (`#reserveToggle`) while keeping the agreed time-scaled reserve formula in `public/routing.js` untouched. Per-AI reserve `%` selectors sit under **Advanced → Routing & review details**.
+- The heading and a plain text list of the groups (`#prefsNav`) are on the left, and one white card with the chosen group is on the right. On phones the list is at the top.
+  1. **Connect an AI** — One row per AI: status dot (ready/warn/off), name, a state such as **Claude Code · Signed in**, and the use toggle. An AI that is not connected shows its state, such as **Sign-in needed**, and **Connect** instead of the toggle; **Connect** opens the terminal command, the connection test and the toggle. **Refresh**, the connection tests of connected AIs, the preferred AI by task and the default LLM are under **More** (`#aiMore`).
+  2. **How AI works** — **How careful should the AIs be?** has **Fast** / **Medium** / **Careful** as joined buttons. The existing name (**Lean** / **Standard** / **Thorough**) and the description of the chosen one stand on one line below. **Keep quota in reserve** is only on or off (`#reserveToggle`). The time-scaled reserve formula in `public/routing.js` is unchanged, and the per-AI `%` is under **Advanced → Routing & review details**. The design tools are a folded row.
   3. **Phone access & alerts** — Cloudflare HTTPS remote access and webhook sign-in/notifications.
-  4. **Display & language** — theme, language picker and access permissions.
-  5. **Advanced** — access keys (`#access`), device permissions and passkeys (`#advancedDevices`), routing & review details (`#routingAdvanced`, `#reserveAdvanced`), other PCs (`#pcPanel`), remote creation and backup.
+  4. **Display & language** — theme, language picker, access permissions and **Quick start**.
+  5. **Advanced** — the row **Detailed settings** holds access keys (`#access`), device permissions and passkeys (`#advancedDevices`), routing & review details (`#routingAdvanced`, `#reserveAdvanced`), other PCs (`#pcPanel`), remote creation and backup.
 
 ### Wording and languages
 
@@ -175,7 +185,7 @@ The checklist (`resultChecks`) states only what is on record.
 | **화면 검토** | **Screen review** | Preview review screen for the project or task workspace |
 | **소유자** / **협업자** / **게스트** | **Owner** / **Collaborator** / **Guest** | Device role labels in the device list and permission summary |
 
-- This also covers the windows under **Work management and deployment tools** on Projects, developer tool messages, remote blocked-request notices, unavailable step costs (**Cost unavailable**), and dashboard failover step statuses (**Failed** / **Stopped**). Sentences that rarely appear, such as errors, are read from the interface code and checked for an English version.
+- This also covers the windows under **Advanced → Work management and deployment tools** on Projects, developer tool messages, remote blocked-request notices, unavailable step costs (**Cost unavailable**), and dashboard failover step statuses (**Failed** / **Stopped**). Sentences that rarely appear, such as errors, are read from the interface code and checked for an English version.
 - Raw output from a check or an AI and terminal messages are outside this rule.
 
 ## Agreed decisions and reasons
@@ -199,7 +209,7 @@ The source for every row is the request that created this page (2026-12-29), wri
 | 2026-12-29 | Guide the first run with three cards and add no second guide | No reason on record | 2 |
 | 2026-12-29 | Name the usage chart **이 PC 기록** (records on this PC) and split it into **Anthias** and **직접 사용** (direct use) | No reason on record | 4 |
 | 2026-12-29 | Quota cards show the five-hour and weekly windows; Grok shows its plan only | No reason on record | 4 |
-| 2026-12-29 | The screens follow the layout of the concept C mockups. The header and page width, Chat and the task page come first; the content of Dashboard, Projects and Settings follows | User request (2026-12-29) | After 5 |
+| 2026-12-29 | Every screen follows the layout of the concept C mockups. Features the mockups do not show are kept in folded rows, one or two clicks away | User request (2026-12-29) | After 5 |
 
 ### The five phases
 
@@ -228,8 +238,8 @@ The user set the scope of every phase.
 - [conversation.js](../../public/conversation.js) — `threadState`, `paintChips`, `chooseAsk`, `renderFirstRunGuide`, layout of the result card
 - [detail.js](../../public/detail.js) — `resultView`, `resultActions`, `resultChecks`, `renderTop`, `renderVerdicts`, `renderFiles`, `renderTimeline`, `renderPeople`
 - [dashboard.js](../../public/dashboard.js) — `renderMeters`, `aggregateLocalModels`, `aggregateLocalTrend`, `renderLocalUsage`, `renderWeekSummary`
-- [manage.js](../../public/manage.js) — current and other project cards, top registration/creation actions, `Details` work-copy cleanup and list management
-- [station.js](../../public/station.js) — five-group settings navigation, AI connection cards, reserve on/off switch, folded 24-hour trend
+- [manage.js](../../public/manage.js) — current and other project cards, top registration/creation actions, the rows **Work copies for AIs** and **Advanced**
+- [station.js](../../public/station.js) — five-group settings navigation, AI connection cards, reserve on/off switch, the head of folded rows (`moreHead`), 24-hour trend
 - [hub-ui.js](../../public/hub-ui.js) — hides the project tools disclosure on remote screens
 - [app.js](../../public/app.js) — `compareChanges`, `resumeJob`, `loadFiles`
 - [language.js](../../public/language.js) — English wording
@@ -243,12 +253,12 @@ The user set the scope of every phase.
 
 ## Related tests
 
-- [mobile-style.test.js](../../test/mobile-style.test.js) — contrast, touch targets, reduced motion, AI bar colors, aliases, old colors
+- [mobile-style.test.js](../../test/mobile-style.test.js) — contrast, touch targets, number of columns of the quota and project cards, reduced motion, AI bar colors, aliases, old colors
 - [redesign-ui.test.js](../../test/redesign-ui.test.js) — header and tabs, the list only on Chat, finding and managing chats, plain wording in the list, mode chips, the buttons left in the message box
 - [result-card-ui.test.js](../../test/result-card-ui.test.js) — result card, the AIs that took part and the two columns of the task page
 - [first-run-guide-ui.test.js](../../test/first-run-guide-ui.test.js) — first-run cards
 - [talk-chat-ui.test.js](../../test/talk-chat-ui.test.js) — how much height the content keeps on a phone
-- [phase4-ui.test.js](../../test/phase4-ui.test.js) — dashboard quota cards, `localUsage` charts/table, folded Details, project cards and cleanup warning, five-group settings and reserve toggle (Korean and English)
+- [phase4-ui.test.js](../../test/phase4-ui.test.js) — order and folded rows of the dashboard, **More** in the quota cards, `localUsage` charts/table, project cards and folded rows, AI rows, **Connect**, **More** and reserve toggle in Settings (Korean and English)
 - [dashboard-usage.test.js](../../test/dashboard-usage.test.js) — dashboard quota cards, Grok plan limit, project settings
 - [design-regression.test.js](../../test/design-regression.test.js) — regression checks for 1-, 2- and 4-AI setups
 - [depth.test.js](../../test/depth.test.js) — Work depth and advanced settings structure
@@ -260,7 +270,7 @@ The user set the scope of every phase.
 - How the new colors look in real browsers and on real devices. Contrast was computed from the CSS values.
 - The layout of the tabs, chips, conversation list and first-run cards in real browsers and on real devices, and how the bottom bar behaves with the home indicator and the on-screen keyboard. These were checked only on a simulated DOM and from the CSS values.
 - Layout, line breaks and focus movement of the result card and task page in real browsers and on real devices. These were checked only on a simulated DOM and from the CSS values.
-- Whether the header, conversation list, message box, chat and two-column task page look like the concept C mockups in a real browser. The work environment could not start a browser, so no screenshots were compared.
+- Whether the header, conversation list, message box, chat, two-column task page, Dashboard, Projects and Settings look like the concept C mockups in a real browser. The work environment could not start a browser, so no screenshots were compared.
 - Layout, contrast, hover/focus tooltips and phone views of phase 4 (dashboard quota cards, **Records on this PC** SVG charts and table, project cards, five-group settings) in real browsers and on real devices.
 - How the English wording fits in real browsers and on real devices (line breaks, cut-off text). Phase 5 was checked only on a simulated DOM.
 - The README screenshots, which GitHub Actions takes from the public demo. They have not been seen on the real site.

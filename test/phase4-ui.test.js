@@ -1,4 +1,5 @@
 import test from 'node:test'
+import codex from '../providers/codex.js'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {setTimeout as delay} from 'node:timers/promises'
@@ -50,7 +51,7 @@ function sampleLocalUsage(){
   }
 }
 
-async function boot(t,{lang='ko'}={}){
+async function boot(t,{lang='ko',codexStatus='사용 가능'}={}){
   const {window}=new JSDOM(HTML,{url:'http://localhost:4317/'})
   window.localStorage.setItem('anthias.intro.v1','done')
   window.localStorage.setItem('anthias.language',lang)
@@ -78,7 +79,7 @@ async function boot(t,{lang='ko'}={}){
     order:['Claude','Codex','Grok'],
     providers:[
       {name:'Claude',installed:true,enabled:true,ready:true,status:'사용 가능',canTest:true},
-      {name:'Codex',installed:true,enabled:true,ready:true,status:'사용 가능',canTest:false},
+      {name:'Codex',installed:true,enabled:true,ready:codexStatus==='사용 가능',status:codexStatus,canTest:false},
       {name:'Gemini',installed:true,enabled:true,ready:false,status:'로그인 필요',canTest:true},
       {name:'Grok',installed:true,enabled:true,ready:true,status:'사용 가능',canTest:true}
     ],
@@ -197,7 +198,11 @@ test('사용량 카드: localUsage 차트·AI별 추이·표·툴팁·불일치�
   // Sorted descending by total: Claude (10,000) -> Codex (2,500) -> Grok (900) -> Gemini (330/550)
   const rows=[...root.querySelectorAll('.lu-model-row')]
   assert.deepEqual(rows.map(r=>r.dataset.model),['claude-opus-5-6','gpt-6.2-sol','grok-4.7','gemini-4-neon'])
-  assert.equal(rows[0].querySelector('.lu-ai-tag').textContent,'Claude')
+  // The models are grouped by AI, and each group says what is counted
+  const groups=[...root.querySelectorAll('.lu-group')]
+  assert.deepEqual(groups.map(g=>g.querySelector('h3').textContent),['Claude','Codex','Grok','Gemini'])
+  assert.equal(groups[0].querySelector('.lu-group-head small').textContent,'Anthias + 이 PC의 Claude Code')
+  assert.ok(groups[0].contains(rows[0]))
   assert.match(rows[0].querySelector('.lu-model-val').textContent,/10k.*Anthias 50%/)
   // Mismatch never clamped
   const gemRow=rows.find(r=>r.dataset.ai==='Gemini')
@@ -215,7 +220,7 @@ test('사용량 카드: localUsage 차트·AI별 추이·표·툴팁·불일치�
   assert.match(root.querySelector('.lu-source-notice').textContent,/Grok: 로그 폴더 없음/)
   assert.match(root.querySelector('.lu-footnote').textContent,/CLI 로그만 집계.*캐시는 따로 표시.*웹·휴대폰 앱·다른 PC.*구독 한도와는 별개/)
 
-  // Switch to AI별 추이 -> 4 small multiples with independent axes and 44px hit targets
+  // Switch to AI별 추이 -> 4 small multiples with independent axes; the style sheet widens the days to 44px on phones
   root.querySelector('[data-usage-view=trend]').click()
   assert.equal(dom.window.document.activeElement,root.querySelector('[data-usage-view=trend]'))
   const multiples=[...root.querySelectorAll('.lu-multiple')]
@@ -227,11 +232,11 @@ test('사용량 카드: localUsage 차트·AI별 추이·표·툴팁·불일치�
   const dailySvg=multiples[0].querySelector('.lu-chart-scroll .lu-vbar-svg')
   assert.ok(dailySvg)
   assert.equal(dailySvg.getAttribute('data-cols'),'7')
-  assert.equal(dailySvg.getAttribute('viewBox'),'0 0 360 148')
+  assert.equal(dailySvg.getAttribute('viewBox'),'0 0 234 148')
   const dailyHits=[...multiples[0].querySelectorAll('.lu-col .lu-hit')]
   assert.equal(dailyHits.length,7)
   for(const hit of dailyHits){
-    assert.ok(Number(hit.getAttribute('width'))>=44)
+    assert.equal(Number(hit.getAttribute('width')),28)
     assert.ok(Number(hit.getAttribute('height'))>=44)
   }
 
@@ -274,12 +279,20 @@ test('현황·프로젝트·설정 전체 화면 통합: 자세히 접힘, 프�
     const ui=await boot(t,{lang})
     const ko=lang==='ko'
 
-    // 1. 현황: 이번 주 한 일·알림 카드 보이고, 통계·실험·로그는 자세히 뒤에 접혀 있음
+    // 1. 현황: 한도 카드 → 사용량 → 접힌 줄 순서. 진행 중 작업, 이번 주 한 일, 알림도 접힌 줄에 있음
     ui.el('[data-screen=dash]').click()
     assert.equal(ui.el('#dashLead').hidden,false)
     assert.equal(ui.el('#localUsage').hidden,false)
-    assert.equal(ui.el('#weekSummary').hidden,false)
-    assert.equal(ui.el('#dashAlerts').hidden,false)
+    assert.deepEqual([...ui.el('#dashPage').children].filter(n=>!n.hidden).map(n=>n.id||n.className),['page-head','meters','localUsage','dashMore'])
+    assert.equal(ui.el('#meters .quota-tasks'),null)
+    for(const [row,inside] of [['#dashWork','#dashTasks .quota-tasks'],['#dashWork','#monitor'],['#dashWeek','#weekSummary'],['#dashNotify','#alerts']]){
+      assert.equal(ui.el(row).open,false,row)
+      assert.equal(ui.el(row).hidden,false,row)
+      assert.ok(ui.el(row).contains(ui.el(inside)),inside)
+    }
+    // The closed row still says that something is running
+    assert.equal(ui.el('#workHint').textContent,ko?'실행 중 1건':'1 running')
+    assert.match(ui.el('#weekHint').textContent,ko?/^요청 1건 · 반영 0건$/:/^1 requested · 0 applied$/)
     assert.equal(ui.el('#dashStatsDetails').open,false)
     assert.equal(ui.el('#savingsDetails').open,false)
     assert.equal(ui.el('#dashHistory').open,false)
@@ -297,20 +310,61 @@ test('현황·프로젝트·설정 전체 화면 통합: 자세히 접힘, 프�
     assert.match(curCard.textContent,/anthias-app/)
     assert.match(curCard.textContent,/\/Users\/test\/anthias-app/)
     assert.match(curCard.textContent,/feature\/ui/)
-    assert.match(curCard.textContent,ko?/저장 안 된 변경 2개/:/2 unsaved changes/)
-    assert.match(curCard.textContent,ko?/실행 중 1건/:/1 running/)
+    assert.match(curCard.textContent,ko?/지금 쓰는 중/:/In use now/)
+    assert.equal(curCard.querySelector('.project-status').textContent,ko?'저장 안 한 변경 2개 · AI는 마지막 커밋에서 시작해요':'2 unsaved changes · AIs start from the last commit')
+    assert.equal(curCard.querySelector('.project-running').textContent,ko?'진행 중인 작업1개':'Running tasks1')
+    assert.equal(curCard.querySelector('button'),null)
+    assert.ok(ui.el('#toolsPage .page-head').contains(ui.el('#addRepo')))
+    // Current project, the others, then the closed rows with everything else inside
+    assert.deepEqual([...ui.el('#projectManager').children].map(n=>n.id||n.className),['project-current-card','project-other-section','projectCopies'])
+    // Two closed rows only: the design request and the tools are inside Advanced
+    assert.deepEqual(ui.all('#toolsPage>details,#projectManager>details').map(n=>n.id),['projectCopies','projectAdvanced'])
+    for(const id of ['#designRequest','#projectToolsDetails'])assert.ok(ui.el('#projectAdvanced').contains(ui.el(id)),id)
+    ui.el('#projectAdvanced').open=true
+    await delay(5)
+    assert.equal(ui.el('#projectManager').dataset.advOpen,'yes')
+    ui.el('#projectAdvanced').open=false
+    await delay(5)
+    assert.equal(ui.el('#projectManager').dataset.advOpen,'no')
+    ui.el('#openProjectTools').click()
+    assert.ok(ui.el('#projectAdvanced').open&&ui.el('#projectToolsDetails').open)
+    ui.el('#projectAdvanced').open=ui.el('#projectToolsDetails').open=false
+    const uploads=ui.all('#projectAdvanced button').map(n=>n.textContent)
+    for(const label of ko?['파일 업로드','프로젝트 설정']:['Upload files','Project settings'])assert.ok(uploads.includes(label),label)
+    assert.equal(ui.el('#projectToolsDetails').open,false)
+    for(const id of ['#explorer','#devTools','#delivery','#workspaceHub'])assert.ok(ui.el('#projectToolsDetails').contains(ui.el(id)),id)
     const otherCards=ui.all('.project-card')
     assert.equal(otherCards.length,1)
+    assert.equal(otherCards[0].querySelector('.project-card-status').textContent,ko?'확인 필요 1건':'1 need attention')
     assert.match(otherCards[0].querySelector('.project-switch-btn').textContent,ko?/이 프로젝트로 바꾸기/:/Switch to this project/)
     assert.equal(ui.el('#projectAdvanced').open,false)
-    assert.match(ui.el('#projectAdvanced .project-clean-warn').textContent,ko?/재개할 수 없습니다/:/cannot be resumed/)
+    assert.equal(ui.el('#projectCopies').open,false)
+    assert.match(ui.el('#projectCopies .project-clean-warn').textContent,ko?/재개할 수 없습니다/:/cannot be resumed/)
 
     // 3. 설정: 5개 그룹, AI 연결 상태 점·연결하기, 작업 방식 빠르게/보통/꼼꼼하게 + 보존 on/off, 고급 안에 키·기기·배정·다른 PC
     ui.el('[data-screen=prefs]').click()
     assert.equal(ui.all('#prefsNav [data-prefs-group]').length,5)
+    assert.match(ui.el('#prefsGroupAi #prefsLead').textContent,ko?/함께 일할 AI/:/\w/)
     assert.equal(ui.el('#connections [data-provider=Claude] .ai-dot').dataset.state,'ready')
     assert.equal(ui.el('#connections [data-provider=Gemini] .ai-dot').dataset.state,'warn')
-    assert.ok(ui.el('#connections [data-provider=Gemini] .ai-connect-btn'))
+    const gemini=ui.el('#connections [data-provider=Gemini]'),connect=gemini.querySelector('.ai-connect-btn')
+    assert.equal(ui.el('#connections [data-provider=Claude] .ai-login-state').textContent,ko?'Claude Code · 로그인됨':'Claude Code · Signed in')
+    assert.equal(ui.el('#connections [data-provider=Claude] button'),null)
+    assert.equal(gemini.querySelector('.ai-login-state').textContent,ko?'로그인이 필요해요':'Sign-in needed')
+    assert.ok(gemini.classList.contains('needs-connect'))
+    // The guide, the test and the toggle of an AI that is not connected come with the button
+    connect.click()
+    assert.ok(gemini.classList.contains('is-open'))
+    assert.equal(gemini.querySelector('.ai-connect-guide').hidden,false)
+    assert.ok(gemini.querySelector('.ai-connect-guide button'))
+    connect.click()
+    assert.equal(gemini.querySelector('.ai-connect-guide').hidden,true)
+    // Everything else about AIs is one click away
+    assert.equal(ui.el('#aiMore').open,false)
+    for(const id of ['#rescan','#preferred','#conductor','#connectionTests'])assert.ok(ui.el('#aiMore').contains(ui.el(id)),id)
+    assert.equal(ui.all('#connectionTests button').length,2)
+    assert.equal(ui.el('#connectionsBusy').hidden,false)
+    assert.equal(ui.el('#workDepthDesc').textContent,ui.el('[data-depth=standard] .depth-desc').textContent)
     assert.equal(ui.all('#connections select').length,0)
     assert.ok(ui.el('#reserveAdvanced select'))
     assert.deepEqual(ui.all('#workDepthGroup .depth-plain').map(n=>n.textContent),ko?['빠르게','보통','꼼꼼하게']:['Fast','Medium','Careful'])
@@ -351,3 +405,36 @@ test('현황·프로젝트·설정 전체 화면 통합: 자세히 접힘, 프�
     }
   })
 })
+
+test('현황: 하는 일이 없으면 작업 줄을 숨기고, 한도 카드의 더 보기는 다시 그려도 열려 있다',t=>{
+  const dom=new JSDOM('<html lang="ko"><body><div id="meters"></div><details id="dashWork"><summary><span id="workHint"></span></summary><div id="dashTasks"></div></details></body></html>',{url:'http://localhost/'})
+  t.after(()=>dom.window.close())
+  const doc=dom.window.document,root=doc.getElementById('meters')
+  const state={available:['Claude','Codex'],quota:{Claude:{five:82,week:64},Codex:{five:90,week:12}},reserve:{Codex:30},jobs:[]}
+  renderMeters(root,state)
+  assert.equal(doc.getElementById('dashWork').hidden,true)
+  const card=name=>root.querySelector(`[data-provider=${name}]`)
+  // Each limit is one block: name, what is left, the bar, then the refill time
+  assert.equal(card('Claude').querySelector('.quota-caption').textContent,'5시간82% 남음')
+  assert.ok(card('Claude').querySelector('.quota-caption progress'))
+  assert.equal(card('Codex').querySelector('.quota-rest').textContent,'남겨 두는 몫에 닿아 쉬어요')
+  assert.ok(card('Codex').querySelector('.tide-more .quota-reserve'))
+  card('Codex').querySelector('.tide-more').open=true
+  renderMeters(root,{...state,jobs:[{id:'a',status:'대기열',prompt:'x'},{id:'b',status:'승인 대기',prompt:'y'}]})
+  assert.equal(card('Codex').querySelector('.tide-more').open,true)
+  assert.equal(card('Claude').querySelector('.tide-more').open,false)
+  assert.equal(doc.getElementById('dashWork').hidden,false)
+  assert.equal(doc.getElementById('workHint').textContent,'대기열 1건 · 확인할 작업 1건')
+  assert.equal(doc.querySelectorAll('#dashTasks .quota-tasks button').length,1)
+})
+
+for(const lang of ['ko','en']){
+  test(`설정: 로그인하지 않은 Codex도 같은 안내와 연결 버튼을 보여 준다 (${lang})`,async t=>{
+    const codexStatus=codex.status('Not logged',null)
+    assert.equal(codexStatus,'로그인 확인 필요')
+    const ui=await boot(t,{lang,codexStatus}),row=ui.el('#connections [data-provider=Codex]')
+    assert.equal(row.querySelector('.ai-login-state').textContent,lang==='ko'?'로그인이 필요해요':'Sign-in needed')
+    assert.ok(row.querySelector('.ai-connect-btn'))
+    assert.equal(row.querySelector('.ai-dot').dataset.state,'warn')
+  })
+}

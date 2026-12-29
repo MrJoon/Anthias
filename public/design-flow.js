@@ -19,6 +19,7 @@ export function intercept(data,prompt){
   if(!d?.name||d.providers?.find(p=>p.name===d.name)?.state!=='verified'||attached(data.projectId)||!suggest(d.options?.mode,prompt))return false
   if(!confirm(t('개발 전에 시안을 준비할까요? 취소하면 바로 개발합니다.','Prepare a design first? Cancel to go straight to development.')))return false
   document.querySelector('[data-screen=tools]').click()
+  if($('projectAdvanced'))$('projectAdvanced').open=true
   $('designRequest').open=true
   $('designBrief').value=prompt.slice(0,2000)
   $('designBrief').focus()

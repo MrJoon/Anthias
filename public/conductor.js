@@ -842,7 +842,10 @@ function ensureDom() {
   const providersPanel = document.getElementById('providers')
   const room = document.getElementById('room')
   if (providersPanel?.parentNode) {
-    providersPanel.parentNode.insertBefore(panel, providersPanel)
+    // The default LLM is behind 더 보기. The remote screen has nothing else in this group, so its panel stays out.
+    const more = document.getElementById('aiMore')
+    if (more) more.append(panel)
+    else providersPanel.parentNode.insertBefore(panel, providersPanel)
     providersPanel.parentNode.insertBefore(remotePanel, providersPanel)
   } else if (room) {
     room.append(panel, remotePanel)

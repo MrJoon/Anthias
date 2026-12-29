@@ -44,7 +44,8 @@ test('채팅 첫 화면, 단일 요청 상세, 대시보드 및 대화 전환',a
  el('#intro button.light').click()
  el('#intro button.light').click()
  el('#intro button').click()
- assert(el('#providers').open)
+ assert.equal(el('#providers').hidden,false)
+ assert.equal(el('#aiMore').open,false)
  const form=el('#pcForm')
  form.elements.pcName.value='테스트 PC'
  for(const url of ['http://example.org','https://example.org/?key=secret','https://user@example.org','https://example.org/#token']){
@@ -60,7 +61,7 @@ test('채팅 첫 화면, 단일 요청 상세, 대시보드 및 대화 전환',a
  assert.equal(window.localStorage.getItem('anthias.pcs.v1'),'[]')
  assert(!el('#prefsPage').hidden)
  assert.equal(window.localStorage.getItem('anthias.intro.v1'),'done')
- el('#prefsPage h1 + button').click()
+ el('#prefsGroupDisplay #reopenIntro').click()
  assert(el('#intro').open)
  el('#intro .primary').click()
  assert(el('#intro select'))

@@ -504,7 +504,10 @@ function ensureMounted() {
     buildPanel();
   }
 
-  if (!dom.panel.isConnected || projects.nextElementSibling !== dom.panel) {
+  const tools = document.getElementById("projectFiles");
+  if (tools) {
+    if (dom.panel.parentNode !== tools) tools.append(dom.panel);
+  } else if (!dom.panel.isConnected || projects.nextElementSibling !== dom.panel) {
     projects.after(dom.panel);
   }
 

@@ -502,7 +502,7 @@ test('프로젝트 보기는 탭에 남고 외부 접속 프로젝트 지정에�
 
   el('#repo').value='b'
   await el('#changeRepo').onclick()
-  const designate=[...el('#projectManager').querySelectorAll('button')].find(b=>b.textContent==='외부 접속에 사용할 프로젝트로 지정')
+  const designate=[...el('#projectAdvanced').querySelectorAll('button')].find(b=>b.textContent==='외부 접속에 사용할 프로젝트로 지정')
   await designate.onclick()
   assert.equal(warnings.length,1)
   assert.match(warnings[0],/외부 접속 키가 모두 만료/)
