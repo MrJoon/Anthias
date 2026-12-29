@@ -17,12 +17,11 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
-  deploy:
+  # Build and deploy are separate jobs, as GitHub documents for Pages: the deploy job starts only after
+  # the uploaded site is registered, so it never looks for the upload too early.
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,5 +38,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/demo
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
