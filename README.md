@@ -8,7 +8,7 @@
     <img alt="Runtime: Node.js 24+" src="https://img.shields.io/badge/Node.js-24%2B-36864A?logo=nodedotjs&amp;logoColor=white">
     <img alt="CLI: Codex, Claude Code, Gemini, Grok" src="https://img.shields.io/badge/CLI-Codex%20%C2%B7%20Claude%20Code%20%C2%B7%20Gemini%20%C2%B7%20Grok-6655CD">
   </p>
-  <p><a href="https://github.com/MrJoon/Anthias/releases/latest"><strong>Download for Mac or Windows</strong></a> · <a href="#get-started">Get started</a></p>
+  <p><a href="https://github.com/MrJoon/Anthias/releases/latest"><strong>Download for Mac or Windows</strong></a> · <a href="https://mrjoon.github.io/Anthias/?lang=en"><strong>Try the demo</strong></a> · <a href="#get-started">Get started</a></p>
   <p><strong>English</strong> · <a href="README.ko.md">한국어</a></p>
 </div>
 
@@ -75,13 +75,22 @@ In a second terminal, run `node bridge.mjs open` to connect your browser. [Run f
 
 ## The screens
 
-Four tabs switch screens. They are at the top on a computer and at the bottom on a phone.
+Four tabs switch screens. They are at the top on a computer and at the bottom on a phone. You can click through all of them in the [demo](https://mrjoon.github.io/Anthias/?lang=en), which uses sample data and connects no AI.
+
+<p align="center"><img src="https://mrjoon.github.io/Anthias/shots/chat-en.png" width="820" alt="Chat screen with a finished result card: all tests passed, reviewed by another AI, and an Apply button"></p>
 
 - **Chat** — Each conversation says in plain words where it stands, such as **AI at work**, **2 things left to fix** or **Your turn to check**. Choose **Build or fix**, **Ask** or **Talk it over** above the message box. The first time, three cards lead you to your first request.
 - **Result card** — A finished task shows what the AIs did, what was checked and one main button: **Apply**, or **Fix it again** while something is left to fix. **Details** has the review, changed files, timeline and logs.
 - **Dashboard** — How much quota each AI has left and when it refills. **Records on this PC** charts the tokens each model used, split into Anthias and direct use.
 - **Projects** — Your current project as a large card, and the others one click away.
 - **Settings** — Five groups: **Connect an AI**, **How AI works**, **Phone access & alerts**, **Display & language** and **Advanced**.
+
+<p align="center"><img src="https://mrjoon.github.io/Anthias/shots/dashboard-en.png" width="820" alt="Dashboard with the remaining quota of four AIs and charts of the tokens each model used"></p>
+<p align="center">
+  <img src="https://mrjoon.github.io/Anthias/shots/projects-en.png" width="405" alt="Projects screen with the current project as a large card and another project below it">
+  <img src="https://mrjoon.github.io/Anthias/shots/settings-en.png" width="405" alt="Settings screen with five groups, starting with Connect an AI">
+</p>
+<p align="center"><img src="https://mrjoon.github.io/Anthias/shots/phone-en.png" width="280" alt="The same result card on a phone, with the four tabs at the bottom"></p>
 
 [Tour of the screens](docs/guide/screens.md)
 

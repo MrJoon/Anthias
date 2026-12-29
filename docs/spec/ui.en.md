@@ -246,5 +246,5 @@ The user set the scope of every phase.
 - Layout, line breaks and focus movement of the result card and task page in real browsers and on real devices. These were checked only on a simulated DOM and from the CSS values.
 - Layout, contrast, hover/focus tooltips and phone views of phase 4 (dashboard quota cards, **Records on this PC** SVG charts and table, project cards, five-group settings) in real browsers and on real devices.
 - How the English wording fits in real browsers and on real devices (line breaks, cut-off text). Phase 5 was checked only on a simulated DOM.
-- New screenshots. Those of the previous design were removed from the README.
+- The README screenshots, which GitHub Actions takes from the public demo. They have not been seen on the real site.
 - The box outlines in the task flow diagram (`public/studio.js`) and the theme color of the installed app (`public/manifest.webmanifest`) are set outside the CSS and still use the old colors.

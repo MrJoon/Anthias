@@ -45,6 +45,7 @@ Dependencies point in one direction:
 ## Shared browser code and companion folders
 
 - `public/` — Browser UI assets and pure JavaScript modules shared by the browser and server (`routing.js`, `allocation.js`, `planner.js`, `plan-rules.js`, `depth.js`, `language.js`, etc.). Static asset serving stays anchored to `public/`.
+- `demo/` — The public demo: sample data that stands in for the server, the build that copies `public/` for GitHub Pages ([demo/build.mjs](../demo/build.mjs)) and the README screenshots ([demo/shots.mjs](../demo/shots.mjs)). The app does not use it.
 - `providers/` — CLI adapters ([providers/index.js](../providers/index.js), `codex.js`, `claude.js`, `grok.js`, `gemini.js`). See [Add an AI tool](../providers/README.md).
 - `desktop/` — Electron desktop shell, tunnel host, updater and packaging scripts ([desktop/build.mjs](../desktop/build.mjs), [desktop/verify-package.cjs](../desktop/verify-package.cjs)).
 

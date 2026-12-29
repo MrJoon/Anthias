@@ -10,6 +10,9 @@
     "desktop": "node desktop/build.mjs dev",
     "dist:mac": "node desktop/build.mjs mac",
     "dist:win": "node desktop/build.mjs win",
+    "demo": "node demo/serve.mjs",
+    "demo:build": "node demo/build.mjs",
+    "demo:shots": "node demo/shots.mjs",
     "test": "node --test \"test/*.test.*\" \"desktop/*.test.*\"",
     "doctor": "node doctor.mjs"
   },

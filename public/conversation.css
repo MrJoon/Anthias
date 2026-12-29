@@ -126,6 +126,8 @@ body:not(:has(#room:not([hidden]))) #destinations{display:none}
 #modeChips button[aria-pressed=true]{background:var(--pill);border-color:var(--brand);color:var(--brand)}
 #dock textarea::placeholder{color:var(--quiet);opacity:1}
 #dock textarea:placeholder-shown{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Chrome lets a one-line placeholder run under the buttons inside the box unless the placeholder itself is cut off. */
+#dock textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #dock footer #attachFile{position:absolute;left:0;bottom:max(21px,calc(var(--bottom) + 1px));width:46px;height:46px;border-radius:50%;font-size:28px;line-height:1;font-weight:350}
 #dock #compose:has(#talkStart:not([hidden])){padding-left:108px}
 #dock footer #talkStart{position:absolute;left:52px;bottom:max(21px,calc(var(--bottom) + 1px));display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--glass);box-shadow:var(--rim);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}

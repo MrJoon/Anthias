@@ -14,6 +14,19 @@ Korean and English contributions are welcome. 한국어와 영어로 제안할 �
 - [Feature specs](docs/spec/README.en.md) and [verification notes](docs/verification.en.md) keep their own rule: Korean in `<name>.md`, which is the reference, and English in `<name>.en.md`.
 - Everyday use is described through the desktop app and a browser over HTTPS. Commands and running from source belong in [Run from source](docs/guide/source.md) and [Use it from a terminal](docs/guide/terminal.md).
 
+## Demo and screenshots
+
+The [public demo](https://mrjoon.github.io/Anthias/) is the real interface with sample data. Files in `public/` are not changed for it: `demo/build.mjs` copies them, makes their addresses relative and adds the files in `demo/`, which answer every server request in the browser.
+
+- `npm run demo` builds the demo and serves it at `http://127.0.0.1:4173/Anthias/`. `npm run demo:build` only writes it to `dist/demo/`, which Git ignores.
+- `npm run demo:shots` builds it again and takes the README pictures into `dist/demo/shots/` with an installed Chrome or Chromium. Set `CHROME_PATH` if it is not found.
+- `?view=chat|result|detail|dashboard|projects|settings`, `lang=en|ko` and `theme=light|dark` open a given screen.
+- Keep the sample data in `demo/sample-data.js` made up, and write it in both languages. `test/demo.test.js` checks both. When a screen starts using a new `/state` field, add it there.
+
+After a push to `main` that changes `public/` or `demo/`, the [Demo site](.github/workflows/pages.yml) workflow builds the demo, takes the pictures and deploys both to GitHub Pages. The READMEs link to the deployed pictures, so do not commit them. The repository setting **Pages → Source** has to be **GitHub Actions**.
+
+공개 데모는 `public/`의 실제 화면에 예시 데이터를 붙인 것입니다. `npm run demo`로 이 컴퓨터에서 열어 보고, `npm run demo:build`로 `dist/demo/`에 만들며, `npm run demo:shots`로 설치된 Chrome을 써서 README 그림을 `dist/demo/shots/`에 찍습니다. Chrome을 찾지 못하면 `CHROME_PATH`를 지정하세요. 예시 데이터는 `demo/sample-data.js`에 꾸며 낸 내용만 한국어와 영어로 넣습니다. `main`에 푸시하면 **Demo site** 워크플로가 데모와 그림을 GitHub Pages에 배포하므로 그림은 커밋하지 않습니다. 저장소 설정의 **Pages → Source**는 **GitHub Actions**여야 합니다.
+
 Report security issues privately using [SECURITY.md](SECURITY.md). Contributions are made under the MIT License.
 
 ## Releases

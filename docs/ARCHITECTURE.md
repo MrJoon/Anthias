@@ -45,6 +45,7 @@ Anthias 서버 모듈의 폴더 구조, 이름·의존성 규칙과 루트 진�
 ## 공유 브라우저 코드와 주변 폴더
 
 - `public/` — 브라우저 화면 자산과 서버·브라우저가 함께 쓰는 순수 JS 모듈(`routing.js`, `allocation.js`, `planner.js`, `plan-rules.js`, `depth.js`, `language.js` 등)이 있습니다. 정적 파일 제공 경로는 `public/`에 고정됩니다.
+- `demo/` — 공개 데모입니다. 서버를 대신하는 예시 데이터, `public/`을 GitHub Pages용으로 복사하는 빌드([demo/build.mjs](../demo/build.mjs)), README 화면 캡처([demo/shots.mjs](../demo/shots.mjs))가 있습니다. 앱은 이 폴더를 쓰지 않습니다.
 - `providers/` — AI CLI별 어댑터([providers/index.js](../providers/index.js), `codex.js`, `claude.js`, `grok.js`, `gemini.js`)를 둡니다. 새 AI 도구 추가 규칙은 [AI 도구 추가](../providers/README.md)에 있습니다.
 - `desktop/` — Electron 데스크톱 앱, 터널 호스트, 자동 업데이트, 패키징 스크립트([desktop/build.mjs](../desktop/build.mjs), [desktop/verify-package.cjs](../desktop/verify-package.cjs))를 둡니다.
 

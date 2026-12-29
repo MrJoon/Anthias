@@ -1,0 +1,43 @@
+name: Demo site
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'demo/**'
+      - 'server/ai/metrics.js'
+      - 'package.json'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # The build and the screenshots use only Node and the runner's Chrome, so there is nothing to install
+      # except a font for the Korean pictures.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      - run: npm run demo:build
+      # Builds the site again and adds shots/. The README shows these pictures, so a failure stops the deployment.
+      - run: npm run demo:shots
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/demo
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -8,7 +8,7 @@
     <img alt="Runtime: Node.js 24+" src="https://img.shields.io/badge/Node.js-24%2B-36864A?logo=nodedotjs&amp;logoColor=white">
     <img alt="CLI: Codex, Claude Code, Gemini, Grok" src="https://img.shields.io/badge/CLI-Codex%20%C2%B7%20Claude%20Code%20%C2%B7%20Gemini%20%C2%B7%20Grok-6655CD">
   </p>
-  <p><a href="https://github.com/MrJoon/Anthias/releases/latest"><strong>Mac·Windows용 내려받기</strong></a> · <a href="#시작하기">시작하기</a></p>
+  <p><a href="https://github.com/MrJoon/Anthias/releases/latest"><strong>Mac·Windows용 내려받기</strong></a> · <a href="https://mrjoon.github.io/Anthias/?lang=ko"><strong>데모 써보기</strong></a> · <a href="#시작하기">시작하기</a></p>
   <p><a href="README.md">English</a> · <strong>한국어</strong></p>
 </div>
 
@@ -73,13 +73,22 @@ npm start
 
 ## 화면
 
-탭 네 개로 화면을 옮깁니다. PC에서는 위쪽에, 휴대폰에서는 아래쪽에 있습니다.
+탭 네 개로 화면을 옮깁니다. PC에서는 위쪽에, 휴대폰에서는 아래쪽에 있습니다. [데모](https://mrjoon.github.io/Anthias/?lang=ko)에서 모두 눌러 볼 수 있습니다. 데모는 예시 데이터를 쓰며 AI에 연결하지 않습니다.
+
+<p align="center"><img src="https://mrjoon.github.io/Anthias/shots/chat-ko.png" width="820" alt="대화 화면의 완료된 결과 카드. 테스트 통과, 다른 AI의 검토와 반영하기 버튼이 보임"></p>
 
 - **대화** — 대화마다 **AI가 작업 중**, **고칠 곳이 2개 남았어요**, **확인할 차례예요**처럼 지금 상태를 쉬운 말로 적습니다. 입력창 위에서 **만들기·고치기**, **물어보기**, **여럿이 의논하기**를 고릅니다. 처음에는 카드 세 장이 첫 요청까지 안내합니다.
 - **결과 카드** — 작업이 끝나면 AI가 한 일과 확인한 내용, 주요 버튼 하나를 보여 줍니다. 버튼은 **반영하기**이고, 고칠 곳이 남았으면 **다시 고쳐 줘**입니다. **상세**에는 검토, 바뀐 파일, 진행 기록과 로그가 있습니다.
 - **현황** — AI별로 남은 한도와 다시 채워지는 시각을 봅니다. **이 PC 기록**은 모델별로 쓴 토큰을 Anthias와 직접 사용으로 나눠 그래프로 보여 줍니다.
 - **프로젝트** — 현재 프로젝트를 큰 카드로 보여 주고, 다른 프로젝트로 바로 바꿀 수 있습니다.
 - **설정** — **AI 연결**, **작업 방식**, **휴대폰 연결 · 알림**, **화면 · 언어**, **고급**의 5개 분류입니다.
+
+<p align="center"><img src="https://mrjoon.github.io/Anthias/shots/dashboard-ko.png" width="820" alt="현황 화면. AI 네 개의 남은 한도와 모델별 토큰 사용량 그래프"></p>
+<p align="center">
+  <img src="https://mrjoon.github.io/Anthias/shots/projects-ko.png" width="405" alt="프로젝트 화면. 현재 프로젝트의 큰 카드와 그 아래 다른 프로젝트">
+  <img src="https://mrjoon.github.io/Anthias/shots/settings-ko.png" width="405" alt="설정 화면. AI 연결부터 시작하는 5개 분류">
+</p>
+<p align="center"><img src="https://mrjoon.github.io/Anthias/shots/phone-ko.png" width="280" alt="휴대폰에서 본 같은 결과 카드. 아래쪽에 탭 네 개"></p>
 
 [화면 둘러보기](docs/guide/screens.ko.md)
 
