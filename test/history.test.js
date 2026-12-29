@@ -116,7 +116,7 @@ test('형식이 다른 기록은 하나도 가져오지 않는다',t=>{
 
 test('가져온 결과는 기록으로만 보이고 확인할 일이나 반영 버튼을 만들지 않는다',()=>{
   const job=task('a',{imported:true,changed:true,validation:{ok:true},guidance:null})
-  assert.deepEqual(resultView(job),{kind:'ready',title:'다른 컴퓨터에서 가져온 기록이에요',step:3})
+  assert.deepEqual(resultView(job),{kind:'ready',title:'다른 Anthias에서 가져온 기록이에요',step:3})
   assert.deepEqual(resultActions(job),[])
   assert(!timelineRows(job).some(row=>row.label==='내 확인'))
   assert.deepEqual(threadState([job]),{kind:'idle',label:'',attention:false})

@@ -15,7 +15,7 @@ import {mountNotifications} from './notifications.js'
 import {mountDevUI} from './devui.js'
 if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>{})
 import {classify,categories} from './routing.js'
-import {mountManagement} from './manage.js'
+import {afterRegister,mountManagement} from './manage.js'
 import {CLI_NAMES,dashboard,pauseNote,usageView} from './dashboard.js'
 import {estimate,models,publishBlock} from './planner.js'
 import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthLabel,difficultyLabel,normalizeEffort,resolveDepth} from './depth.js'
@@ -2054,11 +2054,14 @@ function init(){
   $('#addRepo').onclick=async()=>{
     const path=(await askFolder(uiLabel('Git 프로젝트 절대 경로를 입력하세요.')))?.trim()
     if(!path)return
+    let registered
     try{
       const r=await authorized('/project',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'register',path})})
       if(!r.ok)throw Error()
-      await selectView((await r.json()).id)
-    }catch{showErrorToast(uiLabel('커밋이 있는 Git 저장소의 최상위 경로를 확인하세요.'))}
+      registered=await r.json()
+      await selectView(registered.id)
+    }catch{return showErrorToast(uiLabel('커밋이 있는 Git 저장소의 최상위 경로를 확인하세요.'))}
+    await afterRegister(registered)
   }
   $('#saveSlack').onclick=()=>setupSlack('save')
   $('#testSlack').onclick=()=>setupSlack('test')

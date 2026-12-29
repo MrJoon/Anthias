@@ -20,6 +20,16 @@
 - 키로 보이는 문자열과 홈 폴더 경로는 가립니다.
 - 이 PC의 브리지로 받은 `ask`와 `sync` 턴에는 요청한 앱과 에이전트 이름(`client`)을 각각 32자까지 저장합니다. 원격 요청과 기기가 보낸 값은 버립니다.
 - **대화 기록 내보내기**에는 로컬 기억만 들어갑니다. 가져올 때 같은 이름의 대화가 있으면 기존 기억을 두고 `이름 (가져옴)`으로 추가합니다.
+- 폴더를 등록하면 같은 컴퓨터의 다른 Anthias 데이터 폴더(`~/.anthias/<시작한 폴더의 base64url>/`)에서 실제 경로가 같은 프로젝트의 끝난 작업과 로컬 기억을 같은 규칙으로 가져옵니다. `projects.json`, `jobs.json`, `session-memory.json`만 읽고 쓰지 않습니다. `projects.json`을 읽을 수 있는 폴더만 대상이며, 데이터 폴더 이름이 등록한 폴더를 가리키면 그 기본 프로젝트도 포함합니다. `jobs.json`이 손상돼도 세션 기억은 가져오고, 파일로 가져올 때의 5,000개 제한은 적용하지 않습니다.
+- 동의한 프로젝트의 Claude Code·Codex 대화(`linked`)는 작업 목록에만 보이고 세션 기억에는 넣지 않습니다. 같은 대화에서 새 요청을 보내면 일반 대화처럼 최근 글이 맥락으로 들어갈 수 있습니다.
+  - 도구의 세션 하나가 대화 하나입니다. Claude Code는 `sessionId`, Codex는 `session_meta.payload.id`로 구분하므로 한 세션이 여러 파일에 있어도 나뉘지 않고, 복사된 줄은 한 번만 나옵니다.
+  - `jobs.json`이 아니라 데이터 폴더의 `linked-chats/`에 대화마다 한 파일로 저장합니다. 작업을 저장할 때마다 이 대화까지 다시 쓰지 않기 위해서입니다.
+  - 파일마다 폴더, 세션과 읽은 위치를 `linked-chats.json`에 저장하고, 다시 켠 뒤에도 늘어난 부분만 읽습니다. 모델은 세션별로 저장해 다른 파일의 답변에도 이어집니다.
+  - 등록 시 탐지 한 번과 연결 후 한 회차마다 두 도구를 합쳐 파일·폴더 200개, 읽기 4MiB까지 처리합니다. 탐지 상한에 닿으면 일부만 확인했다고 알립니다. 연결 후에는 다음 회차에 이어서 읽고, 목록 확인과 읽은 위치 저장도 나누어 처리합니다.
+  - macOS와 Windows는 폴더를 감시하고, 그 밖의 환경이나 감시가 실패한 때는 10초마다 확인합니다. 감시 중에도 하루 안에 바뀐 파일은 10초마다, 전체는 1분마다 확인합니다.
+  - 있던 대화를 최근 것부터 모두 읽고, 개수를 이유로 지우지 않습니다. 요청은 4,000자, 답변은 끝부분 12,000자까지입니다. 한 줄이 4MiB를 넘어도 글을 같은 길이로 줄여 보관합니다. 첨부만 보낸 메시지는 요청으로 만들지 않습니다. 앞 요청이 있으면 그 답을 이어 붙이고, 첫 글이 오기 전에는 대화를 만들지 않습니다. 보조 세션 줄의 폴더 정보는 쓰되 해당 글은 건너뜁니다.
+  - 기록 파일에는 도구, 세션 ID, 0부터 세는 요청 순번을 함께 보관합니다. 같은 프로젝트에서 이 값이 같은 요청은 한 번만 표시합니다. 연결 해제 시 연결 표시가 있는 작업만 지웁니다.
+  - 읽을 수 없는 파일은 건너뛰고 개수를 `/state`의 `linkedProblems`로 알립니다.
 - 로컬과 원격 요청의 기억은 나눕니다. 원격 기기에는 전달한 글자 수만 보입니다.
 
 ## 합의된 결정과 이유
@@ -36,17 +46,21 @@
 - 전달하는 양에는 항상 상한이 있습니다.
 - 인증 키로 보이는 문자열을 저장하지 않습니다.
 - 로컬 기억을 원격 요청에 섞지 않습니다.
+- docs/spec/usage.md의 토큰 사용량 읽기는 별개이며 바뀌지 않습니다. 모델 ID, 토큰 수와 시각만 읽고 대화 내용은 읽지 않습니다.
+- Claude Code·Codex 대화는 동의하기 전에 가져오지 않고(등록 탐지는 파일마다 첫 줄의 줄바꿈까지만 읽고 폴더 정보를 확인합니다), 그 폴더에 쓰지 않으며, 외부 접속 사용자에게 보여 주지 않습니다.
 - 기존 세션 기억 파일을 변환 없이 읽을 수 있어야 합니다.
 
 ## 관련 코드 파일
 
 - [session-memory.js](../../server/memory/session-memory.js) — 판단, 상한, 요약
+- [history.js](../../server/projects/history.js), [earlier-history.js](../../server/projects/earlier-history.js), [linked-chats.js](../../server/projects/linked-chats.js) — 대화 기록 파일, 같은 컴퓨터의 이전 대화, 다른 도구의 대화
 - [memory.js](../../server/memory/memory.js) — 프로젝트 공통 기억과 저장소 정보
 - [server/state.js](../../server/state.js), [server/routes/state.js](../../server/routes/state.js) — 요청에 맥락 전달과 메모리 API
 
 ## 관련 테스트
 
 - [session-memory.test.js](../../test/session-memory.test.js), [context-delivery.test.js](../../test/context-delivery.test.js), [context-info-ui.test.js](../../test/context-info-ui.test.js)
+- [history.test.js](../../test/history.test.js), [linked-chats.test.js](../../test/linked-chats.test.js)
 - [memory.test.js](../../test/memory.test.js), [memory-advanced.test.js](../../test/memory-advanced.test.js), [talk-critique-memory.test.js](../../test/talk-critique-memory.test.js)
 
 ## 확인하지 못한 것

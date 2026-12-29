@@ -44,6 +44,7 @@ import {REQUEST_FILES,attachmentSection,requestFiles,requestText} from './review
 import {aboutTestsOnly,lowerUntested,validationBrief} from './review/review-validation.js'
 import {createTunnel} from './remote/tunnel.js'
 import {createLocalUsage} from './ai/local-usage.js'
+import {createLinkedChats,isLinked} from './projects/linked-chats.js'
 import {SERVER_STOPPED,failureGuidance,failureInfo} from './jobs/failure-guidance.js'
 
 const view=new AsyncLocalStorage()
@@ -323,7 +324,6 @@ function updateClaude(reading){
 const claudeProjects=new Set()
 const tokenThreshold=Number(process.env.ANTHIAS_CLAUDE_QUOTA_TOKENS)
 let claudeReadFrom=0
-const localUsage=createLocalUsage({path:base+'/local-usage.json'})
 const claudeQuota=createClaudeReader({
   fetchImpl(...args){
     claudeReadFrom=Date.now()
@@ -503,7 +503,8 @@ function refreshLimitText(job){
 function save(replacement){
   const rows=replacement?jobs.map(job=>job.id===replacement.id?replacement:job):jobs
   for(const job of rows)refreshLimitText(job)
-  fs.writeFileSync(file+'.tmp',JSON.stringify(rows),{mode:0o600})
+  // Chats of other tools can be many and large. They have files of their own.
+  fs.writeFileSync(file+'.tmp',JSON.stringify(rows.filter(job=>!isLinked(job))),{mode:0o600})
   fs.renameSync(file+'.tmp',file)
 }
 const recoveries=new Map()
@@ -611,6 +612,8 @@ const saveProjects=()=>{
   fs.writeFileSync(registry+'.tmp',JSON.stringify(config),{mode:0o600})
   fs.renameSync(registry+'.tmp',registry)
 }
+const linkedChats=createLinkedChats({path:base+'/linked-chats.json',jobs,projects:()=>config.items,taken:(id,name)=>sessionMemory.exists(id,name)})
+const localUsage=createLocalUsage({path:base+'/local-usage.json'})
 const locked=(id=viewId())=>managing||[...recoveries.values()].some(job=>job.projectId===id)
 const active=(id=viewId())=>locked(id)||jobs.some(job=>job.projectId===id&&(job.status==='실행 중'||porting.has(job.id)))
 const currentGrant=()=>grant?.expires>Date.now()?grant:null
@@ -1098,7 +1101,8 @@ const remoteContextInfo=info=>Number.isFinite(info?.chars)?{contextInfo:{chars:i
 const shareDirectChat=process.env.ANTHIAS_SHARE_DIRECT_CHAT==='1'
 function history(remote,includeChat=false,viewer={remote}){
   const guide=guidanceFor(viewer)
-  const own=scoped().filter(j=>!remote||includeChat||!j.chat)
+  // Claude Code and Codex conversations stay with the owner, even where direct chats are shared.
+  const own=scoped().filter(j=>!remote||includeChat&&!isLinked(j)||!j.chat)
   const visible=own.filter(j=>j.status===pending || j.status==='실행 중' || j.status==='대기열')
   const rest=own.filter(j=>!visible.includes(j))
   const recent=remote?[...visible,...rest].slice(0,30):[...visible,...rest]
@@ -1792,6 +1796,7 @@ function shutdown(scheduled=false){
   if(readings)void readings.then(()=>claudeQuota.stop())
   else claudeQuota.stop()
   localUsage.stop()
+  linkedChats.stop()
   clearTimeout(limitTimer)
   limitTimer=null
   queue.close()
@@ -1836,7 +1841,7 @@ export const state={
   set creationRequest(value){creationRequest=value},
   get shuttingDown(){return shuttingDown},
   view,health,base,accessList,RESOLVE_PROMPT,mobile,center,
-  settings,verified,testedAt,localUsage,claudeQuota,
+  settings,verified,testedAt,localUsage,linkedChats,claudeQuota,
   design,board,ready,jobs,sessionMemory,registry,config,
   controllers,porting,queue,queues,bootId,restart,restarting,
   sessionOwners,pending,AUTO_MODES,creationResults,

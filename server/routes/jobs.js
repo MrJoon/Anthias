@@ -265,6 +265,7 @@ export async function handleJobRoutes(req,reply,ctx,body){
     if(!Number.isInteger(body.index)||!step||job.status==='실행 중'||step.status!=='완료'||step.role==='계획'||step.role==='user'||![-1,0,1].includes(body.rating))return reply(400)
     step.rating=body.rating
     state.save()
+    await state.linkedChats.keep([job])
     return reply(200)
   }
   if(req.url==='/reaction'){

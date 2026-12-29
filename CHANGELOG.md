@@ -2,7 +2,16 @@
 
 ## Unreleased
 
-- **Move a project's chats to another computer.** **Settings → Advanced → Detailed settings** has **Export chat history** and **Import chat history**. Export saves the finished chats and session memory of the project you are viewing to one file. Register the same folder on the other computer and import the file there, for example to read chats from a source install in the desktop app.
+- **Chats you already have appear when you register a folder.** If you used Anthias from source on the same computer, **Projects → Add existing folder** brings in the finished chats and session memory it kept for that folder and tells you how many. The original records are not changed.
+- **See your Claude Code and Codex chats in Anthias.** If there are chats with Claude Code or Codex for the folder you register, Anthias asks once per tool whether to show them. New messages from your terminal, Orca or Cursor tabs then keep appearing.
+  - Before you agree, registration reads only the first line of each log to check its folder. If the search reaches its limit, the prompt reports a partial search. Choosing **Show them** checks the rest.
+  - The first text request names the chat. Attachments alone no longer start a chat. Long messages are clipped, and the model follows the session across files and restarts.
+  - Linking after importing a history file skips matching turns. Removing linked chats keeps the file imports.
+  - Only the text between you and the AI is shown, with the model it used. A conversation is one chat even if its log is split over several files. Tool output, thinking and attachments are left out, and text that looks like an access key, webhook address or your home folder is masked.
+  - These chats are records: their tasks cannot be resumed or applied and do not count toward usage. Nothing is written to the files of Claude Code or Codex, and people with remote access do not see them.
+  - Each project has a switch per tool under **Projects → Advanced** and **Settings → Advanced → Detailed settings**. Turning one off stops it at once and asks whether to remove the chats already brought in.
+  - Logs that this computer does not let Anthias read are skipped, and Anthias says so, also while it follows new messages.
+- **Move a project's chats to another computer.** **Settings → Advanced → Detailed settings** has **Export chat history** and **Import chat history**. Export saves the finished chats and session memory of the project you are viewing to one file. Register the same folder on the other computer and import the file there.
   - Imported chats appear in the chat list as records. They cannot be resumed or applied, and existing chats are never overwritten: a chat whose name is taken is added as **name (가져옴)**. Importing the same file again adds nothing twice.
   - The file leaves out settings, access keys, devices, webhook settings, work folders and code changes. The home folder is shown as `~`, and text that looks like an access key or webhook address is masked. The rest of the chat text is included, so keep the file private.
 

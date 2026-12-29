@@ -6,7 +6,9 @@ import {capture,deployments,deploy} from '../projects/delivery.js'
 import {devAction} from '../projects/devtools.js'
 import {browse,repoInfo} from '../projects/explorer.js'
 import {github,githubDetail,environment,resource,localModel,connectorPort} from '../projects/hub.js'
+import {earlierHistories} from '../projects/earlier-history.js'
 import {exportHistory,mergeByDate,readHistory} from '../projects/history.js'
+import {LINKED_TOOLS} from '../projects/linked-chats.js'
 import * as manage from '../projects/management.js'
 import {git,clearDirtyCache,project as register} from '../projects/workspace.js'
 import {state} from '../state.js'
@@ -18,6 +20,52 @@ export function handleFiles(req,reply){
     const root=state.current().root
     return reply(200,path?browse(root,path):{...browse(root,''),...repoInfo(root)})
   }catch{return reply(400)}
+}
+
+// Adds a history to a project -> {jobs,sessions,chats}. Chats and their memory arrive together or not at all.
+function addHistory(history,projectId,limits){
+  const {jobs,sessions}=readHistory(history,{projectId,jobs:state.jobs,sessionMemory:state.sessionMemory,...limits})
+  const before=[...state.jobs],memory=state.sessionMemory.add(sessions)
+  const replace=list=>{state.jobs.length=0;for(const job of list)state.jobs.push(job)}
+  try{
+    replace(mergeByDate(before,jobs))
+    state.save()
+  }catch(error){
+    replace(before)
+    memory.undo()
+    throw error
+  }
+  for(const job of jobs)state.linkedChats.indexImports(job)
+  return {jobs:jobs.length,sessions:memory.count,chats:[...new Set(jobs.map(job=>job.session))]}
+}
+// Chats that another Anthias on this computer kept for the same folder -> how many were added.
+async function addEarlier(project){
+  const chats=new Set(),earlier=await earlierHistories(project.root,{own:state.base})
+  let {failed}=earlier
+  for(const history of earlier.histories)
+    try{for(const name of addHistory(history,project.id,{maxJobs:Infinity}).chats)chats.add(name)}catch{failed=true}
+  return {chats:chats.size,...(failed?{failed}:{})}
+}
+// Switches Claude Code or Codex chats of a project on or off -> [status, answer].
+async function linkChats(project,{linkedChats,remove}){
+  const wanted=linkedChats&&typeof linkedChats==='object'&&!Array.isArray(linkedChats)?Object.entries(linkedChats):[]
+  if(!wanted.length||wanted.some(([tool,on])=>!LINKED_TOOLS.includes(tool)||typeof on!=='boolean')||remove!==undefined&&typeof remove!=='boolean')return [400]
+  const on=wanted.filter(([,value])=>value).map(([tool])=>tool)
+  const found=on.length?await state.linkedChats.detect(project.root,on):{}
+  const next={...project.linkedChats}
+  // A folder this computer does not let Anthias read is left out, and the answer says so.
+  for(const [tool,value] of wanted)if(found[tool]?.status!=='unreadable')next[tool]=value
+  const before=project.linkedChats
+  project.linkedChats=next
+  try{state.saveProjects()}catch(error){project.linkedChats=before;throw error}
+  state.linkedChats.refresh()
+  // Chats of a tool that was turned off: taken out if asked, and otherwise still in the list.
+  let removed=0,kept=0
+  for(const [tool,value] of wanted)if(!value){
+    if(remove)removed+=await state.linkedChats.remove(project.id,tool)
+    else kept+=state.linkedChats.count(project.id,tool)
+  }
+  return [200,{linkedChats:next,found,removed,kept}]
 }
 
 export async function handleProjectRoutes(req,reply,ctx,body){
@@ -79,23 +127,14 @@ export async function handleProjectRoutes(req,reply,ctx,body){
       if(action==='environment')return reply(200,manage.environment(state.current().root))
       if(action==='export')return reply(200,{version:1,settings:manage.backup(state.settings)})
       if(action==='historyExport')return reply(200,exportHistory({project:state.current(),jobs:state.jobs,sessions:state.sessionMemory.entriesOf(state.viewId())}))
+      // Turning it off has to work while an AI is busy.
+      if(action==='linkedChats')return item&&!device?reply(...await linkChats(item,body)):reply(device?403:400)
       if(action==='dismiss'){state.switchRequest=null;return reply(200)}
       if(state.active())return reply(409)
       if(action==='historyImport'){
         if(state.jobs.some(j=>j.status==='실행 중'))return reply(409)
-        const {jobs,sessions}=readHistory(body.history,{projectId:state.viewId(),jobs:state.jobs,sessionMemory:state.sessionMemory})
-        const before=[...state.jobs],memory=state.sessionMemory.add(sessions)
-        const replace=list=>{state.jobs.length=0;for(const job of list)state.jobs.push(job)}
-        // Chats and their memory arrive together or not at all.
-        try{
-          replace(mergeByDate(before,jobs))
-          state.save()
-        }catch(error){
-          replace(before)
-          memory.undo()
-          throw error
-        }
-        return reply(200,{jobs:jobs.length,sessions:memory.count})
+        const {jobs,sessions}=addHistory(body.history,state.viewId())
+        return reply(200,{jobs,sessions})
       }
       if(action==='creationPolicy'){
         if(!['off','ask','direct'].includes(body.mode))return reply(400)
@@ -132,6 +171,8 @@ export async function handleProjectRoutes(req,reply,ctx,body){
           for(const isRemote of [false,true])state.sessionMemory.clear({projectId:state.viewId(),session:from,remote:isRemote})
         }
         state.save()
+        // Chats of other tools are kept apart from the tasks.
+        await state.linkedChats[body.thread.action==='delete'?'drop':'keep'](group)
       }else if(action==='storage')return reply(200,manage.storage(rows.filter(j=>!j.appliedHash),null,protectedRoots))
       else if(action==='clean'){
         if(!Array.isArray(body.ids)||body.ids.some(id=>typeof id!=='string'))return reply(400)
@@ -169,6 +210,7 @@ export async function handleProjectRoutes(req,reply,ctx,body){
           ;(state.config.detached??=[]).push(item)
           state.queues.get(item.id)?.close()
           state.queues.delete(item.id)
+          state.linkedChats.refresh()
         }else return reply(400)
         if(!item.policy?.listed||action==='remove')if(state.switchRequest===item.id)state.switchRequest=null
         state.saveProjects()
@@ -236,7 +278,12 @@ export async function handleProjectRoutes(req,reply,ctx,body){
       const previous=state.slack
       state.config.items=items
       if(detached!==undefined)state.config.detached=detached
-      if(registerOnly)return reply(200,{id:selected.id})
+      if(registerOnly){
+        state.linkedChats.refresh()
+        // The folder is registered by now, so nothing below may turn the answer into an error.
+        const [earlier,linked]=await Promise.all([addEarlier(selected).catch(()=>({chats:0,failed:true})),state.linkedChats.detect(selected.root).catch(()=>({}))])
+        return reply(200,{id:selected.id,earlier,linked,linkedChats:selected.linkedChats||{}})
+      }
       state.config.selected=selected.id
       state.slack=nextSlack
       state.switchRequest=null

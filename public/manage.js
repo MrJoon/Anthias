@@ -1,6 +1,6 @@
 import {askText} from './ask-text.js'
 import {english,label as tr} from './language.js'
-import {authorized} from './auth.js'
+import {authorized,viewedProject} from './auth.js'
 import {moreHead} from './station.js'
 const $=s=>document.querySelector(s)
 function add(root,tag,text,cls){
@@ -131,6 +131,50 @@ function download(root,name,text){
 }
 const localDay=(date=new Date())=>[date.getFullYear(),date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,'0')).join('-')
 const CLEAN_WARNING='변경 없는 임시 작업본만 정리합니다. 해당 작업은 재개할 수 없습니다. 원본 프로젝트는 유지됩니다.'
+const LINKED={claude:'Claude Code',codex:'Codex'}
+const LINKED_NOTE='사용자와 AI가 주고받은 글만 이 컴퓨터에서 읽고, 인증 키로 보이는 글과 홈 폴더는 가립니다. 있던 대화를 최근 것부터 모두 가져오고 새 메시지도 이어서 보여 줍니다. 이 PC 기록도 함께 보기를 켠 폴더의 모델과 토큰 수를 집계합니다. Claude Code와 Codex의 파일은 바꾸지 않습니다.'
+// Tells which chats could not be read. `told` is the earlier answer, whose skipped logs were already mentioned.
+function reportUnread(found={},told={}){
+  for(const [tool,{status,skipped}] of Object.entries(found)){
+    if(status==='unreadable')window.alert(tr(`${LINKED[tool]} 대화 폴더를 읽을 수 없어 건너뛰었습니다.`))
+    else if(skipped&&skipped!==told[tool]?.skipped)window.alert(tr(`읽을 수 없는 ${LINKED[tool]} 기록 ${skipped}개를 건너뛰었습니다.`))
+  }
+}
+async function sendLinked(id,values,told){
+  const r=await authorized('/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'linkedChats',projectId:viewedProject(),id,...values})})
+  if(!r.ok)throw Error('함께 보기 설정을 바꾸지 못했습니다. 프로젝트를 확인하고 다시 시도하세요.')
+  const answer=await r.json()
+  reportUnread(answer.found,told)
+  return answer
+}
+// What the answer to registering a folder says about chats that are already on this computer. The question about
+// Claude Code and Codex comes once per tool: either answer is saved with the project.
+export async function afterRegister({id,earlier,linked={},linkedChats={}}){
+  if(earlier?.chats)window.alert(tr(`이전 Anthias 대화 ${earlier.chats}개를 가져왔습니다`))
+  if(earlier?.failed)window.alert(tr('이전 Anthias 대화 일부를 읽지 못해 건너뛰었습니다.'))
+  const open=Object.keys(LINKED).filter(tool=>typeof linkedChats[tool]!=='boolean')
+  reportUnread(Object.fromEntries(open.filter(tool=>linked[tool]).map(tool=>[tool,linked[tool]])))
+  const found=open.filter(tool=>linked[tool]?.count>0||linked[tool]?.limited)
+  if(!found.length)return
+  const box=dialog('다른 도구의 대화')
+  const counts=found.filter(tool=>linked[tool].count).map(tool=>`${LINKED[tool]} 대화 ${linked[tool].count}개`).join(', ')
+  if(counts)add(box,'p',tr(`이 폴더에서 ${counts}를 찾았습니다. Anthias에서 함께 볼까요?`))
+  for(const tool of found)if(linked[tool].limited)
+    add(box,'p',tr(`${LINKED[tool]} 기록은 일부만 확인했습니다. 함께 보기를 선택하면 나머지 기록도 확인합니다.`))
+  const picks=found.map(tool=>[tool,field(box,LINKED[tool],true,'checkbox')])
+  add(box,'p',LINKED_NOTE)
+  const row=add(box,'div','','actions')
+  await new Promise(resolve=>{
+    box.addEventListener('close',resolve)
+    const answer=async choose=>{
+      await sendLinked(id,{linkedChats:Object.fromEntries(picks.map(([tool,input])=>[tool,choose&&input.checked]))},linked)
+      box.close()
+      window.dispatchEvent(new window.Event('online'))
+    }
+    button(row,'함께 보기',()=>answer(true),'primary')
+    button(row,'안 함',()=>answer(false))
+  })
+}
 export function mountManagement(state,headers,refresh,post,selectView){
   const {projectId,projects=[],remote}=state
   const en=english()
@@ -141,6 +185,25 @@ export function mountManagement(state,headers,refresh,post,selectView){
     const data=await r.json()
     if(!['repos','environment','export','historyExport','storage'].includes(action))await refresh()
     return data
+  }
+  function linkedSwitches(parent,project){
+    for(const [tool,name] of Object.entries(LINKED)){
+      const input=field(parent,name+' 대화 함께 보기',project.linkedChats?.[tool]===true,'checkbox')
+      input.dataset.linked=tool
+      if(input.checked&&state.linkedProblems?.[tool])
+        add(parent,'p',`읽을 수 없는 ${name} 기록 ${state.linkedProblems[tool]}개를 건너뛰고 있습니다. 이 컴퓨터의 파일 권한을 확인하세요.`)
+      input.onchange=async()=>{
+        const on=input.checked
+        input.disabled=true
+        try{
+          // Off takes effect first. What was brought in stays until the question is answered.
+          const {kept}=await sendLinked(project.id,{linkedChats:{[tool]:on}})
+          if(!on&&kept&&window.confirm(tr(`이미 가져온 ${name} 대화를 목록에서 지울까요? ${name}의 원래 대화는 그대로 남습니다.`)))
+            await sendLinked(project.id,{linkedChats:{[tool]:false},remove:true})
+        }catch(e){window.alert(tr(e.message))}
+        await refresh()
+      }
+    }
   }
   const change=async id=>{
     if(remote){
@@ -402,6 +465,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
       button(row,p.favorite?'★ 해제':'☆ 즐겨찾기',()=>update('favorite'))
       button(row,'이름 변경',async()=>{const name=await askText(tr('표시 이름'),p.name);if(name)return update('rename',{name})})
       if(p!==current&&p.id!==state.defaultProjectId)button(row,'등록 해제',()=>{if(confirm(tr('목록에서만 제거합니다. 폴더와 기록은 유지됩니다.')))return update('remove')})
+      if(!state.device)linkedSwitches(row,p)
     }
   }
 
@@ -472,6 +536,11 @@ export function mountManagement(state,headers,refresh,post,selectView){
     download(historyRow,`anthias-history-${name||'project'}-${localDay()}.json`,JSON.stringify(history))
     if(history.omitted)window.alert(tr(`파일이 너무 커서 오래된 대화 ${history.omitted}개는 뺐습니다.`))
   })
+  if(current){
+    add(backup,'h2','다른 도구의 대화')
+    add(backup,'p',LINKED_NOTE)
+    linkedSwitches(add(backup,'div','','manage-row'),current)
+  }
   const historyFile=add(historyRow,'input')
   historyFile.type='file';historyFile.accept='.json';historyFile.hidden=true
   historyFile.setAttribute('aria-label',tr('대화 기록 가져오기'))

@@ -530,7 +530,7 @@ export function resultView(job,remote=false){
   }
   if(job.changed!==true)return null
   // The change itself stayed on the computer that made it.
-  if(job.imported)return {kind:'ready',title:'다른 컴퓨터에서 가져온 기록이에요',step:3}
+  if(job.imported)return {kind:'ready',title:'다른 Anthias에서 가져온 기록이에요',step:3}
   return {kind:'ready',step:2,title:statusLabel(job)==='검토 필요'?'다른 AI의 검토가 더 필요해요. 직접 확인해 주세요'
     :remote?'다 고쳤어요. 반영은 서버 PC나 소유자 기기에서 할 수 있어요':'다 고쳤어요. 확인하고 반영해 주세요'}
 }

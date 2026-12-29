@@ -1,6 +1,7 @@
 let getHeaders=()=>({}),current
 export function connectSession(headers,state){getHeaders=headers;current=state}
 export function sessionHeaders(){return getHeaders()}
+export const viewedProject=()=>current?.projectId
 
 // Keep one unconfirmed transaction in this tab only. An interrupted request
 // may already have reached the server. Retry it only on explicit resubmission.

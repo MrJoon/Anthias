@@ -352,10 +352,10 @@ export function createSessionMemory(filePath){
     const {projectId,session,remote,...rest}=cleanEntry(raw)
     return JSON.stringify(rest)
   }
-  // Whether the same memory is already there, under any name.
-  function includes(projectId,raw){
-    const wanted=body({...raw,projectId})
-    return entriesOf(projectId).some(entry=>body(entry)===wanted)
+  // -> a test of whether the same memory is already there, under any name.
+  function includes(projectId){
+    const known=new Set(entriesOf(projectId).map(body))
+    return raw=>known.has(body({...raw,projectId}))
   }
   // Adds entries that have a free name. Returns how many were added, and a function that takes them back.
   function add(rows){

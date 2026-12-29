@@ -18,7 +18,7 @@ const FIELDS=['id','session','prompt','mode','model','effort','depth','strategy'
   'validation','quality','outcome','changed','noPatch','applied','undone','commit','pushed','grade','reaction','risky','crossReview','review',
   'supersededBy','parentId','continueFrom','parentAuthors','parentPrompt','resolve','turns','directives','resumes','round','rounds','openVerdicts','openFrom',
   'plan','parts','merged','hold','agentCount','boardTasks','talkStyle','talkLevel','talkPicks','talkParticipants','talkSteers','talkTarget','extendOf',
-  'pinned','archived']
+  'pinned','archived','sourceKey']
 const LOCAL_KEYS=new Set(['dir','baseCommit','startStamp'])
 
 const escape=text=>text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
@@ -37,6 +37,11 @@ function scrub(value,home){
   if(!value||typeof value!=='object')return value
   return Object.fromEntries(Object.entries(value).filter(([key])=>!LOCAL_KEYS.has(key)).map(([key,item])=>[key,scrub(item,home)]))
 }
+// Masks secrets, webhook addresses and the home folder in one text.
+export function textMask(){
+  const home=homePattern()
+  return text=>scrub(String(text),home)
+}
 function record(job,home){
   const row=scrub(Object.fromEntries(FIELDS.filter(key=>job[key]!==undefined).map(key=>[key,job[key]])),home)
   if(Array.isArray(job.attachments))row.attachments=job.attachments.filter(file=>typeof file?.name==='string')
@@ -45,7 +50,7 @@ function record(job,home){
 }
 const size=value=>Buffer.byteLength(JSON.stringify(value))
 
-export function exportHistory({project,jobs,sessions,now=Date.now(),maxBytes=HISTORY_BYTES}){
+export function exportHistory({project,jobs,sessions,now=Date.now(),maxBytes=HISTORY_BYTES,maxJobs=HISTORY_JOBS}){
   const home=homePattern()
   const finished=jobs.filter(job=>job.projectId===project.id&&!busy(job))
   const file={version:1,kind:KIND,exportedAt:now,project:{name:scrub(project.name,home)},jobs:[],
@@ -60,7 +65,7 @@ export function exportHistory({project,jobs,sessions,now=Date.now(),maxBytes=HIS
   }
   // Newest first, so only the oldest tasks are left out of a file that would be too large to import.
   let used=0,count=0
-  while(count<rows.length&&count<HISTORY_JOBS&&used+sizes[count]<=room)used+=sizes[count++]
+  while(count<rows.length&&count<maxJobs&&used+sizes[count]<=room)used+=sizes[count++]
   file.jobs=rows.slice(0,count)
   if(count<rows.length)file.omitted=rows.length-count
   return file
@@ -70,28 +75,46 @@ const check=ok=>{if(!ok)throw Error('대화 기록 파일의 형식을 확인하
 const isObject=value=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value)
 const isSession=value=>typeof value==='string'&&Boolean(value.trim())&&value.length<=60
 
+// A turn keeps its identity when the project, task id or chat title changes.
+export function turnKey(job){
+  const {tool,session,turn}=job.sourceKey??{}
+  if((tool==='claude'&&job.source==='claude-code'||tool==='codex'&&job.source==='codex')&&
+    typeof session==='string'&&session.length>0&&session.length<=256&&Number.isSafeInteger(turn)&&turn>=0)
+    return JSON.stringify([tool,session,turn])
+}
+
 function readJob(job,home){
   check(isObject(job)&&typeof job.id==='string'&&/^[\w-]{1,80}$/.test(job.id)&&typeof job.prompt==='string'&&Number.isFinite(job.date))
   check(typeof job.status==='string'&&job.status&&job.status.length<=40&&!busy(job))
   check(job.session===undefined||isSession(job.session))
   check(Array.isArray(job.steps)&&job.steps.every(step=>isObject(step)&&(step.text==null||typeof step.text==='string')))
   const row={...record(job,home),session:(job.session??DEFAULT_SESSION).trim(),recover:false,imported:true}
+  if(!turnKey(row))delete row.sourceKey
   for(const step of row.steps)if(step.status==='실행 중')step.status='중단'
   return row
 }
 
+export const isReadable=job=>{try{return Boolean(readJob(job,null))}catch{return false}}
+export {isSession}
+
 // Works out what an import adds, without changing anything -> {jobs,sessions}. Throws on a malformed file.
-export function readHistory(history,{projectId,jobs,sessionMemory}){
+// The limit is for files from elsewhere. Chats of this computer come in whole.
+export function readHistory(history,{projectId,jobs,sessionMemory,maxJobs=HISTORY_JOBS}){
   check(isObject(history)&&history.version===1&&history.kind===KIND&&Array.isArray(history.jobs)&&Array.isArray(history.sessions))
-  check(history.jobs.length<=HISTORY_JOBS&&history.sessions.length<=HISTORY_JOBS)
+  check(history.jobs.length<=maxJobs&&history.sessions.length<=maxJobs)
   check(history.sessions.every(entry=>isObject(entry)&&isSession(entry.session)))
   const home=homePattern(),known=new Map(jobs.map(job=>[job.id,job]))
+  const turns=new Map()
+  for(const job of jobs){
+    const key=turnKey(job)
+    if(job.projectId===projectId&&key)turns.set(key,job)
+  }
   const names=new Set(jobs.filter(job=>job.projectId===projectId).map(job=>job.session||DEFAULT_SESSION))
   const read=history.jobs.map(job=>readJob(job,home))
   // A later export of the same chats goes on in the chat its earlier tasks were imported to.
   const target=new Map(),continued=new Set()
-  for(const {id,session} of read){
-    const own=known.get(id)
+  for(const job of read){
+    const {id,session}=job,own=turns.get(turnKey(job))??known.get(id)
     if(own?.projectId!==projectId||target.has(session))continue
     target.set(session,own.session||DEFAULT_SESSION)
     continued.add(session)
@@ -107,29 +130,40 @@ export function readHistory(history,{projectId,jobs,sessionMemory}){
     target.set(name,free)
     return free
   }
-  const sessions=[],seen=new Set()
+  const sessions=[],seen=new Set(),included=sessionMemory.includes(projectId)
   for(const entry of history.sessions){
     const name=entry.session.trim()
     check(!seen.has(name))
     seen.add(name)
-    if(continued.has(name)?sessionMemory.exists(projectId,target.get(name)):sessionMemory.includes(projectId,entry))continue
+    if(continued.has(name)?sessionMemory.exists(projectId,target.get(name)):included(entry))continue
     sessions.push({...entry,projectId,session:place(name),remote:false})
   }
   const added=[]
   for(const job of read){
-    if(known.has(job.id))continue
+    const key=turnKey(job)
+    if(known.has(job.id)||turns.has(key))continue
+    if(key)turns.set(key,job)
     known.set(job.id,job)
     added.push({...job,projectId,session:place(job.session)})
   }
   return {jobs:added,sessions}
 }
 
+// Equal timestamps must give the same order after a restart as during a scan.
+export function compareJobs(a,b){
+  const date=(b.date||0)-(a.date||0)
+  if(date||!a.sourceKey||!b.sourceKey)return date
+  const left=a.sourceKey.session,right=b.sourceKey.session
+  return left<right?-1:left>right?1:a.sourceKey.turn-b.sourceKey.turn
+}
+
 // The task list is newest first, and the screens and the queue rely on that order.
 export function mergeByDate(current,added){
-  const rows=[...added].sort((a,b)=>b.date-a.date),merged=[]
+  const rows=[...added].sort(compareJobs),merged=[]
+  let index=0
   for(const job of current){
-    while(rows.length&&rows[0].date>(job.date||0))merged.push(rows.shift())
+    while(index<rows.length&&compareJobs(rows[index],job)<0)merged.push(rows[index++])
     merged.push(job)
   }
-  return [...merged,...rows]
+  return [...merged,...rows.slice(index)]
 }

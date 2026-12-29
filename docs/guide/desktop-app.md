@@ -14,7 +14,7 @@ The app includes Node.js and npm. It opens in Korean if that is your computer's 
 2. **Windows x64** — Extract the full ZIP, then run **Anthias.exe** from the extracted folder. Keep the executable beside its DLLs and resources.
 3. **Setup and sign-in** — Set up Git and at least one AI tool. **Install** installs Codex or Claude Code under `~/.anthias/tools`. **Installation guide** opens the official instructions for Gemini CLI (`agy`) and Grok CLI. **Sign in** runs the sign-in command in a new terminal. Finish signing in, then select **Check again** and **Start**. **Test connection** can use tokens.
 
-If an Anthias server is already running on port 4317, the app connects to it. Otherwise it starts one in Anthias-Practice. Chats from another computer or a source install do not show up there by themselves; [move them with a file](projects.md#move-chat-history-to-another-computer). Continue with [Get your first reply](start.md#get-your-first-reply).
+If an Anthias server is already running on port 4317, the app connects to it. Otherwise it starts one in Anthias-Practice. If you used Anthias from source on this computer, or Claude Code or Codex in a terminal, register the same folder with **Projects → Add existing folder** to [see those chats too](projects.md#see-chats-that-are-already-on-this-computer). Requests you already imported from a file appear once when you enable linked chats. Chats from another computer [move with a file](projects.md#move-chat-history-to-another-computer). Continue with [Get your first reply](start.md#get-your-first-reply).
 
 ## Menu and quitting
 

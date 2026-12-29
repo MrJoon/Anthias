@@ -3,6 +3,7 @@ import {statusLabel} from './allocation.js'
 import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
 import {english,label as tr,translate} from './language.js'
+import {afterRegister} from './manage.js'
 import {renderReply} from './prose.js'
 import {canSubmitJobs,copyButton,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,peopleLine,renderActions,renderChecks,renderFailureGuidance,renderHeld,renderPeople,renderTalk,renderTracker,requestedFrom,resultActions,resultView,talkRefusal,unverifiedReason} from './detail.js'
 import {mountGraph} from './studio.js'
@@ -1208,7 +1209,10 @@ function wizard(dialog,dismiss,tr,toggle,first=0){
       const result=await r.json()
       if(!dialog.open||dialog.wizard!==render)return
       if(path==='/jobs')jobId=result.id
-      else if(path==='/project')await selectView?.(result.id)
+      else if(path==='/project'){
+        await selectView?.(result.id)
+        await afterRegister(result)
+      }
       else {
         const response=await authorized('/state',{cache:'no-store'})
         if(!response.ok)throw Error(tr('상태를 다시 확인하세요.'))

@@ -20,6 +20,16 @@ Pass on goals and decisions in brief so that any AI can continue a conversation,
 - Strings that look like keys and home folder paths are masked.
 - Turns from `ask` and `sync` through the bridge on this computer store the names of the calling app and agent (`client`), up to 32 characters each. Values sent by remote requests or devices are dropped.
 - **Export chat history** includes only local memory. On import, if a conversation has the same name, its memory stays and the import is added as `name (가져옴)`.
+- Registering a folder brings in finished tasks and local memory from other Anthias data folders on the same computer (`~/.anthias/<base64url of the start folder>/`) by the same rules, for projects with the same real path. Only `projects.json`, `jobs.json` and `session-memory.json` are read, and nothing is written. Only data folders whose `projects.json` can be read count. If the name of one points to the registered folder, its default project is included. A damaged `jobs.json` does not keep the session memory from coming in, and the limit of 5,000 for imported files does not apply.
+- Claude Code and Codex chats (`linked`) of a project whose user agreed appear in the task list only, not in session memory. A new request in such a chat may receive its recent text as context, like in any other chat.
+  - One session of the tool is one chat. Claude Code sessions are told apart by `sessionId` and Codex sessions by `session_meta.payload.id`, so a session in several files is not split, and copied lines appear once.
+  - They are stored in `linked-chats/` in the data folder, one file per chat, and not in `jobs.json`. Saving a task then does not write these chats again.
+  - The folder, the session and the position read in each file are stored in `linked-chats.json`. Only what was added is read, also after a restart. The model is saved per session and carries over to answers in later files.
+  - Registration detection and each round of following logs handle up to 200 files and folders and 4 MiB across both tools. Registration reports a partial search when it reaches a limit. Following continues in the next round. List scans and offset writes run in batches.
+  - macOS and Windows watch the folders. Elsewhere, or if watching fails, they are checked every 10 seconds. While watching, files changed within a day are also checked every 10 seconds, and all files every minute.
+  - All existing chats are read, latest first, and none are removed because of their number. A request keeps 4,000 characters and an answer its last 12,000. The same limits apply to lines over 4 MiB. An attachment alone creates no request. Its answer goes to the preceding request if there is one. The first user text starts the chat. A sidechain line can identify the folder, but its text is skipped.
+  - History files keep the tool, session ID and zero-based turn number. A project shows a matching turn only once. Removing linked chats deletes only jobs marked as linked.
+  - Files that cannot be read are skipped, and `linkedProblems` in `/state` gives their number.
 - Local and remote requests have separate memories. Remote devices see only how many characters were sent.
 
 ## Agreed decisions and reasons
@@ -36,17 +46,21 @@ There is **no reason on record** for the overlap thresholds (60%, 10%) or the ch
 - What is sent always has a limit.
 - Strings that look like credentials are not stored.
 - Local memory is never mixed into remote requests.
+- The token usage reader in docs/spec/usage.md is separate and unchanged: it reads only model ids, token counts and times, never message text.
+- Claude Code and Codex chats are not brought in before the user agrees (registration reads through the first newline of each log to check the folder), nothing is written to their folders, and people with remote access never see them.
 - Existing session memory files stay readable without conversion.
 
 ## Related code
 
 - [session-memory.js](../../server/memory/session-memory.js) — decision, limits and summaries
+- [history.js](../../server/projects/history.js), [earlier-history.js](../../server/projects/earlier-history.js), [linked-chats.js](../../server/projects/linked-chats.js) — chat history files, earlier chats on the same computer, chats from other tools
 - [memory.js](../../server/memory/memory.js) — shared project memory and repository information
 - [server/state.js](../../server/state.js), [server/routes/state.js](../../server/routes/state.js) — adds context to requests and serves the memory endpoints
 
 ## Related tests
 
 - [session-memory.test.js](../../test/session-memory.test.js), [context-delivery.test.js](../../test/context-delivery.test.js), [context-info-ui.test.js](../../test/context-info-ui.test.js)
+- [history.test.js](../../test/history.test.js), [linked-chats.test.js](../../test/linked-chats.test.js)
 - [memory.test.js](../../test/memory.test.js), [memory-advanced.test.js](../../test/memory-advanced.test.js), [talk-critique-memory.test.js](../../test/talk-critique-memory.test.js)
 
 ## Not yet verified

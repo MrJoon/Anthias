@@ -1037,7 +1037,14 @@ Object.assign(en,{
   '대화 기록 파일이 아니거나 형식이 맞지 않습니다.':'This is not a chat history file, or its format is wrong.',
   '파일이 너무 큽니다. 대화 기록은 20MB까지 가져올 수 있습니다.':'The file is too large. Chat history can be up to 20 MB.',
   '새로 가져올 대화가 없습니다':'There are no new chats to import',
-  '다른 컴퓨터에서 가져온 기록이에요':'Imported from another computer',
+  '다른 Anthias에서 가져온 기록이에요':'Imported from another Anthias',
+  '아직 답변이 없습니다.':'No reply yet.',
+  '이전 Anthias 대화 일부를 읽지 못해 건너뛰었습니다.':'Some earlier Anthias chats could not be read and were skipped.',
+  '함께 보기 설정을 바꾸지 못했습니다. 프로젝트를 확인하고 다시 시도하세요.':'The setting was not changed. Check the project and try again.',
+  '다른 도구의 대화':'Chats from other tools',
+  '함께 보기':'Show them',
+  '안 함':'No thanks',
+  '사용자와 AI가 주고받은 글만 이 컴퓨터에서 읽고, 인증 키로 보이는 글과 홈 폴더는 가립니다. 있던 대화를 최근 것부터 모두 가져오고 새 메시지도 이어서 보여 줍니다. 이 PC 기록도 함께 보기를 켠 폴더의 모델과 토큰 수를 집계합니다. Claude Code와 Codex의 파일은 바꾸지 않습니다.':'Only the text between you and the AI is read, on this computer. Text that looks like an access key and your home folder are masked. All chats you have are brought in, latest first, and new messages keep appearing. Records on this PC also counts tokens by model for linked folders. The files of Claude Code and Codex are never changed.',
   '입력값과 작업 상태를 확인하세요.':'Check your input and the task status.',
   'PC 프로젝트의 anthias-uploads 폴더에 저장합니다. 파일당 10MB, 전체 100MB·100개까지 가능합니다. 같은 이름은 건너뜁니다.':'Saved to the project’s anthias-uploads folder on the host. Up to 10 MB per file, 100 MB and 100 files in total. Files with the same name are skipped.',
   '이 프로젝트에서 요청을 @uploads 로 시작하면 폴더 전체를 AI 작업에 포함합니다. 민감한 자료는 올리지 마세요.':'Start a request with @uploads to include the whole folder in an AI task. Do not upload sensitive material.',
@@ -1253,6 +1260,20 @@ export function translate(value){
     return `Refills ${date}, ${m[3]}`
   }
   if((m=/^(\d{2}:\d{2})에 다시 채워져요$/.exec(value)))return 'Refills at '+m[1]
+  if((m=/^이전 Anthias 대화 (\d+)개를 가져왔습니다$/.exec(value)))return `Brought in ${m[1]} earlier Anthias chat${m[1]==='1'?'':'s'}`
+  if((m=/^(Claude Code|Codex) 대화 폴더를 읽을 수 없어 건너뛰었습니다\.$/.exec(value)))return `The ${m[1]} chat folder could not be read, so it was skipped.`
+  if((m=/^읽을 수 없는 (Claude Code|Codex) 기록 (\d+)개를 건너뛰(었습니다\.|고 있습니다\. 이 컴퓨터의 파일 권한을 확인하세요\.)$/.exec(value))){
+    const what=`${m[2]} ${m[1]} log${m[2]==='1'?'':'s'} could not be read`
+    return m[3]==='었습니다.'?what+' and '+(m[2]==='1'?'was':'were')+' skipped.':what+'. Check the file permissions on this computer.'
+  }
+  if((m=/^(Claude Code|Codex) 대화 함께 보기$/.exec(value)))return `Show ${m[1]} chats`
+  if((m=/^(Claude Code|Codex) 기록은 일부만 확인했습니다\. 함께 보기를 선택하면 나머지 기록도 확인합니다\.$/.exec(value)))
+    return `Only some ${m[1]} logs were checked. Select Show them to check the rest.`
+  if((m=/^이미 가져온 (Claude Code|Codex) 대화를 목록에서 지울까요\?/.exec(value)))return `Remove the ${m[1]} chats that were already brought in from the list? The originals in ${m[1]} stay.`
+  if((m=/^이 폴더에서 ((?:(?:, )?(?:Claude Code|Codex) 대화 \d+개)+)를 찾았습니다\. Anthias에서 함께 볼까요\?$/.exec(value))){
+    const found=[...m[1].matchAll(/(Claude Code|Codex) 대화 (\d+)개/g)].map(([,tool,n])=>`${n} ${tool} chat${n==='1'?'':'s'}`)
+    return `Found ${found.join(' and ')} for this folder. Show them in Anthias too?`
+  }
   if((m=/^대화 (\d+)개를 가져왔습니다$/.exec(value)))return `Imported ${m[1]} chat${m[1]==='1'?'':'s'}`
   if((m=/^파일이 너무 커서 오래된 대화 (\d+)개는 뺐습니다\.$/.exec(value)))return `The file would be too large, so the ${m[1]==='1'?'oldest chat was':m[1]+' oldest chats were'} left out.`
   if((m=/^세션: ([\s\S]+)$/.exec(value)))return 'Session: '+(m[1]==='기본'?'Default':m[1])
