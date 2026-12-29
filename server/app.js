@@ -15,7 +15,7 @@ import {handleTalkRoutes} from './routes/talk.js'
 import {handleUploadRoutes} from './routes/uploads.js'
 
 const assets={
-  ...Object.fromEntries(['language.js','design-ui.js','design-flow.js','hub-ui.js','auth.js','station.js','manage.js','conversation.js','conversation.css','prose.js','detail.js','depth.js','studio.js','conductor.js','devui.js','attach.js','notifications.js','sw.js','studio.css','conductor.css','devui.css'].map(p=>['/'+p,['/'+p,p.endsWith('.css')?'text/css':'text/javascript']])),
+  ...Object.fromEntries(['language.js','ask-text.js','design-ui.js','design-flow.js','hub-ui.js','auth.js','station.js','manage.js','conversation.js','conversation.css','prose.js','detail.js','depth.js','studio.js','conductor.js','devui.js','attach.js','notifications.js','sw.js','studio.css','conductor.css','devui.css'].map(p=>['/'+p,['/'+p,p.endsWith('.css')?'text/css':'text/javascript']])),
   '/manifest.webmanifest':['/manifest.webmanifest','application/manifest+json'],
   ...Object.fromEntries([180,192,512].map(size=>['/icon-'+size+'.png',['/icon-'+size+'.png','image/png']])),
   '/icon.svg':['/icon.svg','image/svg+xml'],

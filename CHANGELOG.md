@@ -2,10 +2,13 @@
 
 ## Unreleased
 
+## 0.2.1 — 2026-12-29
+
+- **Fixed: the app stayed on “Connecting” with an empty window after updating to 0.2.0.** One of the page's scripts needed sign-in before the page could sign in, so the app never started. Every page script and stylesheet is now served before sign-in, and a test checks that no new one is left out.
 - **The main color is now logo blue**, the blue of the Anthias fish, instead of ink teal, in light and dark mode.
 - **Try Anthias without installing it.** A [public demo](https://mrjoon.github.io/Anthias/) shows the real interface with sample data, in English and Korean, light and dark. No AI is connected and nothing you type is sent. A banner says so on every screen, and actions that need the app show a short notice.
 - **The header, Chat and task details now follow the approved mockups.**
-  - The header has the Anthias name, the four tabs as plain links, and one line at the right with the number of connected AIs and the project. The conversation list is only on **Chat**; the other screens use the full width.
+  - The header has the Anthias name, the four tabs as rounded buttons, and one line at the right with the number of connected AIs and the project. The conversation list is only on **Chat**; the other screens use the full width.
   - Each conversation in the list is a title and one plain line. The project picker, search, chat management and **Needs attention** are behind the magnifier next to **Start something new**.
   - The steps stand above the result card, and **AIs that took part** next to it says what each AI did. Token counts and the copy button moved to **Details**.
   - The message box is one white box with attach, **⋯** and **Send**. The model, **Talk**, and the choice between continuing and starting fresh are behind **⋯**.
