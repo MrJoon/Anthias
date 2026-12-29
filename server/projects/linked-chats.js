@@ -495,6 +495,13 @@ export function createLinkedChats({path,jobs,projects,taken=()=>false,home=homed
   // logs and folders that could not be read. Whose they are is unknown.
   async function detect(root,tools=LINKED_TOOLS){
     const result={},budget={bytes:roundBytes,files:roundFiles}
+    // Claude Code names each log folder after the working folder, and its first line has no cwd.
+    // A log in such a folder whose first line has no cwd is counted by that name, without reading further.
+    const prefixes=[...new Set([root,await files.realpath(root).catch(()=>root)].map(dir=>same(dir.replace(/[^a-zA-Z0-9]/g,'-'))))]
+    const claudeFolder=path=>{
+      const dir=same(basename(dirname(path)))
+      return prefixes.some(prefix=>dir===prefix||dir.startsWith(prefix+'-'))
+    }
     for(const tool of tools){
       const found=result[tool]={status:'missing',count:0},sessions=new Set(),queue=rootsOf(tool).map(dir=>({dir,level:0}))
       let skipped=0,denied=false
@@ -519,7 +526,10 @@ export function createLinkedChats({path,jobs,projects,taken=()=>false,home=homed
           if(!budget.bytes){found.limited=true;break}
           const log=await examine(tool,path,budget)
           if(!log||log.head.limited){found.limited=true;break}
-          if(log.head.unknown)found.limited=true
+          if(log.head.unknown){
+            if(tool==='claude'&&claudeFolder(path)){sessions.add(basename(path,'.jsonl'));continue}
+            found.limited=true
+          }
           if(await belongs(log.head,root))sessions.add(log.head.session)
         }catch(error){if(!gone(error))skipped++}
       }

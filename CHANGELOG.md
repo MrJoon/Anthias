@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2 — 2026-12-29
+
 - **Chats you already have appear when you register a folder.** If you used Anthias from source on the same computer, **Projects → Add existing folder** brings in the finished chats and session memory it kept for that folder and tells you how many. The original records are not changed.
 - **See your Claude Code and Codex chats in Anthias.** If there are chats with Claude Code or Codex for the folder you register, Anthias asks once per tool whether to show them. New messages from your terminal, Orca or Cursor tabs then keep appearing.
   - Before you agree, registration reads only the first line of each log to check its folder. If the search reaches its limit, the prompt reports a partial search. Choosing **Show them** checks the rest.

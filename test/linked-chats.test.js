@@ -715,3 +715,14 @@ test('등록 뒤 도구마다 한 번 묻고, 프로젝트 줄의 스위치를 �
   assert.equal(translate('Codex 기록은 일부만 확인했습니다. 함께 보기를 선택하면 나머지 기록도 확인합니다.'),'Only some Codex logs were checked. Select Show them to check the rest.')
   assert.equal(translate('이전 Anthias 대화 1개를 가져왔습니다'),'Brought in 1 earlier Anthias chat')
 })
+
+// Real Claude Code logs start with lines such as last-prompt that carry no cwd. The log folder is named after the
+// working folder, so detection counts such a log by that name.
+test('Claude Code 로그의 첫 줄에 폴더가 없어도 로그 폴더 이름으로 세션을 센다',async t=>{
+  const {home,root,chats}=linker(t,{linkedChats:{}})
+  const say=claude(root,'real-1')
+  write(claudeFile(home,root,'real-1'),lines([{type:'last-prompt',lastPrompt:'x'},say.user('실제 형식 질문'),say.ai('답')]))
+  write(claudeFile(home,join(home,'other'),'other-1'),lines([{type:'last-prompt',lastPrompt:'y'},claude(join(home,'other'),'other-1').user('다른 폴더')]))
+  const found=await chats.detect(root)
+  assert.equal(found.claude.count,1)
+})
