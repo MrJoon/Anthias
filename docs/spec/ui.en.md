@@ -164,7 +164,9 @@ On Dashboard, Projects and Settings, features that are not used often are folded
   2. **How AI works** — **How careful should the AIs be?** has **Fast** / **Medium** / **Careful** as joined buttons. The existing name (**Lean** / **Standard** / **Thorough**) and the description of the chosen one stand on one line below. **Keep quota in reserve** is only on or off (`#reserveToggle`). The time-scaled reserve formula in `public/routing.js` is unchanged, and the per-AI `%` is under **Advanced → Routing & review details**. The design tools are a folded row.
   3. **Phone access & alerts** — Cloudflare HTTPS remote access and webhook sign-in/notifications.
   4. **Display & language** — theme, language picker, access permissions and **Quick start**.
-  5. **Advanced** — the row **Detailed settings** holds access keys (`#access`), device permissions and passkeys (`#advancedDevices`), routing & review details (`#routingAdvanced`, `#reserveAdvanced`), other PCs (`#pcPanel`), remote creation and backup.
+  5. **Advanced** — the row **Detailed settings** holds access keys (`#access`), device permissions and passkeys (`#advancedDevices`), routing & review details (`#routingAdvanced`, `#reserveAdvanced`), other PCs (`#pcPanel`), remote creation and backup. The backup area (`#settingsBackup`) has the two buttons of **Back up AI settings** and, below them under **Move chat history**, **Export chat history** and **Import chat history**. Owner devices and remote screens do not show this area.
+     - Both buttons handle only finished chats of the project being viewed. The AI settings backup contains no chats.
+     - An imported task (`imported`) is only a record. Its result card says **Imported from another computer**, and it has no apply, continue or rerun button, no **Needs attention** mark and no share in the token counts of Records on this PC.
 
 ### Wording and languages
 

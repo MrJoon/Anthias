@@ -58,11 +58,11 @@ export function threadState(threadJobs,limits,restart,remote=false){
   // A stopped continuation leaves the earlier result available to apply, and so does a finished Talk.
   const result=list.find(j=>!j.supersededBy&&(!j.continueFrom||j.status==='완료')&&!j.chat&&!j.synced&&
     j.mode!=='Discuss'&&!(j.mode==='Talk'&&j.status==='완료')&&!['승인 대기','대기열','실행 중','거절','취소됨'].includes(j.status))
-  const open=result&&!result.applied&&!result.undone&&!result.archived?result:null
+  const open=result&&!result.applied&&!result.undone&&!result.archived&&!result.imported?result:null
   const flag=open&&['보완 필요','검토 필요','미검증'].find(s=>s===statusLabel(open))
   const hasFlag=Boolean(flag&&flag!=='미검증')
   const hasApply=Boolean(open?.status==='완료'&&open.changed===true)
-  const hasFail=Boolean(recent&&['실패','검증 실패'].includes(recent.status))
+  const hasFail=Boolean(recent&&!recent.imported&&['실패','검증 실패'].includes(recent.status))
   const attention=Boolean(approvals.length||hasFlag||hasApply||hasFail)
   if(approvals.length){
     return {kind:'approval',label:en?`${approvals.length} awaiting approval`:`승인 대기 ${approvals.length}건`,plain:plainStatus('approval',approvals[0],remote),attention}

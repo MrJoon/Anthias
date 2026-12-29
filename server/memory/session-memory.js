@@ -29,6 +29,10 @@ const SECRET=[
 ]
 const SECRET_FIELD=/\b(password|passwd|secret|token|api[_-]?key)(\s*[:=]\s*)\S+/gi
 
+// A pasted webhook address lets anyone post to that channel. For exported chats only.
+const WEBHOOK=/https?:\/\/(?:hooks\.slack(?:-gov)?\.com\/|(?:\w+\.)?discord(?:app)?\.com\/api\/webhooks\/|chat\.googleapis\.com\/v1\/spaces\/|api\.telegram\.org\/bot|[\w.-]+\.(?:webhook\.office|logic\.azure|environment\.api\.powerplatform)\.com[:/]|[\w.:-]+\/hooks\/)[^\s"'<>`)\]]+/gi
+export const maskSecrets=text=>[...SECRET,WEBHOOK].reduce((s,re)=>s.replace(re,'[비공개]'),text)
+
 // The home path is masked before clipping so that a cut never leaves part of a user name.
 const maskHome=text=>homedir().length>1?text.replaceAll(homedir(),'~'):text
 export const redact=text=>SECRET.reduce((s,re)=>s.replace(re,'[비공개]'),maskHome(text)).replace(SECRET_FIELD,'$1$2[비공개]')
@@ -342,6 +346,37 @@ export function createSessionMemory(filePath){
     return moved
   }
 
+  // Whole local entries of a project, for moving its chats to another computer.
+  const entriesOf=projectId=>[...entries.values()].filter(e=>e.projectId===projectId&&!e.remote&&hasContent(e)).map(copy)
+  const body=raw=>{
+    const {projectId,session,remote,...rest}=cleanEntry(raw)
+    return JSON.stringify(rest)
+  }
+  // Whether the same memory is already there, under any name.
+  function includes(projectId,raw){
+    const wanted=body({...raw,projectId})
+    return entriesOf(projectId).some(entry=>body(entry)===wanted)
+  }
+  // Adds entries that have a free name. Returns how many were added, and a function that takes them back.
+  function add(rows){
+    const before=new Map(entries)
+    let count=0
+    for(const row of rows){
+      const entry=cleanEntry(row)
+      if(!hasContent(entry))continue
+      const {key}=locate(entry.projectId,entry.session,entry.remote)
+      if(hasContent(entries.get(key)))continue
+      entries.set(key,entry)
+      count++
+    }
+    const revert=()=>{
+      entries.clear()
+      for(const [key,entry] of before)entries.set(key,entry)
+    }
+    try{if(count)persist()}catch(error){revert();throw error}
+    return {count,undo(){revert();if(count)persist()}}
+  }
+
   function sessionContext(projectId,session=DEFAULT_SESSION,prompt='',options={}){
     let entry
     try{entry=entries.get(locate(projectId,session,options.remote).key)}catch{return buildContext(null)}
@@ -349,7 +384,7 @@ export function createSessionMemory(filePath){
   }
 
   const renderContext=(...args)=>sessionContext(...args).text
-  return {get,list,recordTurn,update,clear,exists,rename,buildContext:sessionContext,renderContext}
+  return {get,list,recordTurn,update,clear,exists,rename,entriesOf,includes,add,buildContext:sessionContext,renderContext}
 }
 
 export function buildContext(entry,prompt='',{chat,mode,maxChars}={}){

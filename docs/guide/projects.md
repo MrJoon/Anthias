@@ -16,7 +16,20 @@ At the top of **Projects**, **Add existing folder** (primary) and **Create proje
 - **The magnifier in the conversation list → Manage** searches, pins, renames, archives, restores and deletes conversations. Deleting one also deletes its usage records. To remove its temporary folders too, clean them up under Storage before you delete the conversation.
 - **Environment check** (under **Advanced**) looks at the Node version and npm files. Install packages only in projects you trust. Install scripts are skipped, so a separate build may be needed.
 - **Temporary work copies · Storage** (under **Work copies for AIs**) cleans up step logs of finished tasks, or the work copies of single tasks without changes. Only unchanged temporary work copies are cleaned up, and a task whose copy is deleted cannot be resumed.
-- **Settings → Advanced → Back up AI settings** moves only the shared AI choices, on/off states, preferences and limits. Project paths, instructions, keys, accounts and conversations are not included.
+- **Settings → Advanced → Back up AI settings** moves only the shared AI choices, on/off states, preferences and limits. Project paths, instructions, keys, accounts and conversations are not included. To move conversations, see [Move chat history to another computer](#move-chat-history-to-another-computer).
+
+## Move chat history to another computer
+
+Chats are stored only on the computer that runs Anthias, separately for each folder it was started in. To read them on another computer, or in the desktop app after running from source, export and import one file per project. This works only on the computer itself, not over remote access.
+
+1. On the old computer, open the project and select **Settings → Advanced → Detailed settings → Export chat history**. It saves `anthias-history-<project name>-<date>.json`.
+2. On the new computer, get the project folder ready, register it with **Projects → Add existing folder** and switch to it. The file contains no code, so move that separately, for example with Git.
+3. When no task is running, choose the file under **Settings → Advanced → Detailed settings → Import chat history**. It goes into the project you are viewing.
+
+- **What moves** — Requests, answers, review results and step logs of finished tasks, and local session memory. Attachments keep only their names. Running and waiting tasks are left out.
+- **What stays behind** — Settings, access keys, devices, webhook settings, work folders and code changes. The home folder is replaced by `~`, and text that looks like an access key or webhook address is masked. The rest of the chat text is included as it is, so keep the file private.
+- **Imported chats** — They appear in the chat list as finished chats. You cannot continue their tasks or apply their changes. If a chat with the same name exists, it stays and the import is added as **name (가져옴)**. Tasks that were already imported are skipped, so you can import a newer export later.
+- **Size** — Up to 20 MB and 5,000 tasks. A larger export first leaves out step logs, then the oldest tasks, and tells you how many.
 
 ## Creating a project remotely
 

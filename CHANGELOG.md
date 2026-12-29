@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Move a project's chats to another computer.** **Settings → Advanced → Detailed settings** has **Export chat history** and **Import chat history**. Export saves the finished chats and session memory of the project you are viewing to one file. Register the same folder on the other computer and import the file there, for example to read chats from a source install in the desktop app.
+  - Imported chats appear in the chat list as records. They cannot be resumed or applied, and existing chats are never overwritten: a chat whose name is taken is added as **name (가져옴)**. Importing the same file again adds nothing twice.
+  - The file leaves out settings, access keys, devices, webhook settings, work folders and code changes. The home folder is shown as `~`, and text that looks like an access key or webhook address is masked. The rest of the chat text is included, so keep the file private.
+
 ## 0.2.1 — 2026-12-29
 
 - **Fixed: the app stayed on “Connecting” with an empty window after updating to 0.2.0.** One of the page's scripts needed sign-in before the page could sign in, so the app never started. Every page script and stylesheet is now served before sign-in, and a test checks that no new one is left out.

@@ -1081,7 +1081,8 @@ function guidanceFor({remote,requester,access,owner}){
     if(approval)return scoped().filter(j=>j.status===pending).length<5
     return queued||!(remote&&reason)&&usable(mode,scope)
   }
-  return job=>failureGuidance(job,{
+  // An imported task belongs to another computer, so it is only a record here.
+  return job=>job.imported?null:failureGuidance(job,{
     resume:!remote&&!restart.draining&&!shuttingDown&&!locked()&&!porting.has(job.id)&&!blocked(jobs,job)&&
       usable(job.mode,{projectId:job.projectId,remote:job.remote,when:job.when,ignoreReserve:job.ignoreReserve}),
     submit:mode=>submit(job,mode),available,testable:testing
@@ -1164,7 +1165,7 @@ function attentionCount(rows){
   let count=0
   for(const job of [...rows].sort((a,b)=>b.date-a.date)){
     if(job.status===pending){count++;continue}
-    if(job.chat||job.synced||job.supersededBy||job.mode==='Discuss'||isTalk(job)||manage.busy(job)||['거절','취소됨'].includes(job.status)||
+    if(job.chat||job.synced||job.imported||job.supersededBy||job.mode==='Discuss'||isTalk(job)||manage.busy(job)||['거절','취소됨'].includes(job.status)||
       job.continueFrom&&job.status!=='완료'||seen.has(job.session))continue
     seen.add(job.session)
     if(job.applied||job.undone||job.archived)continue

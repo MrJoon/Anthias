@@ -19,6 +19,7 @@ Pass on goals and decisions in brief so that any AI can continue a conversation,
 - Up to 12 decisions, 8 issues and 24 recent turns are stored. Repository information is limited to 3,500 characters.
 - Strings that look like keys and home folder paths are masked.
 - Turns from `ask` and `sync` through the bridge on this computer store the names of the calling app and agent (`client`), up to 32 characters each. Values sent by remote requests or devices are dropped.
+- **Export chat history** includes only local memory. On import, if a conversation has the same name, its memory stays and the import is added as `name (가져옴)`.
 - Local and remote requests have separate memories. Remote devices see only how many characters were sent.
 
 ## Agreed decisions and reasons

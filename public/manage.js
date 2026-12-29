@@ -120,6 +120,16 @@ function moreRow(root,id,title,hint){
   moreHead(row,title,hint)
   return row
 }
+// The server refuses a longer file, so it is not read first.
+const HISTORY_BYTES=20*1024*1024
+const HISTORY_TOO_LARGE='파일이 너무 큽니다. 대화 기록은 20MB까지 가져올 수 있습니다.'
+function download(root,name,text){
+  const url=URL.createObjectURL(new Blob([text],{type:'application/json'}))
+  const a=add(root,'a')
+  a.href=url;a.download=name;a.click();a.remove()
+  setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+const localDay=(date=new Date())=>[date.getFullYear(),date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,'0')).join('-')
 const CLEAN_WARNING='변경 없는 임시 작업본만 정리합니다. 해당 작업은 재개할 수 없습니다. 원본 프로젝트는 유지됩니다.'
 export function mountManagement(state,headers,refresh,post,selectView){
   const {projectId,projects=[],remote}=state
@@ -127,9 +137,9 @@ export function mountManagement(state,headers,refresh,post,selectView){
   if(remote)openBranch=null
   async function send(action,values={}){
     const r=await authorized('/manage',{method:'POST',headers:{'Content-Type':'application/json',...headers()},body:JSON.stringify({action,projectId,...values})})
-    if(!r.ok)throw Error(r.status===409?'작업 중이거나 프로젝트가 변경되었습니다.':({repos:'gh 설치와 GitHub 로그인을 확인하세요.',clone:'저장소 권한과 대상 경로를 확인하세요. 실패한 폴더가 남아 있을 수 있습니다.',create:'이름이 중복되거나 유효하지 않습니다. 저장 위치도 확인하세요.',install:'npm 설치 실패. 프로젝트와 네트워크를 확인하세요.',restore:'백업 형식 또는 설정값을 확인하세요.'})[action]||'입력값과 작업 상태를 확인하세요.')
+    if(!r.ok)throw Error(r.status===409?'작업 중이거나 프로젝트가 변경되었습니다.':({repos:'gh 설치와 GitHub 로그인을 확인하세요.',clone:'저장소 권한과 대상 경로를 확인하세요. 실패한 폴더가 남아 있을 수 있습니다.',create:'이름이 중복되거나 유효하지 않습니다. 저장 위치도 확인하세요.',install:'npm 설치 실패. 프로젝트와 네트워크를 확인하세요.',restore:'백업 형식 또는 설정값을 확인하세요.',historyImport:r.status===413?HISTORY_TOO_LARGE:'대화 기록 파일이 아니거나 형식이 맞지 않습니다.'})[action]||'입력값과 작업 상태를 확인하세요.')
     const data=await r.json()
-    if(!['repos','environment','export','storage'].includes(action))await refresh()
+    if(!['repos','environment','export','historyExport','storage'].includes(action))await refresh()
     return data
   }
   const change=async id=>{
@@ -442,12 +452,7 @@ export function mountManagement(state,headers,refresh,post,selectView){
   backup.replaceChildren()
   add(backup,'h2','AI 설정 백업')
   const row=add(backup,'div','','manage-row')
-  button(row,'백업 다운로드',async()=>{
-    const url=URL.createObjectURL(new Blob([JSON.stringify(await send('export'),null,2)],{type:'application/json'}))
-    const a=add(row,'a')
-    a.href=url;a.download='anthias-settings.json';a.click();a.remove()
-    setTimeout(()=>URL.revokeObjectURL(url),1000)
-  })
+  button(row,'백업 다운로드',async()=>download(row,'anthias-settings.json',JSON.stringify(await send('export'),null,2)))
   const file=add(row,'input')
   file.type='file';file.accept='.json';file.hidden=true
   button(row,'백업 복원',()=>file.click())
@@ -457,5 +462,31 @@ export function mountManagement(state,headers,refresh,post,selectView){
       const backup=JSON.parse(await file.files[0].text())
       if(confirm(tr('공통 AI 선택, 활성화, 선호도 및 한도 설정을 덮어쓸까요?'))){await send('restore',{backup});window.alert(tr('복원 완료'))}
     }catch{window.alert(tr('파일 형식 또는 작업 상태를 확인하세요.'))}
+  }
+  add(backup,'h2','대화 기록 옮기기')
+  add(backup,'p','지금 보는 프로젝트의 끝난 대화를 파일로 내보내 다른 컴퓨터에서 볼 수 있습니다. 설정과 인증 키, 코드 변경은 들어가지 않습니다.')
+  const historyRow=add(backup,'div','','manage-row')
+  button(historyRow,'대화 기록 내보내기',async()=>{
+    const history=await send('historyExport')
+    const name=String(history.project?.name||state.project||'').replace(/[\x00-\x1f\\/:*?"<>|]+/g,'-').trim()
+    download(historyRow,`anthias-history-${name||'project'}-${localDay()}.json`,JSON.stringify(history))
+    if(history.omitted)window.alert(tr(`파일이 너무 커서 오래된 대화 ${history.omitted}개는 뺐습니다.`))
+  })
+  const historyFile=add(historyRow,'input')
+  historyFile.type='file';historyFile.accept='.json';historyFile.hidden=true
+  historyFile.setAttribute('aria-label',tr('대화 기록 가져오기'))
+  const pick=button(historyRow,'대화 기록 가져오기',()=>historyFile.click())
+  historyFile.onchange=async()=>{
+    const chosen=historyFile.files[0]
+    if(!chosen)return
+    pick.disabled=true
+    try{
+      if(chosen.size>HISTORY_BYTES)throw Error(HISTORY_TOO_LARGE)
+      let history
+      try{history=JSON.parse(await chosen.text())}catch{throw Error('대화 기록 파일이 아니거나 형식이 맞지 않습니다.')}
+      const {jobs}=await send('historyImport',{history})
+      window.alert(tr(jobs?`대화 ${jobs}개를 가져왔습니다`:'새로 가져올 대화가 없습니다'))
+    }catch(e){window.alert(tr(e.message))}
+    finally{pick.disabled=false;historyFile.value=''}
   }
 }

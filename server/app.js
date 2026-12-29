@@ -3,6 +3,7 @@ import http from 'node:http'
 import {isIP} from 'node:net'
 import {ownerAction,needsPin} from './remote/devices.js'
 import {sameKey} from './remote/local-auth.js'
+import {HISTORY_BYTES} from './projects/history.js'
 import * as manage from './projects/management.js'
 import {state} from './state.js'
 import {handleDesignRoutes} from './routes/design.js'
@@ -155,12 +156,19 @@ function handler(external){
       if(!requester || !['/jobs','/talk/preview','/talk/extend','/control','/reaction','/switch-request','/project-create','/upload','/sessions/memory'].includes(req.url)&&!(req.url==='/design'&&remoteDesign())) return reply(403)
     }
 
-    let body=''
+    let body='',importing=false
     req.setEncoding('utf8')
     try{
-      for await(const chunk of req){body+=chunk;if(body.length>(req.url==='/upload'?14000000:!remote&&req.url==='/dev'?300000:!remote&&req.url==='/sessions/memory'?60000:18000)) return reply(checkingRequests?400:413)}
+      for await(const chunk of req){
+        body+=chunk
+        // Only a chat history import may be long. Its name stands in the part any request may send.
+        if(!external&&req.url==='/manage'&&!importing)importing=/"action"\s*:\s*"historyImport"/.test(body.slice(0,18000))
+        if(body.length>(importing?HISTORY_BYTES+18000:req.url==='/upload'?14000000:!remote&&req.url==='/dev'?300000:!remote&&req.url==='/sessions/memory'?60000:18000)) return reply(checkingRequests?400:413)
+      }
+      const long=body.length>18000
       body=JSON.parse(body)
       if(!body || typeof body!=='object') return reply(400)
+      if(importing&&long&&body.action!=='historyImport')return reply(413)
     }catch{return reply(400)}
 
     // The body may arrive after the project or remote grant was changed.

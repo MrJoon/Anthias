@@ -6,6 +6,7 @@ import {capture,deployments,deploy} from '../projects/delivery.js'
 import {devAction} from '../projects/devtools.js'
 import {browse,repoInfo} from '../projects/explorer.js'
 import {github,githubDetail,environment,resource,localModel,connectorPort} from '../projects/hub.js'
+import {exportHistory,mergeByDate,readHistory} from '../projects/history.js'
 import * as manage from '../projects/management.js'
 import {git,clearDirtyCache,project as register} from '../projects/workspace.js'
 import {state} from '../state.js'
@@ -77,8 +78,25 @@ export async function handleProjectRoutes(req,reply,ctx,body){
       if(action==='repos')return reply(200,{repos:await manage.repositories()})
       if(action==='environment')return reply(200,manage.environment(state.current().root))
       if(action==='export')return reply(200,{version:1,settings:manage.backup(state.settings)})
+      if(action==='historyExport')return reply(200,exportHistory({project:state.current(),jobs:state.jobs,sessions:state.sessionMemory.entriesOf(state.viewId())}))
       if(action==='dismiss'){state.switchRequest=null;return reply(200)}
       if(state.active())return reply(409)
+      if(action==='historyImport'){
+        if(state.jobs.some(j=>j.status==='실행 중'))return reply(409)
+        const {jobs,sessions}=readHistory(body.history,{projectId:state.viewId(),jobs:state.jobs,sessionMemory:state.sessionMemory})
+        const before=[...state.jobs],memory=state.sessionMemory.add(sessions)
+        const replace=list=>{state.jobs.length=0;for(const job of list)state.jobs.push(job)}
+        // Chats and their memory arrive together or not at all.
+        try{
+          replace(mergeByDate(before,jobs))
+          state.save()
+        }catch(error){
+          replace(before)
+          memory.undo()
+          throw error
+        }
+        return reply(200,{jobs:jobs.length,sessions:memory.count})
+      }
       if(action==='creationPolicy'){
         if(!['off','ask','direct'].includes(body.mode))return reply(400)
         const root=body.mode==='off'?undefined:manage.creationFolder(body.root)

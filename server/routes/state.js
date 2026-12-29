@@ -42,7 +42,7 @@ export function handleGetState(reply,ctx){
     const pending=state.viewId()===state.config.selected&&state.pendingCreation()
     if(pending)data.creationRequest={name:pending.name,id:pending.id}
     // Covers every project and direct use on this PC, so only the owner sees it.
-    data.localUsage=state.localUsage.summary(state.jobs)
+    data.localUsage=state.localUsage.summary(state.jobs.filter(j=>!j.imported))
     data.allMetrics=metrics(state.jobs.filter(j=>state.config.items.some(p=>p.id===j.projectId)))
     data.projectSummary=state.config.items.map(p=>{
       const rows=state.jobs.filter(j=>j.projectId===p.id)

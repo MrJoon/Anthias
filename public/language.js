@@ -1030,6 +1030,14 @@ Object.assign(en,{
   '이름이 중복되거나 유효하지 않습니다. 저장 위치도 확인하세요.':'The name is taken or not valid. Check the location too.',
   'npm 설치 실패. 프로젝트와 네트워크를 확인하세요.':'npm install failed. Check the project and your network.',
   '백업 형식 또는 설정값을 확인하세요.':'Check the backup format and values.',
+  '대화 기록 옮기기':'Move chat history',
+  '지금 보는 프로젝트의 끝난 대화를 파일로 내보내 다른 컴퓨터에서 볼 수 있습니다. 설정과 인증 키, 코드 변경은 들어가지 않습니다.':'Export the finished chats of the project you are viewing to a file and read them on another computer. Settings, access keys and code changes are not included.',
+  '대화 기록 내보내기':'Export chat history',
+  '대화 기록 가져오기':'Import chat history',
+  '대화 기록 파일이 아니거나 형식이 맞지 않습니다.':'This is not a chat history file, or its format is wrong.',
+  '파일이 너무 큽니다. 대화 기록은 20MB까지 가져올 수 있습니다.':'The file is too large. Chat history can be up to 20 MB.',
+  '새로 가져올 대화가 없습니다':'There are no new chats to import',
+  '다른 컴퓨터에서 가져온 기록이에요':'Imported from another computer',
   '입력값과 작업 상태를 확인하세요.':'Check your input and the task status.',
   'PC 프로젝트의 anthias-uploads 폴더에 저장합니다. 파일당 10MB, 전체 100MB·100개까지 가능합니다. 같은 이름은 건너뜁니다.':'Saved to the project’s anthias-uploads folder on the host. Up to 10 MB per file, 100 MB and 100 files in total. Files with the same name are skipped.',
   '이 프로젝트에서 요청을 @uploads 로 시작하면 폴더 전체를 AI 작업에 포함합니다. 민감한 자료는 올리지 마세요.':'Start a request with @uploads to include the whole folder in an AI task. Do not upload sensitive material.',
@@ -1245,6 +1253,8 @@ export function translate(value){
     return `Refills ${date}, ${m[3]}`
   }
   if((m=/^(\d{2}:\d{2})에 다시 채워져요$/.exec(value)))return 'Refills at '+m[1]
+  if((m=/^대화 (\d+)개를 가져왔습니다$/.exec(value)))return `Imported ${m[1]} chat${m[1]==='1'?'':'s'}`
+  if((m=/^파일이 너무 커서 오래된 대화 (\d+)개는 뺐습니다\.$/.exec(value)))return `The file would be too large, so the ${m[1]==='1'?'oldest chat was':m[1]+' oldest chats were'} left out.`
   if((m=/^세션: ([\s\S]+)$/.exec(value)))return 'Session: '+(m[1]==='기본'?'Default':m[1])
   if((m=/^방식: ([\s\S]+)$/.exec(value)))return 'Mode: '+translate(m[1])
   if((m=/^(\S+ · \S+)만 표시 중$/.exec(value)))return 'Showing '+translate(m[1])+' only'

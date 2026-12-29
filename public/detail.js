@@ -529,6 +529,8 @@ export function resultView(job,remote=false){
     return {kind:'fix',title:left?`고칠 곳이 ${left}개 남았어요`:'고칠 곳이 남았어요',step:2}
   }
   if(job.changed!==true)return null
+  // The change itself stayed on the computer that made it.
+  if(job.imported)return {kind:'ready',title:'다른 컴퓨터에서 가져온 기록이에요',step:3}
   return {kind:'ready',step:2,title:statusLabel(job)==='검토 필요'?'다른 AI의 검토가 더 필요해요. 직접 확인해 주세요'
     :remote?'다 고쳤어요. 반영은 서버 PC나 소유자 기기에서 할 수 있어요':'다 고쳤어요. 확인하고 반영해 주세요'}
 }
@@ -713,7 +715,7 @@ export function timelineRows(job){
     rows.splice(groups.findLastIndex(g=>EDITS.includes(g.role))+1||rows.length,0,row)
   }
   const kind=resultView(job)?.kind
-  if(['ready','fix','applied','undone'].includes(kind)){
+  if((job.imported?['applied','undone']:['ready','fix','applied','undone']).includes(kind)){
     const ms=kind==='applied'?job.applied-job.finished:NaN
     rows.push({label:'내 확인',names:[],status:kind==='applied'?'반영함':kind==='undone'?'되돌림':'기다리는 중',...(ms>=0?{ms}:{})})
   }
