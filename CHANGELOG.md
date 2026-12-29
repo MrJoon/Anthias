@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The main color is now logo blue**, the blue of the Anthias fish, instead of ink teal, in light and dark mode.
 - **Try Anthias without installing it.** A [public demo](https://mrjoon.github.io/Anthias/) shows the real interface with sample data, in English and Korean, light and dark. No AI is connected and nothing you type is sent. A banner says so on every screen, and actions that need the app show a short notice.
 - **The README shows the current screens again.** Its pictures are taken from the demo each time the interface changes. The old pictures of the previous design are gone.
 - **Fixed:** On phones, the hint in the empty message box no longer runs under the model picker. It now ends with "…" before it.

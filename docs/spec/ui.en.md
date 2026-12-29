@@ -21,9 +21,9 @@ Color values appear only at the top of `public/conversation.css`. The other styl
 | `--ink` | Main text | `#1B2430` | `#E7EDF2` |
 | `--quiet` | Secondary text | `#4B5563` | `#B0BAC4` |
 | `--line` | Dividers and borders | `#C9D1D9` | `#3A4550` |
-| `--brand` | Accent text, selection, focus | `#0E5A6B` | `#7DCDD8` |
-| `--bubble` | Primary button background (white text) | `#0E5A6B` | `#146878` |
-| `--pill` | Soft accent background | `#E4F1F3` | `#1E3338` |
+| `--brand` | Accent text, selection, focus | `#0F5CC8` | `#7FB2F5` |
+| `--bubble` | Primary button background (white text) | `#1060D0` | `#1A6AD8` |
+| `--pill` | Soft accent background | `#E7F0FD` | `#1B2D47` |
 | `--ok-text` / `--ok-bg` | Completed, met | `#0C6B3C` / `#E5F3EA` | `#6FDB9A` / `#1B3829` |
 | `--warn-text` / `--warn-bg` | Caution, Unverified, Needs fixes | `#8A4B00` / `#FBEFD9` | `#F0C36A` / `#3A2F18` |
 | `--bad-text` / `--bad-bg` | Failed, not met | `#9B1C1C` / `#FBE9E7` | `#F0A0A0` / `#442522` |
@@ -172,6 +172,7 @@ The source for every row is the request that created this page (2026-12-29), wri
 |---|---|---|---|
 | 2026-12-29 | Use the structure of concept C, “길잡이 카드” (guide cards) | Chosen by the user | All |
 | 2026-12-29 | Use the ink-teal colors in the table above | Chosen by the user | 1 |
+| 2026-12-29 | Change the main color from ink teal to logo blue (the values in the table above) | The user chose it from eight primary color options on the design canvas | later |
 | 2026-12-29 | Navigate with tabs at the top on a computer and four tabs at the bottom on a phone | No reason on record | 2 |
 | 2026-12-29 | Show each conversation's status in plain words in the list | No reason on record | 2 |
 | 2026-12-29 | Show progress as **요청 → AI 작업·검토 → 내가 확인** (request → AI work and review → my check) | No reason on record | 3 |

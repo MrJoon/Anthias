@@ -2,17 +2,17 @@
 /* Every other stylesheet refers to these tokens. Do not repeat the values elsewhere. See docs/spec/ui.md. */
 :root{
   --paper:#ffffff;--canvas:#f3f5f7;--ink:#1b2430;--quiet:#4b5563;
-  --brand:#0e5a6b;--on-brand:#ffffff;--bubble:#0e5a6b;--line:#c9d1d9;--mist:#4b556312;--pill:#e4f1f3;
+  --brand:#0f5cc8;--on-brand:#ffffff;--bubble:#1060d0;--line:#c9d1d9;--mist:#4b556312;--pill:#e7f0fd;
   --ok-text:#0c6b3c;--ok-bg:#e5f3ea;--warn-text:#8a4b00;--warn-bg:#fbefd9;--bad-text:#9b1c1c;--bad-bg:#fbe9e7;
   --lu-anthias:#2563eb;--lu-direct:#94a3b8;
-  --code-bg:var(--ink);--code-text:var(--canvas);--code-quiet:var(--line);--code-accent:#7dcdd8;
+  --code-bg:var(--ink);--code-text:var(--canvas);--code-quiet:var(--line);--code-accent:#7fb2f5;
   --glass:rgba(255,255,255,.81);--blur:blur(22px) saturate(155%);
   --rim:inset 0 1px 1px #fff,inset 0 -1px 1px #ffffffb0,0 0 0 .5px #15151a15,0 3px 13px #15151a12;
   --head:62px;--safe:env(safe-area-inset-top,0px);--bottom:max(12px,env(safe-area-inset-bottom));--tabs:0px;--rail:276px;
 }
 :root[data-theme=dark]{
   --paper:#1a2027;--canvas:#101418;--ink:#e7edf2;--quiet:#b0bac4;
-  --brand:#7dcdd8;--on-brand:#101418;--bubble:#146878;--line:#3a4550;--mist:#b0bac41a;--pill:#1e3338;
+  --brand:#7fb2f5;--on-brand:#101418;--bubble:#1a6ad8;--line:#3a4550;--mist:#b0bac41a;--pill:#1b2d47;
   --ok-text:#6fdb9a;--ok-bg:#1b3829;--warn-text:#f0c36a;--warn-bg:#3a2f18;--bad-text:#f0a0a0;--bad-bg:#442522;
   --lu-anthias:#60a5fa;--lu-direct:#64748b;
   --code-bg:var(--canvas);--code-text:var(--ink);--code-quiet:var(--quiet);
