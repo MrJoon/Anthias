@@ -8,6 +8,7 @@
     <img alt="Runtime: Node.js 24+" src="https://img.shields.io/badge/Node.js-24%2B-36864A?logo=nodedotjs&amp;logoColor=white">
     <img alt="CLI: Codex, Claude Code, Gemini, Grok" src="https://img.shields.io/badge/CLI-Codex%20%C2%B7%20Claude%20Code%20%C2%B7%20Gemini%20%C2%B7%20Grok-6655CD">
   </p>
+  <p><a href="https://github.com/MrJoon/Anthias/releases/latest"><strong>Download for Mac or Windows</strong></a> · <a href="#get-started">Get started</a></p>
   <p><strong>English</strong> · <a href="README.ko.md">한국어</a></p>
 </div>
 
@@ -24,29 +25,6 @@ Anthias connects the tools you are already signed in to.
 5. **Apply** — You read the change and apply it. Committing and pushing stay your decision.
 
 There is no Anthias account or hosted service. It uses each tool's own sign-in and subscription and keeps records on your computer. Requests and code go to the AI provider you use.
-
-## Features
-
-- **Automatic assignment** — Picks an AI from its record and remaining quota, prefers idle ones, and hands work over when quota runs out.
-- **Cross-review** — One AI builds, another checks each requirement. Findings are fixed and checked again automatically.
-- **Parallel work** — Large tasks are split across AIs, and each part is reviewed by a different AI. Several conversations can run at once.
-- **Talk** — Several AIs discuss a topic and summarize where they agree. It ends right away if first opinions match, and runs up to five rounds, plus an extension, if they don't.
-- **Quota management** — See each tool's remaining quota and reset time and the tokens each model used, keep a reserve, and schedule work for after a reset.
-- **Phone and notifications** — Ask, approve and check from your phone. The address stays the same when the server restarts. Completion and quota alerts go to Slack or other webhooks.
-- **Attachments** — Send images, PDFs, Office and HWPX documents to any AI.
-- **Terminal** — Other AI coding tools can use the same tasks and history through `node bridge.mjs`.
-
-## The screens
-
-Four tabs switch screens. They are at the top on a computer and at the bottom on a phone.
-
-- **Chat** — Each conversation says in plain words where it stands, such as **AI at work**, **2 things left to fix** or **Your turn to check**. Choose **Build or fix**, **Ask** or **Talk it over** above the message box. The first time, three cards lead you to your first request.
-- **Result card** — A finished task shows what the AIs did, what was checked and one main button: **Apply**, or **Fix it again** while something is left to fix. **Details** has the review, changed files, timeline and logs.
-- **Dashboard** — How much quota each AI has left and when it refills. **Records on this PC** charts the tokens each model used, split into Anthias and direct use.
-- **Projects** — Your current project as a large card, and the others one click away.
-- **Settings** — Five groups: **Connect an AI**, **How AI works**, **Phone access & alerts**, **Display & language** and **Advanced**.
-
-[Tour of the screens](docs/guide/screens.md)
 
 <a id="시작하기"></a>
 
@@ -83,6 +61,29 @@ npm start
 ```
 
 In a second terminal, run `node bridge.mjs open` to connect your browser. [Run from source](docs/guide/source.md) · [Use it from a terminal](docs/guide/terminal.md)
+
+## Features
+
+- **Automatic assignment** — Picks an AI from its record and remaining quota, prefers idle ones, and hands work over when quota runs out.
+- **Cross-review** — One AI builds, another checks each requirement. Findings are fixed and checked again automatically.
+- **Parallel work** — Large tasks are split across AIs, and each part is reviewed by a different AI. Several conversations can run at once.
+- **Talk** — Several AIs discuss a topic and summarize where they agree. It ends right away if first opinions match, and runs up to five rounds, plus an extension, if they don't.
+- **Quota management** — See each tool's remaining quota and reset time and the tokens each model used, keep a reserve, and schedule work for after a reset.
+- **Phone and notifications** — Ask, approve and check from your phone. The address stays the same when the server restarts. Completion and quota alerts go to Slack or other webhooks.
+- **Attachments** — Send images, PDFs, Office and HWPX documents to any AI.
+- **Terminal** — Other AI coding tools can use the same tasks and history through `node bridge.mjs`.
+
+## The screens
+
+Four tabs switch screens. They are at the top on a computer and at the bottom on a phone.
+
+- **Chat** — Each conversation says in plain words where it stands, such as **AI at work**, **2 things left to fix** or **Your turn to check**. Choose **Build or fix**, **Ask** or **Talk it over** above the message box. The first time, three cards lead you to your first request.
+- **Result card** — A finished task shows what the AIs did, what was checked and one main button: **Apply**, or **Fix it again** while something is left to fix. **Details** has the review, changed files, timeline and logs.
+- **Dashboard** — How much quota each AI has left and when it refills. **Records on this PC** charts the tokens each model used, split into Anthias and direct use.
+- **Projects** — Your current project as a large card, and the others one click away.
+- **Settings** — Five groups: **Connect an AI**, **How AI works**, **Phone access & alerts**, **Display & language** and **Advanced**.
+
+[Tour of the screens](docs/guide/screens.md)
 
 ## Before you rely on it
 
