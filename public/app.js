@@ -367,9 +367,7 @@ function depthPanel(data){
     const meta=DEPTH_LABELS[key]
     button.setAttribute('aria-pressed',String(depth===key))
     button.disabled=disabled
-    const nameEl=button.querySelector('.depth-name')
     const descEl=button.querySelector('.depth-desc')
-    if(nameEl&&meta)nameEl.textContent=en?meta.en:meta.ko
     if(descEl&&meta)button.title=descEl.textContent=en?meta.descEn:meta.descKo
     button.onclick=async()=>{
       if(button.disabled)return

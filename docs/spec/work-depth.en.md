@@ -2,7 +2,7 @@
 
 [Contents](README.en.md) · [한국어](work-depth.md) · How to use it: [Work depth](../guide/work-depth.md)
 
-Tasks record the setting as `job.depth`.
+Tasks record the setting as `job.depth`. The screen calls the depths **Fast** (Lean), **Medium** (Standard) and **Careful** (Thorough). The docs use the names in brackets.
 
 ## Purpose
 

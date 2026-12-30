@@ -97,8 +97,11 @@ function projectCard(root,state,{id,name,path}){
     const count=Number(state.sourceDirty.count)||0
     const text=count
       ?(en?(count===1?'1 unsaved change':`${count} unsaved changes`)+' · AIs start from the last commit':`저장 안 한 변경 ${count}개 · AI는 마지막 커밋에서 시작해요`)
-      :(en?'✔ No unsaved changes':'✔ 저장 안 한 변경 없음')+(state.available?.length?(en?' · Ready for the AIs':' · AI에게 맡길 준비가 됐어요'):'')
-    add(body,'p',text,'project-status '+(count?'is-warn':'is-ok')).dataset.meta='dirty'
+      :(en?'No uncommitted changes':'변경 사항 없음')+(state.available?.length?(en?' · Ready for AI':' · AI에게 맡길 준비가 됐어요'):'')
+    const line=add(body,'p','','project-status '+(count?'is-warn':'is-ok'))
+    line.dataset.meta='dirty'
+    if(!count)add(line,'span','✓','check-icon').setAttribute('aria-hidden','true')
+    add(line,'span',text)
   }
   const running=Array.isArray(state.jobs)?state.jobs.filter(j=>j.status==='실행 중').length:0
   const side=add(card,'div','','project-running')

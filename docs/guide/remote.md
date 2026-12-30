@@ -11,7 +11,7 @@ Use Anthias over HTTPS in a browser on your phone or another computer, and get a
 
 Remote access is off by default. The desktop app can [turn it on at every start](desktop-app.md#remote-access-at-every-start). It uses Cloudflare's `cloudflared`, which the app does not include, so install it first on the computer running Anthias.
 
-1. Choose **Turn on remote access** in the desktop app menu. Or open **Settings → Phone access & alerts → Cloudflare HTTPS** on the host, check that `cloudflared` is installed and press **Start remote access**. This connects the sign-in-only port (`4318`) to a temporary HTTPS address.
+1. Choose **Turn on remote access** in the desktop app menu. Or open **Settings → Phone access & alerts → Remote access** on the host, check that `cloudflared` is installed and press **Start remote access**. This connects the sign-in-only port (`4318`) to a temporary HTTPS address.
 2. Copy the address with **Copy address** in the app menu or from Settings, and open it in the browser of the other device.
 3. Sign in with an [owner key for your own device](#work-from-your-own-phone), a [key for someone else](#temporary-access-keys) or a [webhook code](#webhook-alerts-and-sign-in).
 

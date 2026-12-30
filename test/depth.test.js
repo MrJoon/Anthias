@@ -142,12 +142,12 @@ test('작업 강도 3단계 프리셋 표와 표준 기본 동작 일치 확인'
   assert.equal(resolveJobEffort({effort:'auto',strategy:'economy',manual:false},{effort:'auto'}),'low')
   assert.equal(resolveJobEffort({effort:'auto',strategy:'quality',manual:false},{effort:'auto'}),'high')
 
-  assert.equal(depthLabel('lean',false),'절약')
-  assert.equal(depthLabel('lean',true),'Lean')
-  assert.equal(depthLabel('standard',false),'표준')
-  assert.equal(depthLabel('standard',true),'Standard')
-  assert.equal(depthLabel('thorough',false),'꼼꼼')
-  assert.equal(depthLabel('thorough',true),'Thorough')
+  assert.equal(depthLabel('lean',false),'빠르게')
+  assert.equal(depthLabel('lean',true),'Fast')
+  assert.equal(depthLabel('standard',false),'보통')
+  assert.equal(depthLabel('standard',true),'Medium')
+  assert.equal(depthLabel('thorough',false),'꼼꼼하게')
+  assert.equal(depthLabel('thorough',true),'Careful')
   assert.equal(depthLabel('custom',false),'사용자 정의')
   assert.equal(depthLabel('custom',true),'Custom')
 })
@@ -557,7 +557,7 @@ test('설정 화면 UI(한국어 · AI 2개): 3단 프리셋, 한 줄 설명, �
   })
   assert.equal(ko.el('#workDepthPanel').hidden,false)
   assert.equal(ko.el('#workDepthPanel').previousElementSibling.id,'modelSection')
-  assert.equal(ko.el('#workDepthBadge').textContent,'표준')
+  assert.equal(ko.el('#workDepthBadge').textContent,'보통')
   assert.equal(ko.el('[data-depth=standard]').getAttribute('aria-pressed'),'true')
   assert.equal(ko.el('#workDepthSingleNote').hidden,true)
   // 프리셋은 이제 모델 단계도 바꾸며 표준은 어려운 다중 파일 작업을 검토한다.
@@ -587,7 +587,7 @@ test('설정 화면 UI(한국어 · AI 2개): 3단 프리셋, 한 줄 설명, �
   // 절약 클릭 -> /routing {depth:'lean'} 전송 및 반영
   await ko.el('[data-depth=lean]').onclick()
   assert.deepEqual(ko.sent.at(-1),{url:'/routing',body:{depth:'lean'}})
-  assert.equal(ko.el('#workDepthBadge').textContent,'절약')
+  assert.equal(ko.el('#workDepthBadge').textContent,'빠르게')
   assert.equal(ko.el('[data-depth=lean]').getAttribute('aria-pressed'),'true')
   input.oninput()
   assert.deepEqual(roles(),['개발'])
@@ -607,8 +607,8 @@ test('설정 화면 UI(한국어 · AI 2개): 3단 프리셋, 한 줄 설명, �
   assert.equal(ko.el('[data-depth=thorough]').getAttribute('aria-pressed'),'false')
 
   // 작업 상세 요약 및 기술 정보에 job.depth 표시
-  assert(ko.el('#jobs .detail-head').textContent.includes('절약'))
-  assert(ko.el('#jobs .detail-tech').textContent.includes('작업 강도 · 절약'))
+  assert(ko.el('#jobs .detail-head').textContent.includes('작업 강도 · 빠르게'))
+  assert(ko.el('#jobs .detail-tech').textContent.includes('작업 강도 · 빠르게'))
 })
 
 test('설정 화면 UI(한국어 · AI 1개): 1개 AI 안내 한 줄 표시',async t=>{
@@ -618,7 +618,7 @@ test('설정 화면 UI(한국어 · AI 1개): 1개 AI 안내 한 줄 표시',asy
   assert.match(koSingle.el('#workDepthSingleNote').textContent,/교차 검토는 생략.*모델 단계와 추론 강도/)
 })
 
-test('설정 화면 UI(영어 · AI 1개): Lean 표기, 1개 AI 안내, 상세 depth 영어 표시',async t=>{
+test('설정 화면 UI(영어 · AI 1개): Fast 표기, 1개 AI 안내, 상세 depth 영어 표시',async t=>{
   const enSingle=await bootSettings(t,{
     lang:'en',
     available:['Codex'],
@@ -627,19 +627,19 @@ test('설정 화면 UI(영어 · AI 1개): Lean 표기, 1개 AI 안내, 상세 d
     routingPolicy:{auto:true,fallback:true,crossReview:false,strategy:'economy',weights:{},excluded:[],remoteExcluded:[],queueExcluded:[]},
     jobs:[{id:'j2',prompt:'task',mode:'Auto',depth:'lean',routing:{name:'Codex',level:'hard',reason:'작업 적합도·평가·재작업 이력'},status:'완료',date:100,steps:[{name:'Codex',role:'개발',status:'완료',text:'ok'}]}]
   })
-  assert.equal(enSingle.el('#workDepthBadge').textContent,'Lean')
-  assert.equal(enSingle.el('[data-depth=lean] .depth-name').textContent,'Lean')
-  assert.equal(enSingle.el('[data-depth=standard] .depth-name').textContent,'Standard')
-  assert.equal(enSingle.el('[data-depth=thorough] .depth-name').textContent,'Thorough')
+  assert.equal(enSingle.el('#workDepthBadge').textContent,'Fast')
+  assert.equal(enSingle.el('[data-depth=lean] .depth-plain').textContent,'Fast')
+  assert.equal(enSingle.el('[data-depth=standard] .depth-plain').textContent,'Medium')
+  assert.equal(enSingle.el('[data-depth=thorough] .depth-plain').textContent,'Careful')
   assert.equal(enSingle.el('#workDepthSingleNote').hidden,false)
   assert.match(enSingle.el('#workDepthSingleNote').textContent,/Only one AI is available.*Model tier and effort/)
   // Preserve the difficulty at assignment even if the visible prompt changes.
   assert.match(enSingle.el('#signal').textContent,/Difficulty · hard/)
   assert.match(enSingle.el('#jobs .detail-head').textContent,/Difficulty · hard/)
   assert.match(enSingle.el('#jobs .detail-tech').textContent,/Initial pick Codex · Difficulty · hard/)
-  assert(enSingle.el('#jobs .detail-head').textContent.includes('Lean'))
+  assert(enSingle.el('#jobs .detail-head').textContent.includes('Work depth · Fast'))
   assert(!enSingle.el('#jobs .detail-head').textContent.includes('Economy'))
-  assert(enSingle.el('#jobs .detail-tech').textContent.includes('Work depth · Lean'))
+  assert(enSingle.el('#jobs .detail-tech').textContent.includes('Work depth · Fast'))
 })
 
 test('꼼꼼은 쉬운 작업을 검토하지 않고 위험 작업은 항상 검토한다',()=>{

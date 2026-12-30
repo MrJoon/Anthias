@@ -270,7 +270,7 @@ export function renderSummary(card,job,alerts=card){
   const head=add(card,'div','detail-head')
   add(head,'em','detail-status '+tone(job),tr(statusLabel(job)))
   const facts=[modeLabel(job)]
-  if(job.depth&&!job.chat)facts.push(depthLabel(job.depth,english()))
+  if(job.depth&&!job.chat)facts.push((english()?'Work depth':'작업 강도')+' · '+depthLabel(job.depth,english()))
   if(!job.chat)facts.push(difficultyLabel(job,english()))
   if(job.started&&job.finished)facts.push(elapsed(job.finished-job.started))
   facts.push(new Date(job.date).toLocaleString(english()?'en':'ko',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))

@@ -198,11 +198,11 @@ test('곧 초기화될 한도로 배정이 바뀐 작업만 상세 요약에 이
 test('작업 상세 요약은 실행된 작업 강도(job.depth)를 한/영으로 표시한다',t=>{
   const card=dom(t)
   renderSummary(card,{...job,depth:'lean'})
-  assert(card.querySelector('.detail-head').textContent.includes('절약'))
+  assert(card.querySelector('.detail-head').textContent.includes('작업 강도 · 빠르게'))
 
   document.documentElement.lang='en'
   card.replaceChildren()
   renderSummary(card,{...job,depth:'lean'})
-  assert(card.querySelector('.detail-head').textContent.includes('Lean'))
+  assert(card.querySelector('.detail-head').textContent.includes('Work depth · Fast'))
   assert(!card.querySelector('.detail-head').textContent.includes('Economy'))
 })

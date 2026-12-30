@@ -83,6 +83,8 @@ for(const lang of ['en','ko'])for(const [name,[selector,words]] of Object.entrie
     assert.ok(el(selector).textContent.includes(words[lang==='en'?0:1])||name==='chat'&&el('#threadList').textContent.includes(words[lang==='en'?0:1]),words.join(' / '))
     assert.ok(el('#demoBanner').textContent.startsWith(BANNER[lang]))
     assert.equal(el('#demoBanner a').href,'https://github.com/MrJoon/Anthias/releases/latest')
+    if(name==='projects')assert.equal(el('.project-current-card .project-status').textContent,lang==='en'?'✓No uncommitted changes · Ready for AI':'✓변경 사항 없음 · AI에게 맡길 준비가 됐어요')
+    if(name==='settings')assert.equal(el('#workDepthBadge').textContent,el('#workDepthGroup [aria-pressed=true] .depth-plain').textContent)
     for(const box of all('details'))box.open=true
     await delay(20)
     const mixed=texts(doc.body).filter(([text,node])=>wrong[lang](text.replace(/\bsample-(?:shop|blog)\b/g,''))&&!node.closest(SKIP)&&!node.closest('#reviewFiles,#explorer'))
@@ -201,4 +203,15 @@ test('the sample data holds nothing that looks private',async()=>{
   // Access keys are 32 characters. The only long runs in the sample are made-up ids.
   const state=JSON.stringify(createSample().state())
   assert.deepEqual(state.match(/(?<![\w-])[A-Za-z\d_-]{32}(?![\w-])/g),null)
+})
+
+test('the demo banner and notice stay dark with readable text in both themes',()=>{
+  const css=fs.readFileSync(new URL('../demo/demo.css',import.meta.url),'utf8')
+  for(const id of ['#demoBanner','#demoNotice']){
+    const match=css.match(new RegExp(`${id}\\{([^}]+)\\}`))
+    assert.ok(match,id)
+    assert.match(match[1],/background:var\(--code-bg\)/,id)
+    assert.match(match[1],/color:var\(--code-text\)/,id)
+  }
+  assert.match(css,/:root\[data-theme=dark\] #demoNotice\{border:1px solid var\(--line\)\}/)
 })
