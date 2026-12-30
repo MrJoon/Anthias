@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.3 — 2026-12-30
+
 - **Fewer failed release and demo runs.** A release build no longer fails when the hosted Apple Silicon runner hangs: it builds again on another macOS image. Re-running the demo deployment no longer fails on a leftover file from the first attempt.
 - **The model and effort you pick now reach the run.** A phone's default AI keeps its saved model and effort when **Auto** gives it the task, the default AI also sums up Talk and Discuss with them, and a follow-up fix by the same AI keeps your model. Options that would do nothing are hidden in Talk and turned off for Grok, with a short note.
 - **Polished several screens:** the theme button, **Remote access** settings, project cards and quota cards line up better and use plainer words. **Work depth** is now called **Fast**, **Medium** or **Careful** everywhere on screen, mode chips that cannot be used no longer have a dashed border, and the branch name on the current project card no longer sits in a dark box in dark mode.
