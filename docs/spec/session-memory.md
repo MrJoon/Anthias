@@ -29,6 +29,11 @@
   - macOS와 Windows는 폴더를 감시하고, 그 밖의 환경이나 감시가 실패한 때는 10초마다 확인합니다. 감시 중에도 하루 안에 바뀐 파일은 10초마다, 전체는 1분마다 확인합니다.
   - 있던 대화를 최근 것부터 모두 읽고, 개수를 이유로 지우지 않습니다. 요청은 4,000자, 답변은 끝부분 12,000자까지입니다. 한 줄이 4MiB를 넘어도 글을 같은 길이로 줄여 보관합니다. 첨부만 보낸 메시지는 요청으로 만들지 않습니다. 앞 요청이 있으면 그 답을 이어 붙이고, 첫 글이 오기 전에는 대화를 만들지 않습니다. 보조 세션 줄의 폴더 정보는 쓰되 해당 글은 건너뜁니다.
   - 기록 파일에는 도구, 세션 ID, 0부터 세는 요청 순번을 함께 보관합니다. 같은 프로젝트에서 이 값이 같은 요청은 한 번만 표시합니다. 연결 해제 시 연결 표시가 있는 작업만 지웁니다.
+  - Orca에 이 프로젝트의 Claude Code·Codex 탭이 하나라도 있으면 목록에는 Orca에 탭으로 열린 대화만 보입니다. 나머지는 지우지 않고 숨기며, 목록 끝의 **Orca에서 닫은 대화 N개 보기**로 펼칩니다. Orca가 없거나 이 프로젝트의 탭이 없으면 모두 보입니다. Anthias에서 보낸 작업이 있는 대화와 지금 보고 있는 대화는 숨기지 않습니다.
+    - `orca agent list`와 `orca agent read`를 셸 없이 실행하고 각각 10초까지 기다립니다. PATH에 `orca`가 없으면 macOS에서는 앱 안의 실행 파일을 씁니다. Orca의 내부 데이터베이스는 읽지 않습니다. 연결한 대화가 있는 프로젝트만 1분마다, 그리고 대화가 바뀌면 10초 이상 간격을 두고 확인합니다.
+    - 탭의 `worktreeId` 경로가 프로젝트 폴더나 그 안이어야 합니다. `folder:` ID에는 경로가 없어 제외합니다.
+    - Orca의 세션 ID는 도구의 세션 ID와 달라서, 탭의 최근 항목 20개에 있는 글 앞부분 200자를 같은 도구의 대화별 최근 요청 40개와 비교합니다. 탭 하나에 대화 하나를 고르며, 맞는 글이 많은 대화, 그다음 최근 대화가 우선입니다. 비교한 글은 저장하거나 로그에 남기지 않습니다.
+    - 명령이 실패하거나 Orca가 목록 일부만 돌려주면(`truncated`) 앞의 결과를 유지하고, 없으면 모두 보입니다. 결과는 `/state`의 `orcaTabs`(`{orca:true,open:[대화 ID]}`)로 소유자 화면에만 보냅니다.
   - 읽을 수 없는 파일은 건너뛰고 개수를 `/state`의 `linkedProblems`로 알립니다.
 - 로컬과 원격 요청의 기억은 나눕니다. 원격 기기에는 전달한 글자 수만 보입니다.
 
@@ -38,6 +43,7 @@
 |---|---|---|---|
 | 2026-12-16 | 세션 기억을 짧은 요약으로 전달한다 | 근거 기록 없음 | `35f27b5` |
 | 2026-12-26 | 이어지는 요청에는 늘리고 새 주제에는 줄인다 | 주제가 바뀌어도 앞 내용을 보냈고, 이어지는 요청에도 양이 늘지 않았다 | `53c1245` |
+| 2026-12-31 | Orca에서 연 프로젝트는 있던 대화를 모두 보여 주는 대신 Orca에 탭으로 열린 Claude Code·Codex 대화만 목록에 보인다 | 지난 세션과 `/clear`로 비운 세션이 목록을 가득 채웠다 | 사용자 승인 |
 
 겹침 기준(60%, 10%)과 글자 수 상한을 고른 이유는 **근거 기록 없음**입니다.
 
@@ -53,14 +59,14 @@
 ## 관련 코드 파일
 
 - [session-memory.js](../../server/memory/session-memory.js) — 판단, 상한, 요약
-- [history.js](../../server/projects/history.js), [earlier-history.js](../../server/projects/earlier-history.js), [linked-chats.js](../../server/projects/linked-chats.js) — 대화 기록 파일, 같은 컴퓨터의 이전 대화, 다른 도구의 대화
+- [history.js](../../server/projects/history.js), [earlier-history.js](../../server/projects/earlier-history.js), [linked-chats.js](../../server/projects/linked-chats.js), [orca-tabs.js](../../server/projects/orca-tabs.js) — 대화 기록 파일, 같은 컴퓨터의 이전 대화, 다른 도구의 대화, Orca에 열린 탭
 - [memory.js](../../server/memory/memory.js) — 프로젝트 공통 기억과 저장소 정보
 - [server/state.js](../../server/state.js), [server/routes/state.js](../../server/routes/state.js) — 요청에 맥락 전달과 메모리 API
 
 ## 관련 테스트
 
 - [session-memory.test.js](../../test/session-memory.test.js), [context-delivery.test.js](../../test/context-delivery.test.js), [context-info-ui.test.js](../../test/context-info-ui.test.js)
-- [history.test.js](../../test/history.test.js), [linked-chats.test.js](../../test/linked-chats.test.js)
+- [history.test.js](../../test/history.test.js), [linked-chats.test.js](../../test/linked-chats.test.js), [orca-tabs.test.js](../../test/orca-tabs.test.js)
 - [memory.test.js](../../test/memory.test.js), [memory-advanced.test.js](../../test/memory-advanced.test.js), [talk-critique-memory.test.js](../../test/talk-critique-memory.test.js)
 
 ## 확인하지 못한 것

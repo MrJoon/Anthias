@@ -565,6 +565,10 @@ test('감시 이벤트는 늘어난 기록만 읽게 하고, 감시가 실패하
 })
 
 async function startServer(t,home,root){
+  // An Orca without tabs, so that the real one on this computer is never asked.
+  write(join(home,'bin/orca'),`#!/bin/sh\ncat '${home}/orca-'"$2"'.json'\n`)
+  chmodSync(join(home,'bin/orca'),0o755)
+  if(!existsSync(join(home,'orca-list.json')))write(join(home,'orca-list.json'),'{"ok":true,"result":{"agents":[]}}')
   const cwd=join(home,'desktop')
   for(const dir of [cwd,root]){
     mkdirSync(dir,{recursive:true})
@@ -572,7 +576,7 @@ async function startServer(t,home,root){
     execFileSync('git',['-c','user.name=Test','-c','user.email=test@localhost','-c','commit.gpgsign=false','commit','--allow-empty','-qm','test'],{cwd:dir})
   }
   const port=await freePort(),local='http://127.0.0.1:'+port,base=join(home,'.anthias',encoded(cwd))
-  const proc=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{cwd,env:{HOME:home,TMPDIR:home,PATH:'/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}})
+  const proc=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{cwd,env:{HOME:home,TMPDIR:home,PATH:join(home,'bin')+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}})
   t.after(()=>proc.kill('SIGKILL'))
   await once(proc.stdout,'data')
   const request=async(path,body,expected=200,{key,view='default'}={})=>{
@@ -638,6 +642,26 @@ test('서버: 폴더를 등록하면 이전 대화를 가져오고, 동의한 �
   assert.deepEqual(await link({linkedChats:{claude:false}}),{linkedChats:{claude:false,codex:false},found:{},removed:0,kept:1})
   assert.equal((await link({linkedChats:{claude:false},remove:true})).removed,1)
   assert.deepEqual((await state()).jobs.map(row=>row.id),['old','old2'])
+})
+
+test('서버: Orca에 열린 탭과 맞는 대화를 /state에 싣고 외부 접속에는 보내지 않는다',unix,async t=>{
+  const home=folder(t),root=join(home,'app')
+  write(claudeFile(home,root,'open'),lines([claude(root,'open').user('열어 둔 탭의 질문'),claude(root,'open').ai('답')]))
+  write(claudeFile(home,root,'closed'),lines([claude(root,'closed').user('닫은 탭의 질문'),claude(root,'closed').ai('답')]))
+  write(join(home,'orca-list.json'),JSON.stringify({ok:true,result:{agents:[{orcaSessionId:'tab',kind:'terminal',agent:'claude',worktreeId:'repo::'+root}]}}))
+  write(join(home,'orca-read.json'),JSON.stringify({ok:true,result:{entries:[{kind:'message',role:'user',text:'열어 둔 탭의 질문'}]}}))
+  const {request}=await startServer(t,home,root),{id}=await request('/project',{action:'register',path:root}),view={view:id}
+  assert.equal((await request('/state',undefined,200,view)).orcaTabs,undefined)
+  await request('/manage',{projectId:id,id,action:'linkedChats',linkedChats:{claude:true}},200,view)
+  let state
+  for(let i=0;i<500&&!(state?.orcaTabs?.open.length);i++){await delay(50);state=await request('/state',undefined,200,view)}
+  const chat=state.jobs.find(job=>job.prompt==='열어 둔 탭의 질문').linked.chat
+  assert.deepEqual(state.orcaTabs,{orca:true,open:[chat]})
+  assert.equal(state.jobs.length,2)
+  await request('/project',{action:'default',id},200)
+  // A new default project comes with a new key.
+  const {key}=await request('/state',undefined,200,view),seen=await request('/state',undefined,200,{key})
+  assert.deepEqual([seen.remote,seen.jobs,seen.orcaTabs],[true,[],undefined])
 })
 
 test('등록 뒤 도구마다 한 번 묻고, 프로젝트 줄의 스위치를 끄면 지울지 묻는다',async t=>{

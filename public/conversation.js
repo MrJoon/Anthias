@@ -38,8 +38,18 @@ export function usageLine(job){
 }
 const labels={chat:'대화',dash:'현황',tools:'프로젝트',prefs:'설정',detail:'작업 상세'}
 let selectView,onRerunHeld,onGuidanceAction,onStartTalk,onTalkControl,onExtendTalk,onResult
-let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false
+let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false,showClosed=false
 const session=j=>j.session||'기본'
+// Names of the chats of other tools that have no tab in Orca, while Orca has tabs of this project. A chat with a
+// task of Anthias itself is never one of them.
+function closedInOrca({jobs,orcaTabs}){
+  const closed=new Set()
+  if(!orcaTabs?.orca)return closed
+  const open=new Set(orcaTabs.open)
+  for(const j of jobs)if(j.linked&&!open.has(j.linked.chat))closed.add(session(j))
+  for(const j of jobs)if(!j.linked||open.has(j.linked.chat))closed.delete(session(j))
+  return closed
+}
 // What a state means in everyday words, shown next to its name. States left out already read plainly.
 function plainStatus(kind,job,remote){
   if(kind==='approval')return tr(remote?'승인을 기다리고 있어요':'시작을 승인해 주세요')
@@ -96,7 +106,7 @@ function titleFor(name){
 }
 function filterThreads(){
   const query=$('#searchThread').value.trim().toLowerCase()
-  const buttons=[...$('#threadList').children]
+  const buttons=[...$('#threadList').querySelectorAll('.thread')]
   const matching=new Set(data.jobs.filter(j=>j.prompt.toLowerCase().includes(query)).map(session))
   for(const b of buttons){
     const matchAttention=!attentionOnly||b.dataset.attention==='yes'
@@ -1031,7 +1041,11 @@ function paint(){
     byThread.get(name).push(job)
   }
   for(const group of byThread.values())group.sort((a,b)=>b.date-a.date)
-  const ordered=[...latest].filter(([name,j])=>!j.archived||name===thread||data.remote)
+  const closed=closedInOrca(data)
+  const listed=[...latest].filter(([name,j])=>!j.archived||name===thread||data.remote)
+  // The chat on screen stays in the list.
+  const away=listed.filter(([name])=>closed.has(name)&&name!==thread).length
+  const ordered=listed.filter(([name])=>showClosed||!closed.has(name)||name===thread)
     .sort((a,b)=>Number(!!b[1].pinned)-Number(!!a[1].pinned)||b[1].date-a[1].date)
   if(!latest.has(thread))ordered.unshift([thread,null])
   let attentionCount=0
@@ -1052,6 +1066,15 @@ function paint(){
       if(recent)b.title=st.label+' · '+when(recent.date)
     }else if(recent)add(add(b,'span','thread-line'),'span','thread-plain',settledLine(recent))
     b.onclick=()=>changeThread(name)
+  }
+  if(away){
+    const toggle=add(list,'button','light closedToggle',tr(showClosed?'Orca에서 닫은 대화 숨기기':`Orca에서 닫은 대화 ${away}개 보기`))
+    toggle.type='button'
+    toggle.onclick=()=>{
+      showClosed=!showClosed
+      paint()
+      $('#threadList .closedToggle')?.focus()
+    }
   }
   const en=english()
   const attnBtn=$('#attentionFilter')
@@ -1939,10 +1962,12 @@ export function mountConversation(state,changeView,rerun,guidanceAction,startTal
     drawer(false)
     expanded.clear()
     asChat=undefined
+    showClosed=false
     screen='chat'
     renderKey=null
     detail=null
-    thread=session(state.jobs.find(j=>!j.archived)||{})
+    const closed=closedInOrca(state)
+    thread=session(state.jobs.find(j=>!j.archived&&!closed.has(session(j)))||{})
     $('#session').value=thread
     if(thread!=='기본')$('#session').dispatchEvent(new window.Event('change'))
     else openNotice()

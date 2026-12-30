@@ -45,6 +45,8 @@ export function handleGetState(reply,ctx){
     if(pending)data.creationRequest={name:pending.name,id:pending.id}
     // Covers every project and direct use on this PC, so only the owner sees it.
     data.linkedProblems=state.linkedChats.problems()
+    // Which linked chats are open in Orca. Without tabs of this project there, nothing is sent and all are shown.
+    data.orcaTabs=state.orcaTabs.get(state.viewId())
     data.localUsage=state.localUsage.summary(state.jobs.filter(j=>!j.imported))
     data.allMetrics=metrics(state.jobs.filter(j=>state.config.items.some(p=>p.id===j.projectId)))
     data.projectSummary=state.config.items.map(p=>{

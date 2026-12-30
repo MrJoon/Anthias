@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Only the chats you have open in Orca.** For a project with Claude Code or Codex tabs in Orca, the chat list on this computer and on your phone now shows just those tabs instead of every past session. **Show N chats closed in Orca** at the end of the list brings up the rest, and nothing is deleted. Chats you sent a request in from Anthias always stay, and without Orca the list is unchanged.
 - **New models without an Anthias update.** Every model list now also shows what the installed Codex, Gemini and Claude Code offer, on this computer and on phones. For Claude these are the names in its help text and the models in its recent logs. A model you saved stays selected and usable even if the CLI stops listing it. Automatic picks are unchanged.
 - **Fable for Claude.** Claude's model list now also offers fable. Depending on your plan it needs usage credits, and without them the result shows why Claude Code refused.
 ## 0.2.3 — 2026-12-30

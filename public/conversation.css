@@ -92,6 +92,7 @@ body:not(:has(#room:not([hidden]))) #destinations{display:none}
 #threadList .thread-plain.is-warn{color:var(--warn-text)}
 #threadList .thread-plain.is-failed{color:var(--bad-text)}
 #noThreads{margin:8px 12px}
+#rail .closedToggle{width:100%;padding:10px 14px;text-align:left;font-weight:400;font-size:13px;color:var(--quiet)}
 #chatPage{display:flex;flex-direction:column;flex:1;min-height:0}
 #messages{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:28px max(28px,calc((100% - 1000px)/2)) 12px}
 .exchange{overflow-wrap:anywhere;margin-bottom:34px;max-width:704px}

@@ -40,7 +40,15 @@ function claudeText(raw){
   if(/^\s*(?:<(?:local-command-|task-notification|bash-std)|\[Request interrupted|Caveat: )/.test(raw))return {text:''}
   return {text:raw.replace(/<(system-reminder|ide_\w+)>[\s\S]*?<\/\1>/g,'').replace(/<\/?pasted_content\b[^>]*>\n?/g,'').trim()}
 }
+// The request in a Codex message, without pictures and what editors put in front of it.
+function codexText(raw){
+  const typed=raw.replace(/<\/?image\b[^>]*>\n?/g,'')
+  return (typed.split(/^## My request for Codex:\s*$/m)[1]??typed).trim()
+}
 const CODEX_NOTE=/^\s*(?:<(?:[a-z]+(?:_[a-z]+)+|heartbeat|skill|permissions[ a-z]*)>|# AGENTS\.md instructions)/
+
+// What a chat keeps of a message a person sent, or '' for a note of the program.
+export const typedText=(tool,raw)=>tool==='claude'?claudeText(raw).text:CODEX_NOTE.test(raw)?'':codexText(raw)
 
 /* `holds` tells what to look for in a folder that many levels below the root. `head` finds the folder and the
    session of a log: {cwd,session}, null for a log that is no conversation of the user, or undefined to read on.
@@ -87,9 +95,7 @@ const SOURCES={
       const {id}=payload
       if(payload.role==='assistant')return {id,reply:texts(payload.content,'output_text').join('\n\n')}
       if(payload.role!=='user')return
-      const typed=texts(payload.content,'input_text').filter(text=>!CODEX_NOTE.test(text)).join('\n').replace(/<\/?image\b[^>]*>\n?/g,'')
-      // Editors put the open files in front of the request.
-      const text=(typed.split(/^## My request for Codex:\s*$/m)[1]??typed).trim()
+      const text=codexText(texts(payload.content,'input_text').filter(text=>!CODEX_NOTE.test(text)).join('\n'))
       if(text)return {id,user:text}
     }
   }
@@ -178,7 +184,7 @@ function load(path){
 }
 
 export function createLinkedChats({path,jobs,projects,taken=()=>false,home=homedir(),env=process.env,platform=process.platform,
-  watch=fs.watch,now=Date.now,debounce=400,pollEvery=10000,roundBytes=ROUND_BYTES,roundFiles=ROUND_FILES}){
+  watch=fs.watch,now=Date.now,onChange=()=>{},debounce=400,pollEvery=10000,roundBytes=ROUND_BYTES,roundFiles=ROUND_FILES}){
   const state=load(path),mask=textMask(),folder=path.replace(/\.json$/,'')
   const same=platform==='win32'||platform==='darwin'?text=>text.toLowerCase():text=>text
   // id -> {id,projectId,tool,jobs:Map,seen:Set}. `seen` holds the replies a chat already has.
@@ -808,7 +814,9 @@ export function createLinkedChats({path,jobs,projects,taken=()=>false,home=homed
       if(enabledFor(tool).length)await work(tool,queue,budget)
       else{closeDirs(tool);queues.delete(tool)}
     }
-    if(!stopped&&(unsaved.size||moved))await persist()
+    const changed=unsaved.size>0
+    if(!stopped&&(changed||moved))await persist()
+    if(changed)onChange()
   }
   // `logs` is true for all of them.
   function add(tool,logs){
@@ -924,6 +932,8 @@ export function createLinkedChats({path,jobs,projects,taken=()=>false,home=homed
   }
   return {detect,refresh,indexImports,usageScope,
     count:(projectId,tool)=>chatsOf(projectId,tool).size,
+    // The chats themselves, to be read only -> [{id,jobs:Map,last}].
+    chats:(projectId,tool)=>[...chatsOf(projectId,tool)].map(id=>chats.get(id)),
     // Which tools have logs that cannot be read at the moment -> {claude:2}.
     problems:()=>Object.fromEntries([...faults].filter(([,paths])=>paths.size).map(([tool,paths])=>[tool,paths.size])),
     // Reads everything that is waiting, for tests and for a first look.

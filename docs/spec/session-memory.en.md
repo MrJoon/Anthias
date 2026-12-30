@@ -29,6 +29,11 @@ Pass on goals and decisions in brief so that any AI can continue a conversation,
   - macOS and Windows watch the folders. Elsewhere, or if watching fails, they are checked every 10 seconds. While watching, files changed within a day are also checked every 10 seconds, and all files every minute.
   - All existing chats are read, latest first, and none are removed because of their number. A request keeps 4,000 characters and an answer its last 12,000. The same limits apply to lines over 4 MiB. An attachment alone creates no request. Its answer goes to the preceding request if there is one. The first user text starts the chat. A sidechain line can identify the folder, but its text is skipped.
   - History files keep the tool, session ID and zero-based turn number. A project shows a matching turn only once. Removing linked chats deletes only jobs marked as linked.
+  - If Orca has at least one Claude Code or Codex tab of the project, the list shows only the chats open as tabs in Orca. The others are hidden, not deleted, and **Show N chats closed in Orca** at the end of the list brings them up. Without Orca, or without tabs of the project, all are shown. A chat with a task sent from Anthias and the chat on screen are never hidden.
+    - `orca agent list` and `orca agent read` run without a shell, for up to 10 seconds each. If `orca` is not on PATH, macOS uses the one inside the app. Orca's private databases are not read. Only projects with linked chats are checked, every minute and, at least 10 seconds apart, when chats change.
+    - The path in a tab's `worktreeId` must be the project folder or inside it. A `folder:` ID has no path and is ignored.
+    - Orca's session IDs differ from those of the tools. The first 200 characters of each message among a tab's 20 newest entries are therefore compared with the 40 newest requests of each chat of the same tool. A tab gets one chat: the one with the most matches, then the newest. The compared text is never stored or logged.
+    - If a command fails or Orca returns only part of the list (`truncated`), the previous result stays, and without one all chats are shown. `/state` carries the result as `orcaTabs` (`{orca:true,open:[chat IDs]}`), for the owner's screens only.
   - Files that cannot be read are skipped, and `linkedProblems` in `/state` gives their number.
 - Local and remote requests have separate memories. Remote devices see only how many characters were sent.
 
@@ -38,6 +43,7 @@ Pass on goals and decisions in brief so that any AI can continue a conversation,
 |---|---|---|---|
 | 2026-12-16 | Pass session memory on as a short summary | No reason on record | `35f27b5` |
 | 2026-12-26 | Send more for follow-ups and less for new topics | Earlier context was sent even after a topic change, and never grew for a follow-up | `53c1245` |
+| 2026-12-31 | For a project open in Orca, list only the Claude Code and Codex chats open as tabs there, instead of all existing chats | Past and `/clear`'d sessions flooded the list | Approved by the user |
 
 There is **no reason on record** for the overlap thresholds (60%, 10%) or the character limits.
 
@@ -53,14 +59,14 @@ There is **no reason on record** for the overlap thresholds (60%, 10%) or the ch
 ## Related code
 
 - [session-memory.js](../../server/memory/session-memory.js) — decision, limits and summaries
-- [history.js](../../server/projects/history.js), [earlier-history.js](../../server/projects/earlier-history.js), [linked-chats.js](../../server/projects/linked-chats.js) — chat history files, earlier chats on the same computer, chats from other tools
+- [history.js](../../server/projects/history.js), [earlier-history.js](../../server/projects/earlier-history.js), [linked-chats.js](../../server/projects/linked-chats.js), [orca-tabs.js](../../server/projects/orca-tabs.js) — chat history files, earlier chats on the same computer, chats from other tools, tabs open in Orca
 - [memory.js](../../server/memory/memory.js) — shared project memory and repository information
 - [server/state.js](../../server/state.js), [server/routes/state.js](../../server/routes/state.js) — adds context to requests and serves the memory endpoints
 
 ## Related tests
 
 - [session-memory.test.js](../../test/session-memory.test.js), [context-delivery.test.js](../../test/context-delivery.test.js), [context-info-ui.test.js](../../test/context-info-ui.test.js)
-- [history.test.js](../../test/history.test.js), [linked-chats.test.js](../../test/linked-chats.test.js)
+- [history.test.js](../../test/history.test.js), [linked-chats.test.js](../../test/linked-chats.test.js), [orca-tabs.test.js](../../test/orca-tabs.test.js)
 - [memory.test.js](../../test/memory.test.js), [memory-advanced.test.js](../../test/memory-advanced.test.js), [talk-critique-memory.test.js](../../test/talk-critique-memory.test.js)
 
 ## Not yet verified

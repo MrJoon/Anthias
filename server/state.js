@@ -45,6 +45,7 @@ import {aboutTestsOnly,lowerUntested,validationBrief} from './review/review-vali
 import {createTunnel} from './remote/tunnel.js'
 import {createLocalUsage} from './ai/local-usage.js'
 import {createLinkedChats,isLinked} from './projects/linked-chats.js'
+import {createOrcaTabs} from './projects/orca-tabs.js'
 import {SERVER_STOPPED,failureGuidance,failureInfo} from './jobs/failure-guidance.js'
 
 const view=new AsyncLocalStorage()
@@ -633,7 +634,8 @@ const saveProjects=()=>{
   fs.writeFileSync(registry+'.tmp',JSON.stringify(config),{mode:0o600})
   fs.renameSync(registry+'.tmp',registry)
 }
-const linkedChats=createLinkedChats({path:base+'/linked-chats.json',jobs,projects:()=>config.items,taken:(id,name)=>sessionMemory.exists(id,name)})
+const linkedChats=createLinkedChats({path:base+'/linked-chats.json',jobs,projects:()=>config.items,taken:(id,name)=>sessionMemory.exists(id,name),onChange:()=>orcaTabs.changed()})
+const orcaTabs=createOrcaTabs({projects:()=>config.items,chatsOf:linkedChats.chats})
 const localUsage=createLocalUsage({path:base+'/local-usage.json'})
 const locked=(id=viewId())=>managing||[...recoveries.values()].some(job=>job.projectId===id)
 const active=(id=viewId())=>locked(id)||jobs.some(job=>job.projectId===id&&(job.status==='실행 중'||porting.has(job.id)))
@@ -1823,6 +1825,7 @@ function shutdown(scheduled=false){
   else claudeQuota.stop()
   localUsage.stop()
   linkedChats.stop()
+  orcaTabs.stop()
   clearTimeout(limitTimer)
   limitTimer=null
   queue.close()
@@ -1869,7 +1872,7 @@ export const state={
   set creationRequest(value){creationRequest=value},
   get shuttingDown(){return shuttingDown},
   view,health,base,accessList,RESOLVE_PROMPT,mobile,center,
-  settings,verified,testedAt,localUsage,linkedChats,claudeQuota,
+  settings,verified,testedAt,localUsage,linkedChats,orcaTabs,claudeQuota,
   design,board,ready,jobs,sessionMemory,registry,config,
   controllers,porting,queue,queues,bootId,restart,restarting,
   sessionOwners,pending,AUTO_MODES,creationResults,

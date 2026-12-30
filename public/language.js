@@ -1061,6 +1061,7 @@ Object.assign(en,{
   '함께 보기 설정을 바꾸지 못했습니다. 프로젝트를 확인하고 다시 시도하세요.':'The setting was not changed. Check the project and try again.',
   '다른 도구의 대화':'Chats from other tools',
   '함께 보기':'Show them',
+  'Orca에서 닫은 대화 숨기기':'Hide chats closed in Orca',
   '안 함':'No thanks',
   '사용자와 AI가 주고받은 글만 이 컴퓨터에서 읽고, 인증 키로 보이는 글과 홈 폴더는 가립니다. 있던 대화를 최근 것부터 모두 가져오고 새 메시지도 이어서 보여 줍니다. 이 PC 기록도 함께 보기를 켠 폴더의 모델과 토큰 수를 집계합니다. Claude Code와 Codex의 파일은 바꾸지 않습니다.':'Only the text between you and the AI is read, on this computer. Text that looks like an access key and your home folder are masked. All chats you have are brought in, latest first, and new messages keep appearing. Records on this PC also counts tokens by model for linked folders. The files of Claude Code and Codex are never changed.',
   '입력값과 작업 상태를 확인하세요.':'Check your input and the task status.',
@@ -1294,6 +1295,7 @@ export function translate(value){
     const found=[...m[1].matchAll(/(Claude Code|Codex) 대화 (\d+)개/g)].map(([,tool,n])=>`${n} ${tool} chat${n==='1'?'':'s'}`)
     return `Found ${found.join(' and ')} for this folder. Show them in Anthias too?`
   }
+  if((m=/^Orca에서 닫은 대화 (\d+)개 보기$/.exec(value)))return `Show ${m[1]} chat${m[1]==='1'?'':'s'} closed in Orca`
   if((m=/^대화 (\d+)개를 가져왔습니다$/.exec(value)))return `Imported ${m[1]} chat${m[1]==='1'?'':'s'}`
   if((m=/^파일이 너무 커서 오래된 대화 (\d+)개는 뺐습니다\.$/.exec(value)))return `The file would be too large, so the ${m[1]==='1'?'oldest chat was':m[1]+' oldest chats were'} left out.`
   if((m=/^세션: ([\s\S]+)$/.exec(value)))return 'Session: '+(m[1]==='기본'?'Default':m[1])
