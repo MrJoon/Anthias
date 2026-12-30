@@ -46,6 +46,10 @@ jobs:
             target: win
             arch: x64
     runs-on: ${{ matrix.os }}
+    # A hosted Apple Silicon runner sometimes starts and then hangs before its first step. Let that one job fail
+    # without failing the run; mac-arm64-retry builds it again on another image.
+    continue-on-error: ${{ matrix.arch == 'arm64' }}
+    timeout-minutes: 30
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
@@ -73,9 +77,49 @@ jobs:
           path: |
             desktop/.dist/*.dmg
             desktop/.dist/*.zip
+  mac-arm64-check:
+    needs: desktop
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      missing: ${{ steps.look.outputs.missing }}
+    steps:
+      - id: look
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[]|select(.name=="desktop-mac-arm64")]|length')
+          echo "missing=$([ "$n" = 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+  mac-arm64-retry:
+    needs: mac-arm64-check
+    if: ${{ !cancelled() && needs.mac-arm64-check.outputs.missing == 'true' }}
+    runs-on: macos-14
+    timeout-minutes: 30
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          architecture: arm64
+      - run: npm run dist:mac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-mac-arm64
+          if-no-files-found: error
+          include-hidden-files: true
+          path: |
+            desktop/.dist/*.dmg
+            desktop/.dist/*.zip
   draft:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [package, desktop]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' && needs.package.result == 'success' && needs.desktop.result == 'success' && needs.mac-arm64-check.result == 'success' && needs.mac-arm64-retry.result != 'failure' }}
+    needs: [package, desktop, mac-arm64-check, mac-arm64-retry]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -85,6 +129,9 @@ jobs:
           merge-multiple: true
       - name: Checksum release files and create draft
         run: |
+          for kind in mac-arm64.dmg mac-arm64.zip mac-x64.dmg mac-x64.zip win-x64.zip; do
+            ls Anthias-*-$kind >/dev/null || { echo "Missing Anthias-*-$kind"; exit 1; }
+          done
           sha256sum Anthias.zip Anthias-* > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" Anthias.zip SHA256SUMS Anthias-* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes
         env:

@@ -22,7 +22,7 @@ Install and run Anthias without using a terminal.
 - Releases are unsigned. Windows run with `contextIsolation` and the sandbox on.
 - **Setup IPC** — Only the current setup window's main frame at the exact URL of the bundled `setup.html` can invoke setup commands. This excludes subframes even if they load the same file.
 - **Notifications** — The main window's main frame and the requesting document must both use the `http://127.0.0.1:4317` origin. Permission checks also verify the requesting origin. The setup window and subframes receive no permissions.
-- **Release check** — Before drafting, the Windows job checks ZIP extraction, launch, the app window, the bundled Node.js runtime and authentication on both listeners.
+- **Release check** — Before drafting, the Windows job checks ZIP extraction, launch, the app window, the bundled Node.js runtime and authentication on both listeners. If the Apple Silicon runner hangs before its first step, only that job fails and the build runs again on another macOS image; the draft is made only when all five installers are present.
 
 ## Agreed decisions and reasons
 

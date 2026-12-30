@@ -35,8 +35,10 @@ jobs:
       - run: npm run demo:build
       # Builds the site again and adds shots/. The README shows these pictures, so a failure stops the deployment.
       - run: npm run demo:shots
+      # A re-run keeps the first attempt's artifact, and deploy-pages refuses two with the same name.
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: dist/demo
   deploy:
     needs: build
@@ -48,3 +50,5 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
