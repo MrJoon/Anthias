@@ -182,6 +182,7 @@ if(!text.includes('good')){console.log('not ok 1 - 모의 실패');process.exit(
   const cli=`#!/bin/sh
 case "$1" in
   --version) echo 2.1.347; exit 0;;
+  --help) exit 0;;
   login) echo 'Logged in using ChatGPT'; exit 0;;
   auth) echo '{"loggedIn":true,"subscriptionType":"team"}'; exit 0;;
   app-server) exit 1;;

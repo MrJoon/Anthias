@@ -1,4 +1,4 @@
-import {plan,estimate,models,choices,forecast,readOnlyRequest,classify,followUpKind,workLevel} from './planner.js'
+import {plan,estimate,models,choices,pickable,forecast,readOnlyRequest,classify,followUpKind,workLevel} from './planner.js'
 export {forecast,classify}
 
 export const categories={
@@ -590,7 +590,7 @@ export function balance(rows,job={},quota={},main=null,jobs=[],tiers={}){
   const explicitModel=job?.model||null
   const loads=providerLoads(jobs,now)
   const shares=developmentShares(jobs,now)
-  const capable=name=>!explicitModel||!choices[name]||choices[name].includes(explicitModel)
+  const capable=name=>!explicitModel||!choices[name]||pickable(name,{models:job.pickedModels}).includes(explicitModel)
   // The first assignment runs before the server sets job.category, so fall back to the one the rows were scored for.
   const category=job?.category||rows.find(r=>r?.category)?.category||classify(job?.prompt)
   // A chat reply is not development, so the development record does not hold it back.

@@ -5,7 +5,7 @@ import {councilCall,excerpt,missingOpinions} from './council-call.js'
 import {talkFilePaths} from '../files/attachments.js'
 import {allowance} from '../../public/allocation.js'
 import {DEPTH_PRESETS} from '../../public/depth.js'
-import {efforts,choices as models,rivalModel,talkLevels,talkPlan,withSaved} from '../../public/planner.js'
+import {efforts,pickable,rivalModel,talkLevels,talkPlan,withSaved} from '../../public/planner.js'
 import {quotaWindows} from '../../public/routing.js'
 import {agents} from '../../providers/index.js'
 import {clip,redact} from '../memory/session-memory.js'
@@ -183,7 +183,8 @@ export const talkSeats=max=>Number.isInteger(max)&&max>0?Math.min(MAX_PARTICIPAN
 
 const bad=reason=>({error:'invalid_talk',reason})
 // Reads the Talk fields of a request -> {fields} to store on the task, or {refused} with the reason.
-export function talkOptions(body){
+// `catalog` holds the models known on this computer.
+export function talkOptions(body,catalog){
   const {talkStyle,talkLevel,talkPicks}=body
   if([talkStyle,talkLevel,talkPicks].every(v=>v===undefined))return {fields:body.mode==='Talk'?{talkStyle:'opinions',talkLevel:'auto'}:{}}
   if(body.mode!=='Talk')return {refused:bad('토의 방식과 모델 선택은 토의에서만 쓸 수 있습니다.')}
@@ -200,7 +201,7 @@ export function talkOptions(body){
       if(name==='Grok')continue
       if(!isObject(pick)||Object.keys(pick).some(key=>!['model','effort'].includes(key)))return {refused:shape}
       const {model='',effort='auto'}=pick
-      if(model!==''&&!models[name]?.includes(model))return {refused:bad(name+'에서 고를 수 없는 모델입니다.')}
+      if(model!==''&&!pickable(name,catalog).includes(model))return {refused:bad(name+'에서 고를 수 없는 모델입니다.')}
       if(!efforts.includes(effort))return {refused:bad(name+'에서 고를 수 없는 추론 강도입니다.')}
       if(model||effort!=='auto')picks[name]={...(model?{model}:{}),...(effort!=='auto'?{effort}:{})}
     }

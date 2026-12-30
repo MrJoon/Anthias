@@ -16,7 +16,7 @@ export async function handleTalkRoutes(req,reply,ctx,body){
   if(req.url==='/talk/preview'){
     if(remote&&state.current().policy?.allowRemote===false)return reply(403)
     const {prompt='',session='기본',depth=resolveDepth(state.settings)}=body
-    const options=talkOptions({...body,mode:'Talk'})
+    const options=talkOptions({...body,mode:'Talk'},state.knownModels)
     if(options.refused)return reply(400,options.refused)
     if(typeof prompt!=='string'||prompt.length>4000||typeof session!=='string'||!session.trim()||session.length>60||
       ![...DEPTHS,'custom'].includes(depth))return reply(400)

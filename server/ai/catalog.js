@@ -1,17 +1,23 @@
 import {command as cliCommand,cliEnv} from '../platform/platform.js'
 import { execFile, spawn } from 'node:child_process'
+import { open, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { resolve as resolvePath } from 'node:path'
 import { promisify } from 'node:util'
 import { agents } from '../../providers/index.js'
-import { plan } from '../../public/planner.js'
+import { EFFORT_SUFFIX, plan } from '../../public/planner.js'
+import { claudeLogs, claudeRoots } from './cli-logs.js'
 
 const defaultExec = promisify(execFile)
 const DEFAULT_TIMEOUT_MS = 5000
 const MAX_BUFFER = 512 * 1024
 const AUTO_MODES = new Set(['Auto', 'Review', 'Parallel'])
-export const EFFORT_SUFFIX = /-(?:none|low|medium|high|xhigh|max)$/i
 const ANSI_RE = /\x1b\[[0-9;]*[a-zA-Z]/g
 const UNSTABLE_SEGMENT = /^(?:alpha|beta|rc|preview|exp|experimental|nightly|canary|dev|devel|test|testing|staging|internal|draft|unofficial|labs|early|next|edge|insiders|snapshot|latest)(?:\d.*)?$/i
 const MODEL_PATTERN = /^([a-z][a-z0-9]*)-(\d+(?:\.\d+){0,2})(?:-([a-z0-9]+(?:-[a-z0-9]+)*))?$/i
+const CLAUDE_MODEL = /^[a-z0-9][a-z0-9.\-\[\]]*$/
+const LOG_FILES = 50
+const LOG_TAIL = 256 * 1024
 const MODEL_TOKEN = /^[a-z][a-z0-9._-]*\d[a-z0-9._-]*$/i
 
 function cleanText(value) {
@@ -82,7 +88,7 @@ function parseCliModelsOutput(output) {
   return uniqueStrings(ids)
 }
 
-async function runExec(execFn, cmd, args, timeoutMs) {
+async function runExec(execFn, cmd, args, timeoutMs, stdoutOnly = false) {
   try {
     const res = await execFn(cmd, args, {
       env: cliEnv(),
@@ -90,7 +96,7 @@ async function runExec(execFn, cmd, args, timeoutMs) {
       maxBuffer: MAX_BUFFER,
       killSignal: 'SIGKILL'
     })
-    return cleanText(res?.stdout) || cleanText(res?.stderr)
+    return cleanText(res?.stdout) || (stdoutOnly ? null : cleanText(res?.stderr))
   } catch {
     return null
   }
@@ -189,10 +195,68 @@ function queryCodexModels(spawnFn, cmd, timeoutMs) {
   })
 }
 
-async function queryModels(name, cmd, execFn, spawnFn, timeoutMs) {
+// The aliases `claude --help` quotes as examples for --model, such as 'opus'.
+function helpAliases(help) {
+  const about = String(help ?? '').match(/^\s*(?:-\w,\s*)?--model\b.*(?:\n(?![ \t]*(?:-|$)).*)*/m)?.[0] ?? ''
+  return [...about.matchAll(/'([a-z]+)'/g)].map(match => match[1])
+}
+
+// The models Claude Code used lately, from the end of its newest logs. Nothing but the model id is kept.
+async function loggedModels({ home, env, openFile }, limit) {
+  const files = []
+  for (const root of new Set(claudeRoots(home, env).map(dir => resolvePath(dir)))) {
+    for (const path of await claudeLogs(root).catch(() => [])) {
+      if (limit.passed) return []
+      const info = await stat(path).catch(() => null)
+      if (info?.isFile()) files.push({ path, size: info.size, mtime: info.mtimeMs })
+    }
+  }
+  const ids = new Set()
+  for (const { path, size } of files.sort((a, b) => b.mtime - a.mtime).slice(0, LOG_FILES)) {
+    if (limit.passed) return []
+    let handle
+    try {
+      handle = await openFile(path, 'r')
+      const buffer = Buffer.alloc(Math.min(size, LOG_TAIL))
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, size - buffer.length)
+      for (const line of buffer.toString('utf8', 0, bytesRead).split('\n')) {
+        if (!line.includes('"claude-')) continue
+        // The first line is usually cut off and does not parse.
+        try {
+          const id = JSON.parse(line)?.message?.model
+          if (typeof id === 'string' && id.startsWith('claude-') && CLAUDE_MODEL.test(id)) ids.add(id)
+        } catch {}
+      }
+    } catch {} finally { await handle?.close().catch(() => {}) }
+  }
+  return [...ids].sort()
+}
+
+async function within(timeoutMs, read) {
+  const limit = { passed: false }
+  let timer
+  const late = new Promise(resolve => {
+    timer = setTimeout(() => { limit.passed = true; resolve([]) }, timeoutMs)
+    timer.unref?.()
+  })
+  try { return await Promise.race([read(limit), late]) } catch { return [] } finally { clearTimeout(timer) }
+}
+
+// Claude Code has no command that lists its models.
+async function queryClaudeModels(cmd, execFn, timeoutMs, source) {
+  const [help, logged] = await Promise.all([
+    runExec(execFn, cmd, ['--help'], timeoutMs),
+    within(timeoutMs, limit => loggedModels(source, limit))
+  ])
+  return uniqueStrings([...helpAliases(help), ...logged])
+}
+
+async function queryModels(name, cmd, execFn, spawnFn, timeoutMs, source) {
+  if (name === 'Claude') return queryClaudeModels(cmd, execFn, timeoutMs, source)
   if (name === 'Codex') return queryCodexModels(spawnFn, cmd, timeoutMs)
   if (name === 'Gemini') {
-    const output = await runExec(execFn, cmd, ['models'], timeoutMs)
+    // Its log lines on stderr would read like model names.
+    const output = await runExec(execFn, cmd, ['models'], timeoutMs, true)
     return output ? parseCliModelsOutput(output) : []
   }
   return []
@@ -213,12 +277,13 @@ export async function discoverCatalog(available, options = {}) {
   const execFn = options.exec ?? ((cmd,args,opts)=>defaultExec(...cliCommand(cmd,args),opts))
   const spawnFn = options.spawn ?? ((cmd,args,opts)=>spawn(...cliCommand(cmd,args),opts))
   const commands = options.commands ?? {}
+  const source = { home: options.home ?? homedir(), env: options.env ?? process.env, openFile: options.open ?? open }
 
   await Promise.all(names.map(async name => {
     const cmd = commands[name] ?? agents[name][0]
     const [versionOut, modelList] = await Promise.all([
       runExec(execFn, cmd, ['--version'], timeoutMs),
-      queryModels(name, cmd, execFn, spawnFn, timeoutMs)
+      queryModels(name, cmd, execFn, spawnFn, timeoutMs, source)
     ])
     const version = parseVersion(versionOut)
     if (version) versions[name] = version

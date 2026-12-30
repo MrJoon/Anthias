@@ -27,7 +27,7 @@ import {workflow,over} from './jobs/workflow.js'
 import {isSynced} from './ai/metrics.js'
 import {discover,providerStatus} from './ai/providers.js'
 import {AUTH_PAUSED,AgentHealth,agents,run,exclusion,recentDialogue,sessionContext,sentChars,invoke as invokeAgent,stepLog} from './jobs/runner.js'
-import {canContinue,authorsOf,efforts,smallTalk,explainOnly,riskyPrompt,autoReview,nonEditJob,readOnlyRequest,workLevel} from '../public/planner.js'
+import {canContinue,authorsOf,choices,efforts,pickable,pickedModels,smallTalk,explainOnly,riskyPrompt,autoReview,nonEditJob,readOnlyRequest,workLevel} from '../public/planner.js'
 import {depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from '../public/depth.js'
 import {ensureLocalKey,localCodes} from './remote/local-auth.js'
 import {createSessionMemory,agentLabel} from './memory/session-memory.js'
@@ -106,6 +106,27 @@ const verified=new Set()
 const testedAt={}
 let available=[],providers=[],quota={},quotaReasons={},checkedAt=0,scanning,queue,claudeAccountStatus
 let catalog={models:{},versions:{}}
+// The last list each CLI gave. One that fails or is out of quota later keeps it, unlike in `catalog`.
+let catalogModels={}
+// Remembers every discovered model, so a saved choice stays valid after a CLI update, a restart or a failed lookup.
+function rememberModels(found){
+  catalogModels={...catalogModels,...found}
+  let added=false
+  for(const name of Object.keys(found)){
+    const seen=settings.seenModels?.[name]||[]
+    const fresh=pickable(name,{models:found}).filter(id=>!choices[name].includes(id)&&!seen.includes(id))
+    if(!fresh.length)continue
+    ;(settings.seenModels??={})[name]=[...seen,...fresh].slice(-200)
+    added=true
+  }
+  if(added)saveSettings()
+}
+// What requests and settings are checked against.
+function knownModels(){
+  const models={...settings.seenModels},{name,model}=settings.mainChat||{}
+  if(name&&model)models[name]=[...(models[name]||[]),model]
+  return {models}
+}
 const readingsPath=base+'/quota-history.json'
 let readings=fs.existsSync(readingsPath)?JSON.parse(fs.readFileSync(readingsPath,'utf8')):[]
 function saveReadings(values){
@@ -426,7 +447,7 @@ function scanProviders(){
     }
     saveReadings(otherQuota)
     slack.observeQuota(otherQuota)
-    void discoverCatalog([...available]).then(c=>{catalog=c}).catch(()=>{})
+    void discoverCatalog([...available]).then(c=>{catalog=c;rememberModels(c.models)}).catch(()=>{})
   }).finally(()=>{
     scanning=null
     if(!shuttingDown){
@@ -1468,7 +1489,7 @@ async function start(job,controller,ticket){
     const effortPicked=normalizeEffort(job.effort)!=='auto'
     job.effort=resolveJobEffort({...job,manual},settings)
     const saved=job.defaultLlm?{name:job.defaultLlm,model:job.defaultModel,effort:job.defaultEffort}:settings.mainChat
-    const synthesizer={preferredSynthesizer:saved?.name,synthesizerOptions:{model:saved?.model,effort:effortPicked?'auto':saved?.effort}}
+    const synthesizer={preferredSynthesizer:saved?.name,synthesizerOptions:{model:saved?.model,effort:effortPicked?'auto':saved?.effort,...pickedModels({defaultLlm:saved?.name,defaultModel:saved?.model})}}
     let reserveFallback
     // Check budgets and charge unmetered calls only when the CLI can start.
     const authorize=async name=>{
@@ -1831,6 +1852,8 @@ export const state={
   get checkedAt(){return checkedAt},
   get scanning(){return scanning},
   get catalog(){return catalog},
+  get catalogModels(){return catalogModels},
+  get knownModels(){return knownModels()},
   get readings(){return readings},
   get slack(){return slack},
   set slack(value){slack=value},

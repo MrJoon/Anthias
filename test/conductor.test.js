@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {registerHooks} from 'node:module'
 import {setImmediate as turn} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
+import {choices} from '../public/planner.js'
 
 const HTML = readFileSync('public/index.html', 'utf8')
 const ROUTING_SRC = readFileSync('public/routing.js', 'utf8')
@@ -393,4 +394,27 @@ test('shows low-quota 1-click switch on local conductor and mounts remote defaul
   assert.match(el('#cd-remote-badge').textContent, /Gemini/)
   el('#cd-remote-clear').click()
   assert.equal(readRemoteDefaultLlm(), null)
+})
+
+test('default AI pickers list the models the CLIs offer and keep a saved one that is gone', async (t) => {
+  const {window, el} = setupDom(t)
+  const {mountConductor} = await import(`../public/conductor.js?case=${++seq}`)
+  const values = (sel) => Array.from(el(sel).options).map(o => o.value)
+  const catalogModels = {Codex: ['gpt-7-sol'], Claude: ['nova', 'claude-opus-9-1']}
+  const gone = {name: 'Codex', model: 'gpt-6.9-sol', effort: 'high'}
+
+  mountConductor(makeState({mainChat: gone, catalogModels}))
+  assert.deepEqual(values('#cd-model'), ['', ...choices.Codex, 'gpt-7-sol', 'gpt-6.9-sol'])
+  assert.equal(el('#cd-model').value, 'gpt-6.9-sol')
+  assert.match(el('#cd-summary-badge').textContent, /gpt-6\.9-sol/)
+  el('#cd-provider').value = 'Claude'
+  el('#cd-provider').dispatchEvent(new window.Event('change', {bubbles: true}))
+  assert.deepEqual(values('#cd-model'), ['', ...choices.Claude, 'nova', 'claude-opus-9-1'])
+
+  window.localStorage.setItem('anthias:default-llm:v1', JSON.stringify(gone))
+  mountConductor(makeState({remote: true, catalogModels}))
+  assert.deepEqual(values('#cd-remote-model'), ['', ...choices.Codex, 'gpt-7-sol', 'gpt-6.9-sol'])
+  assert.equal(el('#cd-remote-model').value, 'gpt-6.9-sol')
+  mountConductor(makeState({remote: true}))
+  assert.deepEqual(values('#cd-remote-model'), ['', ...choices.Codex, 'gpt-6.9-sol'])
 })

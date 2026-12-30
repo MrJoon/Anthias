@@ -134,6 +134,7 @@ test('서버 통합: 재검토 실패 시 푸시 차단, 기억 삭제·이름 �
   const long='배경 설명입니다. '.repeat(40)+'CORE-CONCLUSION'
   for(const name of ['claude','codex'])fs.writeFileSync(path.join(dir,name),`#!/bin/sh
 [ "$1" = --version ] && { echo 2.1.347; exit 0; }
+[ "$1" = --help ] && exit 0
 [ "$1" = auth ] && { echo '{"loggedIn":true,"subscriptionType":"team"}'; exit 0; }
 [ "$1" = login ] && { echo "Logged in using ChatGPT"; exit 0; }
 [ "$1" = app-server ] && exit 1
@@ -270,6 +271,7 @@ test('서버 통합: 위험 작업 자동 검토·푸시 차단·원본 반영 �
   g('remote','add','origin',bare);g('push','-q','-u','origin','HEAD')
   for(const name of ['claude','codex'])fs.writeFileSync(path.join(dir,name),`#!/bin/sh
 [ "$1" = --version ] && { echo 2.1.347; exit 0; }
+[ "$1" = --help ] && exit 0
 [ "$1" = auth ] && { echo '{"loggedIn":true,"subscriptionType":"team"}'; exit 0; }
 [ "$1" = login ] && { echo "Logged in using ChatGPT"; exit 0; }
 [ "$1" = app-server ] && exit 1

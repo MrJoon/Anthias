@@ -66,10 +66,15 @@
 
 ### 모델과 추론 강도
 
+- 고를 수 있는 모델은 고정 목록(`choices`) 뒤에 설치된 CLI에서 찾은 모델을 붙인 것입니다(`pickable`). 모든 선택 화면과 서버 검증이 이 함수를 씁니다. Gemini의 추론 강도 접미사(`-low`, `-high` 등)는 떼고 하나로 합칩니다.
+  - 상태를 확인할 때마다(5분) Codex는 `app-server`의 `model/list`, Gemini는 `agy models`로 찾습니다. Claude는 `claude --help`의 `--model` 설명에 따옴표로 적힌 별칭과, 최근 로그 50개(파일마다 끝 256KB)의 `message.model` 중 `claude-`로 시작하는 ID를 씁니다. 인증 파일은 열지 않으며, 실패하거나 시간이 넘으면 빈 목록입니다.
+  - `/state`는 로컬과 원격 모두에 AI별 마지막 목록을 `catalogModels`로 보냅니다. 조회에 실패하거나 한도가 끝난 AI는 앞서 찾은 목록을 유지합니다.
+  - 한 번 찾은 모델은 설정의 `seenModels`에 남겨, CLI 목록에서 빠지거나 서버를 다시 켜도 저장한 선택과 요청을 거절하지 않습니다. 고정 목록에 없는 모델을 고른 작업은 `pickedModels`에 그 모델을 적어 두고 그대로 실행합니다.
+  - 설정 백업을 복원할 때 이 PC가 모르는 모델이면 AI만 살리고 모델은 자동으로 둡니다.
 - 요청에서 직접 고른 값, 기본 LLM에 저장한 값, 난이도로 정한 자동 값 순서로 씁니다. 모델과 추론 강도를 따로 판단합니다.
-- 원격 기기는 자기 기본 LLM과 저장한 모델·추론 강도를 작업에 함께 보냅니다(`defaultLlm`, `defaultModel`, `defaultEffort`). 서버는 그 AI의 목록에 없는 값을 400으로 거절하고, 그 AI가 맡은 단계에만 적용합니다. 다시 실행과 나눈 작업에도 이어집니다.
+- 원격 기기는 자기 기본 LLM과 저장한 모델·추론 강도를 작업에 함께 보냅니다(`defaultLlm`, `defaultModel`, `defaultEffort`). 서버는 그 AI에서 고를 수 없고 찾은 적도 없는 값을 400으로 거절하고, 그 AI가 맡은 단계에만 적용합니다. 다시 실행과 나눈 작업에도 이어집니다.
 - 직접 고른 모델은 같은 AI가 이어서 고치는 라운드(추가 지시, 자동 보완)에서도 유지합니다. 다른 AI가 이어받으면 자동으로 정합니다.
-- 최신 버전으로 바꾸는 것은 자동으로 정한 모델뿐입니다.
+- 최신 버전으로 바꾸는 것은 자동으로 정한 모델뿐입니다(`adapt`). 자동 배정의 단계와 가격은 찾은 목록의 영향을 받지 않습니다.
 - Grok은 두 값을 받지 않습니다(`takesOptions`).
 
 ## 합의된 결정과 이유
@@ -103,8 +108,9 @@
 
 - [public/routing.js](../../public/routing.js) — 점수, 등급, 목표 몫, 순위
 - [public/allocation.js](../../public/allocation.js) — 배정 이유와 후보
-- [public/planner.js](../../public/planner.js) — 난이도와 작업 계획, 모델과 추론 강도(`plan`, `defaultPicks`)
+- [public/planner.js](../../public/planner.js) — 난이도와 작업 계획, 모델과 추론 강도(`plan`, `defaultPicks`, `pickable`)
 - [providers.js](../../server/ai/providers.js), [workflow.js](../../server/jobs/workflow.js) — 실제 배정과 인계
+- [catalog.js](../../server/ai/catalog.js) — 설치된 CLI의 모델 찾기, 자동 모델의 최신 버전 적용
 - [slots.js](../../server/jobs/slots.js), [server/ai/provider-slots.js](../../server/ai/provider-slots.js), [queue.js](../../server/jobs/queue.js) — 동시 실행 상한과 대기열
 
 ## 관련 테스트
@@ -112,7 +118,7 @@
 - [routing.test.js](../../test/routing.test.js), [allocation.test.js](../../test/allocation.test.js), [allocation-untrained.test.js](../../test/allocation-untrained.test.js)
 - [providers.test.js](../../test/providers.test.js), [provider-policy.test.js](../../test/provider-policy.test.js), [sequential-order.test.js](../../test/sequential-order.test.js)
 - [preview-parity.test.js](../../test/preview-parity.test.js), [slots.test.js](../../test/slots.test.js), [concurrency.test.js](../../test/concurrency.test.js)
-- [picked-options.test.js](../../test/picked-options.test.js), [claude-model.test.js](../../test/claude-model.test.js) — 고른 모델과 추론 강도
+- [picked-options.test.js](../../test/picked-options.test.js), [claude-model.test.js](../../test/claude-model.test.js), [catalog.test.js](../../test/catalog.test.js), [model-catalog.test.js](../../test/model-catalog.test.js) — 고를 수 있는 모델, 고른 모델과 추론 강도
 - [judgment.test.js](../../test/judgment.test.js), [reaction-server.test.js](../../test/reaction-server.test.js)
 
 ## 확인하지 못한 것

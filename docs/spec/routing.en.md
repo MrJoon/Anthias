@@ -66,10 +66,15 @@ Balanced, Quality, Economy, Remaining quota and Custom. **Use one AI at a time, 
 
 ### Model and effort
 
+- The models to pick from are the fixed list (`choices`) followed by the models found in the installed CLI (`pickable`). Every picker and every server check uses this function. Gemini's effort suffixes (`-low`, `-high` and so on) are dropped, so each model is listed once.
+  - They are looked up with each status check (every 5 minutes): Codex through `model/list` of `app-server`, Gemini through `agy models`. For Claude they are the aliases quoted in the `--model` text of `claude --help`, and the `message.model` ids starting with `claude-` in the 50 newest logs (the last 256 KB of each). Credential files are never opened. A failure or timeout gives an empty list.
+  - `/state` sends the last list of each AI as `catalogModels`, both locally and remotely. An AI whose lookup fails or whose quota is used up keeps the list found before.
+  - A model found once is kept as `seenModels` in the settings, so saved choices and requests are not refused when the CLI stops listing it or the server restarts. A task with a picked model outside the fixed list notes it in `pickedModels` and runs with it.
+  - Restoring a settings backup that names a model this computer does not know keeps the AI and leaves its model automatic.
 - A value picked in the request comes first, then the one saved for the default LLM, then the automatic one from the difficulty. Model and effort are decided separately.
-- A remote device sends its default LLM with the saved model and effort (`defaultLlm`, `defaultModel`, `defaultEffort`). The server refuses values that AI does not offer with a 400, and applies them only to steps that AI takes. Reruns and split tasks keep them.
+- A remote device sends its default LLM with the saved model and effort (`defaultLlm`, `defaultModel`, `defaultEffort`). The server refuses values that AI does not offer and never offered with a 400, and applies them only to steps that AI takes. Reruns and split tasks keep them.
 - A picked model also stays in the rounds where the same AI goes on fixing (follow-up instructions, automatic repair). If another AI takes over, the model is chosen automatically.
-- Only automatically chosen models are moved to a newer version.
+- Only automatically chosen models are moved to a newer version (`adapt`). The found lists do not affect the steps and prices of automatic assignment.
 - Grok takes neither value (`takesOptions`).
 
 ## Agreed decisions and reasons
@@ -103,8 +108,9 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 
 - [public/routing.js](../../public/routing.js) — scores, tiers, target shares and ranking
 - [public/allocation.js](../../public/allocation.js) — candidates and assignment reasons
-- [public/planner.js](../../public/planner.js) — difficulty and task planning, model and effort (`plan`, `defaultPicks`)
+- [public/planner.js](../../public/planner.js) — difficulty and task planning, model and effort (`plan`, `defaultPicks`, `pickable`)
 - [providers.js](../../server/ai/providers.js), [workflow.js](../../server/jobs/workflow.js) — actual assignment and handoffs
+- [catalog.js](../../server/ai/catalog.js) — models of the installed CLIs, newer versions for automatic models
 - [slots.js](../../server/jobs/slots.js), [server/ai/provider-slots.js](../../server/ai/provider-slots.js), [queue.js](../../server/jobs/queue.js) — concurrency limits and the queue
 
 ## Related tests
@@ -112,7 +118,7 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 - [routing.test.js](../../test/routing.test.js), [allocation.test.js](../../test/allocation.test.js), [allocation-untrained.test.js](../../test/allocation-untrained.test.js)
 - [providers.test.js](../../test/providers.test.js), [provider-policy.test.js](../../test/provider-policy.test.js), [sequential-order.test.js](../../test/sequential-order.test.js)
 - [preview-parity.test.js](../../test/preview-parity.test.js), [slots.test.js](../../test/slots.test.js), [concurrency.test.js](../../test/concurrency.test.js)
-- [picked-options.test.js](../../test/picked-options.test.js), [claude-model.test.js](../../test/claude-model.test.js) — picked model and effort
+- [picked-options.test.js](../../test/picked-options.test.js), [claude-model.test.js](../../test/claude-model.test.js), [catalog.test.js](../../test/catalog.test.js), [model-catalog.test.js](../../test/model-catalog.test.js) — models to pick from, picked model and effort
 - [judgment.test.js](../../test/judgment.test.js), [reaction-server.test.js](../../test/reaction-server.test.js)
 
 ## Not yet verified

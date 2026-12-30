@@ -17,7 +17,7 @@ if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>
 import {classify,categories} from './routing.js'
 import {afterRegister,mountManagement} from './manage.js'
 import {CLI_NAMES,dashboard,pauseNote,usageView} from './dashboard.js'
-import {estimate,models,choices,publishBlock,takesOptions} from './planner.js'
+import {estimate,models,pickable,publishBlock,takesOptions} from './planner.js'
 import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthLabel,difficultyLabel,normalizeEffort,resolveDepth} from './depth.js'
 import {mountExtras} from './extras.js'
 import {showBrowser} from './browser.js'
@@ -323,10 +323,18 @@ function preview(){
   }
   $('#compare').hidden=!options.children.length
 }
-function chooseMode(){
-  const menu=$('#model')
+let offeredModels=''
+// `keep` is the model picked so far, which stays while its AI does, even if it is no longer offered.
+function fillModels(keep=''){
+  const menu=$('#model'),list=pickable($('#mode').value,{models:context?.catalogModels})
+  offeredModels=list.join()
+  if(keep&&!list.includes(keep))list.push(keep)
   menu.replaceChildren(new Option('자동 선택',''))
-  for(const m of new Set(choices[$('#mode').value]||[]))menu.add(new Option(m,m))
+  for(const m of list)menu.add(new Option(m,m))
+  menu.value=keep
+}
+function chooseMode(){
+  fillModels()
   if(!takesOptions($('#mode').value))$('#effort').value='auto'
   preview()
 }
@@ -1343,6 +1351,8 @@ function draw(data){
   context=data
   renderLimitNotice()
   if(select.value!==previous)chooseMode()
+  // A CLI update can bring new models while the page is open.
+  else if(pickable(select.value,{models:data.catalogModels}).join()!==offeredModels)fillModels($('#model').value)
   preview()
   $('#aggregate').replaceChildren()
   const visible=data.jobs.filter(j=>!$('#filter').value||$('#filter').value===(j.session||'기본'))

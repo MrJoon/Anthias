@@ -27,6 +27,8 @@ export function handleGetState(reply,ctx){
     data.routingPolicy={auto,crossReview,fallback,strategy}
   }
   data.quotaTrend=Object.fromEntries(state.available.map(n=>[n,{series:state.readings.filter(s=>n in s.values).map(s=>[s.at,s.values[n]]),projection:projection(state.readings,n,state.quota[n]?.fiveResetAt)}]))
+  // What each installed CLI offers, for the same model lists on this computer and on phones.
+  data.catalogModels=state.catalogModels
   data.providerStatus=state.providers.map(({name,status,quotaStale})=>({name,status,quotaStale}))
   if(remote&&requester&&!device){
     data.creationMode=state.creationMode()

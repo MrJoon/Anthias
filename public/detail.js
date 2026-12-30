@@ -1,7 +1,7 @@
 import {renderReply} from './prose.js'
 import {statusLabel,SPARE_REASON} from './allocation.js'
 import {english,label as tr} from './language.js'
-import {authorsOf,efforts,isEditableRequest,choices as models,publishBlock} from './planner.js'
+import {authorsOf,efforts,isEditableRequest,pickable,publishBlock} from './planner.js'
 export {isEditableRequest}
 import {depthLabel,difficultyLabel} from './depth.js'
 import {formatLocalTime,pauseWindowText,slotBlockReason} from './conductor.js'
@@ -1013,7 +1013,8 @@ export function retryJobPayload(state,job,{ignoreReserve,includeAttachments=true
   const chat=!remote&&job?.chat===true
   const mode=job?.mode||'Auto'
   const effort=efforts.includes(job?.effort)?job.effort:'auto'
-  const model=typeof job?.model==='string'&&job.model&&models[mode]?.includes?.(job.model)?job.model:''
+  const offered=(name,id)=>typeof id==='string'&&Boolean(id)&&[state?.catalogModels,job.pickedModels].some(models=>pickable(name,{models}).includes(id))
+  const model=offered(mode,job?.model)?job.model:''
   const rawReserve=ignoreReserve!==undefined?ignoreReserve:job?.ignoreReserve
   const available=Array.isArray(state?.available)?state.available:null
   const reserveList=Array.isArray(rawReserve)
@@ -1034,7 +1035,7 @@ export function retryJobPayload(state,job,{ignoreReserve,includeAttachments=true
   if(chat)payload.chat=true
   if(job?.defaultLlm&&state?.available?.includes(job.defaultLlm)){
     payload.defaultLlm=job.defaultLlm
-    if(models[job.defaultLlm]?.includes(job.defaultModel))payload.defaultModel=job.defaultModel
+    if(offered(job.defaultLlm,job.defaultModel))payload.defaultModel=job.defaultModel
     if(job.defaultEffort&&efforts.includes(job.defaultEffort)){
       // It is only kept when no effort was picked, so the one on the task came from the settings.
       payload.defaultEffort=job.defaultEffort

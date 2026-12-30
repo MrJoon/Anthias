@@ -171,10 +171,11 @@ test('리셋 뒤에도 못 쓰면 다시 미루고 쓸 수 있으면 실행하�
   const s=await start(t)
   await s.post('/routing',{auto:true,fallback:false,excluded:[]})
   await s.post('/main-chat',{name:'Codex'})
-  s.quota(0,20,400,6*DAY)
+  // The 5-hour window resets soon, but not before the request is in even on a busy machine.
+  s.quota(0,20,1500,6*DAY)
   await s.refresh()
   const chat=await s.post('/jobs',{prompt:'안녕',chat:true,session:'본대화',reserveOnLimit:true},202)
-  await delay(500)
+  await delay(1600)
   await s.refresh()
   const waiting=await s.until(async()=>{
     const row=job(await s.state(),chat.id)
@@ -272,7 +273,7 @@ test('예약 작업은 시작할 때의 최신 커밋에서 실행하고 예약�
   const s=await start(t)
   const head=()=>String(s.git('rev-parse','HEAD')).trim()
   const before=head()
-  s.quota(0,60,300)
+  s.quota(0,60,1500)
   await s.refresh()
   const {id}=await s.post('/jobs',{prompt:'app.js 값을 고쳐 줘',mode:'Codex',reserveOnLimit:true},202)
   assert.equal('baseCommit' in s.saved(id),false)

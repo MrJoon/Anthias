@@ -180,7 +180,7 @@ export async function handleProjectRoutes(req,reply,ctx,body){
     try{
       if(action==='repos')return reply(200,{repos:await manage.repositories()})
       if(action==='environment')return reply(200,manage.environment(state.current().root))
-      if(action==='export')return reply(200,{version:1,settings:manage.backup(state.settings)})
+      if(action==='export')return reply(200,{version:1,settings:manage.backup(state.settings,state.knownModels)})
       if(action==='historyExport')return reply(200,exportHistory({project:state.current(),jobs:state.jobs,sessions:state.sessionMemory.entriesOf(state.viewId())}))
       // Turning it off has to work while an AI is busy.
       if(action==='linkedChats')return item&&!device?reply(...await linkChats(item,body)):reply(device?403:400)
@@ -208,7 +208,7 @@ export async function handleProjectRoutes(req,reply,ctx,body){
         // These settings apply to every project.
         if(state.jobs.some(j=>j.status==='실행 중'))return reply(409)
         if(body.backup?.version!==1)return reply(400)
-        Object.assign(state.settings,manage.backup(body.backup.settings))
+        Object.assign(state.settings,manage.backup(body.backup.settings,state.knownModels))
         state.settings.routing=routingPolicy(state.settings.routing)
         state.settings.effort=normalizeEffort(state.settings.effort)
         state.settings.depth=resolveDepth(state.settings)

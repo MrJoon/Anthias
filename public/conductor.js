@@ -1,5 +1,5 @@
 import {authorized} from './auth.js'
-import {choices as models, efforts, takesOptions} from './planner.js'
+import {efforts, pickable, pickedModels, takesOptions} from './planner.js'
 import {forecast} from './routing.js'
 import {label as tr} from './language.js'
 
@@ -266,7 +266,8 @@ export function normalizeMainChat(mainChat) {
   const effort = efforts.includes(mainChat.effort) ? String(mainChat.effort) : 'auto'
   return {
     name,
-    model: model && (!models[name] || models[name].includes(model)) ? model : '',
+    // Kept even when the CLI no longer offers it, so the screen shows what was saved.
+    model,
     effort,
   }
 }
@@ -430,7 +431,7 @@ function getProviderEntries(state) {
 
 function populateModelSelect(select, providerName, preferredModel = '', disabled = false) {
   if (!select) return
-  const list = providerName ? Array.from(new Set(models[providerName] || [])) : []
+  const list = providerName ? pickable(providerName, {models: ui.lastState?.catalogModels}) : []
   select.replaceChildren(new Option('자동 선택', ''))
   for (const m of list) {
     select.add(new Option(m, m))
@@ -545,7 +546,7 @@ function renderForecast() {
   const effort = document.getElementById('effort')?.value || 'auto'
   const jobs = Array.isArray(state.jobs) ? state.jobs : []
 
-  const workEstimate = safeForecast({prompt, mode, model, effort, depth: state.depth,
+  const workEstimate = safeForecast({prompt, mode, model, effort, depth: state.depth, ...pickedModels({mode, model}),
     crossReview: state.order?.length < 2 ? false : state.routingPolicy?.crossReview || undefined}, jobs)
 
   const savedMain = normalizeMainChat(state.mainChat)
@@ -563,6 +564,7 @@ function renderForecast() {
         mode: selectedMainName,
         model: selectedMainModel,
         effort: selectedMainEffort,
+        ...pickedModels({mode: selectedMainName, model: selectedMainModel}),
       }, jobs)
     : null
 

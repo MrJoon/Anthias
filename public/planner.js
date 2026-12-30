@@ -17,18 +17,36 @@ export const models={
   Codex:['gpt-6.1-terra','gpt-6.2-sol','gpt-6.3-astra'],
   Gemini:['gemini-4-hydrogen','gemini-4-neon','gemini-4-neon']
 }
-// Models a person can pick. Claude Code takes its own aliases for the newest Fable, Opus, Sonnet and Haiku
-// (Fable may need usage credits on the account); automatic
-// work keeps Claude Code's own default for Claude, so Claude has no steps in `models`.
+// The fixed part of what a person can pick; `pickable` adds the rest. Claude Code takes its own aliases for
+// the newest Fable, Opus, Sonnet and Haiku (Fable may need usage credits on the account); automatic work
+// keeps Claude Code's own default for Claude, so Claude has no steps in `models`.
 export const choices={...models,Claude:['fable','opus','sonnet','haiku']}
+// Gemini lists a model once per effort. The effort is picked apart from the model, so only the model is offered.
+export const EFFORT_SUFFIX=/-(?:none|low|medium|high|xhigh|max)$/i
+// Every model a person can pick for one AI: the fixed list first, then what its installed CLI offers.
+// `catalog.models` holds the discovered lists by AI name.
+export function pickable(name,catalog){
+  if(!Object.hasOwn(choices,name))return []
+  const found=Array.isArray(catalog?.models?.[name])?catalog.models[name].filter(id=>typeof id==='string'&&id.trim()):[]
+  return [...new Set([...choices[name],...found.map(id=>name==='Gemini'?id.trim().replace(EFFORT_SUFFIX,''):id.trim())])]
+}
+// The models of a request that are not in the fixed list, kept on the task once they have been checked.
+// Its run then still uses them after a restart or a CLI update, when the discovered list may differ.
+export function pickedModels({mode,model,defaultLlm,defaultModel}){
+  const picked={}
+  for(const [name,id] of [[mode,model],[defaultLlm,defaultModel]])
+    if(id&&Object.hasOwn(choices,name)&&!choices[name].includes(id))(picked[name]??=[]).push(id)
+  return Object.keys(picked).length?{pickedModels:picked}:{}
+}
+const accepts=(name,model,picked)=>Boolean(model)&&pickable(name,{models:picked}).includes(model)
 // Grok's CLI takes neither a model nor an effort, so nothing can be picked for it.
 export const takesOptions=name=>name!=='Grok'
 // Lays the saved model and effort of a default AI over what was chosen automatically. Values that are empty,
-// automatic or no longer offered leave the automatic choice in place.
-export function withSaved(name,selection,{model,effort}={}){
+// automatic or unknown leave the automatic choice in place.
+export function withSaved(name,selection,{model,effort,pickedModels:picked}={}){
   if(!takesOptions(name))return selection
   return {
-    model:choices[name]?.includes(model)?model:selection.model,
+    model:accepts(name,model,picked)?model:selection.model,
     effort:effort!=='auto'&&efforts.includes(effort)?effort:selection.effort
   }
 }
@@ -129,8 +147,8 @@ export function plan(job,name,reviewer=false,options={}){
     effortIdx=Math.min(3,effortIdx+1)
   }
   const effort=job?.effort && job.effort!=='auto'?job.effort:effortLevels[effortIdx]
-  const model=job?.model && choices[name]?.includes(job.model)?job.model:models[name]?.[tier]
-  return job?.defaultLlm===name?withSaved(name,{model,effort},{model:job.defaultModel,effort:job.defaultEffort}):{model,effort}
+  const model=accepts(name,job?.model,job?.pickedModels)?job.model:models[name]?.[tier]
+  return job?.defaultLlm===name?withSaved(name,{model,effort},{model:job.defaultModel,effort:job.defaultEffort,pickedModels:job.pickedModels}):{model,effort}
 }
 // How much each AI spends in a Talk. Every level after auto is one step of `models` and `effortLevels`.
 export const talkLevels=['auto','light','balanced','deep']

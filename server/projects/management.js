@@ -9,7 +9,7 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {git,project} from './workspace.js'
 import {categories} from '../../public/routing.js'
-import {choices as models,efforts} from '../../public/planner.js'
+import {efforts,pickable} from '../../public/planner.js'
 
 const execute=promisify(execFile)
 const check=ok=>{if(!ok)throw Error('입력값을 확인하세요.')}
@@ -46,7 +46,8 @@ export function limitAction(value='ask'){
   check(LIMIT_ACTIONS.includes(value))
   return value
 }
-export function backup(input){
+// `catalog` holds the models known on this computer.
+export function backup(input,catalog){
   const {mainChat=null}=input
   const result={mainChat:null}
   if(input.limitAction!==undefined)result.limitAction=limitAction(input.limitAction)
@@ -57,8 +58,9 @@ export function backup(input){
   if(input.design!==undefined){check(validDesign(input.design));result.design=input.design}
   if(mainChat){
     const {name,model='',effort='auto'}=mainChat
-    check(typeof name==='string'&&Object.hasOwn(agents,name)&&efforts.includes(effort)&&typeof model==='string'&&(!model||models[name]?.includes(model)))
-    result.mainChat={name,model,effort}
+    check(typeof name==='string'&&Object.hasOwn(agents,name)&&efforts.includes(effort)&&typeof model==='string')
+    // A backup from another computer can name a model this one has not seen. The AI then picks its own.
+    result.mainChat={name,model:pickable(name,catalog).includes(model)?model:'',effort}
   }
   for(const key of ['enabled','reserve','recoveryFloor','preferred']){
     const values=input[key]

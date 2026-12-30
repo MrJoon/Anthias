@@ -385,6 +385,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
           defaultLlm:job.defaultLlm,
           defaultModel:job.defaultModel,
           defaultEffort:job.defaultEffort,
+          pickedModels:job.pickedModels,
           [REQUEST_FILES]:attachmentOf(job),
           steps:[],
           prompt:`${prefix}${task.prompt}\n공통 목표(본인에게 할당된 범위만 구현) ${job.prompt}`

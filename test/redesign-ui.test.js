@@ -5,6 +5,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
 import postcss from 'postcss'
 import {threadState} from '../public/conversation.js'
+import {choices,models} from '../public/planner.js'
 
 // Tabs, conversation list and the choices above the message box, on a simulated DOM with a mocked server.
 const HTML=readFileSync('public/index.html','utf8')
@@ -315,4 +316,24 @@ test('입력창에는 첨부·옵션·보내기만 있고 이어서 작업과 �
     el('#activeModel').click()
     assert.equal(el('#quickOptions').hidden,false)
   })
+})
+
+test('요청 옵션의 모델 목록은 CLI가 알려 준 모델을 보여 주고, 목록이 바뀌어도 고른 모델을 지킨다',async t=>{
+  const {window,el,state,sent,send,until}=await page(t,{catalogModels:{Codex:['gpt-7-sol']}})
+  const options=()=>[...el('#model').options].map(option=>option.value)
+  el('#mode').value='Codex'
+  el('#mode').dispatchEvent(new window.Event('change',{bubbles:true}))
+  assert.deepEqual(options(),['',...models.Codex,'gpt-7-sol'])
+  el('#model').value='gpt-7-sol'
+  el('#model').dispatchEvent(new window.Event('change',{bubbles:true}))
+  assert.match(el('#preview').textContent,/gpt-7-sol/)
+  state.catalogModels={Codex:['gpt-8-sol']}
+  send('버튼 색을 바꿔 줘')
+  await until(()=>options().includes('gpt-8-sol'),'새 모델 표시')
+  assert.equal(sent[0].model,'gpt-7-sol')
+  assert.equal(el('#model').value,'gpt-7-sol')
+  assert.deepEqual(options(),['',...models.Codex,'gpt-8-sol','gpt-7-sol'])
+  el('#mode').value='Claude'
+  el('#mode').dispatchEvent(new window.Event('change',{bubbles:true}))
+  assert.deepEqual([el('#model').value,options()],['',['',...choices.Claude]])
 })

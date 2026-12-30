@@ -70,6 +70,7 @@ On the host computer and owner devices, the **Dashboard** shows this data in the
 
 - Only the values in the table above are taken from a log line, and the rest is discarded at once. Conversations, tool output and file contents are never stored, logged or sent.
 - Credential, token and settings files are not opened.
+- One exception: the [model lists](routing.en.md#model-and-effort) read only the model ids from Claude's logs and also send them to remote devices (requested 2026-12-30). They carry no usage, times or conversation.
 - `local-usage.json` in the Anthias data folder holds only totals per day and model, read positions, and short hashes of file paths and message IDs. Only the owner of the account can read it, and it is not sent to any outside service.
 
 ## Agreed decisions and reasons

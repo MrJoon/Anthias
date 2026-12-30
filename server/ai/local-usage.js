@@ -6,9 +6,10 @@ import {readFileSync,renameSync,writeFileSync} from 'node:fs'
 import {open,readFile,readdir,stat} from 'node:fs/promises'
 import {homedir} from 'node:os'
 import {join,resolve} from 'node:path'
-import {EFFORT_SUFFIX} from './catalog.js'
+import {claudeLogs,claudeRoots,each,folders,logs} from './cli-logs.js'
 import {SKIP,isSynced} from './metrics.js'
 import {adapters,invocation} from '../../providers/index.js'
+import {EFFORT_SUFFIX} from '../../public/planner.js'
 
 const VERSION=1,DAY=86400000,WEEKS=4
 const CHUNK=1<<20,MAX_LINE=16<<20,MAX_JSON=16<<20
@@ -45,20 +46,6 @@ function calendar(now){
     weeks:Array.from({length:WEEKS},(_,i)=>week(monday-7*(WEEKS-1-i)))}
 }
 
-async function entries(dir){
-  try{return await readdir(dir,{withFileTypes:true})}
-  catch(error){
-    if(['ENOENT','ENOTDIR'].includes(error.code))return []
-    throw error
-  }
-}
-const folders=async dir=>(await entries(dir)).filter(e=>e.isDirectory()).map(e=>join(dir,e.name))
-const logs=async dir=>(await entries(dir)).filter(e=>e.isFile()&&e.name.endsWith('.jsonl')).map(e=>join(dir,e.name))
-const each=async(list,read)=>{
-  const found=[]
-  for(const item of list)found.push(...await read(item))
-  return found
-}
 
 /* One reader per CLI. `files` lists the logs, `wanted` skips other lines before they are parsed, and `line`
    (or `json` for a file that is rewritten as a whole) reports usage. `add` takes a key that is the same each
@@ -66,10 +53,8 @@ const each=async(list,read)=>{
    compared: input includes cached tokens, except for Gemini. Returning false counts as malformed. */
 const readers={
   Claude:{
-    roots:(home,env)=>[env.CLAUDE_CONFIG_DIR,join(home,'.claude')].filter(Boolean).map(dir=>join(dir,'projects')),
-    // Subagents write the same lines one level down, in <project>/<session>/subagents.
-    files:async root=>each(await folders(root),async project=>[...await logs(project),
-      ...await each(await folders(project),session=>logs(join(session,'subagents')))]),
+    roots:claudeRoots,
+    files:claudeLogs,
     wanted:line=>line.includes('"assistant"')&&line.includes('"usage"'),
     line(e,add){
       if(e?.type!=='assistant'||e.message?.model==='<synthetic>')return

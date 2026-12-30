@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **New models without an Anthias update.** Every model list now also shows what the installed Codex, Gemini and Claude Code offer, on this computer and on phones. For Claude these are the names in its help text and the models in its recent logs. A model you saved stays selected and usable even if the CLI stops listing it. Automatic picks are unchanged.
 - **Fable for Claude.** Claude's model list now also offers fable. Depending on your plan it needs usage credits, and without them the result shows why Claude Code refused.
 ## 0.2.3 — 2026-12-30
 

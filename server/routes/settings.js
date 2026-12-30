@@ -1,6 +1,6 @@
 import {agents,policy as routingPolicy} from '../../providers/index.js'
 import {applyDepthPreset,depthAfterAdvanced} from '../../public/depth.js'
-import {efforts,choices as models} from '../../public/planner.js'
+import {efforts,pickable} from '../../public/planner.js'
 import {categories} from '../../public/routing.js'
 import {verify} from '../ai/providers.js'
 import * as manage from '../projects/management.js'
@@ -43,7 +43,7 @@ export async function handleSettingsRoutes(req,reply,ctx,body){
   }
   if(!remote&&req.url==='/main-chat'){
     const {name,model='',effort='auto'}=body
-    if(name!==''&&(!state.available.includes(name)||!efforts.includes(effort)||typeof model!=='string'||model&&!models[name]?.includes(model)))return reply(400)
+    if(name!==''&&(!state.available.includes(name)||!efforts.includes(effort)||typeof model!=='string'||model&&!pickable(name,state.knownModels).includes(model)))return reply(400)
     state.settings.mainChat=name?{name,model,effort}:null
     state.saveSettings()
     return reply(200)

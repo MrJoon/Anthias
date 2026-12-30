@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile, chmod } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, rm, symlink, utimes, writeFile, chmod } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { discoverCatalog, adapt } from '../server/ai/catalog.js'
-import { estimate } from '../public/planner.js'
+import { choices, estimate, pickable } from '../public/planner.js'
 
 async function makeCli(dir, name, body) {
   const path = join(dir, name)
@@ -73,7 +73,9 @@ test('discoverCatalog는 로컬 CLI 버전과 지원 모델 목록을 조회한�
 
     const catalog = await discoverCatalog(['Codex', 'Gemini', 'Claude', 'Grok'], {
       commands: { Codex: codex, Gemini: agy, Claude: claude, Grok: grok },
-      timeoutMs: 10000
+      timeoutMs: 10000,
+      home: dir,
+      env: {}
     })
 
     assert.deepEqual(catalog.versions, {
@@ -229,4 +231,83 @@ test('갱신된 신규 모델의 미등록 단가는 null을 유지한다', () =
   )
   assert.equal(adapted.model, 'gpt-6.4-sol')
   assert.equal(estimate(adapted.model, { input: 1000, output: 200 }), null)
+})
+
+const HELP = `Usage: claude [options] [command] [prompt]
+
+Options:
+  --fallback-model <model>              Used when 'overloaded' is returned
+  --model <model>                       Model for the current session. Use an
+                                        alias for the latest model (e.g.
+                                        'fable', 'opus', or 'nova') or a
+                                        model's full name ('claude-nova-9').
+  -n, --name <name>                     Set a name such as 'draft'
+
+Commands:
+  mcp                                   Manage 'servers'
+`
+const answer = (model, type = 'assistant') => JSON.stringify({ type, message: { model, content: [{ type: 'text', text: '"model":"claude-from-text"' }] } })
+
+// Claude Code is mocked: `claude --help` through exec, and its logs as files in a temporary home folder.
+async function claudeHome(t, files) {
+  const home = await mkdtemp(join(tmpdir(), 'anthias-claude-models-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(join(home, path)), { recursive: true })
+    await writeFile(join(home, path), text)
+  }
+  const opened = []
+  const discover = (options = {}) => discoverCatalog(['Claude'], {
+    home, env: {}, timeoutMs: 10000,
+    exec: async (cmd, args) => ({ stdout: args[0] === '--help' ? HELP : '2.1.358 (Claude Code)' }),
+    open: (path, flags) => { opened.push([path.slice(home.length + 1), flags]); return open(path, flags) },
+    ...options
+  })
+  return { home, opened, discover }
+}
+
+test('Claude 모델은 도움말의 별칭과 최근 로그의 모델 ID에서 찾고 인증 파일은 열지 않는다', async t => {
+  const { home, opened, discover } = await claudeHome(t, {
+    '.claude/.credentials.json': answer('claude-secret-1'),
+    '.claude/projects/.credentials.json': answer('claude-secret-2'),
+    '.claude/projects/p/auth.json': answer('claude-secret-3'),
+    '.claude/projects/p/a.jsonl': ['cut off "claude-broken"}', answer('claude-opus-9-1'), answer('<synthetic>'), answer('gpt-9'),
+      answer('claude-Bad_Id'), answer('claude-opus-9-1[1m]'), answer('claude-opus-9-1')].join('\n') + '\n',
+    '.claude/projects/p/s/subagents/b.jsonl': answer('claude-haiku-9')
+  })
+  if (process.platform !== 'win32') await symlink(join(home, '.claude/.credentials.json'), join(home, '.claude/projects/p/link.jsonl'))
+  const { models } = await discover()
+  assert.deepEqual(models.Claude, ['fable', 'opus', 'nova', 'claude-haiku-9', 'claude-opus-9-1', 'claude-opus-9-1[1m]'])
+  assert.deepEqual(opened.map(([path, flags]) => [path.replaceAll('\\', '/'), flags]).sort(),
+    [['.claude/projects/p/a.jsonl', 'r'], ['.claude/projects/p/s/subagents/b.jsonl', 'r']])
+  assert.deepEqual(pickable('Claude', { models }), [...choices.Claude, 'nova', 'claude-haiku-9', 'claude-opus-9-1', 'claude-opus-9-1[1m]'])
+})
+
+test('Claude 로그는 최근 50개 파일의 마지막 256KB만 읽는다', async t => {
+  const files = Object.fromEntries(Array.from({ length: 52 }, (_, i) => [`.claude/projects/p/${i}.jsonl`, answer('claude-m-' + i)]))
+  files['.claude/projects/p/51.jsonl'] = answer('claude-early') + '\n' + 'x'.repeat(256 * 1024) + '\n' + answer('claude-late')
+  const { home, opened, discover } = await claudeHome(t, files)
+  for (let i = 0; i < 52; i++) await utimes(join(home, `.claude/projects/p/${i}.jsonl`), 1000 + i, 1000 + i)
+  const { models } = await discover()
+  assert.equal(opened.length, 50)
+  for (const id of ['claude-m-0', 'claude-m-1', 'claude-early']) assert.ok(!models.Claude.includes(id), id)
+  for (const id of ['claude-m-2', 'claude-m-50', 'claude-late']) assert.ok(models.Claude.includes(id), id)
+})
+
+test('Claude 모델을 찾지 못하면 고정 목록만 남고, 한쪽 실패는 다른 쪽을 막지 않는다', async t => {
+  const { discover } = await claudeHome(t, { '.claude/projects/p/a.jsonl': answer('claude-opus-9-1') })
+  const broken = async () => { throw Error('failed') }
+  const nothing = await discover({ exec: broken, open: broken })
+  assert.deepEqual(nothing, { versions: {}, models: {} })
+  assert.deepEqual(pickable('Claude', nothing), choices.Claude)
+  // Reading that never ends is given up on.
+  const slow = await discover({ exec: broken, open: () => new Promise(() => {}), timeoutMs: 50 })
+  assert.deepEqual(slow.models, {})
+  assert.deepEqual((await discover({ exec: broken })).models.Claude, ['claude-opus-9-1'])
+  assert.deepEqual((await discover({ open: broken })).models.Claude, ['fable', 'opus', 'nova'])
+})
+
+test('Gemini CLI가 오류 출력에만 남긴 로그는 모델 이름으로 읽지 않는다', async () => {
+  const exec = async (cmd, args) => args[0] === 'models' ? { stdout: '', stderr: 'I1230 21:10:39 server.go] started' } : { stdout: '1.6.6' }
+  assert.deepEqual((await discoverCatalog(['Gemini'], { exec })).models, {})
 })
