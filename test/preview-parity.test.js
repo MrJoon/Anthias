@@ -540,6 +540,42 @@ test('웹 UI에서 미리보기·expected 전송·상세 불일치 표시·이�
   assert.equal(container.querySelector('script'),null)
 })
 
+test('휴대폰의 자동 작업은 기본 AI의 모델과 추론 강도를 함께 보내고 미리보기에도 보여 준다',async t=>{
+  const state={
+    remote:true,grant:{direct:true,remaining:0,expires:Date.now()+3600000},projectId:'p1',project:'demo',
+    available:['Codex','Gemini'],order:['Codex','Gemini'],quota:{},paused:{},depth:'standard',effort:'auto',
+    routingPolicy:{auto:true,fallback:true,crossReview:false,strategy:'balanced'},jobs:[]
+  }
+  const {window,requests,el}=await bootApp(t,{state})
+  const change=(selector,value)=>{
+    el(selector).value=value
+    el(selector).dispatchEvent(new window.Event('change',{bubbles:true}))
+  }
+  const send=async count=>{
+    const box=el('#compose textarea')
+    box.value='로그인 버튼 색을 바꿔 줘'
+    box.dispatchEvent(new window.Event('input',{bubbles:true}))
+    const shown=el('#preview').textContent
+    el('#compose').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}))
+    for(let i=0;i<50&&requests.filter(r=>r.url==='/jobs').length<count;i++)await delay(10)
+    await delay(30)
+    const {mode,model,effort,defaultLlm,defaultModel,defaultEffort,expected}=requests.filter(r=>r.url==='/jobs')[count-1].body
+    return {shown,sent:[mode,model,effort,defaultLlm,defaultModel,defaultEffort],expected}
+  }
+  change('#cd-remote-provider','Codex')
+  change('#cd-remote-model','gpt-6.3-astra')
+  change('#cd-remote-effort','xhigh')
+  const auto=await send(1)
+  assert.match(auto.shown,/개발 · gpt-6\.3-astra · xhigh/)
+  assert.deepEqual(auto.sent,['Auto','','auto','Codex','gpt-6.3-astra','xhigh'])
+  assert.deepEqual(auto.expected,{agent:'Codex',model:'gpt-6.3-astra'})
+  // Another AI picked by hand does not take over the effort saved for the default one.
+  change('#mode','Gemini')
+  const other=await send(2)
+  assert.doesNotMatch(other.shown,/xhigh/)
+  assert.deepEqual(other.sent.slice(0,3),['Gemini','','auto'])
+})
+
 test('영어 화면에서도 작업 상세 불일치 문구에 한글이 남지 않는다',async t=>{
   const state={
     remote:false,projectId:'p1',project:'demo',projects:[],preferred:{},

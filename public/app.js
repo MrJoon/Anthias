@@ -17,7 +17,7 @@ if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>
 import {classify,categories} from './routing.js'
 import {afterRegister,mountManagement} from './manage.js'
 import {CLI_NAMES,dashboard,pauseNote,usageView} from './dashboard.js'
-import {estimate,models,choices,publishBlock} from './planner.js'
+import {estimate,models,choices,publishBlock,takesOptions} from './planner.js'
 import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthLabel,difficultyLabel,normalizeEffort,resolveDepth} from './depth.js'
 import {mountExtras} from './extras.js'
 import {showBrowser} from './browser.js'
@@ -263,6 +263,12 @@ function showAssignment(parent,job){
 const money=n=>n==null?uiLabel('비용 미제공'):'≈ $'+n.toFixed(4)
 const count=n=>Number.isFinite(n)?n.toLocaleString('ko'):'—'
 const selection=()=>({mode:$('#mode').value,model:$('#model').value,effort:$('#effort').value})
+// The default AI of this device with its saved model and effort. The host keeps its own in the settings.
+function remoteDefault(state){
+  const saved=state.remote?readRemoteDefaultLlm():null
+  if(!saved||!state.available.includes(saved.name))return {}
+  return {defaultLlm:saved.name,...(saved.model?{defaultModel:saved.model}:{}),...(saved.effort!=='auto'?{defaultEffort:saved.effort}:{})}
+}
 let context
 function preview(){
   if(!context)return
@@ -270,14 +276,13 @@ function preview(){
   const queue=!context.remote&&!!$('#queue')?.checked
   const whenValue=!context.remote&&$('#when')?.value?Date.parse($('#when').value):0
   const when=queue?(Number.isFinite(whenValue)?whenValue:0):undefined
-  const remoteDef=context.remote?readRemoteDefaultLlm():null
   const {kind,job,parallel,discuss,auto,defaultName,rows,first,names,assignments}=previewAssignment(context,{
     ...raw,
     prompt:$('#compose textarea').value,
     strategy:!context.remote?$('#strategy')?.value:undefined,
     floor:context.remote?0:Number($('#minQuota')?.value||0),
     when,
-    defaultLlm:context.remote?remoteDef?.name:undefined
+    ...remoteDefault(context)
   })
   const box=$('#preview')
   box.replaceChildren()
@@ -322,7 +327,7 @@ function chooseMode(){
   const menu=$('#model')
   menu.replaceChildren(new Option('자동 선택',''))
   for(const m of new Set(choices[$('#mode').value]||[]))menu.add(new Option(m,m))
-  $('#modelLabel').hidden=menu.options.length===1
+  if(!takesOptions($('#mode').value))$('#effort').value='auto'
   preview()
 }
 function totals(parent,steps){
@@ -2133,10 +2138,7 @@ function init(){
     if(intent)intent.value=''
     const picked=selection()
     const continueFrom=$('#useResult').getAttribute('aria-pressed')==='true'&&continuationId(targetContext,targetSession,picked.mode,chat)
-    const remoteDef=targetContext.remote?readRemoteDefaultLlm():null
-    const defaultLlm=targetContext.remote&&remoteDef?.name&&targetContext.available.includes(remoteDef.name)?remoteDef.name:''
-    if(defaultLlm&&picked.mode===defaultLlm&&!picked.model&&remoteDef.model&&choices[defaultLlm]?.includes(remoteDef.model))picked.model=remoteDef.model
-    if(defaultLlm&&picked.effort==='auto'&&remoteDef.effort&&remoteDef.effort!=='auto')picked.effort=remoteDef.effort
+    const saved=remoteDefault(targetContext)
     const execution=chat||targetContext.remote?{}:executionOptions()
     if(!execution)return
     const designId=chat?undefined:attached(targetProject)
@@ -2160,9 +2162,9 @@ function init(){
       strategy:!submitContext.remote?execution.strategy:undefined,
       floor:!submitContext.remote?execution.floor:0,
       when:queue?when:undefined,
-      defaultLlm:defaultLlm||undefined
+      ...saved
     }).expected:null
-    await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...(defaultLlm?{defaultLlm}:{}),...(expected?{expected}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair},undefined,false,{accepted(){
+    await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...saved,...(expected?{expected}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair},undefined,false,{accepted(){
       const currentSession=$('#session').value.trim()||'기본'
       if(currentSession===targetSession&&context?.projectId===targetProject){
         // Keep anything typed while the server was answering.

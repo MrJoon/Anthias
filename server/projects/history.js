@@ -13,7 +13,7 @@ const DEFAULT_SESSION='기본'
 
 // Only what the screens show about a finished task. A field that is not listed never leaves the computer:
 // owners, devices, request ids, checkouts, quota readings and permission to extend or rerun stay behind.
-const FIELDS=['id','session','prompt','mode','model','effort','depth','strategy','defaultLlm','chat','source','client','synced','remote',
+const FIELDS=['id','session','prompt','mode','model','effort','depth','strategy','defaultLlm','defaultModel','defaultEffort','chat','source','client','synced','remote',
   'status','date','started','finished','steps','note','failure','stoppedByUser','category','tokens','usd','contextInfo','routing','selection','fallback',
   'validation','quality','outcome','changed','noPatch','applied','undone','commit','pushed','grade','reaction','risky','crossReview','review',
   'supersededBy','parentId','continueFrom','parentAuthors','parentPrompt','resolve','turns','directives','resumes','round','rounds','openVerdicts','openFrom',

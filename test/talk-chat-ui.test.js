@@ -872,6 +872,56 @@ test('옵션 버튼은 모델과 토의 수준을 다른 이름으로 알리고 
   })
 })
 
+test('토의를 켜면 쓰이지 않는 모델과 추론 강도 선택을 숨기고 끄면 고른 값과 함께 되돌린다',async t=>{
+  const ui=await page(t),{el,window}=ui,change=(selector,value)=>{
+    el(selector).value=value
+    el(selector).dispatchEvent(new window.Event('change',{bubbles:true}))
+  }
+  const hidden=()=>['#effortLabel','#modelLabel'].map(selector=>el(selector).hidden)
+  assert.deepEqual(hidden(),[false,true])
+  change('#mode','Codex')
+  change('#model',el('#model').options[1].value)
+  change('#effort','high')
+  assert.deepEqual(hidden(),[false,false])
+  const picked=el('#model').value
+  await ui.turnOn()
+  assert.deepEqual(hidden(),[true,true])
+  // Choosing another way to run or a new state from the server does not bring them back.
+  change('#mode','Codex')
+  await ui.refresh()
+  await delay(20)
+  assert.deepEqual(hidden(),[true,true])
+  change('#model',picked)
+  el('#talkStart').click()
+  assert.deepEqual(hidden(),[false,false])
+  assert.deepEqual([el('#model').value,el('#effort').value],[picked,'high'])
+})
+
+for(const [lang,note] of [['ko','Grok은 CLI 기본값으로 실행돼요'],['en','Grok runs with its CLI defaults']])
+test(lang+': 요청 옵션에서 Grok을 고르면 추론 강도를 고를 수 없고 이유를 알린다',async t=>{
+  const ui=await page(t,{lang,available:['Codex','Grok'],order:['Codex','Grok']}),{el,window}=ui
+  const choose=(selector,value)=>{
+    el(selector).value=value
+    el(selector).dispatchEvent(new window.Event('change',{bubbles:true}))
+  }
+  const seen=()=>[el('#effort').disabled,el('#cliDefaultHint').hidden]
+  assert.deepEqual(seen(),[false,true])
+  choose('#effort','high')
+  choose('#mode','Grok')
+  await delay(5)
+  assert.deepEqual(seen(),[true,false])
+  assert.equal(el('#modelLabel').hidden,true)
+  assert.equal(el('#cliDefaultHint').textContent,note)
+  ui.send('Fix app.js')
+  await ui.until(()=>ui.sent.length,'요청')
+  assert.deepEqual([ui.sent[0].mode,ui.sent[0].model,ui.sent[0].effort],['Grok','','auto'])
+  await ui.turnOn()
+  assert.equal(el('#cliDefaultHint').hidden,true)
+  el('#talkStart').click()
+  choose('#mode','Codex')
+  assert.deepEqual(seen(),[false,true])
+})
+
 test('긴 텍스트를 붙여 넣고 토의를 보내면 첨부 안내가 사라진다',async t=>{
   for(const [lang,notice] of [['ko',/긴 텍스트를 파일로 첨부/],['en',/Long text was attached/]])await t.test(lang,async t=>{
     const ui=await page(t,{lang}),status=ui.el('#attachStatus')

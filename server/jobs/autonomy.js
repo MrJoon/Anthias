@@ -1,5 +1,5 @@
 import {priority} from '../../public/allocation.js'
-import {expectsPatch} from '../../public/planner.js'
+import {choices,expectsPatch} from '../../public/planner.js'
 import {effectiveReserve,reserveAllows,tightestWindow} from '../../public/routing.js'
 import {over} from './workflow.js'
 
@@ -40,6 +40,15 @@ export function continuation(job){
   const last=job.steps.findLast(s=>s.status==='완료'&&['개발','수정'].includes(s.role))
   if(last&&last.lane==null&&job.validation?.ok&&/\[목표 완료\]\s*$/.test(last?.text||''))return
   return {text:'목표에서 남은 요구사항을 점검한 다음 가장 중요한 미완료 항목을 구현하세요. 변경이 불필요하면 근거를 설명하고 종료하세요.'}
+}
+// The model and effort of a further round by `agent`. A model picked by hand belongs to the AI it was picked for,
+// and an effort given with the instruction comes before the one saved for the default AI.
+export function followSelection(job,agent,effort){
+  return {
+    model:agent===job.mode&&choices[agent]?.includes(job.model)?job.model:'',
+    effort:effort||job.effort,
+    ...(effort&&effort!=='auto'?{defaultEffort:undefined}:{})
+  }
 }
 export function recordQuota(samples,quota,now=Date.now()){
   const values={}

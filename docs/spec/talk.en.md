@@ -12,6 +12,7 @@ Several AIs discuss a topic other than development and write up what they agree 
 
 - In round 1, the AIs (up to 4) answer at the same time without seeing each other's opinions.
 - The organizer is the default chat AI, or the first participant if that AI is not taking part. If the conclusions match, it writes the consensus and the Talk ends.
+- When the default chat AI does the check and the summary, it uses its saved model and effort, or the values of the Talk if `talkPicks` names that AI. A Talk started on a screen, including a phone, is summed up by the PC's default LLM. If the request contains `defaultLlm`, that AI and the values sent with it are used. Opinions always use the values of the Talk.
 - Agreement needs both the `[합의됨]` marker and a `## 합의` section with content. Otherwise an **agreement check** step is recorded and round 2 starts.
 
 ### Rounds and endings
@@ -84,6 +85,7 @@ Only 1 or 2 lines from the `## 합의` section of a completed open discussion go
 - [talk-quota.test.js](../../test/talk-quota.test.js), [talk-quota-server.test.js](../../test/talk-quota-server.test.js)
 - [talk-steer.test.js](../../test/talk-steer.test.js), [talk-steer-server.test.js](../../test/talk-steer-server.test.js), [talk-steer-ui.test.js](../../test/talk-steer-ui.test.js)
 - [talk-attachment-flow.test.js](../../test/talk-attachment-flow.test.js), [office-text.test.js](../../test/office-text.test.js), [pdf-text.test.js](../../test/pdf-text.test.js), [talk-critique-memory.test.js](../../test/talk-critique-memory.test.js)
+- [picked-options.test.js](../../test/picked-options.test.js) — model and effort of the summary
 
 ## Not yet verified
 

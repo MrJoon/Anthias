@@ -1032,7 +1032,15 @@ export function retryJobPayload(state,job,{ignoreReserve,includeAttachments=true
   // Without these a retried adversarial review would start as a round of opinions.
   if(mode==='Talk')for(const key of ['talkStyle','talkLevel','talkPicks'])if(job[key]!==undefined)payload[key]=job[key]
   if(chat)payload.chat=true
-  if(job?.defaultLlm&&state?.available?.includes(job.defaultLlm))payload.defaultLlm=job.defaultLlm
+  if(job?.defaultLlm&&state?.available?.includes(job.defaultLlm)){
+    payload.defaultLlm=job.defaultLlm
+    if(models[job.defaultLlm]?.includes(job.defaultModel))payload.defaultModel=job.defaultModel
+    if(job.defaultEffort&&efforts.includes(job.defaultEffort)){
+      // It is only kept when no effort was picked, so the one on the task came from the settings.
+      payload.defaultEffort=job.defaultEffort
+      payload.effort='auto'
+    }
+  }
   if(Number.isSafeInteger(job?.tokens)&&job.tokens>0)payload.tokens=job.tokens
   if(Number.isFinite(job?.usd)&&job.usd>0)payload.usd=job.usd
   if(!remote&&!chat){

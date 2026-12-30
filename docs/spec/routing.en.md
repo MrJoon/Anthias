@@ -64,6 +64,14 @@ Development quality uses records from every category except review (`review`) an
 
 Balanced, Quality, Economy, Remaining quota and Custom. **Use one AI at a time, in order** fills the Custom weights with 5, 4, 3 and 2. With fewer than 5 records in a category, the assignment reason says the AI is not yet trained.
 
+### Model and effort
+
+- A value picked in the request comes first, then the one saved for the default LLM, then the automatic one from the difficulty. Model and effort are decided separately.
+- A remote device sends its default LLM with the saved model and effort (`defaultLlm`, `defaultModel`, `defaultEffort`). The server refuses values that AI does not offer with a 400, and applies them only to steps that AI takes. Reruns and split tasks keep them.
+- A picked model also stays in the rounds where the same AI goes on fixing (follow-up instructions, automatic repair). If another AI takes over, the model is chosen automatically.
+- Only automatically chosen models are moved to a newer version.
+- Grok takes neither value (`takesOptions`).
+
 ## Agreed decisions and reasons
 
 | Date | Decision | Reason | Source |
@@ -95,7 +103,7 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 
 - [public/routing.js](../../public/routing.js) — scores, tiers, target shares and ranking
 - [public/allocation.js](../../public/allocation.js) — candidates and assignment reasons
-- [public/planner.js](../../public/planner.js) — difficulty and task planning
+- [public/planner.js](../../public/planner.js) — difficulty and task planning, model and effort (`plan`, `defaultPicks`)
 - [providers.js](../../server/ai/providers.js), [workflow.js](../../server/jobs/workflow.js) — actual assignment and handoffs
 - [slots.js](../../server/jobs/slots.js), [server/ai/provider-slots.js](../../server/ai/provider-slots.js), [queue.js](../../server/jobs/queue.js) — concurrency limits and the queue
 
@@ -104,6 +112,7 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 - [routing.test.js](../../test/routing.test.js), [allocation.test.js](../../test/allocation.test.js), [allocation-untrained.test.js](../../test/allocation-untrained.test.js)
 - [providers.test.js](../../test/providers.test.js), [provider-policy.test.js](../../test/provider-policy.test.js), [sequential-order.test.js](../../test/sequential-order.test.js)
 - [preview-parity.test.js](../../test/preview-parity.test.js), [slots.test.js](../../test/slots.test.js), [concurrency.test.js](../../test/concurrency.test.js)
+- [picked-options.test.js](../../test/picked-options.test.js), [claude-model.test.js](../../test/claude-model.test.js) — picked model and effort
 - [judgment.test.js](../../test/judgment.test.js), [reaction-server.test.js](../../test/reaction-server.test.js)
 
 ## Not yet verified

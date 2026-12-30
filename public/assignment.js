@@ -1,6 +1,6 @@
 import {allowance,deferDenied,deniedRecently,priority} from './allocation.js'
 import {depthBehavior,resolveDepth,resolveJobEffort} from './depth.js'
-import {explainOnly,fixRequest,forecast,needsReview,plan,smallTalk} from './planner.js'
+import {defaultPicks,explainOnly,fixRequest,forecast,needsReview,plan,smallTalk} from './planner.js'
 import {balance,classify,recommend,reserveAllows} from './routing.js'
 
 const AUTO_MODES=new Set(['Auto','Review','Parallel','Discuss'])
@@ -88,6 +88,8 @@ export function previewAssignment(state,input={}){
     when:input.when,
     ignoreReserve:input.ignoreReserve
   },now)
+  // Same rule as server/routes/jobs.js: the saved model and effort go along unless the user picked some.
+  const saved=defaultPicks(input)
   const baseJob={
     mode:rawMode,
     model:input.model||'',
@@ -98,6 +100,7 @@ export function previewAssignment(state,input={}){
     resolve:Boolean(input.resolve),
     ...(Array.isArray(input.ignoreReserve)&&input.ignoreReserve.length?{ignoreReserve:input.ignoreReserve}:{}),
     ...(input.defaultLlm?{defaultLlm:input.defaultLlm}:{}),
+    ...saved,
     floor,
     strategy,
     now
@@ -142,6 +145,8 @@ export function previewAssignment(state,input={}){
     resolve:Boolean(input.resolve),
     chat:Boolean(input.chat),
     crossReview,
+    ...(input.defaultLlm?{defaultLlm:input.defaultLlm}:{}),
+    ...saved,
     ...(first&&auto&&!discuss?{provider:first.name}:{})
   }
   const forecastOptions={agents:eligibleAgents}

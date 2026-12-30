@@ -1,8 +1,9 @@
 import {authorized} from './auth.js'
-import {choices as models, efforts} from './planner.js'
+import {choices as models, efforts, takesOptions} from './planner.js'
 import {forecast} from './routing.js'
 import {label as tr} from './language.js'
 
+const CLI_DEFAULTS_NOTE = 'Grok은 CLI 기본값으로 실행돼요'
 const REMOTE_DEFAULT_KEY = 'anthias:default-llm:v1'
 let memoryRemoteDefault = null
 
@@ -22,6 +23,7 @@ const ui = {
   providerSelect: null,
   modelSelect: null,
   effortSelect: null,
+  optionsNote: null,
   selectedVersion: null,
   quotaAlert: null,
   quotaAlertText: null,
@@ -35,6 +37,7 @@ const ui = {
   remoteProvider: null,
   remoteModel: null,
   remoteEffort: null,
+  remoteOptionsNote: null,
   remoteAlert: null,
   remoteAlertText: null,
   remoteSwitchBtn: null,
@@ -340,12 +343,20 @@ export function notifyDefaultLlmChange(next) {
   } catch {}
 }
 
+// How the default AI runs: its model and effort, or that its CLI decides both.
+export function defaultSpec({name, model, effort}) {
+  if (!takesOptions(name)) return ['CLI 기본값']
+  return [model || '자동 모델', effort === 'auto' ? '자동 추론' : effort]
+}
+
 function formatMainChatSummary(mainChat) {
   if (!mainChat) return '자동 선택 사용 중'
-  const parts = [mainChat.name]
-  parts.push(mainChat.model || '자동 모델')
-  parts.push(mainChat.effort === 'auto' ? '자동 추론' : mainChat.effort)
-  return parts.join(' · ')
+  return [mainChat.name, ...defaultSpec(mainChat)].join(' · ')
+}
+
+// An AI whose CLI takes no effort shows the automatic value, whatever was saved for it.
+function effortFor(name, effort) {
+  return takesOptions(name) && efforts.includes(effort) ? effort : 'auto'
 }
 
 function safeForecast(spec, jobs) {
@@ -428,7 +439,7 @@ function populateModelSelect(select, providerName, preferredModel = '', disabled
     select.add(new Option(preferredModel, preferredModel))
   }
   select.value = preferredModel && providerName ? preferredModel : ''
-  select.disabled = disabled || !providerName
+  select.disabled = disabled || !providerName || !takesOptions(providerName)
 }
 
 function populateModels(providerName, preferredModel = '') {
@@ -577,10 +588,12 @@ function renderForecast() {
 
 function syncControlStates() {
   const disabled = ui.saving
-  const hasProvider = Boolean(ui.providerSelect?.value)
+  const name = ui.providerSelect?.value || ''
+  const pickable = Boolean(name) && takesOptions(name)
   if (ui.providerSelect) ui.providerSelect.disabled = disabled
-  if (ui.modelSelect) ui.modelSelect.disabled = disabled || !hasProvider
-  if (ui.effortSelect) ui.effortSelect.disabled = disabled || !hasProvider
+  if (ui.modelSelect) ui.modelSelect.disabled = disabled || !pickable
+  if (ui.effortSelect) ui.effortSelect.disabled = disabled || !pickable
+  if (ui.optionsNote) ui.optionsNote.hidden = takesOptions(name)
   if (ui.saveBtn) ui.saveBtn.disabled = disabled
   if (ui.clearBtn) ui.clearBtn.disabled = disabled
 }
@@ -621,7 +634,7 @@ async function submitMainChat(body, isClear) {
     ui.lastMainChatKey = JSON.stringify(nextMainChat)
     if (ui.providerSelect) ui.providerSelect.value = nextMainChat?.name || ''
     populateModels(nextMainChat?.name || '', nextMainChat?.model || '')
-    if (ui.effortSelect) ui.effortSelect.value = nextMainChat?.effort || 'auto'
+    if (ui.effortSelect) ui.effortSelect.value = effortFor(nextMainChat?.name, nextMainChat?.effort)
     if (ui.summaryBadge) ui.summaryBadge.textContent = formatMainChatSummary(nextMainChat)
     updateSelectedVersionNote()
     renderVersions(ui.lastState)
@@ -737,6 +750,9 @@ function ensureDom() {
   effortLabel.append(effortSelect)
 
   grid.append(providerLabel, modelLabel, effortLabel)
+  const optionsNote = el('p', 'cd-version-note', CLI_DEFAULTS_NOTE)
+  optionsNote.id = 'cd-options-note'
+  optionsNote.hidden = true
 
   const selectedVersion = el('p', 'cd-version-note')
   selectedVersion.id = 'cd-selected-version'
@@ -765,7 +781,7 @@ function ensureDom() {
   statusEl.setAttribute('aria-live', 'polite')
 
   actions.append(saveBtn, clearBtn, statusEl)
-  formBox.append(grid, selectedVersion, quotaAlert, actions)
+  formBox.append(grid, optionsNote, selectedVersion, quotaAlert, actions)
 
   const policy = el('section', 'cd-policy')
   policy.setAttribute('aria-label', '자동 워커 및 할당량 보호 정책')
@@ -814,6 +830,9 @@ function ensureDom() {
   }
   remoteEffortLabel.append(remoteEffort)
   remoteGrid.append(remoteProviderLabel, remoteModelLabel, remoteEffortLabel)
+  const remoteOptionsNote = el('p', 'cd-version-note', CLI_DEFAULTS_NOTE)
+  remoteOptionsNote.id = 'cd-remote-options-note'
+  remoteOptionsNote.hidden = true
 
   const remoteAlert = el('div', 'cd-alert')
   remoteAlert.id = 'cd-remote-alert'
@@ -837,7 +856,7 @@ function ensureDom() {
   const remoteNote = el('p', 'cd-version-note')
   remoteNote.id = 'cd-remote-note'
 
-  remotePanel.append(remoteHead, remoteGrid, remoteAlert, remoteActions, remoteNote)
+  remotePanel.append(remoteHead, remoteGrid, remoteOptionsNote, remoteAlert, remoteActions, remoteNote)
 
   const providersPanel = document.getElementById('providers')
   const room = document.getElementById('room')
@@ -908,9 +927,7 @@ function ensureDom() {
 
   providerSelect.addEventListener('change', () => {
     populateModels(providerSelect.value, '')
-    if (!providerSelect.value) {
-      effortSelect.value = 'auto'
-    }
+    effortSelect.value = providerSelect.value ? effortFor(providerSelect.value, effortSelect.value) : 'auto'
     syncControlStates()
     updateSelectedVersionNote()
     renderForecast()
@@ -943,7 +960,7 @@ function ensureDom() {
   remoteProvider.addEventListener('change', () => {
     const name = remoteProvider.value
     populateModelSelect(remoteModel, name, '', false)
-    if (!name) remoteEffort.value = 'auto'
+    remoteEffort.value = name ? effortFor(name, remoteEffort.value) : 'auto'
     applyRemoteSelection(name ? {name, model: remoteModel.value || '', effort: remoteEffort.value || 'auto'} : null)
   })
   remoteModel.addEventListener('change', () => {
@@ -973,6 +990,7 @@ function ensureDom() {
   ui.providerSelect = providerSelect
   ui.modelSelect = modelSelect
   ui.effortSelect = effortSelect
+  ui.optionsNote = optionsNote
   ui.selectedVersion = selectedVersion
   ui.quotaAlert = quotaAlert
   ui.quotaAlertText = quotaAlertText
@@ -986,6 +1004,7 @@ function ensureDom() {
   ui.remoteProvider = remoteProvider
   ui.remoteModel = remoteModel
   ui.remoteEffort = remoteEffort
+  ui.remoteOptionsNote = remoteOptionsNote
   ui.remoteAlert = remoteAlert
   ui.remoteAlertText = remoteAlertText
   ui.remoteSwitchBtn = remoteSwitchBtn
@@ -1016,8 +1035,9 @@ function renderRemotePanel(state) {
   }
   ui.remoteProvider.value = currentName
   populateModelSelect(ui.remoteModel, currentName, current?.model || '', false)
-  ui.remoteEffort.value = efforts.includes(current?.effort) ? current.effort : 'auto'
-  ui.remoteEffort.disabled = !currentName
+  ui.remoteEffort.value = effortFor(currentName, current?.effort)
+  ui.remoteEffort.disabled = !currentName || !takesOptions(currentName)
+  ui.remoteOptionsNote.hidden = takesOptions(currentName)
   ui.remoteBadge.textContent = formatMainChatSummary(current)
   renderQuotaAlert(ui.remoteAlert, ui.remoteAlertText, ui.remoteSwitchBtn, state, current, alt => {
     const saved = writeRemoteDefaultLlm({name: alt, model: '', effort: current?.effort || 'auto'})
@@ -1082,7 +1102,7 @@ export function mountConductor(state) {
   ui.providerSelect.value = currentProviderValue
 
   populateModels(ui.providerSelect.value, currentModelValue)
-  ui.effortSelect.value = efforts.includes(currentEffortValue) ? currentEffortValue : 'auto'
+  ui.effortSelect.value = effortFor(ui.providerSelect.value, currentEffortValue)
 
   if (shouldSyncSelection) {
     ui.lastMainChatKey = mainChatKey

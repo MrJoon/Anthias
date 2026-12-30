@@ -1,4 +1,4 @@
-import {canContinue} from './planner.js'
+import {canContinue,takesOptions} from './planner.js'
 import {statusLabel} from './allocation.js'
 import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
@@ -7,7 +7,7 @@ import {afterRegister} from './manage.js'
 import {renderReply} from './prose.js'
 import {canSubmitJobs,copyButton,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,peopleLine,renderActions,renderChecks,renderFailureGuidance,renderHeld,renderPeople,renderTalk,renderTracker,requestedFrom,resultActions,resultView,talkRefusal,unverifiedReason} from './detail.js'
 import {mountGraph} from './studio.js'
-import {normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText,isQueuedForRestart,exhaustedAgents,limitRefusal} from './conductor.js'
+import {defaultSpec,normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText,isQueuedForRestart,exhaustedAgents,limitRefusal} from './conductor.js'
 const $=q=>document.querySelector(q)
 function add(parent,tag,cls,text){
   const n=document.createElement(tag)
@@ -226,7 +226,7 @@ function syncQuickDefault(statusMessage){
   const summaryEl=$('#quickDefaultSummary')
   if(summaryEl){
     summaryEl.textContent=currentName
-      ?[currentName,current.model||tr('자동 모델'),current.effort==='auto'?tr('자동 추론'):current.effort].join(' · ')
+      ?[currentName,...defaultSpec(current).map(tr)].join(' · ')
       :tr('자동 선택 사용 중')
   }
   const quotaEl=$('#quickDefaultQuota')
@@ -387,6 +387,11 @@ function updateMode(){
   const defUnavail=Boolean(def?.name&&!data.available.includes(def.name))
   const modeVal=$('#mode').value
   updateContinuation(modeVal)
+  // A Talk goes by its level, so the model and effort of a task have no say in it. Their values stay for the next task.
+  $('#effortLabel').hidden=toTalk
+  $('#modelLabel').hidden=toTalk||$('#model').options.length===1
+  $('#effort').disabled=$('#model').disabled=!takesOptions(modeVal)
+  $('#cliDefaultHint').hidden=toTalk||takesOptions(modeVal)
   const modeText=$('#mode').selectedOptions[0]?.textContent||'자동 선택'
   const name=asChat?data.mainChat.name:modeText
   $('#dock').classList.toggle('talking',asChat)

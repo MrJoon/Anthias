@@ -64,6 +64,14 @@
 
 균형, 성능 우선, 비용 절약, 잔여 한도 우선, 사용자 정의가 있습니다. **한 AI씩 순서대로 쓰기**는 사용자 정의 가중치를 5·4·3·2로 채웁니다. 분야 기록이 5건 미만이면 배정 이유에 **학습 전**을 붙입니다.
 
+### 모델과 추론 강도
+
+- 요청에서 직접 고른 값, 기본 LLM에 저장한 값, 난이도로 정한 자동 값 순서로 씁니다. 모델과 추론 강도를 따로 판단합니다.
+- 원격 기기는 자기 기본 LLM과 저장한 모델·추론 강도를 작업에 함께 보냅니다(`defaultLlm`, `defaultModel`, `defaultEffort`). 서버는 그 AI의 목록에 없는 값을 400으로 거절하고, 그 AI가 맡은 단계에만 적용합니다. 다시 실행과 나눈 작업에도 이어집니다.
+- 직접 고른 모델은 같은 AI가 이어서 고치는 라운드(추가 지시, 자동 보완)에서도 유지합니다. 다른 AI가 이어받으면 자동으로 정합니다.
+- 최신 버전으로 바꾸는 것은 자동으로 정한 모델뿐입니다.
+- Grok은 두 값을 받지 않습니다(`takesOptions`).
+
 ## 합의된 결정과 이유
 
 | 날짜 | 결정 | 이유 | 근거 |
@@ -95,7 +103,7 @@
 
 - [public/routing.js](../../public/routing.js) — 점수, 등급, 목표 몫, 순위
 - [public/allocation.js](../../public/allocation.js) — 배정 이유와 후보
-- [public/planner.js](../../public/planner.js) — 난이도와 작업 계획
+- [public/planner.js](../../public/planner.js) — 난이도와 작업 계획, 모델과 추론 강도(`plan`, `defaultPicks`)
 - [providers.js](../../server/ai/providers.js), [workflow.js](../../server/jobs/workflow.js) — 실제 배정과 인계
 - [slots.js](../../server/jobs/slots.js), [server/ai/provider-slots.js](../../server/ai/provider-slots.js), [queue.js](../../server/jobs/queue.js) — 동시 실행 상한과 대기열
 
@@ -104,6 +112,7 @@
 - [routing.test.js](../../test/routing.test.js), [allocation.test.js](../../test/allocation.test.js), [allocation-untrained.test.js](../../test/allocation-untrained.test.js)
 - [providers.test.js](../../test/providers.test.js), [provider-policy.test.js](../../test/provider-policy.test.js), [sequential-order.test.js](../../test/sequential-order.test.js)
 - [preview-parity.test.js](../../test/preview-parity.test.js), [slots.test.js](../../test/slots.test.js), [concurrency.test.js](../../test/concurrency.test.js)
+- [picked-options.test.js](../../test/picked-options.test.js), [claude-model.test.js](../../test/claude-model.test.js) — 고른 모델과 추론 강도
 - [judgment.test.js](../../test/judgment.test.js), [reaction-server.test.js](../../test/reaction-server.test.js)
 
 ## 확인하지 못한 것

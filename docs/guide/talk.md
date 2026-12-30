@@ -23,7 +23,7 @@ There are two styles.
 The **Talk it over** chip above the message box or the **Talk** button in the options (**⋯**) switches Talk on. Choosing another chip or pressing **Talk** again switches it off. While it is on, the text and files you send in this conversation go straight into an open discussion as its topic and material, with no dialog. Switch it off and your next message is a normal chat or task again. The consensus of a finished Talk carries over through [session memory](#rules-and-session-memory).
 
 - **Level** — Pick **Auto** (default), **Light**, **Balanced** or **Deep** in the **Level · Auto** picker. It is at the start of the participants line above the message box, and is hidden while a Talk runs.
-- **Message box** — **＋**, the text, **⋯** (options) and **Send** share one line. The model name and the **Talk** button are behind **⋯**.
+- **Message box** — **＋**, the text, **⋯** (options) and **Send** share one line. The model name and the **Talk** button are behind **⋯**. A Talk sets the model and effort from its level, so the model and effort selects behind **⋯** are hidden while it is on. They come back with your picks when you turn it off.
 - **What is remembered** — On/off and level are saved in that browser for each project and conversation. Other conversations and other devices are not affected.
 - **Participants line** — When you switch Talk on, and again right before sending, Anthias checks who can take part without calling any AI (`POST /talk/preview`). One line above the message box shows the participants, the AIs left out this time and why.
 - **When a message is not sent** — If fewer than two AIs can take part, or this could not be checked, nothing is sent and you see why. If the server refuses the Talk, its reason is shown too. Your text and files stay in the box. A request that goes to the queue or waits for approval can be sent with fewer than two, because participants are checked again when it starts.
@@ -185,6 +185,8 @@ The model steps are Terra, Sol and Astra for Codex, and Hydrogen, Neon and Neon 
 
 To set each AI separately, add `talkPicks` to `POST /jobs`. A pick comes before `talkLevel`, and anything you leave out follows `talkLevel`. The screen dialog and `ask` in a terminal have no option for it.
 
+When the default chat AI does the consensus check and the consensus summary, it uses the model and effort saved in the [default LLM setting](routing.md#chat-model-and-automatic-routing), also when you chose a **Level**. A Talk started on a phone uses the values saved on the PC too. A `talkPicks` entry for that AI comes first, and a value saved as **Auto** follows the level. The opinions of that AI always follow the level. The conclusion of a **Discuss** task uses the saved values too, unless you picked an effort in the request.
+
 ```json
 {
   "mode": "Talk",
@@ -198,7 +200,7 @@ To set each AI separately, add `talkPicks` to `POST /jobs`. A pick comes before 
 }
 ```
 
-- `model` must be in that AI's model list. Leaving it out or sending an empty string means no pick. You cannot pick a model for Claude.
+- `model` must be in that AI's model list. Leaving it out or sending an empty string means no pick. For Claude it is `opus`, `sonnet` or `haiku`.
 - `effort` is `auto`, `low`, `medium`, `high` or `xhigh`. Leaving it out or sending `auto` means no pick.
 - An unknown AI name, a value that is not in the list, or any key other than `model` and `effort` is refused with a 400 and the reason. Only a pick for Grok is dropped without being checked.
 - `talkStyle`, `talkLevel` and `talkPicks` are also refused with a 400 on a request that is not a Talk.

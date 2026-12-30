@@ -20,6 +20,26 @@ export const models={
 // Models a person can pick. Claude Code takes its own aliases for the newest Opus, Sonnet and Haiku; automatic
 // work keeps Claude Code's own default for Claude, so Claude has no steps in `models`.
 export const choices={...models,Claude:['opus','sonnet','haiku']}
+// Grok's CLI takes neither a model nor an effort, so nothing can be picked for it.
+export const takesOptions=name=>name!=='Grok'
+// Lays the saved model and effort of a default AI over what was chosen automatically. Values that are empty,
+// automatic or no longer offered leave the automatic choice in place.
+export function withSaved(name,selection,{model,effort}={}){
+  if(!takesOptions(name))return selection
+  return {
+    model:choices[name]?.includes(model)?model:selection.model,
+    effort:effort!=='auto'&&efforts.includes(effort)?effort:selection.effort
+  }
+}
+// The part of a default AI's saved model and effort that a request carries. What the user picked for this
+// request is left out here, so `plan` can put the rest before its own choice.
+export function defaultPicks({defaultLlm,defaultModel,defaultEffort,model,effort}){
+  if(!defaultLlm)return {}
+  return {
+    ...(defaultModel&&!model?{defaultModel}:{}),
+    ...(defaultEffort&&defaultEffort!=='auto'&&(!effort||effort==='auto')?{defaultEffort}:{})
+  }
+}
 const categoryPatterns=[
   ['ui',/\b(ui|ux|css|html|frontend|layout|responsive)\b|화면|반응형|타이포|스타일|레이아웃|가독성|프론트|디자인/i],
   ['architecture',/설계|아키텍처|시스템 구조|데이터 모델|architecture|system design/i],
@@ -72,7 +92,7 @@ export function estimate(model,{input,output,cached=0,write=0}){
   return ((input-cached-write)*rate[0]+cached*rate[1]+output*rate[2]+write*(rate[3]||0))/1e6
 }
 export function plan(job,name,reviewer=false,options={}){
-  if(name==='Grok')return {effort:'CLI 기본값'}
+  if(!takesOptions(name))return {effort:'CLI 기본값'}
   const prompt=String(job?.prompt||'')
   const level=workLevel(job)
   const light=level==='simple'&&!reviewer&&(job?.chat||smallTalk(prompt)||explainOnly(prompt))
@@ -109,14 +129,15 @@ export function plan(job,name,reviewer=false,options={}){
   }
   const effort=job?.effort && job.effort!=='auto'?job.effort:effortLevels[effortIdx]
   const model=job?.model && choices[name]?.includes(job.model)?job.model:models[name]?.[tier]
-  return {model,effort}
+  return job?.defaultLlm===name?withSaved(name,{model,effort},{model:job.defaultModel,effort:job.defaultEffort}):{model,effort}
 }
 // How much each AI spends in a Talk. Every level after auto is one step of `models` and `effortLevels`.
 export const talkLevels=['auto','light','balanced','deep']
 // A pick for one AI comes before the level. Grok has no model or effort option, so both are ignored for it.
+// The values saved for the default AI are only for the summary, which adds them itself.
 export function talkPlan(job,name,options={}){
-  const base=plan(job,name,false,options)
-  if(name==='Grok')return base
+  const base=plan({...job,defaultLlm:undefined},name,false,options)
+  if(!takesOptions(name))return base
   const tier=talkLevels.indexOf(job?.talkLevel)-1,pick=job?.talkPicks?.[name]
   const chosen=tier<0?base:{model:models[name]?.[tier],effort:effortLevels[tier]}
   return {model:pick?.model||chosen.model,effort:pick?.effort&&pick.effort!=='auto'?pick.effort:chosen.effort}

@@ -1,4 +1,5 @@
 import {councilCall,excerpt,missingOpinions} from './council-call.js'
+import {plan,withSaved} from '../../public/planner.js'
 import {peerScores,reactionInstruction,parseReaction,resolveReaction} from '../../public/routing.js'
 export {excerpt,missingOpinions}
 
@@ -29,7 +30,7 @@ export async function runDiscussion(job,save,pool,call,health,options={}){
   const reactNote=reactTarget?reactionInstruction(reactTarget):''
   const halted=()=>options.signal?.aborted?'중단':options.over?.()?'예산 도달':null
 
-  const ask=(name,role,instruction,reviewer,captureReaction=false)=>councilCall({
+  const ask=(name,role,instruction,reviewer,captureReaction=false,selection)=>councilCall({
     job,
     save,
     call,
@@ -39,6 +40,7 @@ export async function runDiscussion(job,save,pool,call,health,options={}){
     dir:job.dir,
     prompt:instruction+'\n요청\n'+job.prompt,
     reviewer,
+    selection,
     stats:options.stats,
     signal:options.signal,
     onSuccess(step,result){
@@ -115,7 +117,9 @@ export async function runDiscussion(job,save,pool,call,health,options={}){
   const preferred=okNames.includes(options.preferredSynthesizer)?options.preferredSynthesizer:okNames[0]
   // Fall back to another participant only when the chosen synthesizer fails.
   for(const name of [preferred,...okNames.filter(n=>n!==preferred)]){
-    const result=await ask(name,'합의',synthesis,true)
+    // The default AI sums up with its own saved model and effort.
+    const selection=name===options.preferredSynthesizer?withSaved(name,plan(job,name,true,{stats:options.stats}),options.synthesizerOptions):undefined
+    const result=await ask(name,'합의',synthesis,true,false,selection)
     if(result.ok)return '완료'
     const reason=halted()
     if(reason)return reason

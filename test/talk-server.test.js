@@ -565,6 +565,37 @@ test('토의 수준과 AI별 지정은 실제 CLI 인자로 전달되고 잘못�
   }
 })
 
+test('기본 AI에 저장한 모델과 추론 강도로 토의와 다중 논의를 정리하고 요청에서 고른 추론 강도를 먼저 쓴다',unix,async t=>{
+  const s=await server(t)
+  await s.request('/main-chat',{name:'Codex',model:models.Codex[2],effort:'xhigh'})
+  const closing=job=>job.steps.filter(x=>x.talkPart==='합의 정리'||x.role==='합의').map(x=>[x.name,x.model,x.effort])
+  const talked=await s.work({session:'토의'})
+  assert.equal(talked.status,'완료',JSON.stringify(talked))
+  assert.deepEqual(closing(talked),[['Codex',models.Codex[2],'xhigh']])
+  // The statements before it keep the level of the Talk.
+  for(const step of talked.steps.filter(x=>x.name==='Codex'&&x.round))assert.notEqual(step.effort,'xhigh')
+  const last=s.calls().filter(c=>c.name==='codex').filter(c=>effortOf(c)==='xhigh')
+  assert.ok(last.length)
+  for(const call of last)assert.equal(modelOf(call),models.Codex[2])
+
+  assert.deepEqual(closing(await s.work({mode:'Discuss',session:'논의'})),[['Codex',models.Codex[2],'xhigh']])
+  assert.deepEqual(closing(await s.work({mode:'Discuss',effort:'low',session:'논의 낮음'})),[['Codex',models.Codex[2],'low']])
+})
+
+test('추가 지시로 이어서 고칠 때 같은 AI는 직접 고른 모델을 그대로 쓴다',unix,async t=>{
+  const s=await server(t),[picked]=models.Codex
+  s.flag('codex.hold')
+  const {id}=await s.post({mode:'Codex',model:picked,effort:'high',prompt:'app.js의 값을 고쳐 줘'})
+  await s.until(()=>fs.readdirSync(join(s.home,'calls')).length,'첫 호출 없음')
+  await s.request('/control',{id,action:'steer',text:'이름도 바꿔 줘'},202)
+  s.clear('codex.hold')
+  const job=await s.settled(id)
+  assert.equal(job.round,2,JSON.stringify(job))
+  const calls=s.calls()
+  assert.equal(calls.length,2)
+  for(const call of calls)assert.deepEqual([call.name,modelOf(call),effortOf(call)],['codex',picked,'high'])
+})
+
 test('AI가 하나면 여러 의견은 409로 거절하고 적대적 검토는 다른 모델로 비판한다',unix,async t=>{
   const s=await server(t,{clis:['codex']})
   for(const extra of [{},{talkStyle:'opinions'},{queue:true}]){

@@ -5,7 +5,7 @@ import {councilCall,excerpt,missingOpinions} from './council-call.js'
 import {talkFilePaths} from '../files/attachments.js'
 import {allowance} from '../../public/allocation.js'
 import {DEPTH_PRESETS} from '../../public/depth.js'
-import {efforts,choices as models,rivalModel,talkLevels,talkPlan} from '../../public/planner.js'
+import {efforts,choices as models,rivalModel,talkLevels,talkPlan,withSaved} from '../../public/planner.js'
 import {quotaWindows} from '../../public/routing.js'
 import {agents} from '../../providers/index.js'
 import {clip,redact} from '../memory/session-memory.js'
@@ -560,12 +560,17 @@ async function runOpinions(job,save,{names,pausedOut,say,health,options}){
   }
 
   const organizer=()=>present.includes(options.preferredSynthesizer)?options.preferredSynthesizer:present[0]
+  // The default AI sums up with its own saved model and effort, unless the user picked something for it in this Talk.
+  const closingPlan=name=>{
+    const selection=talkPlan(job,name,{stats:options.stats})
+    return name===options.preferredSynthesizer&&!job.talkPicks?.[name]?withSaved(name,selection,options.synthesizerOptions):selection
+  }
   // Whether the opinions of round 1 agree, in which case the check has become the closing summary. A check that
   // failed decides nothing, and its AI only leaves when it reached its limit.
   const settled=async()=>{
     const name=organizer()
     let agreed=false
-    const {ok,step}=await say(name,ask(CHECKING,transcript()),talkPlan(job,name,{stats:options.stats}),{talkPart:CHECK},(step,{text})=>{
+    const {ok,step}=await say(name,ask(CHECKING,transcript()),closingPlan(name),{talkPart:CHECK},(step,{text})=>{
       const verdict=parseVerdict(text)
       step.text=verdict.text
       agreed=verdict.agreed
@@ -655,7 +660,7 @@ async function runOpinions(job,save,{names,pausedOut,say,health,options}){
   if(present.length<2)return alone()
   // Asked once: a failed summary is not handed to another AI.
   const name=organizer()
-  const closing=await say(name,ask(closingRules(steers.length>0),transcript()),talkPlan(job,name,{stats:options.stats}),{talkPart:SYNTHESIS})
+  const closing=await say(name,ask(closingRules(steers.length>0),transcript()),closingPlan(name),{talkPart:SYNTHESIS})
   if(options.signal?.aborted)return '중단'
   if(closing.ok&&closing.text.trim()){
     if(extendable)job.extendable=true

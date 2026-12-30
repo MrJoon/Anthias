@@ -10,7 +10,7 @@
 
 1. **의견** — 참여 AI가 동시에 독립 의견을 냅니다. 프로젝트 복사본을 읽고 검색할 수 있으며 `파일:줄`로 근거를 답니다. 수정은 하지 않습니다.
 2. **반박과 보완** — 다른 의견을 읽고 반박하며 1~5점으로 서로 평가합니다.
-3. **합의** — 한 AI가 결론을 정리합니다. 실패하면 다른 참여자가 맡습니다.
+3. **합의** — 한 AI가 결론을 정리합니다. 실패하면 다른 참여자가 맡습니다. 기본 채팅 AI가 정리하면 저장된 모델과 추론 강도를 쓰되, 요청에서 직접 고른 추론 강도가 먼저입니다. 대신 맡은 AI에는 적용하지 않습니다.
 
 - 참여 AI는 최대 4개이고 [절약](work-depth.md)은 2개입니다.
 - 의견이 1개만 모이고 빠진 AI가 있으면 **검토 필요**, 빠진 AI가 없으면 **완료**, 하나도 없으면 **중단**입니다.
@@ -40,7 +40,7 @@
 
 ## 관련 테스트
 
-- [orchestration-memory.test.js](../../test/orchestration-memory.test.js), [depth.test.js](../../test/depth.test.js)
+- [orchestration-memory.test.js](../../test/orchestration-memory.test.js), [depth.test.js](../../test/depth.test.js), [picked-options.test.js](../../test/picked-options.test.js)
 
 ## 확인하지 못한 것
 

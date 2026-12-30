@@ -10,7 +10,7 @@ Before a development decision, several AIs read the project code, give opinions,
 
 1. **Opinions** — The AIs answer independently at the same time. They can read and search a copy of the project, cite `file:line` as evidence and change nothing.
 2. **Rebuttal** — Each reads the other opinions, responds and rates them from 1 to 5.
-3. **Conclusion** — One AI writes it up. If that fails, another participant takes over.
+3. **Conclusion** — One AI writes it up. If that fails, another participant takes over. The default chat AI uses its saved model and effort for this, unless the request picked an effort. An AI that takes over does not use them.
 
 - Up to 4 AIs take part, or 2 in [Lean](work-depth.en.md).
 - With only one opinion, the result is **Needs review** if other AIs dropped out and **Completed** if none did. With no opinion, it is **Stopped**.
@@ -40,7 +40,7 @@ Before a development decision, several AIs read the project code, give opinions,
 
 ## Related tests
 
-- [orchestration-memory.test.js](../../test/orchestration-memory.test.js), [depth.test.js](../../test/depth.test.js)
+- [orchestration-memory.test.js](../../test/orchestration-memory.test.js), [depth.test.js](../../test/depth.test.js), [picked-options.test.js](../../test/picked-options.test.js)
 
 ## Not yet verified
 

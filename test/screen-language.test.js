@@ -269,6 +269,22 @@ for(const lang of ['en','ko']){
     walk.check()
   })
 
+  for(const remote of [false,true])test(`${lang}: 기본 AI와 요청에 Grok을 고른 ${remote?'원격':'로컬'} 화면에 다른 언어가 섞이지 않는다`,async t=>{
+    const view=await page(t,lang,{available:['Claude','Codex','Grok'],mainChat:{name:'Grok',model:'',effort:'high'},
+      ...(remote?{remote,grant:{requests:true,direct:true,remaining:0,expires:Date.now()+3600000},localUsage:undefined,projects:[]}:{})}),walk=collector(lang,view),{el,window}=view
+    const choose=(selector,value)=>{el(selector).value=value;el(selector).dispatchEvent(new window.Event('change',{bubbles:true}))}
+    choose(remote?'#cd-remote-provider':'#cd-provider','Grok')
+    choose('#mode','Grok')
+    await delay(5)
+    walk.scan('Grok')
+    await walk.tabs()
+    for(const note of [el('#cliDefaultHint'),el(remote?'#cd-remote-options-note':'#cd-options-note')]){
+      assert.equal(note.hidden,false)
+      assert.equal(note.textContent,say('Grok은 CLI 기본값으로 실행돼요','Grok runs with its CLI defaults'))
+    }
+    walk.check()
+  })
+
   const grants={
     '조회 전용':undefined,
     '승인 후 실행':{requests:true,remaining:0,expires:Date.now()+3600000},

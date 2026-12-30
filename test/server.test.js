@@ -135,15 +135,22 @@ test('원격 요청 권한, 승인, 사전 승인 한도와 회수', async t=>{
   const away=await grant('away')
   await request('/jobs',token,task,401)
   for(let i=0;i<3;i++){
-    const started=await request('/jobs',away,task,202)
+    // The last run brings the default AI of the phone with its saved model and effort.
+    const saved=i===2?{defaultLlm:'Codex',defaultModel:'gpt-6.3-astra',defaultEffort:'xhigh'}:{}
+    const started=await request('/jobs',away,{...task,...saved},202)
     assert.equal(started.status,'실행 중')
     if(i<2) await request('/jobs',away,task,409)
     await finish()
+    const [{name,model,effort}]=(await state()).jobs[0].steps
+    if(i===2)assert.deepEqual([name,model,effort],['Codex','gpt-6.3-astra','xhigh'])
+    else assert.notEqual(model,'gpt-6.3-astra')
   }
   const fourth=await request('/jobs',away,task,202)
   assert.equal(fourth.status,'승인 대기')
   await request('/decision',null,{id:fourth.id,action:'reject'})
   await request('/jobs',away,{...task,defaultLlm:'Claude'},400)
+  for(const bad of [{defaultModel:'opus'},{defaultModel:1},{defaultEffort:'max'},{defaultLlm:'',defaultModel:'gpt-6.3-astra'}])
+    await request('/jobs',away,{...task,defaultLlm:'Codex',...bad},400)
   const withDefault=await request('/jobs',away,{...task,defaultLlm:'Codex'},202)
   assert.equal(withDefault.status,'승인 대기')
   await request('/decision',null,{id:withDefault.id,action:'reject'})

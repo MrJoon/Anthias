@@ -80,6 +80,7 @@ A few helper names sit in the same place: `--mist` for light gray areas, `--on-b
 - `#compose` is one white box with attach (＋), the text, options (⋯, `#activeModel`) and **Send** only. Screen readers hear what **Send** will really do, such as **Start task** or **Add to queue**. At 374px or less it shows ↑ instead of **Send**.
 - The model name is in the label and tooltip of the options button and in the options window.
 - The choice between continuing from the last result and starting fresh (`#continueChoice`), **Chat / Task** (`#intentSwitch`) and **Talk** (`#talkStart`) are at the top of the options window (`#quickOptions`).
+- Talk does not use the model and effort selects (`#modelLabel`, `#effortLabel`), so they are hidden while it is on and come back with the picked values. Choosing Grok sets the effort back to **Auto**, turns it off and shows **Grok runs with its CLI defaults** (`#cliDefaultHint`). The model select is hidden.
 
 ### First run
 
@@ -165,7 +166,7 @@ On Dashboard, Projects and Settings, features that are not used often are folded
 ### Settings
 
 - The heading and a plain text list of the groups (`#prefsNav`) are on the left, and one white card with the chosen group is on the right. On phones the list is at the top.
-  1. **Connect an AI** — One row per AI: status dot (ready/warn/off), name, a state such as **Claude Code · Signed in**, and the use toggle. An AI that is not connected shows its state, such as **Sign-in needed**, and **Connect** instead of the toggle; **Connect** opens the terminal command, the connection test and the toggle. **Refresh**, the connection tests of connected AIs, the preferred AI by task and the default LLM are under **More** (`#aiMore`).
+  1. **Connect an AI** — One row per AI: status dot (ready/warn/off), name, a state such as **Claude Code · Signed in**, and the use toggle. An AI that is not connected shows its state, such as **Sign-in needed**, and **Connect** instead of the toggle; **Connect** opens the terminal command, the connection test and the toggle. **Refresh**, the connection tests of connected AIs, the preferred AI by task and the default LLM are under **More** (`#aiMore`). With Grok as the default LLM, the model and effort selects are turned off with the same note, on the PC and on remote screens. Values saved before stay valid.
   2. **How AI works** — **How careful should the AIs be?** has **Fast** / **Medium** / **Careful** as buttons. The same name and the description of the chosen one stand on one line below. **Work depth** in the task details uses these names too. **Keep quota in reserve** is only on or off (`#reserveToggle`). The time-scaled reserve formula in `public/routing.js` is unchanged, and the per-AI `%` is under **Advanced → Routing & review details**. The design tools are a folded row.
   3. **Phone access & alerts** — **Remote access** (with Cloudflare HTTPS in small text) and webhook sign-in/notifications. **Check installation** is next to the status line.
   4. **Display & language** — theme, language picker, access permissions and **Quick start**.

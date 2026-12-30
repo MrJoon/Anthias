@@ -304,6 +304,50 @@ test('chat submit button sets hidden chatIntent="yes" only during chat click sub
   assert.equal(chatIntent.value, '')
 })
 
+test('Grok takes no model or effort in the default AI settings, and what was saved stays valid', async (t) => {
+  const requests = []
+  const {window, el} = setupDom(t, {fetchImpl: async (url, init) => {
+    requests.push(JSON.parse(init.body))
+    return new Response(null, {status: 200})
+  }})
+  const {mountConductor, readRemoteDefaultLlm} = await import(`../public/conductor.js?case=${++seq}`)
+  const choose = (selector, value) => {
+    el(selector).value = value
+    el(selector).dispatchEvent(new window.Event('change', {bubbles: true}))
+  }
+  const seen = prefix => [el(`${prefix}-model`).disabled, el(`${prefix}-effort`).disabled, el(`${prefix}-effort`).value, el(`${prefix}-options-note`).hidden]
+  const available = ['Codex', 'Grok']
+
+  // Local, with an effort saved before
+  const saved = makeState({available, mainChat: {name: 'Grok', model: '', effort: 'high'}})
+  mountConductor(saved)
+  assert.deepEqual(seen('#cd'), [true, true, 'auto', false])
+  assert.equal(el('#cd-options-note').textContent, 'Grok은 CLI 기본값으로 실행돼요')
+  assert.equal(el('#cd-summary-badge').textContent, 'Grok · CLI 기본값')
+  mountConductor(saved)
+  assert.deepEqual(seen('#cd'), [true, true, 'auto', false])
+  choose('#cd-provider', 'Codex')
+  assert.deepEqual(seen('#cd'), [false, false, 'auto', true])
+  choose('#cd-effort', 'high')
+  choose('#cd-provider', 'Grok')
+  el('#cd-save').click()
+  await turn()
+  assert.deepEqual(requests, [{name: 'Grok', model: '', effort: 'auto'}])
+  assert.deepEqual(seen('#cd'), [true, true, 'auto', false])
+
+  // Remote
+  window.localStorage.setItem('anthias:default-llm:v1', JSON.stringify({name: 'Grok', model: '', effort: 'high'}))
+  mountConductor(makeState({remote: true, available}))
+  assert.deepEqual(seen('#cd-remote'), [true, true, 'auto', false])
+  assert.deepEqual(readRemoteDefaultLlm(), {name: 'Grok', model: '', effort: 'high'})
+  choose('#cd-remote-provider', 'Codex')
+  assert.deepEqual(seen('#cd-remote'), [false, false, 'auto', true])
+  choose('#cd-remote-effort', 'low')
+  choose('#cd-remote-provider', 'Grok')
+  assert.deepEqual(seen('#cd-remote'), [true, true, 'auto', false])
+  assert.deepEqual(readRemoteDefaultLlm(), {name: 'Grok', model: '', effort: 'auto'})
+})
+
 test('shows low-quota 1-click switch on local conductor and mounts remote default LLM panel', async (t) => {
   const requests = []
   const fetchImpl = async (url, init) => {

@@ -4,7 +4,7 @@ import {homedir} from 'node:os'
 import {randomUUID} from 'node:crypto'
 import {agents} from '../../providers/index.js'
 import {resolveDepth} from '../../public/depth.js'
-import {efforts,choices as models,publishBlock} from '../../public/planner.js'
+import {defaultPicks,efforts,choices as models,publishBlock} from '../../public/planner.js'
 import {REACTION_KINDS} from '../../public/routing.js'
 import {limitedAgents,limitOf,waitText} from '../ai/exhaustion.js'
 import {readTalkAttachments,resolveAttachments} from '../files/attachments.js'
@@ -95,7 +95,7 @@ export async function submitJob(reply,context,body,read,extendOf){
       Object.assign(body,{model:'',effort:state.settings.mainChat.effort||'auto',mode:fallbackName,repair:false,recover:false,queue:false})
     }
   }
-  const {prompt,mode,effort='auto',model='',defaultLlm='',tokens=0,usd=0,session='기본'}=body
+  const {prompt,mode,effort='auto',model='',defaultLlm='',defaultModel='',defaultEffort='auto',tokens=0,usd=0,session='기본'}=body
   if(!Number.isSafeInteger(tokens)||tokens<0||!Number.isFinite(usd)||usd<0||
      typeof session!=='string'||!session.trim()||session.length>60)return reply(400,body.continueFrom?state.invalidParent:{})
   const spentAgent=name=>{
@@ -103,6 +103,7 @@ export async function submitJob(reply,context,body,read,extendOf){
     return !!provider&&!!limitOf(provider,{quota:state.quota[name],pause:state.health.snapshot()[name]})
   }
   if(typeof defaultLlm!=='string'||(defaultLlm&&!state.available.includes(defaultLlm)&&!spentAgent(defaultLlm)))return reply(400)
+  if(!efforts.includes(defaultEffort)||typeof defaultModel!=='string'||(defaultModel&&!models[defaultLlm]?.includes?.(defaultModel)))return reply(400)
   if(!efforts.includes(effort)||typeof model!=='string'||(model && !models[mode]?.includes?.(model))) return reply(400)
   const namedMode=Object.hasOwn(agents,mode)
   const namedExhausted=namedMode&&state.settings.enabled[mode]!==false&&spentAgent(mode)
@@ -120,7 +121,7 @@ export async function submitJob(reply,context,body,read,extendOf){
   const talkRequest=talkOptions(body)
   if(talkRequest.refused)return reply(400,talkRequest.refused)
   const expected=state.parseExpected(body.expected)
-  const job={chat,recover:!remote&&!talking&&body.recover===true,repair:!remote&&!talking&&body.repair===true,id:randomUUID(),projectId:state.viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),...talkRequest.fields,remote,owner:identity.owner,date:Date.now(),steps:[],status:state.pending}
+  const job={chat,recover:!remote&&!talking&&body.recover===true,repair:!remote&&!talking&&body.repair===true,id:randomUUID(),projectId:state.viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...defaultPicks({defaultLlm,defaultModel,defaultEffort,model,effort}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),...talkRequest.fields,remote,owner:identity.owner,date:Date.now(),steps:[],status:state.pending}
   if(extendOf){
     const source=state.scoped().find(j=>j.id===extendOf)
     job.extendOf=extendOf

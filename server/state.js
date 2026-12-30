@@ -8,7 +8,7 @@ import {phone} from './notify/phone.js'
 import {closeScreens} from './projects/delivery.js'
 import {git,prepare,prepareContinuation,readPatch,stamp,settle,unresolved,changes,dirtySummary,WorkspaceError} from './projects/workspace.js'
 import {allowance,decision,deniedRecently,deferDenied,statusLabel} from '../public/allocation.js'
-import {conclude,prioritize,canSpend,heldEntry,continuation,recordQuota} from './jobs/autonomy.js'
+import {conclude,prioritize,canSpend,heldEntry,continuation,followSelection,recordQuota} from './jobs/autonomy.js'
 import {devices} from './remote/devices.js'
 import {basename} from 'node:path'
 import * as manage from './projects/management.js'
@@ -1464,7 +1464,11 @@ async function start(job,controller,ticket){
       return
     }
     job.round=job.recovered&&job.resuming?job.round||1:1
+    // An effort picked for this request comes before the one saved for the default AI.
+    const effortPicked=normalizeEffort(job.effort)!=='auto'
     job.effort=resolveJobEffort({...job,manual},settings)
+    const saved=job.defaultLlm?{name:job.defaultLlm,model:job.defaultModel,effort:job.defaultEffort}:settings.mainChat
+    const synthesizer={preferredSynthesizer:saved?.name,synthesizerOptions:{model:saved?.model,effort:effortPicked?'auto':saved?.effort}}
     let reserveFallback
     // Check budgets and charge unmetered calls only when the CLI can start.
     const authorize=async name=>{
@@ -1521,7 +1525,8 @@ async function start(job,controller,ticket){
         prompt+=attachmentPrompt(job.attachments,dir)
         images=imagePaths(job.attachments,dir)
       }
-      const next=manual?null:adapt(job,name,catalog,false,selection)
+      // A model saved for the default AI is the user's choice, so it is not moved to a newer version.
+      const next=manual||name===job.defaultLlm&&job.defaultModel?null:adapt(job,name,catalog,false,selection)
       const adjusted=next?.model?{...selection,model:next.model}:selection
       return invoke(name,prompt,dir,adjusted,{...options,images,authorize}).then(result=>({...result,model:result.model||adjusted.model}))
     }
@@ -1530,7 +1535,7 @@ async function start(job,controller,ticket){
       job.rounds=1
       job.status=await runDiscussion(job,save,pool,call,health,{signal:controller.signal,context,over:()=>over(job),stats:learn(jobs),
         maxParticipants:depthPolicy.discussMax,
-        preferredSynthesizer:job.defaultLlm||settings.mainChat?.name,
+        ...synthesizer,
         reactionTarget:reactTarget})
       return
     }
@@ -1566,7 +1571,7 @@ async function start(job,controller,ticket){
         previous:job.extendOf?previousTalk(job):undefined,
         maxParticipants:job.talkParticipants?.length??depthPolicy.discussMax,
         maxRounds:depthPolicy.talkRounds,
-        preferredSynthesizer:job.defaultLlm||settings.mainChat?.name,
+        ...synthesizer,
         exclusion:name=>exclusionFor(job,name),
         // Sent on the side: the next round starts at once, and only a shutdown waits for what is still on its way.
         onRound:round=>{alerts=Promise.allSettled([alerts,jobNotifier(job).notifyTalk(job,round)]).then(()=>{})},
@@ -1684,7 +1689,7 @@ async function start(job,controller,ticket){
       job.directives??=[]
       if(next.text){job.directives.push(next.text);attachRequestFiles()}
       if(riskyPrompt(next.text))job.risky=true
-      const follow={...job,mode:agent,model:'',resuming:true,effort:next.effort||job.effort,
+      const follow={...job,mode:agent,...followSelection(job,agent,next.effort),resuming:true,
         prompt:[job.prompt,...job.directives.slice(-6),'직전 결과 '+(job.steps.at(-1)?.text||'').slice(-1400),testsTimedOut(job.validation)?'':job.validation?.summary].join('\n')}
       save()
       status=await run(follow,save,[agent],call,health,{signal:controller.signal,context,over:()=>over(job)})

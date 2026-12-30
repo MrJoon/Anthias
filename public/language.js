@@ -759,6 +759,7 @@ Object.assign(en,{
   '비판':'Critique',
   '수정 답변':'Revised answer',
   'CLI 기본값':'CLI default',
+  'Grok은 CLI 기본값으로 실행돼요':'Grok runs with its CLI defaults',
   '단일 AI 검토(역할 분담)':'Single-AI review (split roles)',
   '수정 답변을 받지 못해 비판만 남았습니다.':'No revised answer was received, so only the critique is available.',
   '검토할 원래 답변을 찾을 수 없습니다.':'The original answer to review could not be found.',

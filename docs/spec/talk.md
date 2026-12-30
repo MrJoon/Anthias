@@ -12,6 +12,7 @@
 
 - 1라운드는 참여 AI(최대 4개)가 동시에, 서로의 의견을 보지 않고 답합니다.
 - 정리 담당은 기본 채팅 AI이며, 참여하지 않으면 첫 참여자입니다. 결론이 같으면 바로 합의를 정리하고 끝냅니다.
+- 기본 채팅 AI가 합의 확인과 정리를 맡으면 저장된 모델과 추론 강도를 쓰고, 그 AI의 `talkPicks`가 있으면 토의에서 정한 값을 씁니다. 화면에서 시작한 토의는 휴대폰에서 보내도 PC의 기본 LLM이 정리합니다. 요청에 `defaultLlm`이 들어 있으면 그 AI와 함께 보낸 값을 씁니다. 의견 발언은 항상 토의에서 정한 값을 씁니다.
 - `[합의됨]` 표시와 내용 있는 `## 합의` 섹션이 모두 있어야 합의로 봅니다. 아니면 **합의 확인** 단계를 남기고 2라운드로 갑니다.
 
 ### 라운드와 종료
@@ -84,6 +85,7 @@
 - [talk-quota.test.js](../../test/talk-quota.test.js), [talk-quota-server.test.js](../../test/talk-quota-server.test.js)
 - [talk-steer.test.js](../../test/talk-steer.test.js), [talk-steer-server.test.js](../../test/talk-steer-server.test.js), [talk-steer-ui.test.js](../../test/talk-steer-ui.test.js)
 - [talk-attachment-flow.test.js](../../test/talk-attachment-flow.test.js), [office-text.test.js](../../test/office-text.test.js), [pdf-text.test.js](../../test/pdf-text.test.js), [talk-critique-memory.test.js](../../test/talk-critique-memory.test.js)
+- [picked-options.test.js](../../test/picked-options.test.js) — 정리할 때 쓰는 모델과 추론 강도
 
 ## 확인하지 못한 것
 
