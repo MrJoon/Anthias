@@ -181,7 +181,7 @@ If only one AI can take part, you can only run an adversarial review. A request 
 | `balanced` | Middle model | medium |
 | `deep` | Upper model | high |
 
-The model steps are Terra, Sol and Astra for Codex, and Hydrogen, Neon and Neon for Gemini. Gemini's middle and upper steps are the same model, so only the effort differs. Claude has no model steps, so a level sets only its effort and its CLI picks the model. Picking for Claude by hand offers opus, sonnet or haiku. Grok's CLI takes neither setting, so both are ignored and it runs with its **CLI default**.
+The model steps are Terra, Sol and Astra for Codex, and Hydrogen, Neon and Neon for Gemini. Gemini's middle and upper steps are the same model, so only the effort differs. Claude has no model steps, so a level sets only its effort and its CLI picks the model. Picking for Claude by hand offers fable, opus, sonnet or haiku. Grok's CLI takes neither setting, so both are ignored and it runs with its **CLI default**.
 
 To set each AI separately, add `talkPicks` to `POST /jobs`. A pick comes before `talkLevel`, and anything you leave out follows `talkLevel`. The screen dialog and `ask` in a terminal have no option for it.
 

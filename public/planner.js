@@ -17,9 +17,10 @@ export const models={
   Codex:['gpt-6.1-terra','gpt-6.2-sol','gpt-6.3-astra'],
   Gemini:['gemini-4-hydrogen','gemini-4-neon','gemini-4-neon']
 }
-// Models a person can pick. Claude Code takes its own aliases for the newest Opus, Sonnet and Haiku; automatic
+// Models a person can pick. Claude Code takes its own aliases for the newest Fable, Opus, Sonnet and Haiku
+// (Fable may need usage credits on the account); automatic
 // work keeps Claude Code's own default for Claude, so Claude has no steps in `models`.
-export const choices={...models,Claude:['opus','sonnet','haiku']}
+export const choices={...models,Claude:['fable','opus','sonnet','haiku']}
 // Grok's CLI takes neither a model nor an effort, so nothing can be picked for it.
 export const takesOptions=name=>name!=='Grok'
 // Lays the saved model and effort of a default AI over what was chosen automatically. Values that are empty,

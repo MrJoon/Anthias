@@ -181,7 +181,7 @@ AI 호출은 최대 두 번입니다.
 | `balanced` | 중간 모델 | medium |
 | `deep` | 상위 모델 | high |
 
-모델 단계는 Codex에서 Terra·Sol·Astra, Gemini에서 Hydrogen·Neon·Neon입니다. Gemini는 중간과 상위가 같은 모델이라 추론 강도만 달라집니다. Claude는 단계별 모델이 없어 수준에서는 추론 강도만 적용하고 모델은 CLI 기본값을 씁니다. AI별로 직접 고르면 opus·sonnet·haiku 중 하나를 쓸 수 있습니다. Grok CLI는 두 설정을 받지 않으므로 어떤 값을 골라도 무시하고 **CLI 기본값**으로 실행합니다.
+모델 단계는 Codex에서 Terra·Sol·Astra, Gemini에서 Hydrogen·Neon·Neon입니다. Gemini는 중간과 상위가 같은 모델이라 추론 강도만 달라집니다. Claude는 단계별 모델이 없어 수준에서는 추론 강도만 적용하고 모델은 CLI 기본값을 씁니다. AI별로 직접 고르면 fable·opus·sonnet·haiku 중 하나를 쓸 수 있습니다. Grok CLI는 두 설정을 받지 않으므로 어떤 값을 골라도 무시하고 **CLI 기본값**으로 실행합니다.
 
 AI마다 다르게 정하려면 `POST /jobs`에 `talkPicks`를 넣습니다. 지정한 값은 `talkLevel`보다 우선하고, 빠진 항목은 `talkLevel`을 따릅니다. 화면과 터미널의 `ask`에는 이 옵션이 없습니다.
 

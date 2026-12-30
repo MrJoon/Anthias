@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fable for Claude.** Claude's model list now also offers fable. Depending on your plan it needs usage credits, and without them the result shows why Claude Code refused.
 ## 0.2.3 — 2026-12-30
 
 - **Fewer failed release and demo runs.** A release build no longer fails when the hosted Apple Silicon runner hangs: it builds again on another macOS image. Re-running the demo deployment no longer fails on a leftover file from the first attempt.

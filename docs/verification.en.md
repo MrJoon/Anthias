@@ -5,6 +5,7 @@
 These were checked only by automated tests (mock AIs, a simulated DOM, test servers), or have not yet been seen with real accounts or devices. Items checked for real say so. Update or remove an item once it is confirmed.
 
 - After the server modules moved under `server/`, the desktop app was checked by running the real build script with stand-ins for npm and electron-builder. The file check, server start and the modules the app loads all passed in the resulting server folder. Mac and Windows apps built as a real DMG or ZIP have not been run yet.
+- Claude's fable was checked by passing `--model fable` to the real Claude Code on this Mac. This account was refused for lack of usage credits, so a real answer from fable has not been seen (2026-12-30).
 - Choosing Claude's model was checked with unit tests and by passing `--model haiku` to the real Claude Code on this Mac, which answered as claude-haiku-5-5 (2026-12-30). Sending a real chat with a model chosen in Settings has not been checked.
 - The release's Apple Silicon rebuild and the demo re-run were checked only for workflow syntax. A real hung runner has not been seen to trigger the rebuild (2026-12-30).
 - The desktop folder picker and the in-page text box were checked only by unit tests and jsdom. Choosing a folder with **Add existing folder** in the real app is not confirmed yet.
