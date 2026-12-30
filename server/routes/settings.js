@@ -1,6 +1,6 @@
 import {agents,policy as routingPolicy} from '../../providers/index.js'
 import {applyDepthPreset,depthAfterAdvanced} from '../../public/depth.js'
-import {efforts,models} from '../../public/planner.js'
+import {efforts,choices as models} from '../../public/planner.js'
 import {categories} from '../../public/routing.js'
 import {verify} from '../ai/providers.js'
 import * as manage from '../projects/management.js'

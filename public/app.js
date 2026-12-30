@@ -17,7 +17,7 @@ if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>
 import {classify,categories} from './routing.js'
 import {afterRegister,mountManagement} from './manage.js'
 import {CLI_NAMES,dashboard,pauseNote,usageView} from './dashboard.js'
-import {estimate,models,publishBlock} from './planner.js'
+import {estimate,models,choices,publishBlock} from './planner.js'
 import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthLabel,difficultyLabel,normalizeEffort,resolveDepth} from './depth.js'
 import {mountExtras} from './extras.js'
 import {showBrowser} from './browser.js'
@@ -321,7 +321,7 @@ function preview(){
 function chooseMode(){
   const menu=$('#model')
   menu.replaceChildren(new Option('자동 선택',''))
-  for(const m of new Set(models[$('#mode').value]||[]))menu.add(new Option(m,m))
+  for(const m of new Set(choices[$('#mode').value]||[]))menu.add(new Option(m,m))
   $('#modelLabel').hidden=menu.options.length===1
   preview()
 }
@@ -2137,7 +2137,7 @@ function init(){
     const continueFrom=$('#useResult').getAttribute('aria-pressed')==='true'&&continuationId(targetContext,targetSession,picked.mode,chat)
     const remoteDef=targetContext.remote?readRemoteDefaultLlm():null
     const defaultLlm=targetContext.remote&&remoteDef?.name&&targetContext.available.includes(remoteDef.name)?remoteDef.name:''
-    if(defaultLlm&&picked.mode===defaultLlm&&!picked.model&&remoteDef.model&&models[defaultLlm]?.includes(remoteDef.model))picked.model=remoteDef.model
+    if(defaultLlm&&picked.mode===defaultLlm&&!picked.model&&remoteDef.model&&choices[defaultLlm]?.includes(remoteDef.model))picked.model=remoteDef.model
     if(defaultLlm&&picked.effort==='auto'&&remoteDef.effort&&remoteDef.effort!=='auto')picked.effort=remoteDef.effort
     const execution=chat||targetContext.remote?{}:executionOptions()
     if(!execution)return

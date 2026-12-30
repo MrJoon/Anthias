@@ -17,6 +17,9 @@ export const models={
   Codex:['gpt-6.1-terra','gpt-6.2-sol','gpt-6.3-astra'],
   Gemini:['gemini-4-hydrogen','gemini-4-neon','gemini-4-neon']
 }
+// Models a person can pick. Claude Code takes its own aliases for the newest Opus, Sonnet and Haiku; automatic
+// work keeps Claude Code's own default for Claude, so Claude has no steps in `models`.
+export const choices={...models,Claude:['opus','sonnet','haiku']}
 const categoryPatterns=[
   ['ui',/\b(ui|ux|css|html|frontend|layout|responsive)\b|화면|반응형|타이포|스타일|레이아웃|가독성|프론트|디자인/i],
   ['architecture',/설계|아키텍처|시스템 구조|데이터 모델|architecture|system design/i],
@@ -105,7 +108,7 @@ export function plan(job,name,reviewer=false,options={}){
     effortIdx=Math.min(3,effortIdx+1)
   }
   const effort=job?.effort && job.effort!=='auto'?job.effort:effortLevels[effortIdx]
-  const model=job?.model && models[name]?.includes(job.model)?job.model:models[name]?.[tier]
+  const model=job?.model && choices[name]?.includes(job.model)?job.model:models[name]?.[tier]
   return {model,effort}
 }
 // How much each AI spends in a Talk. Every level after auto is one step of `models` and `effortLevels`.

@@ -1,7 +1,7 @@
 import {renderReply} from './prose.js'
 import {statusLabel,SPARE_REASON} from './allocation.js'
 import {english,label as tr} from './language.js'
-import {authorsOf,efforts,isEditableRequest,models,publishBlock} from './planner.js'
+import {authorsOf,efforts,isEditableRequest,choices as models,publishBlock} from './planner.js'
 export {isEditableRequest}
 import {depthLabel,difficultyLabel} from './depth.js'
 import {formatLocalTime,pauseWindowText,slotBlockReason} from './conductor.js'

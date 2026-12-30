@@ -1,5 +1,5 @@
 import {authorized} from './auth.js'
-import {models, efforts} from './planner.js'
+import {choices as models, efforts} from './planner.js'
 import {forecast} from './routing.js'
 import {label as tr} from './language.js'
 

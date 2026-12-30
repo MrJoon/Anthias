@@ -9,7 +9,7 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {git,project} from './workspace.js'
 import {categories} from '../../public/routing.js'
-import {models,efforts} from '../../public/planner.js'
+import {choices as models,efforts} from '../../public/planner.js'
 
 const execute=promisify(execFile)
 const check=ok=>{if(!ok)throw Error('입력값을 확인하세요.')}

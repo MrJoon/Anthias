@@ -15,7 +15,7 @@ export default {
   args:readOnly=>readOnly
     ?['--no-session-persistence','--permission-mode','acceptEdits','--tools','Read,Glob,Grep','-p']
     :['--no-session-persistence','--permission-mode','acceptEdits','--tools','Read,Edit,Write,Glob,Grep,Bash','--settings',SANDBOX,'-p'],
-  flags:({effort})=>['--output-format','stream-json','--effort',effort,'--verbose'],
+  flags:({model,effort})=>['--output-format','stream-json','--effort',effort,'--verbose',...(model?['--model',model]:[])],
   testArgs:['--no-session-persistence','--tools','','--max-turns','1','-p'],
   statusArgs:['auth','status','--json'],
   status(raw,quota,tested){

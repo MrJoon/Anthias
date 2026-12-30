@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Choose Claude's model.** The default AI setting, the request options and Talk picks now offer opus, sonnet and haiku for Claude. Claude Code runs each as its newest model of that name. Automatic picks keep Claude Code's own default model, as before.
 - **Remove a project from its card.** Every card under **Projects → Other projects** has a **Remove** button. It takes the project off the list and keeps the folder, the chat history and the originals in Orca and Cursor. Adding the same folder again brings the history back. The current project, the one used for remote access and projects with waiting or running tasks cannot be removed.
 - **Move a folder Anthias made to the Trash.** For projects created or cloned in Anthias from this version on, the same window can also move the folder to the Trash.
   - It first shows uncommitted changes, commits that are on no remote and the folder size, and asks you to type the project name. Deleting the chat history too is a separate checkbox, off by default.

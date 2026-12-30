@@ -5,6 +5,7 @@
 These were checked only by automated tests (mock AIs, a simulated DOM, test servers), or have not yet been seen with real accounts or devices. Items checked for real say so. Update or remove an item once it is confirmed.
 
 - After the server modules moved under `server/`, the desktop app was checked by running the real build script with stand-ins for npm and electron-builder. The file check, server start and the modules the app loads all passed in the resulting server folder. Mac and Windows apps built as a real DMG or ZIP have not been run yet.
+- Choosing Claude's model was checked with unit tests and by passing `--model haiku` to the real Claude Code on this Mac, which answered as claude-haiku-5-5 (2026-12-30). Sending a real chat with a model chosen in Settings has not been checked.
 - The desktop folder picker and the in-page text box were checked only by unit tests and jsdom. Choosing a folder with **Add existing folder** in the real app is not confirmed yet.
 - The Mac app's ad-hoc signature passed `codesign --verify --deep --strict` and launched on this Mac (2026-12-28). Whether a downloaded v0.1.1 opens with **Open Anyway** instead of "damaged" is not confirmed yet.
 - Bridge caller labels were checked only with fixed environment values, a fake server and a simulated DOM. Detecting Cursor from `CURSOR_TRACE_ID` or another Cursor-specific variable in a real Cursor session remains unverified.
