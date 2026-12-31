@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Shorter release notes in Korean and English.** A release page now shows a short summary from `docs/releases/<version>.md` in both languages, followed by the compare link. Without that file it falls back to this file's section. The 0.2.4 page was shortened the same way.
+- **Shorter release notes in Korean and English.** A release page now shows a short summary from `docs/releases/<version>.md`, English first and then Korean, followed by the compare link. Without that file it falls back to this file's section. The 0.2.4 page was shortened the same way.
 
 ## 0.2.4 — 2026-12-31
 
