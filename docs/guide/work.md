@@ -139,7 +139,9 @@ When a task fails, stops, runs out of time, reaches its budget or a usage limit,
 
 ## Whether a request was received
 
-A banner at the top of the screen shows what became of the requests sent from this browser. You can tell whether an earlier request was received even if the connection dropped before the answer, you opened a new tab or you had to sign in again.
+A banner appears at the top of the screen when a request sent from this browser may not have reached the server. You can tell whether an earlier request was received even if the connection dropped before the answer, you opened a new tab or you had to sign in again.
+
+Sent messages and their progress already show in the chat, so the banner appears only for **Not received** or **Unknown**. Routine states such as sending, received, running, done, failed and cancelled stay out of it. The table below lists every state the server reports.
 
 | Status | Meaning |
 |---|---|

@@ -453,43 +453,21 @@ test('좁은 화면에서는 한 줄로 말줄임하고 버튼은 44px 이상이
   assert.match(narrow,/#requestBanner:not\(\[data-open\]\) :is\(#requestList li\[data-folded\],#clearRequests\)[^{]*\{display:none\}/)
 })
 
-test('완료된 요청은 칩으로 접고 갱신해도 펼침 상태를 지키며 비면 띠를 숨긴다',async t=>{
+test('평소 상태는 대화에 보이므로 띠를 숨기고 접수가 의심될 때만 띠를 띄운다',async t=>{
   for(const lang of ['ko','en'])await t.test(lang,async st=>{
-    const rows=['running','done','failed'].map(name=>received(name,{jobId:randomUUID()}))
-    const [running,done,failed]=rows
-    const states=['running','done','failed']
+    const rows=['running','done','failed','lost'].map(name=>received(name,{jobId:randomUUID()}))
+    const states=['running','done','failed','running']
     const ui=await boot(st,{lang,saved:rows,onRequest:r=>r.url==='/request-status'
-      ?answer(Object.fromEntries(rows.map((row,i)=>[row.id,{status:states[i],jobId:row.jobId}]))):undefined})
-    await ui.shows(done.id,lang==='ko'?'완료':'Done')
-    const banner=ui.el('#requestBanner'),fold=ui.el('#requestFold')
-    const folded=()=>rows.filter(row=>ui.row(row.id)?.hasAttribute('data-folded')).map(row=>row.id)
-    assert.equal(fold.tagName,'BUTTON')
-    assert.equal(fold.getAttribute('aria-controls'),'requestList')
-    assert.equal(fold.getAttribute('aria-expanded'),'false')
-    assert.equal(fold.textContent,lang==='ko'?'1개 완료':'1 done')
-    assert.deepEqual(folded(),[done.id])
-
-    fold.focus()
-    fold.click()
-    assert.equal(fold.getAttribute('aria-expanded'),'true')
-    assert(banner.hasAttribute('data-open'))
-    states[0]='cancelled'
+      ?answer(Object.fromEntries(rows.map((row,i)=>[row.id,states[i]==='missing'?'missing':{status:states[i],jobId:row.jobId}]))):undefined})
+    await ui.shows(rows[1].id,lang==='ko'?'완료':'Done')
+    const banner=ui.el('#requestBanner')
+    assert.equal(banner.hidden,true)
+    assert(rows.every(row=>ui.row(row.id).hidden))
+    states[3]='missing'
     ui.online()
-    await ui.until(()=>folded().length===2,'갱신 안 됨')
-    assert.equal(fold.textContent,lang==='ko'?'2개 종료':'2 ended')
-    assert(banner.hasAttribute('data-open'))
-    assert.equal(ui.window.document.activeElement,fold)
-    assert(!banner.hasAttribute('data-idle'))
-
-    ui.row(failed.id).querySelector('.request-close').click()
-    assert(banner.hasAttribute('data-idle'))
-    fold.click()
-    assert(!banner.hasAttribute('data-open'))
-    assert.equal(banner.hidden,false)
-    fold.click()
-    for(const row of [running,done])ui.row(row.id).querySelector('.request-close').click()
-    assert.equal(fold.hidden,true)
-    assert(!banner.hasAttribute('data-open'))
+    await ui.until(()=>!banner.hidden,'미접수인데 띠가 안 보임')
+    assert.deepEqual(rows.filter(row=>!ui.row(row.id).hidden).map(row=>row.id),[rows[3].id])
+    ui.row(rows[3].id).querySelector('.request-close').click()
     assert.equal(banner.hidden,true)
   })
 })

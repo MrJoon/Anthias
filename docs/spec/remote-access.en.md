@@ -53,6 +53,7 @@ Even an owner device cannot issue or revoke device keys, configure webhooks or t
 | 2026-12-25 | After reconnecting, show whether a request was received | A new tab or sign-in could not tell whether an earlier request had arrived | `59e3dd1` |
 | 2026-12-25 | A restart waits for running work | Restarting used to abort every running task | `2862972` |
 | 2026-12-27 | **Remote and owner devices have the same rights** — owner devices do everything the host computer does | No reason on record | `3b0a184`, the request that created these pages |
+| 2026-12-31 | Show the sent-request banner only for Not received or Unknown | Sent messages already show in the chat, yet the banner kept covering the screen and needed × every time | User request |
 | 2026-12-29 | Keep the external address across server restarts | Phones had to sign in again after every restart | User request |
 
 The host-only actions above are exceptions to this principle. There is **no reason on record** for them; the guide says only that they are managed on the host.

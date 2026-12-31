@@ -1135,6 +1135,8 @@ const REQUEST_REPLIES=['accepted','approval','waiting','running','done','failed'
 const REQUEST_ENDED=['done','failed','cancelled']
 // Narrow screens fold these behind a chip. A failed request stays in view.
 const REQUEST_FOLDED=['done','cancelled']
+// The chat already shows sent messages and their progress; the banner only speaks up when a request may be lost.
+const REQUEST_SHOWN=['missing','unknown','gone']
 // Other job statuses are left for the server to interpret.
 const REQUEST_JOB_STATES={'승인 대기':'approval','대기열':'waiting','복구 대기':'waiting','실행 중':'running','완료':'done'}
 const REQUEST_RECHECK_MS=5000
@@ -1265,6 +1267,7 @@ function renderRequests(){
     const whole=sentRequests.restorable(row),allowed=canSubmitJobs(context)
     const [label,summary,time,note,resend,close]=item.children
     if(item.dataset.state!==state)item.dataset.state=state
+    item.hidden=!REQUEST_SHOWN.includes(state)
     item.toggleAttribute('data-folded',REQUEST_FOLDED.includes(state))
     put(label,uiLabel(REQUEST_LABELS[state]))
     put(summary,row.summary||uiLabel('내용 없는 요청'))
@@ -1289,7 +1292,7 @@ function renderRequests(){
   fold.hidden=!folded.length
   put(fold,uiLabel(folded.length+(folded.includes('cancelled')?'개 종료':'개 완료')))
   fold.setAttribute('aria-expanded',String(banner.hasAttribute('data-open')))
-  banner.hidden=!rows.length
+  banner.hidden=!rows.some(row=>REQUEST_SHOWN.includes(requestState(row)))
 }
 function closeRequests(ids){
   sentRequests.remove(ids)
