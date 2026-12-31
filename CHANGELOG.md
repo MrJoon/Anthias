@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Shorter release notes in Korean and English.** A release page now shows a short summary from `docs/releases/<version>.md` in both languages, followed by the compare link. Without that file it falls back to this file's section. The 0.2.4 page was shortened the same way.
+
 ## 0.2.4 — 2026-12-31
 
 - **No more request line at the top after every message.** The one-line banner with what you just sent and a **×** now appears only when a request may not have reached the server (**Not received** or **Unknown**), where **Resend** is still offered. Sending, running, done and other routine states already show in the chat.
