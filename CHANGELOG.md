@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.4 — 2026-12-31
+
 - **No more request line at the top after every message.** The one-line banner with what you just sent and a **×** now appears only when a request may not have reached the server (**Not received** or **Unknown**), where **Resend** is still offered. Sending, running, done and other routine states already show in the chat.
 - **Chats in a project know about each other.** When you send a request or start a Talk, the AI also gets a short summary of up to 3 other chats of the same project: their titles, when they were last active, goals, decisions and latest requests. Chats on the same topic come first, then the most recent ones.
   - Claude Code and Codex chats you chose to show take part while they are open as tabs in Orca, or without Orca tabs if they changed in the last 24 hours. Archived chats and chats closed in Orca are left out.
