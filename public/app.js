@@ -7,7 +7,7 @@ import {statusLabel,SPARE_REASON,sequentialOrder,sequentialPreset} from './alloc
 import {previewAssignment,renderAssignmentMismatch} from './assignment.js'
 import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
 import {deviceRoleLabel,mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
-import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch,renderFirstRunGuide,usageLine} from './conversation.js'
+import {mountConversation,continuationId,openCliTools,openProvidersPanel,prepareAgentSwitch,renderFirstRunGuide,usageLine} from './conversation.js'
 import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,fillFiles,renderFiles,renderTimeline,renderTop,resultActions,resultView,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderLaneReviews,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction,isFinalAnswer,isUserTurn,modeLabel,specification,stepTitle,talkRefusal} from './detail.js'
 import {addModels,mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart,waitReasonText,exhaustedAgents,limitRefusal,limitReservation,limitRetryBody} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
@@ -17,7 +17,7 @@ if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>
 import {classify,categories} from './routing.js'
 import {afterRegister,mountManagement} from './manage.js'
 import {CLI_NAMES,dashboard,pauseNote,usageView} from './dashboard.js'
-import {mountCliUpdates} from './cli-updates.js'
+import {mountCliToast,mountCliUpdates} from './cli-updates.js'
 import {commandAgent} from './commands.js'
 import {estimate,modelEntries,models,noModelLabel,publishBlock,takesOptions} from './planner.js'
 import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthLabel,difficultyLabel,normalizeEffort,resolveDepth} from './depth.js'
@@ -1865,6 +1865,7 @@ async function refreshState(){
         try{mount(data)}catch(error){console.error(error)}
       }
       try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction,startTalk,controlTalk,extendTalk,{act:handleResult,opened:loadFiles})}catch(error){console.error(error)}
+      mountCliToast(data,openCliTools)
       mountManagement(data,headers,refresh,post,selectView)
       mountStation(data,post,refresh)
       mountHub(data,refresh)

@@ -1013,6 +1013,8 @@ Object.assign(en,{
   '업데이트 중':'Updating',
   '업데이트':'Update',
   '업데이트 중…':'Updating…',
+  'AI 도구 업데이트':'AI tool updates',
+  '알림 닫기':'Close notification',
   '버전 확인':'Check versions',
   '모두 업데이트':'Update all',
   '최신 버전':'Up to date',

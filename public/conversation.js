@@ -1856,6 +1856,13 @@ export function openProvidersPanel(){
   }
   return true
 }
+export function openCliTools(){
+  show('prefs')
+  for(const button of document.querySelectorAll('#prefsNav [data-prefs-group]'))button.setAttribute('aria-current',String(button.dataset.prefsGroup==='ai'))
+  const target=$('#cliTools')
+  target.focus({preventScroll:true})
+  target.scrollIntoView?.({block:'start'})
+}
 export const FIRST_RUN_GUIDE_KEY='anthias.firstRunGuide.v1'
 const dismissedFirstRunDocs=new WeakSet()
 

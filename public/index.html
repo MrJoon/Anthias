@@ -115,8 +115,8 @@
 <p id="connectionsBusy" class="prefs-note" hidden>작업이 실행 중이라 지금은 바꿀 수 없어요.</p>
 <span id="saving" class="prefs-note" role="status"></span>
 </section>
-<section id="cliTools" class="panel" hidden>
-<div class="cli-head"><h3>AI 도구</h3><div id="cliActions" class="actions"></div></div>
+<section id="cliTools" class="panel" tabindex="-1" aria-labelledby="cliTitle" hidden>
+<div class="cli-head"><h3 id="cliTitle">AI 도구</h3><div id="cliActions" class="actions"></div></div>
 <div id="cliRows"></div>
 <p id="cliNote" class="prefs-note" role="status"></p>
 </section>
@@ -262,6 +262,7 @@
 <select hidden id="filter" aria-label="세션 필터"></select>
 </div></section>
 <p id="error" role="alert"></p></main>
+<div id="cliToast"><p role="status" aria-live="polite" aria-atomic="true"></p><button type="button" class="light" id="cliToastOpen" hidden>업데이트</button><button type="button" class="light" id="cliToastClose" aria-label="알림 닫기" hidden>×</button></div>
 <dialog id="review">
   <form method="dialog"><div class="strip"><b>변경 비교</b><button>닫기</button></div></form>
   <button type="button" class="light" id="reviewLatest" hidden>최신 결과 보기</button>

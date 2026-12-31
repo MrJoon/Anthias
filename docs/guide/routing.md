@@ -37,6 +37,7 @@ Automatic checks send no request to a model. A manual **Test connection** asks f
 - A tool marked **Managed by Orca** was installed by Orca and has no button. Update it in Orca.
 - The newest versions of Claude Code and Codex come from public npm addresses, and the Grok CLI is asked for its own. No personal data is sent. Gemini has no way to check, so it shows **Newest version unknown**, as every tool does when you are offline.
 - Phones show the versions only.
+- When a tool has a newer version, the screen of this computer shows a notice in the bottom corner, such as **AI tool updates · Grok CLI 2.0.25 → 2.0.31**. **Update** there opens this list and starts nothing. The notice stays until you press **×** and then returns only for a newer version or another tool. It is hidden while an update runs, and tools managed by Orca are not mentioned.
 
 ### Preferences and ratings
 

@@ -53,6 +53,9 @@ function notify(text){
   hide=setTimeout(()=>{notice.classList.remove('open');try{notice.hidePopover?.()}catch{}},4000)
 }
 const server=createDemoServer({ko,notify})
+// The corner notice about a newer AI tool would cover part of the screenshots. ?toast=1 shows it.
+keep('anthias.cliUpdateDismissed',query.get('toast')==='1'?null:
+  server.sample.state().cliUpdates.filter(row=>row.updateAvailable).map(row=>row.name+'@'+row.latest).sort().join())
 globalThis.fetch=server
 window.open=()=>{notify(ko?'데모에서는 다른 주소를 열지 않습니다.':'The demo does not open other addresses.');return null}
 

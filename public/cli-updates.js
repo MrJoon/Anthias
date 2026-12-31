@@ -1,4 +1,5 @@
-// Settings, AI 연결: the installed AI tools with their versions. Only this computer gets the buttons.
+// Settings, AI 연결: the installed AI tools with their versions, and the corner notice about newer ones.
+// Only this computer gets the buttons and the notice.
 import {CLI_NAMES} from './dashboard.js'
 import {english,label} from './language.js'
 
@@ -89,4 +90,47 @@ export function mountCliUpdates(data,post){
     blocked==='tasks'?label('실행 중이거나 대기 중인 작업이 있어 지금은 업데이트할 수 없습니다.'):
     !rows.length?label('설치된 AI 도구를 찾지 못했습니다.'):''
   if(focused)[...panel.querySelectorAll('button')].find(node=>node.dataset.cli===focused)?.focus()
+}
+
+// The notice stays until ×. These versions are then remembered, so only a newer one or another tool brings it back.
+const DISMISSED='anthias.cliUpdateDismissed'
+let toastState,watcher,watched
+function drawToast(){
+  const toast=$('#cliToast'),[data,open]=toastState
+  const rows=Array.isArray(data.cliUpdates)?data.cliUpdates:[],newer=rows.filter(row=>row.updateAvailable&&!row.managedBy)
+  const keys=newer.map(row=>row.name+'@'+row.latest).sort()
+  // Where Web Storage is blocked, × holds until the page is loaded again.
+  let closed=toast.dataset.closed||''
+  try{closed+=','+(window.localStorage.getItem(DISMISSED)||'')}catch{}
+  closed=closed.split(',')
+  const starting=$('#room').hidden||$('#intro')?.open||$('#firstRunGuide')?.hidden===false
+  const updating=data.cliUpdatesBlocked==='updating'||rows.some(row=>row.updating)
+  const show=!data.remote&&!data.device&&!starting&&!updating&&keys.some(key=>!closed.includes(key))
+  const names=newer.slice(0,3).map(row=>`${CLI_NAMES[row.name]||row.name} ${row.version} → ${row.latest}`).join(', ')
+  const text=show?label('AI 도구 업데이트')+' · '+names+(newer.length>3?' '+label(`외 ${newer.length-3}개`):''):''
+  const line=toast.querySelector('p'),update=$('#cliToastOpen'),close=$('#cliToastClose')
+  // Writing the same words again would make a screen reader repeat them.
+  if(line.textContent!==text)line.textContent=text
+  toast.classList.toggle('is-open',show)
+  update.hidden=close.hidden=!show
+  update.onclick=()=>open()
+  close.onclick=()=>{
+    toast.dataset.closed=keys.join()
+    try{window.localStorage.setItem(DISMISSED,keys.join())}catch{}
+    drawToast()
+  }
+}
+export function mountCliToast(data,open){
+  const toast=$('#cliToast'),dock=$('#dock')
+  if(!toast)return
+  toastState=[data,open]
+  if(watched!==toast){
+    watched=toast
+    watcher=new window.MutationObserver(drawToast)
+    // The message box grows with its text and is gone on the other screens.
+    if(window.ResizeObserver)new window.ResizeObserver(()=>toast.style.setProperty('--dock',dock.offsetHeight+'px')).observe(dock)
+  }
+  // Signing out, the start guide and the first-run cards change without a new state from the server.
+  for(const node of [$('#room'),$('#intro'),$('#firstRunGuide')])if(node)watcher.observe(node,{attributes:true,attributeFilter:['hidden','open']})
+  drawToast()
 }

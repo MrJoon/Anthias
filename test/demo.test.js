@@ -215,3 +215,12 @@ test('the demo banner and notice stay dark with readable text in both themes',()
   }
   assert.match(css,/:root\[data-theme=dark\] #demoNotice\{border:1px solid var\(--line\)\}/)
 })
+
+test('the new version notice is closed in the demo unless the address asks for it',async t=>{
+  for(const [query,shown] of [['?lang=en&view=result',false],['?lang=en&view=result&toast=1',true]])await t.test(query,async t=>{
+    const view=await open(t,query)
+    assert.equal(view.el('#cliToast').classList.contains('is-open'),shown)
+    assert.equal(view.el('#cliToast p').textContent,shown?'AI tool updates · Claude Code 2.1.358 → 2.1.360':'')
+    clean(view)
+  })
+})

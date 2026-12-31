@@ -263,10 +263,11 @@ esac
 })
 
 let boots=0
-async function screen(t,extra={},lang='ko'){
+async function screen(t,extra={},lang='ko',stored={'anthias.firstRunGuide.v1':'done'}){
   const {window}=new JSDOM(fs.readFileSync('public/index.html','utf8'),{url:'http://localhost:4317/'})
   window.localStorage.setItem('anthias.intro.v1','done')
   window.localStorage.setItem('anthias.language',lang)
+  for(const [key,value] of Object.entries(stored))window.localStorage.setItem(key,value)
   const row=(name,version,latest,more)=>({name,version,latest,updateAvailable:false,managedBy:null,updating:false,lastError:null,...more})
   const state={remote:false,projectId:'p1',project:'demo',projects:[],preferred:{},stats:{},slack:{},mainChat:null,available:['Claude'],order:['Claude'],quota:{},
     depth:'standard',providers:[{name:'Claude',installed:true,enabled:true,ready:true,status:'사용 가능'}],jobs:[],cliUpdatesBlocked:'',
@@ -291,7 +292,8 @@ async function screen(t,extra={},lang='ko'){
   const el=selector=>window.document.querySelector(selector),all=selector=>[...window.document.querySelectorAll(selector)]
   for(let i=0;i<100&&!el('#connection').textContent.startsWith('●');i++)await delay(10)
   await delay(10)
-  return {state,posts,server,el,all,line:name=>el(`#cliRows [data-provider=${name}]`),
+  return {state,posts,server,el,all,window,
+    async refresh(){window.dispatchEvent(new window.Event('online'));await delay(40)},line:name=>el(`#cliRows [data-provider=${name}]`),
     text:name=>[...el(`#cliRows [data-provider=${name}]`).children].map(node=>node.textContent),
     // A successful request makes the page read the state again.
     async click(node){node.click();await delay(30)}}
@@ -348,5 +350,117 @@ test('휴대폰에서는 버전만 보이고 버튼이 없다',async t=>{
     assert.equal(all('#cliRows .cli-row').length,4)
     assert.deepEqual(text('Claude'),['Claude Code2.1.358 → 2.1.360'])
     assert.deepEqual([all('#cliTools button').length,el('#cliNote').textContent],[0,''])
+  })
+})
+
+const DISMISSED='anthias.cliUpdateDismissed'
+const tool=(name,version,latest,more)=>({name,version,latest,updateAvailable:true,managedBy:null,updating:false,lastError:null,...more})
+const FOUR=[tool('Codex','0.180.0','0.181.0'),tool('Claude','2.1.358','2.1.360'),tool('Grok','2.0.25','2.0.31'),tool('Gemini','1.6.6','1.7.0')]
+const toast=({el})=>el('#cliToast').classList.contains('is-open')?el('#cliToast p').textContent:null
+
+test('이 PC에서는 새 버전을 구석 알림으로 알리고 × 를 누를 때까지 둔다',async t=>{
+  const view=await screen(t),{state,posts,el,window,refresh,click}=view
+  // Codex belongs to Orca, Grok is up to date and Gemini's newest version is unknown.
+  assert.equal(toast(view),'AI 도구 업데이트 · Claude Code 2.1.358 → 2.1.360')
+  assert.deepEqual([el('#cliToast p').getAttribute('role'),el('#cliToast p').getAttribute('aria-live')],['status','polite'])
+  assert.deepEqual([el('#cliToastOpen').textContent,el('#cliToastOpen').hidden,el('#cliToastClose').getAttribute('aria-label')],['업데이트',false,'알림 닫기'])
+  assert.equal(el('#cliToast').contains(window.document.activeElement),false)
+
+  // The same or another state redraws the page, but the words are not written again.
+  let written=0
+  const watch=new window.MutationObserver(records=>{written+=records.length})
+  watch.observe(el('#cliToast p'),{childList:true,characterData:true,subtree:true})
+  await refresh()
+  state.checkedAt=Date.now()
+  await refresh()
+  watch.disconnect()
+  assert.deepEqual([written,toast(view)!==null],[0,true])
+
+  await click(el('#cliToastClose'))
+  assert.equal(toast(view),null)
+  assert.equal(el('#cliToast p').textContent,'')
+  assert.deepEqual([el('#cliToastOpen').hidden,el('#cliToastClose').hidden],[true,true])
+  assert.equal(window.localStorage.getItem(DISMISSED),'Claude@2.1.360')
+  state.checkedAt++
+  await refresh()
+  assert.equal(toast(view),null)
+
+  state.cliUpdates[1].latest='2.1.361'
+  await refresh()
+  assert.equal(toast(view),'AI 도구 업데이트 · Claude Code 2.1.358 → 2.1.361')
+  await click(el('#cliToastClose'))
+  Object.assign(state.cliUpdates[2],{latest:'2.0.31',updateAvailable:true})
+  await refresh()
+  assert.equal(toast(view),'AI 도구 업데이트 · Claude Code 2.1.358 → 2.1.361, Grok CLI 2.0.25 → 2.0.31')
+  await click(el('#cliToastClose'))
+  assert.equal(window.localStorage.getItem(DISMISSED),'Claude@2.1.361,Grok@2.0.31')
+  // One of the closed tools was updated. Nothing new is left to tell.
+  Object.assign(state.cliUpdates[1],{version:'2.1.361',updateAvailable:false})
+  await refresh()
+  assert.equal(toast(view),null)
+  assert.deepEqual(posts,[])
+})
+
+test('닫은 알림은 새로 열어도 나오지 않고 도구는 셋까지만 적는다',async t=>{
+  for(const [name,lang,stored,expected] of [
+    ['한국어','ko',{},'AI 도구 업데이트 · Codex CLI 0.180.0 → 0.181.0, Claude Code 2.1.358 → 2.1.360, Grok CLI 2.0.25 → 2.0.31 외 1개'],
+    ['영어','en',{},'AI tool updates · Codex CLI 0.180.0 → 0.181.0, Claude Code 2.1.358 → 2.1.360, Grok CLI 2.0.25 → 2.0.31 and 1 more'],
+    ['모두 닫음','ko',{[DISMISSED]:'Claude@2.1.360,Codex@0.181.0,Gemini@1.7.0,Grok@2.0.31'},null],
+    ['하나는 더 새 버전','ko',{[DISMISSED]:'Claude@2.1.359,Codex@0.181.0,Gemini@1.7.0,Grok@2.0.31'},'AI 도구 업데이트 · Codex CLI 0.180.0 → 0.181.0, Claude Code 2.1.358 → 2.1.360, Grok CLI 2.0.25 → 2.0.31 외 1개']
+  ])await t.test(name,async t=>{
+    const view=await screen(t,{cliUpdates:FOUR},lang,{'anthias.firstRunGuide.v1':'done',...stored})
+    assert.equal(toast(view),expected)
+    if(lang==='en')assert.deepEqual([view.el('#cliToastOpen').textContent,view.el('#cliToastClose').getAttribute('aria-label')],['Update','Close notification'])
+  })
+})
+
+test('업데이트하는 동안에는 알림을 숨기고 끝나면 남은 도구만 알린다',async t=>{
+  const view=await screen(t,{cliUpdates:structuredClone(FOUR.slice(1,3))}),{state,refresh}=view
+  state.cliUpdatesBlocked='updating'
+  await refresh()
+  assert.equal(toast(view),null)
+  state.cliUpdatesBlocked=''
+  state.cliUpdates[0].updating=true
+  await refresh()
+  assert.equal(toast(view),null)
+  Object.assign(state.cliUpdates[0],{version:'2.1.360',updateAvailable:false,updating:false})
+  await refresh()
+  assert.equal(toast(view),'AI 도구 업데이트 · Grok CLI 2.0.25 → 2.0.31')
+})
+
+test('알림의 업데이트는 설정의 AI 도구로 옮길 뿐 업데이트를 시작하지 않는다',async t=>{
+  const view=await screen(t),{posts,el,window,click}=view,scrolled=[]
+  window.Element.prototype.scrollIntoView=function(){scrolled.push(this.id)}
+  assert.equal(el('#prefsPage').hidden,true)
+  await click(el('#cliToastOpen'))
+  assert.equal(el('#prefsPage').hidden,false)
+  assert.equal(window.document.activeElement,el('#cliTools'))
+  assert.equal(scrolled.at(-1),'cliTools')
+  assert.deepEqual(posts,[])
+  assert.notEqual(toast(view),null)
+})
+
+test('휴대폰, 로그인 화면과 첫 실행 안내에는 알림이 없다',async t=>{
+  for(const extra of [{remote:true},{device:{name:'phone',role:'owner',expires:Date.now()+3600000}}])await t.test(Object.keys(extra)[0],async t=>{
+    assert.equal(toast(await screen(t,{...extra,cliUpdatesBlocked:undefined})),null)
+  })
+  await t.test('첫 실행 카드',async t=>{
+    const view=await screen(t,{},'ko',{})
+    assert.equal(view.el('#firstRunGuide').hidden,false)
+    assert.equal(toast(view),null)
+    await view.click(view.el('#dismissFirstRun'))
+    assert.notEqual(toast(view),null)
+  })
+  await t.test('시작 가이드와 로그인',async t=>{
+    const view=await screen(t),{el}=view
+    el('#intro').open=true
+    await delay(10)
+    assert.equal(toast(view),null)
+    el('#intro').open=false
+    await delay(10)
+    assert.notEqual(toast(view),null)
+    el('#room').hidden=true
+    await delay(10)
+    assert.equal(toast(view),null)
   })
 })
