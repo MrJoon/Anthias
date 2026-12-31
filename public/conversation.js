@@ -987,7 +987,8 @@ function timeline(rows){
     renderFailureGuidance(reply,j,{onAction:onGuidanceAction})
     if(view)renderActions(reply,resultActions(j,Boolean(data.remote)),j,onResult?.act)
     const meta=add(reply,'div','footnote')
-    const from=requestedFrom(j)
+    // A chat of Claude Code or Codex already names its AI above the reply; the task page still says where it came from.
+    const from=j.linked?'':requestedFrom(j)
     if(from)add(meta,'span','sourceBadge',from)
     if(j.mode==='Discuss')add(meta,'span','sourceBadge',tr('다중 논의'))
     if(j.mode==='Talk')add(meta,'span','sourceBadge',modeLabel(j))

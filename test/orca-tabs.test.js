@@ -162,8 +162,8 @@ test('화면: Orca에서 닫은 대화는 숨기고 목록 끝의 버튼으로 �
   const {window}=new JSDOM(readFileSync('public/index.html','utf8'),{url:'http://localhost:4317'})
   window.localStorage.setItem('anthias.intro.v1','done')
   const job=(session,more)=>({id:session+(more?.id??''),session,prompt:session,status:'완료',mode:'Claude',chat:true,date:++date,steps:[{name:'Claude',status:'완료',text:'답'}],...more})
-  const linked=id=>({imported:true,synced:true,linked:{tool:'claude',chat:id}})
-  const jobs=[job('닫은 탭',linked('closed')),job('닫은 탭 둘',linked('closed-2')),job('이어 쓴 대화',linked('mixed')),job('이어 쓴 대화',{id:'own'}),job('내 대화'),job('열린 탭',linked('open'))]
+  const linked=id=>({imported:true,synced:true,client:{app:'Claude Code'},linked:{tool:'claude',chat:id}})
+  const jobs=[job('닫은 탭',linked('closed')),job('닫은 탭 둘',linked('closed-2')),job('이어 쓴 대화',linked('mixed')),job('이어 쓴 대화',{id:'own',client:{app:'Orca',agent:'Claude Code'}}),job('내 대화'),job('열린 탭',linked('open'))]
   const state={jobs,orcaTabs:{orca:true,open:['open']},available:['Codex'],order:['Codex'],quota:{},projectId:'p',project:'test',projects:[],providers:[],preferred:{},stats:{},slack:{}}
   const bindings={window,document:window.document,Option:window.Option,setInterval:()=>0,fetch:async()=>Response.json(state)}
   const old=Object.keys(bindings).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)])
@@ -198,6 +198,11 @@ test('화면: Orca에서 닫은 대화는 숨기고 목록 끝의 버튼으로 �
   delete state.orcaTabs
   await refresh()
   assert.deepEqual([names(),toggle()],[all,null])
+
+  // A linked chat names its AI above the reply only, while a request sent from another app keeps its badge.
+  ;[...document.querySelectorAll('#threadList .thread')].find(b=>b.dataset.name==='이어 쓴 대화').click()
+  await delay(20)
+  assert.deepEqual([...document.querySelectorAll('#messages .sourceBadge')].map(b=>b.textContent),['Orca · Claude Code'])
 
   document.documentElement.lang='en'
   assert.equal(translate('Orca에서 닫은 대화 1개 보기'),'Show 1 chat closed in Orca')
