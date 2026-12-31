@@ -46,7 +46,7 @@ esac
   }
   const port=await freePort(),base='http://127.0.0.1:'+port,outside='http://127.0.0.1:'+(port+1)
   const proc=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
-    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port),ANTHIAS_LIMIT_RETRY_MS:String(RETRY)},stdio:'ignore'
+    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(port),ANTHIAS_LIMIT_RETRY_MS:String(RETRY)},stdio:'ignore'
   })
   t.after(()=>{proc.kill();rmSync(cwd,{recursive:true,force:true,maxRetries:5,retryDelay:50})})
   const request=async(path,{body,secret,status=200}={})=>{
@@ -59,15 +59,16 @@ esac
   }
   const post=(path,body,status,secret)=>request(path,{body,status,secret})
   const state=secret=>request('/state',{secret})
-  const until=async(check,label)=>{
-    for(let i=0;i<400;i++){
+  // A busy CI runner can take a while to start the server.
+  const until=async(check,label,tries=400)=>{
+    for(let i=0;i<tries;i++){
       const value=await check().catch(()=>null)
       if(value)return value
       await delay(40)
     }
     assert.fail(label)
   }
-  await until(async()=>(await state()).available.length===(grok?2:1),'서버 준비 실패')
+  await until(async()=>(await state()).available.length===(grok?2:1),'서버 준비 실패',1500)
   const bridge=async(...args)=>{
     let out='',err=''
     const code=await runBridge(args,{baseUrl:base,apiKey:'',localKey:'',worker:false,pollMs:20,

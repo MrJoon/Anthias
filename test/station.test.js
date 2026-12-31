@@ -75,7 +75,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"done [ëª©í
 echo '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}'
 `,{mode:0o700})
  const port=await freePort()
- const proc=spawn(process.execPath,[join(import.meta.dirname,'..','server.js')],{cwd,env:{HOME:dir,TMPDIR:dir,PATH:dir+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}})
+ const proc=spawn(process.execPath,[join(import.meta.dirname,'..','server.js')],{cwd,env:{HOME:dir,TMPDIR:dir,PATH:dir+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(port)}})
  proc.stderr.on('data',x=>t.diagnostic(x.toString()))
  await once(proc.stdout,'data')
  t.after(()=>proc.kill())
@@ -133,7 +133,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}'
 echo '{"type":"turn.completed","usage":{"input_tokens":8,"output_tokens":2}}'
 `,{mode:0o700})
  const port=await freePort()
- const proc=spawn(process.execPath,[join(import.meta.dirname,'..','server.js')],{cwd,env:{HOME:dir,TMPDIR:dir,PATH:dir+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}})
+ const proc=spawn(process.execPath,[join(import.meta.dirname,'..','server.js')],{cwd,env:{HOME:dir,TMPDIR:dir,PATH:dir+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(port)}})
  t.after(()=>proc.kill())
  await once(proc.stdout,'data')
  const origin='http://127.0.0.1:'+port
@@ -176,7 +176,7 @@ echo done > result.txt
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}'
 `,{mode:0o700})
  const port=await freePort()
- const proc=spawn(process.execPath,[join(import.meta.dirname,'..','server.js')],{cwd,env:{HOME:dir,TMPDIR:dir,PATH:dir+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}})
+ const proc=spawn(process.execPath,[join(import.meta.dirname,'..','server.js')],{cwd,env:{HOME:dir,TMPDIR:dir,PATH:dir+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(port)}})
  t.after(()=>proc.kill())
  await once(proc.stdout,'data')
  const origin='http://127.0.0.1:'+port

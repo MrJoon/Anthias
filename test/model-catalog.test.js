@@ -122,7 +122,7 @@ esac
     const port=await freePort()
     local='http://127.0.0.1:'+port;remote='http://127.0.0.1:'+(port+1)
     proc=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{cwd:root,stdio:['ignore','pipe','inherit'],
-      env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}})
+      env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(port)}})
     await once(proc.stdout,'data')
     proc.stdout.resume()
     return until(async()=>{const now=await state();return ready(now)&&now},'서버 준비 실패')

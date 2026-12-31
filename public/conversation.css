@@ -1346,6 +1346,18 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 #connections .ai-connect-guide{display:grid;gap:6px;margin:0 0 14px 24px;padding:12px 14px;border-radius:12px;background:var(--mist)}
 #connections .ai-connect-guide small{font-size:13px;color:var(--quiet);letter-spacing:0;text-transform:none}
 
+/* Settings AI 연결: versions of the installed tools */
+.cli-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px}
+.cli-head h3{margin:0;font-size:16px}
+#surface #prefsPage #cliTools button{min-height:44px;min-width:44px}
+.cli-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 14px;min-height:60px;padding:6px 0;border-top:1px solid var(--line)}
+.cli-head+#cliRows{margin-top:10px}
+.cli-text{display:grid;gap:2px;min-width:0}
+.cli-text b{font-size:16px;font-weight:650;color:var(--ink)}
+.cli-version,.cli-state{font-size:14px;color:var(--quiet);letter-spacing:0;text-transform:none;overflow-wrap:anywhere}
+.cli-error{grid-column:1/-1;display:grid;gap:4px;margin:6px 0;padding:10px 12px;border-radius:12px;background:var(--warn-bg)}
+.cli-error small{font-size:13px;line-height:1.5;color:var(--warn-text);letter-spacing:0;text-transform:none;white-space:pre-wrap;overflow-wrap:anywhere}
+
 /* Settings 작업 방식: reserve on/off */
 .reserve-panel{display:grid;gap:8px}
 .reserve-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}

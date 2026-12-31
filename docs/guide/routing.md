@@ -8,7 +8,7 @@ Which AI takes a task, and how to read the rules and reasons behind the choice.
 
 Change the default LLM (CLI, model and effort) under **Settings → Connect an AI → More → Default LLM · Chat**. Remote and mobile browsers save it per device. When a task sent from such a device with **Auto** goes to its default LLM, it runs with the saved model and effort, and the preview before the run shows the same. A model or effort picked in the request comes first, and another AI that takes the task does not use the saved values. Grok takes neither, so both selects are turned off for it. **Send chat** goes to the default LLM, and another available CLI can answer when it reaches its limit. Chat has no way to apply changes. It uses a separate work copy, and not every CLI enforces read-only access. With automatic selection, **Start task** favors the default LLM when quality and ratings are similar and enough quota remains, and prefers another CLI when its ratings are low or quota is short. Preferences by type of work, recent load, failures and rework, cost, and five-hour and weekly balances all count.
 
-Balances and CLI information are read again every five minutes. The model of an automatic task changes only when the local lists of Codex or Gemini clearly show a newer version of the same family and tier. A model you chose yourself, or saved for the default LLM, is kept. CLI installations and price tables are not updated automatically, and a new model may have no cost estimate.
+Balances and CLI information are read again every five minutes. The model of an automatic task changes only when the local lists of Codex or Gemini clearly show a newer version of the same family and tier. A model you chose yourself, or saved for the default LLM, is kept. CLIs and price tables are not updated automatically; update a CLI yourself in the [AI tools list](#update-the-ai-tools). A new model may have no cost estimate.
 
 In the Edit, Branch, Git · PR and Preview tabs of **Projects → Advanced → Work management and deployment tools → Local developer tools**, you can edit tracked text files, create and switch branches, commit selected files, push, create a PR with gh and preview with npm run dev. Sign in and install dependencies first. Project scripts run with your account's permissions, so use them only in repositories you trust. Check the project's own settings for the address its server actually listens on.
 
@@ -26,6 +26,19 @@ Open **Settings → Connect an AI** on the host computer. Installation and sign-
 | Grok | A manual connection test once the grok executable is found. Uses the CLI's default model and effort. Tokens appear only when the CLI reports them. |
 
 Automatic checks send no request to a model. A manual **Test connection** asks for one short answer in an empty temporary folder and can use tokens. A connection approved this way is checked again after a server restart. Passing it does not guarantee access to every model or write permission. An AI paused after a sign-in failure during a run can be [used again right after you sign in](quota.md#use-an-ai-again-after-signing-in).
+
+### Update the AI tools
+
+**Settings → Connect an AI → AI tools** lists the installed CLIs with their version and the newest one when it is known. Anthias checks when the server starts, every 6 hours, and when you press **Check versions** in this list.
+
+- **Update** runs the tool's own command (`claude update`, `codex update`, `grok update`, `agy update`). **Update all** updates, one at a time, every tool that has a newer version or whose newest version is unknown. Nothing updates unless you press a button.
+- You cannot update while a task is running or queued in any project, including scheduled tasks. No new task is accepted during an update.
+- Each tool gets up to 5 minutes. If an update fails, the end of the tool's message appears below it, with the home folder and text that looks like a key masked.
+- A tool marked **Managed by Orca** was installed by Orca and has no button. Update it in Orca.
+- The newest versions of Claude Code and Codex come from public npm addresses, and the Grok CLI is asked for its own. No personal data is sent. Gemini has no way to check, so it shows **Newest version unknown**, as every tool does when you are offline.
+- Phones show the versions only.
+
+### Preferences and ratings
 
 Choose a preferred CLI for each type of work or leave it automatic. Requests are sorted into UI/UX, architecture, debugging, testing, review, documentation, refactoring and general development. You can open a finished step and rate it **Helpful** or **Needs work**. Rating is optional, and a rating overrides the reaction read from your conversation. A misread reaction can be [corrected in task details](reactions.md#check-and-correct-a-reaction). Press the same button again to withdraw a rating. Development and review are counted separately. The AI that plans how to split a task is also chosen by the category of the original request and its development tier.
 

@@ -134,7 +134,7 @@ async function startServer(t,{jobs=[],entries=[]}={}){
   writeFileSync(base+'/session-memory.json',JSON.stringify({version:1,entries}))
   writeFileSync(cwd+'/codex','#!/bin/sh\nif [ "$1" = login ]; then echo "Logged in using ChatGPT"; exit 0; fi\n[ "$1 $2" = "exec --json" ] || exit 1\nwhile [ -e "$HOME/hold" ]; do sleep 0.05; done\necho \'{"type":"item.completed","item":{"type":"agent_message","text":"done"}}\'\n',{mode:0o700})
   const port=await freePort(),local='http://127.0.0.1:'+port
-  const proc=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}})
+  const proc=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(port)}})
   t.after(()=>{proc.kill('SIGKILL');rmSync(cwd,{recursive:true,force:true})})
   await once(proc.stdout,'data')
   const request=async(path,body,expected=200,{key,origin=key?'http://127.0.0.1:'+(port+1):local}={})=>{

@@ -48,7 +48,27 @@ export async function handleSettingsRoutes(req,reply,ctx,body){
     state.saveSettings()
     return reply(200)
   }
+  if(req.url==='/cli-updates'){
+    const {external}=ctx,{action,name,all}=body,updates=state.cliUpdates
+    if(external)return reply(403)
+    const block=state.cliUpdateBlock()
+    if(block==='updating')return reply(409,state.integrationBusy)
+    if(action==='check'){
+      await updates.check()
+      return reply(200,{cliUpdates:updates.list()})
+    }
+    const row=updates.list().find(row=>row.name===name)
+    if(all!==true&&!row||all===true&&name!==undefined)return reply(400)
+    if(row?.managedBy)return reply(409,{error:'managed',reason:'Orca가 관리하는 도구는 Orca에서 업데이트하세요.'})
+    if(state.restart.draining||state.shuttingDown)return reply(503,state.restarting)
+    if(block)return reply(409,{error:'busy',reason:'실행 중이거나 대기 중인 작업이 있어 업데이트할 수 없습니다. 끝난 뒤 다시 시도하세요.'})
+    const names=row?[name]:updates.outdated()
+    // An update can take minutes. The screen follows it through /state.
+    if(names.length)void updates.update(names)
+    return reply(202,{cliUpdates:updates.list()})
+  }
   if(!remote && req.url==='/providers'){
+    if(state.cliUpdates.busy)return reply(409,state.integrationBusy)
     if(state.jobs.some(j=>j.status==='실행 중'))return reply(409)
     const {action,name,category,percent}=body
     if(action==='refresh'){

@@ -2,9 +2,15 @@
 
 ## Unreleased
 
+- **Update your AI tools in Anthias.** **Settings → Connect an AI → AI tools** lists the installed Claude Code, Codex, Gemini and Grok CLIs with their version and, when known, the newest one. **Update** runs that tool's own update command, and **Update all** goes through them one at a time. Nothing updates without a click.
+  - Updates wait until no task is running or queued, and new tasks wait until the update ends. If an update fails, the end of the tool's message appears below it, with your home folder and text that looks like an access key masked.
+  - Tools that Orca installed show **Managed by Orca** and are left to Orca. Phones show the versions only.
+  - Anthias looks for new versions when it starts, every 6 hours and when you press **Check versions**. It reads two public npm pages for Claude Code and Codex and asks the Grok CLI. Gemini's newest version is not known.
 - **Only the chats you have open in Orca.** For a project with Claude Code or Codex tabs in Orca, the chat list on this computer and on your phone now shows just those tabs instead of every past session. **Show N chats closed in Orca** at the end of the list brings up the rest, and nothing is deleted. Chats you sent a request in from Anthias always stay, and without Orca the list is unchanged.
 - **New models without an Anthias update.** Every model list now also shows what the installed Codex, Gemini and Claude Code offer, on this computer and on phones. For Claude these are the names in its help text and the models in its recent logs. A model you saved stays selected and usable even if the CLI stops listing it. Automatic picks are unchanged.
 - **Fable for Claude.** Claude's model list now also offers fable. Depending on your plan it needs usage credits, and without them the result shows why Claude Code refused.
+- **Release notes on GitHub.** Each release page now lists that version's changes from this file, followed by the compare link. The 0.2.x releases were filled in the same way.
+
 ## 0.2.3 — 2026-12-30
 
 - **Fewer failed release and demo runs.** A release build no longer fails when the hosted Apple Silicon runner hangs: it builds again on another macOS image. Re-running the demo deployment no longer fails on a leftover file from the first attempt.

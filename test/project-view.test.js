@@ -12,7 +12,7 @@ import {git} from '../server/projects/workspace.js'
 test('프로젝트 보기, 소유자 대화, 대기열과 브리지 작업이 프로젝트별로 유지된다',{timeout:20000},async t=>{
   const home=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'anthias-view-')))
   const cwd=process.cwd()
-  const env=['HOME','USERPROFILE','PATH','ANTHIAS_LOCAL_AUTH'].map(name=>[name,process.env[name]])
+  const env=['HOME','USERPROFILE','PATH','ANTHIAS_LOCAL_AUTH','ANTHIAS_CLI_CHECK'].map(name=>[name,process.env[name]])
   t.after(()=>{
     process.chdir(cwd)
     for(const [name,value] of env){
@@ -51,7 +51,7 @@ printf '%s\n' '// added by test' >> nested/app.js
 printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"Fixture completed"}}'
 `,{mode:0o700})
   process.chdir(first)
-  Object.assign(process.env,{HOME:home,USERPROFILE:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off'})
+  Object.assign(process.env,{HOME:home,USERPROFILE:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off'})
   const handlers=[]
   const listener=t.mock.method(http,'createServer',handle=>{
     handlers.push(handle)

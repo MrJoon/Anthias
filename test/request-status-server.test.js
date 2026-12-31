@@ -92,7 +92,7 @@ esac
   async function boot(){
     await stop()
     child=spawn(process.execPath,['--input-type=module','-e',serve,new URL('../server.js',import.meta.url).href],{
-      cwd,env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin'},stdio:['ignore','ignore','inherit','ipc']
+      cwd,env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_CLI_CHECK:'off'},stdio:['ignore','ignore','inherit','ipc']
     })
     assert.equal((await Promise.race([once(child,'message'),once(child,'exit')]))[0],'ready')
   }

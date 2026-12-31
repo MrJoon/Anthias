@@ -167,6 +167,8 @@ On Dashboard, Projects and Settings, features that are not used often are folded
 
 - The heading and a plain text list of the groups (`#prefsNav`) are on the left, and one white card with the chosen group is on the right. On phones the list is at the top.
   1. **Connect an AI** — One row per AI: status dot (ready/warn/off), name, a state such as **Claude Code · Signed in**, and the use toggle. An AI that is not connected shows its state, such as **Sign-in needed**, and **Connect** instead of the toggle; **Connect** opens the terminal command, the connection test and the toggle. **Refresh**, the connection tests of connected AIs, the preferred AI by task and the default LLM are under **More** (`#aiMore`). With Grok as the default LLM, the model and effort selects are turned off with the same note, on the PC and on remote screens. Values saved before stay valid.
+     - **AI tools** (`#cliTools`) has one row per installed CLI with its name, version (`current → newest` when there is a newer one) and **Update**, with **Check versions** and **Update all** above. A tool that is already up to date has no **Update**. A tool managed by Orca shows **Managed by Orca** instead of the button, and one being updated shows **Updating…**. The reason for a failure appears below its row. While tasks are running or queued, the buttons are off and a note says why.
+     - On owner devices and remote screens **AI tools** has the versions only, without buttons or failure reasons.
   2. **How AI works** — **How careful should the AIs be?** has **Fast** / **Medium** / **Careful** as buttons. The same name and the description of the chosen one stand on one line below. **Work depth** in the task details uses these names too. **Keep quota in reserve** is only on or off (`#reserveToggle`). The time-scaled reserve formula in `public/routing.js` is unchanged, and the per-AI `%` is under **Advanced → Routing & review details**. The design tools are a folded row.
   3. **Phone access & alerts** — **Remote access** (with Cloudflare HTTPS in small text) and webhook sign-in/notifications. **Check installation** is next to the status line.
   4. **Display & language** — theme, language picker, access permissions and **Quick start**.
@@ -222,6 +224,7 @@ The source for every row is the request that created this page (2026-12-29), wri
 | 2026-12-29 | Quota cards show the five-hour and weekly windows; Grok shows its plan only | No reason on record | 4 |
 | 2026-12-29 | Every screen follows the layout of the concept C mockups. Features the mockups do not show are kept in folded rows, one or two clicks away | User request (2026-12-29) | After 5 |
 | 2026-12-29 | A project Anthias made may be deleted with its folder (to the Trash only); a registered existing folder is only removed from Anthias | User decision (2026-12-29) | After 5 |
+| 2026-12-31 | Update the CLIs under **Settings → Connect an AI**. CLIs managed by Orca are left to Orca. Phones show the versions only | User request (2026-12-31) | After 5 |
 
 ### The five phases
 
@@ -253,6 +256,7 @@ The user set the scope of every phase.
 - [manage.js](../../public/manage.js) — current and other project cards, top registration/creation actions, the rows **Work copies for AIs** and **Advanced**
 - [remove-folder.js](../../server/projects/remove-folder.js) — checks whether a folder may be moved, preview, moving to the Trash
 - [station.js](../../public/station.js) — five-group settings navigation, AI connection cards, reserve on/off switch, the head of folded rows (`moreHead`), 24-hour trend
+- [cli-updates.js](../../public/cli-updates.js) — the **AI tools** list
 - [hub-ui.js](../../public/hub-ui.js) — hides the project tools disclosure on remote screens
 - [app.js](../../public/app.js) — `compareChanges`, `resumeJob`, `loadFiles`
 - [language.js](../../public/language.js) — English wording
@@ -272,12 +276,13 @@ The user set the scope of every phase.
 - [first-run-guide-ui.test.js](../../test/first-run-guide-ui.test.js) — first-run cards
 - [talk-chat-ui.test.js](../../test/talk-chat-ui.test.js) — how much height the content keeps on a phone
 - [phase4-ui.test.js](../../test/phase4-ui.test.js) — order and folded rows of the dashboard, **More** in the quota cards, `localUsage` charts/table, project cards and folded rows, AI rows, **Connect**, **More** and reserve toggle in Settings (Korean and English)
+- [cli-updates.test.js](../../test/cli-updates.test.js) — rows and buttons of **AI tools** (Korean and English), phone screens without buttons
 - [dashboard-usage.test.js](../../test/dashboard-usage.test.js) — dashboard quota cards, Grok plan limit, project settings
 - [design-regression.test.js](../../test/design-regression.test.js) — regression checks for 1-, 2- and 4-AI setups
 - [depth.test.js](../../test/depth.test.js) — Work depth and advanced settings structure
 - [remove-project.test.js](../../test/remove-project.test.js) — the window for removing a project, folder checks, preview, moving to the Trash and deleting records
 - [i18n.test.js](../../test/i18n.test.js) — static and dynamic English translations
-- [screen-language.test.js](../../test/screen-language.test.js) — no Korean left on the English screens and no English left on the Korean ones: four tabs, every conversation status, task details (including unavailable step cost), dashboard failover rows (Failed / Stopped), first run, windows and questions, work management and deployment tools, remote screens (including blocked-request notices), owner devices (including the Screen review preview path), and device role labels in the device list and permission summary. Also that every Korean sentence in the interface code has an English version
+- [screen-language.test.js](../../test/screen-language.test.js), [screen-language-states.test.js](../../test/screen-language-states.test.js), [screen-language-ko.test.js](../../test/screen-language-ko.test.js) — no Korean left on the English screens and no English left on the Korean ones: four tabs, every conversation status, task details (including unavailable step cost), dashboard failover rows (Failed / Stopped), first run, windows and questions, work management and deployment tools, remote screens (including blocked-request notices), owner devices (including the Screen review preview path), and device role labels in the device list and permission summary. Also that every Korean sentence in the interface code has an English version
 
 ## Not yet verified
 

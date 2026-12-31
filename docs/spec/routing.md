@@ -77,6 +77,15 @@
 - 최신 버전으로 바꾸는 것은 자동으로 정한 모델뿐입니다(`adapt`). 자동 배정의 단계와 가격은 찾은 목록의 영향을 받지 않습니다.
 - Grok은 두 값을 받지 않습니다(`takesOptions`).
 
+### CLI 업데이트
+
+- 서버를 켤 때와 6시간마다, 그리고 **다시 확인**을 누를 때 설치된 CLI의 `--version`(제한 10초)과 최신 버전을 읽습니다. Claude와 Codex는 npm 레지스트리의 `latest`, Grok은 `grok update --check --json`을 씁니다. Gemini는 확인 방법이 없습니다. 읽지 못하면 오류가 아니라 최신 버전을 모르는 것으로 둡니다. 숫자만 비교합니다.
+- `/state`의 `cliUpdates`는 모든 기기에 갑니다. 실패 이유(`lastError`)와 지금 업데이트할 수 없는 까닭(`cliUpdatesBlocked`)은 이 PC에만 보냅니다.
+- `POST /cli-updates`는 이 PC에서만 받습니다. 원격과 소유자 기기는 403입니다. 어느 프로젝트든 실행 중이거나 대기 중인 작업이 있으면 409입니다.
+- 각 CLI의 `update` 명령을 하나씩, 5분 제한으로 실행합니다. 끝나면 버전, AI 상태와 모델 목록을 다시 읽습니다. 그때까지 새 작업은 409이고, 대기열은 시작하지 않으며, 예약한 재시작은 업데이트가 끝나기를 기다립니다.
+- 실행 파일의 실제 경로가 `orca/agent-runtimes/` 아래이면 Orca가 관리하는 것으로 보고 업데이트하지 않습니다. 실행 직전에 다시 확인합니다.
+- 실패하면 출력의 끝 600자만 홈 경로와 비밀값을 가려 메모리에 둡니다. 로그에는 남기지 않습니다.
+
 ## 합의된 결정과 이유
 
 | 날짜 | 결정 | 이유 | 근거 |
@@ -93,6 +102,7 @@
 | 2026-12-25 | 미리보기와 서버가 같은 규칙으로 배정한다 | 미리보기가 개발 등급과 시간 비례 기준선을 반영하지 않아 실제 담당과 어긋났다 | `43c28bd` |
 | 2026-12-28 | 실행 중 감점을 0.14에서 0.22로, 상한을 0.32에서 0.44로 올린다 | Claude가 쉬는데도 두 작업이 모두 Codex로 갔다 | `160fb8a` |
 | 2026-12-28 | 프로젝트 상한 2→3건, 서버 상한 3→4건 | AI 4개가 함께 일할 수 있게 한다 | `d567c5a` |
+| 2026-12-31 | Anthias에서 CLI를 업데이트할 수 있게 한다. Orca가 관리하는 CLI는 Orca에 맡긴다 | 사용자가 다른 데스크톱 앱 같은 업데이트 목록을 요청했다. Orca의 CLI를 바꾸면 Orca와 충돌한다 | 사용자 요청(2026-12-31) |
 
 실력 점수의 계수(0.42, 0.34, 0.25)와 등급 경계(0.1, 0.2, 0.3)를 고른 이유는 **근거 기록 없음**입니다.
 
@@ -103,6 +113,7 @@
 - 등급은 순위만 바꿉니다. 다른 AI를 쓸 수 없으면 `support`도 개발을 맡습니다.
 - 환경 문제(로그인·권한·네트워크)로 실패한 단계를 실력 기록으로 세지 않습니다.
 - 미리보기와 서버 배정은 같은 함수를 씁니다.
+- CLI 업데이트는 사용자가 이 PC에서 누를 때만, 작업이 없을 때만 실행합니다.
 
 ## 관련 코드 파일
 
@@ -111,6 +122,7 @@
 - [public/planner.js](../../public/planner.js) — 난이도와 작업 계획, 모델과 추론 강도(`plan`, `defaultPicks`, `pickable`)
 - [providers.js](../../server/ai/providers.js), [workflow.js](../../server/jobs/workflow.js) — 실제 배정과 인계
 - [catalog.js](../../server/ai/catalog.js) — 설치된 CLI의 모델 찾기, 자동 모델의 최신 버전 적용
+- [cli-updates.js](../../server/ai/cli-updates.js) — CLI의 버전 확인과 업데이트
 - [slots.js](../../server/jobs/slots.js), [server/ai/provider-slots.js](../../server/ai/provider-slots.js), [queue.js](../../server/jobs/queue.js) — 동시 실행 상한과 대기열
 
 ## 관련 테스트
@@ -119,6 +131,7 @@
 - [providers.test.js](../../test/providers.test.js), [provider-policy.test.js](../../test/provider-policy.test.js), [sequential-order.test.js](../../test/sequential-order.test.js)
 - [preview-parity.test.js](../../test/preview-parity.test.js), [slots.test.js](../../test/slots.test.js), [concurrency.test.js](../../test/concurrency.test.js)
 - [picked-options.test.js](../../test/picked-options.test.js), [claude-model.test.js](../../test/claude-model.test.js), [catalog.test.js](../../test/catalog.test.js), [model-catalog.test.js](../../test/model-catalog.test.js) — 고를 수 있는 모델, 고른 모델과 추론 강도
+- [cli-updates.test.js](../../test/cli-updates.test.js) — CLI 버전 읽기와 비교, Orca 구분, 403·409, 하나씩 실행, 실패 이유 가리기
 - [judgment.test.js](../../test/judgment.test.js), [reaction-server.test.js](../../test/reaction-server.test.js)
 
 ## 확인하지 못한 것
@@ -126,4 +139,5 @@
 - 실제 운영에서 작업 쏠림이 줄어드는지와 등급 기준이 적절한지
 - 버려지는 한도가 실제로 줄어드는지와 비슷한 실력의 범위가 적절한지
 - 실제 AI 4개를 함께 실행하는 과정
+- 실제 CLI의 업데이트와 Windows의 업데이트 명령
 - 실제 대화에서 반응 판정이 얼마나 정확한지

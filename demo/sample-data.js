@@ -106,6 +106,8 @@ export function createSample({ko=false,now=Date.now()}={}){
       }),
       available:names,order:['Codex','Claude','Gemini','Grok'],
       providers:names.map(name=>({name,installed:true,enabled:true,ready:true,status:'사용 가능',canTest:true})),
+      cliUpdates:[['Claude','2.1.358','2.1.360'],['Codex','0.180.0','0.180.0'],['Gemini','1.6.6',null],['Grok','2.0.25','2.0.25']].map(([name,version,latest])=>
+        ({name,version,latest,updateAvailable:name==='Claude',managedBy:null,updating:false,lastError:null})),cliUpdatesBlocked:'',
       quota:{
         Claude:{five:72,fiveResetAt:now+2*HOUR,week:58,weekResetAt:now+3*DAY},
         Codex:{five:41,fiveResetAt:now+HOUR+20*MINUTE,week:66,weekResetAt:now+5*DAY},

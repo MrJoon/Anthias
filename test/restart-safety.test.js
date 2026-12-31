@@ -98,7 +98,7 @@ async function server(t,{tools=['codex'],files={},env={}}={}){
   async function boot(){
     child=spawn(process.execPath,['--input-type=module','-e',serve,new URL('../server.js',import.meta.url).href],{
       cwd:root,stdio:['ignore','ignore','inherit','ipc'],
-      env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',LANG:'ko_KR.UTF-8',...env}
+      env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',LANG:'ko_KR.UTF-8',...env}
     })
     exit=once(child,'exit')
     assert.equal((await once(child,'message'))[0],'ready')

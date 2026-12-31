@@ -132,7 +132,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}'
   const stopped=async()=>assert.deepEqual(await exit,[0,null])
   async function boot(){
     child=spawn(process.execPath,['--input-type=module','-e',serve,new URL('../server.js',import.meta.url).href],{
-      cwd,env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',...env},
+      cwd,env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',...env},
       stdio:['ignore','ignore','inherit','ipc']
     })
     exit=once(child,'exit')

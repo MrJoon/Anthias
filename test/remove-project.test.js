@@ -129,7 +129,7 @@ test('휴지통 이동은 이름을 겹치지 않게 하고 실패하면 폴더�
 
 test('서버가 만든 프로젝트를 표시하고, 제거와 폴더 이동을 조건에 맞을 때만 한다',{timeout:30000},async t=>{
   const home=temporary(t),cwd=process.cwd()
-  const names=['HOME','USERPROFILE','PATH','ANTHIAS_LOCAL_AUTH','XDG_DATA_HOME'],env=names.map(name=>[name,process.env[name]])
+  const names=['HOME','USERPROFILE','PATH','ANTHIAS_LOCAL_AUTH','ANTHIAS_CLI_CHECK','XDG_DATA_HOME'],env=names.map(name=>[name,process.env[name]])
   t.after(()=>{
     process.chdir(cwd)
     for(const [name,value] of env)if(value===undefined)delete process.env[name];else process.env[name]=value
@@ -143,7 +143,7 @@ test('서버가 만든 프로젝트를 표시하고, 제거와 폴더 이동을 
   ]}))
   fs.writeFileSync(join(home,'gh'),`#!/bin/sh\ngit clone -q "${mine}" "$4"\n`,{mode:0o700})
   process.chdir(first)
-  Object.assign(process.env,{HOME:home,USERPROFILE:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off'})
+  Object.assign(process.env,{HOME:home,USERPROFILE:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off'})
   delete process.env.XDG_DATA_HOME
   const handlers=[]
   const listener=t.mock.method(http,'createServer',handle=>{

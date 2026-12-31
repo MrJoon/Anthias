@@ -17,6 +17,7 @@ if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>
 import {classify,categories} from './routing.js'
 import {afterRegister,mountManagement} from './manage.js'
 import {CLI_NAMES,dashboard,pauseNote,usageView} from './dashboard.js'
+import {mountCliUpdates} from './cli-updates.js'
 import {estimate,models,pickable,publishBlock,takesOptions} from './planner.js'
 import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthLabel,difficultyLabel,normalizeEffort,resolveDepth} from './depth.js'
 import {mountExtras} from './extras.js'
@@ -679,6 +680,7 @@ function rate(parent,job,step,index){
 function preferences(data){
   depthPanel(data)
   providerPanel(data)
+  mountCliUpdates(data,post)
   mountDesign(data,refresh)
   notify(data)
   $('#projects').hidden=data.remote

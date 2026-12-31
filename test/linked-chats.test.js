@@ -576,7 +576,7 @@ async function startServer(t,home,root){
     execFileSync('git',['-c','user.name=Test','-c','user.email=test@localhost','-c','commit.gpgsign=false','commit','--allow-empty','-qm','test'],{cwd:dir})
   }
   const port=await freePort(),local='http://127.0.0.1:'+port,base=join(home,'.anthias',encoded(cwd))
-  const proc=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{cwd,env:{HOME:home,TMPDIR:home,PATH:join(home,'bin')+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}})
+  const proc=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{cwd,env:{HOME:home,TMPDIR:home,PATH:join(home,'bin')+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(port)}})
   t.after(()=>proc.kill('SIGKILL'))
   await once(proc.stdout,'data')
   const request=async(path,body,expected=200,{key,view='default'}={})=>{

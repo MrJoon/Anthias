@@ -17,7 +17,7 @@ test('원격 요청 권한, 승인, 사전 승인 한도와 회수', async t=>{
   writeFileSync(cwd+'/claude','#!/bin/sh\nexit 99\n',{mode:0o700})
   const port=await freePort()
   const proc=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
-    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}
+    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(port)}
   })
   t.after(()=>{
     proc.kill()
@@ -307,7 +307,7 @@ test('중단된 로컬 작업은 명시한 경우만 재시작 후 한 번 재�
   writeFileSync(base+'/jobs.json',JSON.stringify([job,{...job,id:'skip',recover:false},
     {...job,id:'second',projectId:'other'},{...job,id:'attached',projectId:'other',hasAttachment:true}]))
   const proc=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
-    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(await freePort())}
+    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(await freePort())}
   })
   t.after(()=>{proc.kill();rmSync(cwd,{recursive:true,force:true})})
   await once(proc.stdout,'data')

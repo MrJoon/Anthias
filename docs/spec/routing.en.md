@@ -77,6 +77,15 @@ Balanced, Quality, Economy, Remaining quota and Custom. **Use one AI at a time, 
 - Only automatically chosen models are moved to a newer version (`adapt`). The found lists do not affect the steps and prices of automatic assignment.
 - Grok takes neither value (`takesOptions`).
 
+### CLI updates
+
+- When the server starts, every 6 hours and when **Refresh** is pressed, Anthias reads `--version` of the installed CLIs (10-second limit) and the newest versions. Claude and Codex use `latest` of the npm registry, Grok uses `grok update --check --json`, and Gemini has no way to check. A failed lookup is not an error: the newest version is unknown. Only the numbers are compared.
+- `cliUpdates` in `/state` goes to every device. The reason for a failure (`lastError`) and why updates are not possible now (`cliUpdatesBlocked`) go to this computer only.
+- `POST /cli-updates` is accepted from this computer only. Remote and owner devices get 403. It answers 409 while a task is running or queued in any project.
+- The `update` command of each CLI runs one at a time with a 5-minute limit. Afterwards the versions, the AI status and the model lists are read again. Until then new tasks get 409, the queue starts nothing, and a scheduled restart waits for the update.
+- If the real path of the program is under `orca/agent-runtimes/`, Orca manages it and Anthias does not update it. This is checked again right before the update.
+- After a failure only the last 600 characters of the output stay in memory, with the home path and secrets masked. They are not logged.
+
 ## Agreed decisions and reasons
 
 | Date | Decision | Reason | Source |
@@ -93,6 +102,7 @@ Balanced, Quality, Economy, Remaining quota and Custom. **Use one AI at a time, 
 | 2026-12-25 | The preview and the server use the same rules | The preview ignored tiers and the time-scaled floor, so it differed from the actual assignment | `43c28bd` |
 | 2026-12-28 | The penalty per running task rises from 0.14 to 0.22, and its cap from 0.32 to 0.44 | Two tasks both went to Codex while Claude was idle | `160fb8a` |
 | 2026-12-28 | The project limit rises from 2 to 3 and the server limit from 3 to 4 | Four AIs can work side by side | `d567c5a` |
+| 2026-12-31 | CLIs can be updated from Anthias. CLIs managed by Orca are left to Orca | The user asked for an update list like in other desktop apps. Changing Orca's CLIs would fight Orca | User request (2026-12-31) |
 
 There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the tier boundaries (0.1, 0.2, 0.3).
 
@@ -103,6 +113,7 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 - Tiers only affect rank. A `support` AI still develops when no other AI can.
 - Steps that failed because of sign-in, permission or network problems are not skill records.
 - The preview and the server use the same functions.
+- A CLI is updated only when the user presses the button on this computer, and only while there is no task.
 
 ## Related code
 
@@ -111,6 +122,7 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 - [public/planner.js](../../public/planner.js) — difficulty and task planning, model and effort (`plan`, `defaultPicks`, `pickable`)
 - [providers.js](../../server/ai/providers.js), [workflow.js](../../server/jobs/workflow.js) — actual assignment and handoffs
 - [catalog.js](../../server/ai/catalog.js) — models of the installed CLIs, newer versions for automatic models
+- [cli-updates.js](../../server/ai/cli-updates.js) — version checks and updates of the CLIs
 - [slots.js](../../server/jobs/slots.js), [server/ai/provider-slots.js](../../server/ai/provider-slots.js), [queue.js](../../server/jobs/queue.js) — concurrency limits and the queue
 
 ## Related tests
@@ -119,6 +131,7 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 - [providers.test.js](../../test/providers.test.js), [provider-policy.test.js](../../test/provider-policy.test.js), [sequential-order.test.js](../../test/sequential-order.test.js)
 - [preview-parity.test.js](../../test/preview-parity.test.js), [slots.test.js](../../test/slots.test.js), [concurrency.test.js](../../test/concurrency.test.js)
 - [picked-options.test.js](../../test/picked-options.test.js), [claude-model.test.js](../../test/claude-model.test.js), [catalog.test.js](../../test/catalog.test.js), [model-catalog.test.js](../../test/model-catalog.test.js) — models to pick from, picked model and effort
+- [cli-updates.test.js](../../test/cli-updates.test.js) — reading and comparing CLI versions, telling Orca's apart, 403 and 409, one at a time, masked failure reasons
 - [judgment.test.js](../../test/judgment.test.js), [reaction-server.test.js](../../test/reaction-server.test.js)
 
 ## Not yet verified
@@ -126,4 +139,5 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 - Whether work spreads more evenly in real use, and whether the tier thresholds fit
 - Whether less quota is wasted, and whether the range of similar skill fits
 - Four real AIs running together
+- Updates of the real CLIs, and the update commands on Windows
 - How accurately reactions are read in real conversations

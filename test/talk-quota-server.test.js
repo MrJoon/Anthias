@@ -109,7 +109,7 @@ esac
 
   child=spawn(process.execPath,['--input-type=module','-e',serve,new URL('../server.js',import.meta.url).href],{
     cwd:root,stdio:['ignore','ignore','inherit','ipc'],
-    env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',LANG:'ko_KR.UTF-8'}
+    env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',LANG:'ko_KR.UTF-8'}
   })
   assert.equal((await once(child,'message'))[0],'ready')
 

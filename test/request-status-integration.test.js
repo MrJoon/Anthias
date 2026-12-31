@@ -70,7 +70,7 @@ esac
   async function boot(){
     await stop()
     child=spawn(process.execPath,['--input-type=module','-e',serve,new URL('../server.js',import.meta.url).href],{
-      cwd,env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin'},stdio:['ignore','pipe','pipe','ipc']
+      cwd,env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_CLI_CHECK:'off'},stdio:['ignore','pipe','pipe','ipc']
     })
     for(const stream of [child.stdout,child.stderr])stream.on('data',data=>{log+=data})
     assert.equal((await Promise.race([once(child,'message'),once(child,'exit')]))[0],'ready',log)

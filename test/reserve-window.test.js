@@ -45,7 +45,7 @@ esac
   grokQuota(90,6*DAY)
   const port=await freePort(),base='http://127.0.0.1:'+port
   const proc=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
-    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)},stdio:'ignore'
+    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(port)},stdio:'ignore'
   })
   t.after(()=>{proc.kill();rmSync(cwd,{recursive:true,force:true,maxRetries:5,retryDelay:50})})
   const state=async()=>(await fetch(base+'/state')).json()

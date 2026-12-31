@@ -17,6 +17,7 @@ import {estimatedHold} from './ai/usage-estimate.js'
 import {balance,devTiers,recoveryCandidates,reserveAllows,effectiveReserve,learn,recommend,classify,reactionTarget} from '../public/routing.js'
 import {stopAllPreviews} from './projects/devtools.js'
 import {discoverCatalog,adapt} from './ai/catalog.js'
+import {createCliUpdates} from './ai/cli-updates.js'
 import {discard,resolveAttachments,deliver,share,attachmentPrompt,imagePaths,readTalkAttachments} from './files/attachments.js'
 import {SlackAccess} from './notify/slack-access.js'
 import {AsyncLocalStorage} from 'node:async_hooks'
@@ -637,7 +638,20 @@ const saveProjects=()=>{
 const linkedChats=createLinkedChats({path:base+'/linked-chats.json',jobs,projects:()=>config.items,taken:(id,name)=>sessionMemory.exists(id,name),onChange:()=>orcaTabs.changed()})
 const orcaTabs=createOrcaTabs({projects:()=>config.items,chatsOf:linkedChats.chats})
 const localUsage=createLocalUsage({path:base+'/local-usage.json'})
-const locked=(id=viewId())=>managing||[...recoveries.values()].some(job=>job.projectId===id)
+const cliUpdates=createCliUpdates({
+  // A scan that began before the update may have read the old CLI.
+  rescan:async()=>{await scanning?.catch(()=>{});await scan()},
+  released:()=>{
+    restart.finished(cliUpdateRun)
+    if(!shuttingDown)queue.pump()
+  }
+})
+// Stands for a running update in the list of what a scheduled restart waits for.
+const cliUpdateRun={status:'실행 중'}
+// An update replaces the program of an AI, so it needs every project to be idle. Returns 'updating', 'tasks' or ''.
+const cliUpdateBlock=()=>cliUpdates.busy?'updating':
+  managing||porting.size||recoveries.size||jobs.some(job=>['실행 중','대기열','복구 대기'].includes(job.status))?'tasks':''
+const locked=(id=viewId())=>managing||cliUpdates.busy||[...recoveries.values()].some(job=>job.projectId===id)
 const active=(id=viewId())=>locked(id)||jobs.some(job=>job.projectId===id&&(job.status==='실행 중'||porting.has(job.id)))
 const currentGrant=()=>grant?.expires>Date.now()?grant:null
 // Constant-time bearer comparison; the length check keeps timingSafeEqual from throwing.
@@ -1000,7 +1014,7 @@ function launch(job){
 
 const bootId=randomUUID()
 const restart=createRestart({
-  pending:()=>jobs.filter(job=>['실행 중','대기열','복구 대기'].includes(job.status)||porting.has(job.id)),
+  pending:()=>[...jobs.filter(job=>['실행 중','대기열','복구 대기'].includes(job.status)||porting.has(job.id)),...(cliUpdates.busy?[cliUpdateRun]:[])],
   shutdown:()=>shutdown(true)
 })
 const restarting={error:'restarting',reason:'서버 재시작이 예정되어 있습니다. 재시작 후 다시 요청해 주세요.'}
@@ -1027,7 +1041,7 @@ queue={
   close:()=>{for(const q of queues.values())q.close()}
 }
 function pumpQueues(){
-  if(shuttingDown||managing)return
+  if(shuttingDown||managing||cliUpdates.busy)return
   for(const [key,job] of recoveries){
     if(blocked(jobs,job))continue
     recoveries.delete(key)
@@ -1184,6 +1198,7 @@ const tunnel=createTunnel({remotePort:port+1,dataDir:base})
 const withoutFolders=hold=>hold&&{...hold,lanes:hold.lanes.map(({dir,...lane})=>lane)}
 const integrationActions=new Set(['apply','commit','publish'])
 const integrationBusy={error:'busy',reason:'작업이 처리 중입니다. 잠시 후 다시 시도하세요.'}
+const updatingClis={error:'busy',reason:'AI 도구를 업데이트하는 중입니다. 끝난 뒤 다시 시도하세요.'}
 const integrationUnavailable={error:'unavailable',reason:'현재 작업 상태에서는 요청을 처리할 수 없습니다.'}
 const unmetVerdicts=job=>(job.quality?.evidence?.verdicts??evaluateQuality(job).evidence.verdicts).filter(v=>v.status==='미충족')
 // Same rule as the conversation list: approvals always count, results only while they are the newest.
@@ -1826,6 +1841,7 @@ function shutdown(scheduled=false){
   localUsage.stop()
   linkedChats.stop()
   orcaTabs.stop()
+  cliUpdates.stop()
   clearTimeout(limitTimer)
   limitTimer=null
   queue.close()
@@ -1872,12 +1888,13 @@ export const state={
   set creationRequest(value){creationRequest=value},
   get shuttingDown(){return shuttingDown},
   view,health,base,accessList,RESOLVE_PROMPT,mobile,center,
-  settings,verified,testedAt,localUsage,linkedChats,orcaTabs,claudeQuota,
+  settings,verified,testedAt,localUsage,linkedChats,orcaTabs,claudeQuota,cliUpdates,cliUpdateBlock,
   design,board,ready,jobs,sessionMemory,registry,config,
   controllers,porting,queue,queues,bootId,restart,restarting,
   sessionOwners,pending,AUTO_MODES,creationResults,
   invalidIgnoreReserve,port,localKey,loginCodes,tunnel,
-  integrationActions,integrationBusy,integrationUnavailable,invalidParent,
+  get integrationBusy(){return cliUpdates.busy?updatingClis:integrationBusy},
+  integrationActions,integrationUnavailable,invalidParent,
   shareDirectChat,
   saveSettings,pausedState,releaseAuth,usedUp,testable,scan,designState,
   viewId,current,projectFolderFor,slackForProject,jobNotifier,scoped,

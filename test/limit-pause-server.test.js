@@ -179,7 +179,7 @@ echo OK;;`)
 
   const child=spawn(process.execPath,['--input-type=module','-e',serve,new URL('../server.js',import.meta.url).href],{
     cwd,
-    env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off'},
+    env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off'},
     stdio:['ignore','ignore','inherit','ipc']
   })
   const exit=once(child,'exit')

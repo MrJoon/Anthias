@@ -174,7 +174,7 @@ esac
   }
   const port=await freePort(),base='http://127.0.0.1:'+port
   const proc=spawn(process.execPath,[...(preload?['--import',cwd+'/'+preload]:[]),fileURLToPath(new URL('../server.js',import.meta.url))],{
-    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)},stdio:'ignore'
+    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(port)},stdio:'ignore'
   })
   const stop=()=>new Promise(resolve=>{
     if(proc.exitCode!==null||proc.killed)return resolve()

@@ -133,6 +133,10 @@ jobs:
             ls Anthias-*-$kind >/dev/null || { echo "Missing Anthias-*-$kind"; exit 1; }
           done
           sha256sum Anthias.zip Anthias-* > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" Anthias.zip SHA256SUMS Anthias-* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes
+          # The release notes are this version's CHANGELOG section, followed by the generated compare link.
+          gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/CHANGELOG.md?ref=$GITHUB_REF_NAME" > CHANGELOG.md
+          awk -v v="${GITHUB_REF_NAME#v}" 'index($0,"## " v " ")==1||$0=="## " v{on=1;next} on&&/^## /{exit} on{print}' CHANGELOG.md | sed -e '/./,$!d' > NOTES.md
+          if [ -s NOTES.md ]; then notes="--notes-file NOTES.md"; else echo "::warning::CHANGELOG has no section for $GITHUB_REF_NAME"; notes=""; fi
+          gh release create "$GITHUB_REF_NAME" Anthias.zip SHA256SUMS Anthias-* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes $notes
         env:
           GH_TOKEN: ${{ github.token }}

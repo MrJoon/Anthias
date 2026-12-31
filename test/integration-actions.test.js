@@ -20,7 +20,7 @@ test('반영 관문과 최신 원본 옮기기',async t=>{
   const commitSource=message=>{g('add','-A');g('commit','-qm',message)}
   const serverUrl=pathToFileURL(resolve('server.js'))
   const cwd=process.cwd()
-  const envKeys=['HOME','ANTHIAS_LOCAL_AUTH','PATH']
+  const envKeys=['HOME','ANTHIAS_LOCAL_AUTH','ANTHIAS_CLI_CHECK','PATH']
   const previousEnv=envKeys.map(key=>[key,process.env[key]])
   t.after(()=>{
     process.chdir(cwd)
@@ -33,6 +33,7 @@ test('반영 관문과 최신 원본 옮기기',async t=>{
   process.chdir(home)
   process.env.HOME=home
   process.env.ANTHIAS_LOCAL_AUTH='off'
+  process.env.ANTHIAS_CLI_CHECK='off'
   if(process.platform!=='win32')process.env.PATH='/usr/bin:/bin'
   git(home,['init','-q','source'])
   for(const [key,value] of [['user.name','Test'],['user.email','test@localhost'],['commit.gpgsign','false']])g('config',key,value)

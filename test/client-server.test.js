@@ -16,7 +16,7 @@ test('로컬 요청의 client만 저장하고 원격·잘못된 값은 버린다
   writeFileSync(cwd+'/claude','#!/bin/sh\nexit 99\n',{mode:0o700})
   const port=await freePort()
   const proc=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
-    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)}
+    cwd,env:{HOME:cwd,TMPDIR:cwd,PATH:cwd+':/bin:/usr/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(port)}
   })
   t.after(()=>{
     proc.kill()

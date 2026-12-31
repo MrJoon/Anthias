@@ -153,7 +153,7 @@ else printf '{"type":"result","subtype":"success","is_error":false,"result":"%s"
 `,{mode:0o700})
   const port=await freePort()
   const base=`http://127.0.0.1:${port}`,ext=`http://127.0.0.1:${port+1}`
-  const proc=cp.spawn(process.execPath,[path.resolve('server.js')],{cwd:repo,env:{PATH:`${dir}:/usr/bin:/bin`,HOME:dir,TMPDIR:dir,ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)},stdio:'ignore'})
+  const proc=cp.spawn(process.execPath,[path.resolve('server.js')],{cwd:repo,env:{PATH:`${dir}:/usr/bin:/bin`,HOME:dir,TMPDIR:dir,ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(port)},stdio:'ignore'})
   t.after(()=>proc.kill())
   const pause=ms=>new Promise(r=>setTimeout(r,ms))
   const get=async(origin,url,key)=>(await fetch(origin+url,{headers:key?{authorization:'Bearer '+key}:{}})).json()
@@ -288,7 +288,7 @@ else printf '{"type":"result","subtype":"success","is_error":false,"result":"%s"
 `,{mode:0o700})
   const port=await freePort()
   const base=`http://127.0.0.1:${port}`
-  const proc=cp.spawn(process.execPath,[path.resolve('server.js')],{cwd:repo,env:{PATH:`${dir}:/usr/bin:/bin`,HOME:dir,TMPDIR:dir,ANTHIAS_LOCAL_AUTH:'off',PORT:String(port)},stdio:'ignore'})
+  const proc=cp.spawn(process.execPath,[path.resolve('server.js')],{cwd:repo,env:{PATH:`${dir}:/usr/bin:/bin`,HOME:dir,TMPDIR:dir,ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',PORT:String(port)},stdio:'ignore'})
   t.after(()=>proc.kill())
   const pause=ms=>new Promise(r=>setTimeout(r,ms))
   const get=async url=>(await fetch(base+url)).json()

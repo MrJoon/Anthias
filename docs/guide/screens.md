@@ -28,7 +28,7 @@ These screens show what you look at most first and fold the rest into one line e
 
 - **Dashboard** — Starts with four quota cards, one per AI, and **Records on this PC**. Running tasks, this week, notifications, cost and success statistics, the 24-hour quota trend and logs are in the rows below. [Reading the dashboard](quota.md#reading-the-dashboard)
 - **Projects** — Shows the project in use and cards for the others. **Work copies for AIs** and **Advanced** are in the rows below; the file explorer and developer tools are inside **Advanced**. [Projects](projects.md)
-- **Settings** — Choose a group on the left. Under **Connect an AI**, turn each AI on or off; an AI that needs a sign-in shows **Connect**. **Refresh**, connection tests, the default LLM and the preferred AI by task are under **More**.
+- **Settings** — Choose a group on the left. Under **Connect an AI**, turn each AI on or off; an AI that needs a sign-in shows **Connect**. **Refresh**, connection tests, the default LLM and the preferred AI by task are under **More**. **AI tools** shows the versions of the installed CLIs and [updates them](routing.md#update-the-ai-tools).
 
 ### Status in the conversation list
 

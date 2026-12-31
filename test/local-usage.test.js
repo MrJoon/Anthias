@@ -281,7 +281,7 @@ app-server) echo '${JSON.stringify({id:2,result:{rateLimits:{primary:{usedPercen
   const issue=role=>devices(join(base,'devices.json')).issue({name:'Phone',role,days:1,pin:randomUUID()},'default').secret
   const owner=issue('owner'),member=issue('member'),guest=issue('guest')
   const child=spawn(process.execPath,['--input-type=module','-e',serve,new URL('../server.js',import.meta.url).href],{
-    cwd:root,env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off'},stdio:['ignore','ignore','inherit','ipc']})
+    cwd:root,env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off'},stdio:['ignore','ignore','inherit','ipc']})
   t.after(async()=>{
     if(child.exitCode===null&&child.signalCode===null){child.kill('SIGKILL');await once(child,'exit')}
   })
