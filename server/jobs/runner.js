@@ -56,7 +56,7 @@ async function execute(name,prompt,cwd,selection,options){
   args.splice(adapter.flagIndex||0,0,...argumentsFor(name,selection))
   if(options.images?.length)args.splice(1,0,...imageArgs(name,options.images))
   prompt=fitArgument(prompt,cwd,options)
-  const reader=outputReader(name,selection.model,options.log,true,options.reportTokens)
+  const reader=outputReader(name,selection.model,options.log,true,options.reportTokens,options.reportCommands)
   // bridge.mjs refuses to start nested work when this is set.
   const env = {...cliEnv(),ANTHIAS_WORKER:'1'}
   let err = '', expired = false
@@ -336,6 +336,11 @@ export function sessionContext(job,history,{text='',decision='normal'}={},{dialo
   return {text:text.trimEnd(),decision}
 }
 
+// The CLI only expands a command at the very start of its prompt, so everything Anthias adds comes after it.
+// Without an argument, a space ends the name for a CLI that looks for one.
+const COMMAND_NOTE='\n\n[Anthias 안내: 위 명령을 실행할 때 지킬 규칙과 참고할 맥락]\n'
+const commandFirst=(prompt,rest)=>prompt+(/\s/.test(prompt)?'':' ')+COMMAND_NOTE+rest
+
 const BRIEF={over:2450,head:1600,tail:800}
 const contextBrief=context=>context.length>BRIEF.over?context.slice(0,BRIEF.head)+'…'+context.slice(-BRIEF.tail):context
 // How much of the session text a prompt carries. Greetings get none, and a handoff may get a shortened context.
@@ -382,14 +387,16 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     const selection=plan(job,name,!!draft,{stats:options.stats})
     const files=!!job.attachments?.length
     const talk=!draft&&(job.chat||(!job.resolve&&!review&&!files&&smallTalk(job.prompt)))
-    const explain=!talk&&!draft&&!review&&!job.resolve&&!job.resuming&&explainOnly(job.prompt)
+    // A command or skill of this CLI (set by the server). Another AI and a reviewer get it as plain text.
+    const command=!draft&&job.command===name
+    const explain=!talk&&!command&&!draft&&!review&&!job.resolve&&!job.resuming&&explainOnly(job.prompt)
     const step = {...selection,name,category:draft?'review':job.category, started:Date.now(), role:talk?'대화':explain?'설명':draft?'검토':options.editRole||'개발', status:'실행 중'}
     if(handoff){step.handoff=handoff;handoff=null}
     job.steps.push(step)
     save()
     const attachment=talk?'':attachmentOf(job)
     const material=draft?reviewMaterial(job):undefined
-    const instruction = talk?files?'대화만 하세요. 첨부 파일을 읽는 것 외에는 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':'대화만 하세요. 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':draft ? REVIEW_ACCESS+' 개발자 요약만 믿지 말고 실제 변경을 기준으로 검토하세요. 원래 요청의 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 근거를 쓰세요. '+UNCONFIRMED_RULE+'\n'+(attachment?attachment+'\n\n':'')+'[현재 변경]\n'+(material.text||reviewContext(job.dir))+(options.verify?'\n'+validationBrief(validation)+'\n':'')+openPrompt(job.openVerdicts)+'\n개발자 요약 '+draft.slice(-1800)
+    const instruction = talk?command?'위 명령을 따르되 파일은 읽기만 하세요. 파일 수정과 터미널 명령 실행 없이 한국어로 답하세요.':files?'대화만 하세요. 첨부 파일을 읽는 것 외에는 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':'대화만 하세요. 파일 수정, 도구 호출, 명령 실행 없이 한국어로 답하세요.':draft ? REVIEW_ACCESS+' 개발자 요약만 믿지 말고 실제 변경을 기준으로 검토하세요. 원래 요청의 요구사항마다 한 줄씩 [충족], [미충족], [미확인] 중 하나로 시작하고 근거를 쓰세요. '+UNCONFIRMED_RULE+'\n'+(attachment?attachment+'\n\n':'')+'[현재 변경]\n'+(material.text||reviewContext(job.dir))+(options.verify?'\n'+validationBrief(validation)+'\n':'')+openPrompt(job.openVerdicts)+'\n개발자 요약 '+draft.slice(-1800)
       : explain&&name==='Codex'?'읽기 전용으로 파일 목록과 필요한 문서를 확인해 답하세요. 변경과 프로젝트 스크립트 실행은 금지합니다.'
       : explain?'파일 읽기 도구만 사용해 질문에 답하세요. 터미널 명령이나 파일 변경은 금지합니다.'
       : ['Gemini','Grok'].includes(name)?'이 작업 폴더 안에서 파일 읽기와 편집 도구로만 작업하세요. 터미널 명령은 실행하지 마세요. 검증은 호스트에서 별도로 수행합니다. 명령이 필요한 경우 미실행 사항을 명시하세요.'
@@ -413,7 +420,8 @@ export async function run(job, save, pool=[], call=invoke, health=new AgentHealt
     const before=['개발','수정'].includes(step.role)?stamp(job.dir):undefined
     let result
     try{
-      result = await call(name, instruction+context+suffix+reactionNote+(attachment&&!draft?'\n\n'+attachment+'\n':'')+'\n요청\n'+(draft?reviewRequest(job):job.prompt), job.dir, selection,{signal:options.signal,log,chat:talk||explain||!!draft,explain})
+      const guide=instruction+context+suffix+reactionNote+(attachment&&!draft?'\n\n'+attachment+'\n':'')
+      result = await call(name, command?commandFirst(job.prompt,guide):guide+'\n요청\n'+(draft?reviewRequest(job):job.prompt), job.dir, selection,{signal:options.signal,log,chat:talk||explain||!!draft,explain})
     }finally{material?.dispose()}
     if(result.denied)step.denied=true
     if(result.model) step.model=result.model

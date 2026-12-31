@@ -86,6 +86,17 @@ Balanced, Quality, Economy, Remaining quota and Custom. **Use one AI at a time, 
 - If the real path of the program is under `orca/agent-runtimes/`, Orca manages it and Anthias does not update it. This is checked again right before the update.
 - After a failure only the last 600 characters of the output stay in memory, with the home path and secrets masked. They are not logged.
 
+### CLI commands and skills
+
+- An **Auto** request that starts with a command in the list of one AI is handled as if that AI had been chosen (`commandMode`). This covers the screen, the bridge, board and repeating tasks, and resumed tasks. Other modes stay as they are. If the AI with the command cannot be chosen, the command counts as not listed and the request is routed as usual.
+- The AI that runs the command gets the request text unchanged at the very start of the prompt, followed by the work rules, session memory and attachment notes (`job.command`), because a CLI expands only a command at the start. Without an argument, one space follows the name. Reviewers and automatic fixes get the usual plain text.
+- In a chat the command also comes first, but read-only. No other AI answers in its place when the quota runs out.
+- Claude's list is `skills` and `slash_commands` of the first `init` event of a run, minus `terminal_slash_commands` and the interactive built-ins (`INTERACTIVE` in `providers/claude.js` and names starting with `__`). Talk calls, which run outside the repository, do not count. `skills/*/SKILL.md` and `commands/*.md` in `~/.claude`, `CLAUDE_CONFIG_DIR` and the project's `.claude` are added.
+- Codex's list is the folder names in `~/.codex/skills`, `CODEX_HOME`, and the project's `.agents/skills` and `.codex/skills`, written `$name`. Gemini and Grok have no list. With Grok chosen, every `/name` counts as a command.
+- Only the first 4 KB of each file is read, and only its `description` (120 characters) is used. Links to files of another name and links out of the project are not followed. From the project folder only committed entries are offered. A result is reused for 30 seconds.
+- Names must match `/^[a-z0-9][a-z0-9:_.-]{0,80}$/i`, and descriptions have the home path and secrets masked. The list from `init` is kept in `commands.json` in the data folder, with names and descriptions per project only.
+- `commands` in `/state` holds the lists of the AIs that can be chosen in the viewed project. Remote devices that cannot send requests do not get it.
+
 ## Agreed decisions and reasons
 
 | Date | Decision | Reason | Source |
@@ -103,6 +114,7 @@ Balanced, Quality, Economy, Remaining quota and Custom. **Use one AI at a time, 
 | 2026-12-28 | The penalty per running task rises from 0.14 to 0.22, and its cap from 0.32 to 0.44 | Two tasks both went to Codex while Claude was idle | `160fb8a` |
 | 2026-12-28 | The project limit rises from 2 to 3 and the server limit from 3 to 4 | Four AIs can work side by side | `d567c5a` |
 | 2026-12-31 | CLIs can be updated from Anthias. CLIs managed by Orca are left to Orca | The user asked for an update list like in other desktop apps. Changing Orca's CLIs would fight Orca | User request (2026-12-31) |
+| 2026-12-31 | CLI commands and skills can be used from Anthias, and an automatic request that starts with one goes to its AI. Interactive built-ins are left out | The user asked for CLI slash commands. Interactive commands do nothing useful in a one-shot call, or Anthias already has the same function | User request (2026-12-31) |
 
 There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the tier boundaries (0.1, 0.2, 0.3).
 
@@ -114,6 +126,7 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 - Steps that failed because of sign-in, permission or network problems are not skill records.
 - The preview and the server use the same functions.
 - A CLI is updated only when the user presses the button on this computer, and only while there is no task.
+- The command text is not changed and stays at the start of the prompt. Nothing but names and descriptions is used from skill folders.
 
 ## Related code
 
@@ -123,6 +136,8 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 - [providers.js](../../server/ai/providers.js), [workflow.js](../../server/jobs/workflow.js) — actual assignment and handoffs
 - [catalog.js](../../server/ai/catalog.js) — models of the installed CLIs, newer versions for automatic models
 - [cli-updates.js](../../server/ai/cli-updates.js) — version checks and updates of the CLIs
+- [commands.js](../../server/projects/commands.js), [public/commands.js](../../public/commands.js) — the lists of CLI commands and skills, and the AI a command chooses
+- [runner.js](../../server/jobs/runner.js) — the prompt with the command first
 - [slots.js](../../server/jobs/slots.js), [server/ai/provider-slots.js](../../server/ai/provider-slots.js), [queue.js](../../server/jobs/queue.js) — concurrency limits and the queue
 
 ## Related tests
@@ -132,6 +147,7 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 - [preview-parity.test.js](../../test/preview-parity.test.js), [slots.test.js](../../test/slots.test.js), [concurrency.test.js](../../test/concurrency.test.js)
 - [picked-options.test.js](../../test/picked-options.test.js), [claude-model.test.js](../../test/claude-model.test.js), [catalog.test.js](../../test/catalog.test.js), [model-catalog.test.js](../../test/model-catalog.test.js) — models to pick from, picked model and effort
 - [cli-updates.test.js](../../test/cli-updates.test.js) — reading and comparing CLI versions, telling Orca's apart, 403 and 409, one at a time, masked failure reasons
+- [commands.test.js](../../test/commands.test.js), [commands-server.test.js](../../test/commands-server.test.js) — reading and storing the lists, `/state`, the AI a command chooses, the order of the prompt
 - [judgment.test.js](../../test/judgment.test.js), [reaction-server.test.js](../../test/reaction-server.test.js)
 
 ## Not yet verified
@@ -141,3 +157,4 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 - Four real AIs running together
 - Updates of the real CLIs, and the update commands on Windows
 - How accurately reactions are read in real conversations
+- Whether the real CLIs expand and run commands and skills sent through Anthias ([Not confirmed yet](../verification.en.md))

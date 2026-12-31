@@ -81,6 +81,11 @@ A few helper names sit in the same place: `--mist` for light gray areas, `--on-b
 - The model name is in the label and tooltip of the options button and in the options window.
 - The choice between continuing from the last result and starting fresh (`#continueChoice`), **Chat / Task** (`#intentSwitch`) and **Talk** (`#talkStart`) are at the top of the options window (`#quickOptions`).
 - Talk does not use the model and effort selects (`#modelLabel`, `#effortLabel`), so they are hidden while it is on and come back with the picked values. Choosing Grok sets the effort back to **Auto**, turns it off and shows **Grok runs with its CLI defaults** (`#cliDefaultHint`). The model select is hidden.
+- While the text starts with `/` (or `$` for Codex), a list of commands (`#commandMenu`) appears under it. Each row has the command, its description and the AI's name. Whose commands are offered and where they go is described in [Automatic routing](routing.en.md#cli-commands-and-skills).
+  - It is a `listbox`, and the focus stays in the message box, which names the marked row with `aria-activedescendant`. It takes the arrow keys, Enter and Tab (pick), Esc (close), mouse and touch. Keys are left alone while Korean text is being composed.
+  - Enter after a name typed in full sends at once. On touch devices, where Enter starts a new line, it only completes the name.
+  - When a command decides the AI of an automatic request, `#commandNote` names that AI.
+  - `/model` opens the options window and `/clear` starts a new conversation, also when sent with the button.
 
 ### First run
 
@@ -225,6 +230,7 @@ The source for every row is the request that created this page (2026-12-29), wri
 | 2026-12-29 | Every screen follows the layout of the concept C mockups. Features the mockups do not show are kept in folded rows, one or two clicks away | User request (2026-12-29) | After 5 |
 | 2026-12-29 | A project Anthias made may be deleted with its folder (to the Trash only); a registered existing folder is only removed from Anthias | User decision (2026-12-29) | After 5 |
 | 2026-12-31 | Update the CLIs under **Settings → Connect an AI**. CLIs managed by Orca are left to Orca. Phones show the versions only | User request (2026-12-31) | After 5 |
+| 2026-12-31 | Pick CLI commands and skills with `/` in the message box, on phones too. Anthias handles `/model` and `/clear` itself | User request (2026-12-31) | After 5 |
 
 ### The five phases
 
@@ -257,6 +263,7 @@ The user set the scope of every phase.
 - [remove-folder.js](../../server/projects/remove-folder.js) — checks whether a folder may be moved, preview, moving to the Trash
 - [station.js](../../public/station.js) — five-group settings navigation, AI connection cards, reserve on/off switch, the head of folded rows (`moreHead`), 24-hour trend
 - [cli-updates.js](../../public/cli-updates.js) — the **AI tools** list
+- [commands.js](../../public/commands.js) — the command list, `/model` and `/clear`
 - [hub-ui.js](../../public/hub-ui.js) — hides the project tools disclosure on remote screens
 - [app.js](../../public/app.js) — `compareChanges`, `resumeJob`, `loadFiles`
 - [language.js](../../public/language.js) — English wording
@@ -277,6 +284,7 @@ The user set the scope of every phase.
 - [talk-chat-ui.test.js](../../test/talk-chat-ui.test.js) — how much height the content keeps on a phone
 - [phase4-ui.test.js](../../test/phase4-ui.test.js) — order and folded rows of the dashboard, **More** in the quota cards, `localUsage` charts/table, project cards and folded rows, AI rows, **Connect**, **More** and reserve toggle in Settings (Korean and English)
 - [cli-updates.test.js](../../test/cli-updates.test.js) — rows and buttons of **AI tools** (Korean and English), phone screens without buttons
+- [commands-ui.test.js](../../test/commands-ui.test.js) — filtering the command list, keyboard and mouse, choosing the AI, `/model` and `/clear`, phones (English)
 - [dashboard-usage.test.js](../../test/dashboard-usage.test.js) — dashboard quota cards, Grok plan limit, project settings
 - [design-regression.test.js](../../test/design-regression.test.js) — regression checks for 1-, 2- and 4-AI setups
 - [depth.test.js](../../test/depth.test.js) — Work depth and advanced settings structure

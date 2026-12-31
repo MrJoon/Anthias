@@ -20,7 +20,7 @@ Anthias 서버 모듈의 폴더 구조, 이름·의존성 규칙과 루트 진�
 | `server/memory/` | [memory.js](../server/memory/memory.js), [session-memory.js](../server/memory/session-memory.js) | 저장소 색인, 프로젝트 공통 기억, 세션 기억과 맥락 전달 |
 | `server/talk/` | [talk.js](../server/talk/talk.js), [discuss.js](../server/talk/discuss.js), [council-call.js](../server/talk/council-call.js) | 자유 토의(Talk), 다중 논의(Discuss), 공통 다중 AI 호출 |
 | `server/remote/` | [devices.js](../server/remote/devices.js), [local-auth.js](../server/remote/local-auth.js), [tunnel.js](../server/remote/tunnel.js) | 기기 키·권한, 로컬 인증 키, Cloudflare 터널 |
-| `server/projects/` | [workspace.js](../server/projects/workspace.js), [management.js](../server/projects/management.js), [history.js](../server/projects/history.js), [earlier-history.js](../server/projects/earlier-history.js), [linked-chats.js](../server/projects/linked-chats.js), [orca-tabs.js](../server/projects/orca-tabs.js), [explorer.js](../server/projects/explorer.js), [delivery.js](../server/projects/delivery.js), [devtools.js](../server/projects/devtools.js), [hub.js](../server/projects/hub.js) | 작업 복사본·Git, 프로젝트 관리, 대화 기록 내보내기·가져오기, 같은 컴퓨터의 이전 대화와 Claude Code·Codex 대화, 파일 탐색기, 미리보기·배포·허브 |
+| `server/projects/` | [workspace.js](../server/projects/workspace.js), [management.js](../server/projects/management.js), [history.js](../server/projects/history.js), [earlier-history.js](../server/projects/earlier-history.js), [linked-chats.js](../server/projects/linked-chats.js), [orca-tabs.js](../server/projects/orca-tabs.js), [commands.js](../server/projects/commands.js), [explorer.js](../server/projects/explorer.js), [delivery.js](../server/projects/delivery.js), [devtools.js](../server/projects/devtools.js), [hub.js](../server/projects/hub.js) | 작업 복사본·Git, 프로젝트 관리, 대화 기록 내보내기·가져오기, 같은 컴퓨터의 이전 대화와 Claude Code·Codex 대화, CLI 명령과 스킬 목록, 파일 탐색기, 미리보기·배포·허브 |
 | `server/review/` | [verify.js](../server/review/verify.js), [review-fix.js](../server/review/review-fix.js), [review-input.js](../server/review/review-input.js), [review-validation.js](../server/review/review-validation.js) | 자동 검증, 교차 검토 자료, 지적 수정·재검토 |
 | `server/jobs/` | [workflow.js](../server/jobs/workflow.js), [runner.js](../server/jobs/runner.js), [queue.js](../server/jobs/queue.js), [slots.js](../server/jobs/slots.js), [autonomy.js](../server/jobs/autonomy.js), [failure-guidance.js](../server/jobs/failure-guidance.js), [restart.js](../server/jobs/restart.js) | 작업 실행·분할 워크플로, 대기열, 동시 실행 상한, 자율 실행, 실패 안내, 예약 재시작 |
 
@@ -44,7 +44,7 @@ Anthias 서버 모듈의 폴더 구조, 이름·의존성 규칙과 루트 진�
 
 ## 공유 브라우저 코드와 주변 폴더
 
-- `public/` — 브라우저 화면 자산과 서버·브라우저가 함께 쓰는 순수 JS 모듈(`routing.js`, `allocation.js`, `planner.js`, `plan-rules.js`, `depth.js`, `language.js` 등)이 있습니다. 정적 파일 제공 경로는 `public/`에 고정됩니다.
+- `public/` — 브라우저 화면 자산과 서버·브라우저가 함께 쓰는 순수 JS 모듈(`routing.js`, `allocation.js`, `planner.js`, `plan-rules.js`, `depth.js`, `commands.js`, `language.js` 등)이 있습니다. 정적 파일 제공 경로는 `public/`에 고정됩니다.
 - `demo/` — 공개 데모입니다. 서버를 대신하는 예시 데이터, `public/`을 GitHub Pages용으로 복사하는 빌드([demo/build.mjs](../demo/build.mjs)), README 화면 캡처([demo/shots.mjs](../demo/shots.mjs))가 있습니다. 앱은 이 폴더를 쓰지 않습니다.
 - `providers/` — AI CLI별 어댑터([providers/index.js](../providers/index.js), `codex.js`, `claude.js`, `grok.js`, `gemini.js`)를 둡니다. 새 AI 도구 추가 규칙은 [AI 도구 추가](../providers/README.md)에 있습니다.
 - `desktop/` — Electron 데스크톱 앱, 터널 호스트, 자동 업데이트, 패키징 스크립트([desktop/build.mjs](../desktop/build.mjs), [desktop/verify-package.cjs](../desktop/verify-package.cjs))를 둡니다.

@@ -18,6 +18,7 @@ import {balance,devTiers,recoveryCandidates,reserveAllows,effectiveReserve,learn
 import {stopAllPreviews} from './projects/devtools.js'
 import {discoverCatalog,adapt} from './ai/catalog.js'
 import {createCliUpdates} from './ai/cli-updates.js'
+import {commandAgent} from '../public/commands.js'
 import {discard,resolveAttachments,deliver,share,attachmentPrompt,imagePaths,readTalkAttachments} from './files/attachments.js'
 import {SlackAccess} from './notify/slack-access.js'
 import {AsyncLocalStorage} from 'node:async_hooks'
@@ -47,6 +48,7 @@ import {createTunnel} from './remote/tunnel.js'
 import {createLocalUsage} from './ai/local-usage.js'
 import {createLinkedChats,isLinked} from './projects/linked-chats.js'
 import {createOrcaTabs} from './projects/orca-tabs.js'
+import {createCommands} from './projects/commands.js'
 import {SERVER_STOPPED,failureGuidance,failureInfo} from './jobs/failure-guidance.js'
 
 const view=new AsyncLocalStorage()
@@ -637,6 +639,7 @@ const saveProjects=()=>{
 }
 const linkedChats=createLinkedChats({path:base+'/linked-chats.json',jobs,projects:()=>config.items,taken:(id,name)=>sessionMemory.exists(id,name),onChange:()=>orcaTabs.changed()})
 const orcaTabs=createOrcaTabs({projects:()=>config.items,chatsOf:linkedChats.chats})
+const commands=createCommands({path:base+'/commands.json',projects:()=>config.items})
 const localUsage=createLocalUsage({path:base+'/local-usage.json'})
 const cliUpdates=createCliUpdates({
   // A scan that began before the update may have read the old CLI.
@@ -751,6 +754,13 @@ function parseExpected(value){
   return {agent,model:trimmed}
 }
 const permitted=(job,auto=true)=>candidates(available.filter(n=>settings.enabled[n]!==false),settings.routing,job,auto)
+// The commands to offer for a request in this scope, only of AIs that could be chosen for it now or after a reset.
+function commandsFor(scope={},id=viewId()){
+  const usable=candidates(providers.filter(p=>p.installed&&settings.enabled[p.name]!==false&&(p.ready||usedUp(p.name))).map(p=>p.name),settings.routing,scope,false)
+  return Object.fromEntries(Object.entries(commands.get(id)).filter(([name,list])=>list.length&&usable.includes(name)))
+}
+// An automatic request that starts with a command of one AI goes to that AI, as if it had been chosen.
+const commandMode=(mode,prompt,scope,id)=>mode==='Auto'&&commandAgent(prompt,commandsFor(scope,id))||mode
 const permittedFor=(job,name)=>permitted(job,!Object.hasOwn(agents,job.mode)||job.mode!==name).includes(name)
 function learnedRouting(){
   const stats=learn(jobs)
@@ -1058,7 +1068,7 @@ function enqueueFor(project){
     if(!permitted({when:0}).length)return null
     const job={id:randomUUID(),projectId:project.id,session:session.slice(0,60),prompt,
       tokens:Math.min(tokens,project.policy?.tokens||tokens),usd:project.policy?.usd||0,
-      mode:'Auto',strategy:settings.routing.strategy,depth:resolveDepth(settings),effort:'auto',remote:false,steps:[],date:Date.now(),
+      mode:boardTasks?'Auto':commandMode('Auto',prompt,{when:0},project.id),strategy:settings.routing.strategy,depth:resolveDepth(settings),effort:'auto',remote:false,steps:[],date:Date.now(),
       requestedBy:actor,deadline:Date.now()+3600000,rounds:1,boardTasks,recover:!boardTasks}
     return queue.enqueue(job,0)?job:null
   }
@@ -1333,6 +1343,8 @@ async function start(job,controller,ticket){
   const invoke=async(name,prompt,dir,selection,options)=>{
     const result=await invokeAgent(name,prompt,dir,selection,name==='Claude'?{
       ...options,
+      // A call outside the repository does not see the project's own skills.
+      reportCommands:options?.outsideRepo?undefined:names=>commands.record(job.projectId,names),
       onStart(){
         countContext(prompt)
         claudeTask??=claudeQuota.task()
@@ -1374,6 +1386,9 @@ async function start(job,controller,ticket){
     if(job.deadline&&Date.now()>=job.deadline){job.status='시간 종료';return}
     if(!supports(job.mode,job)){hold();job.status='중단';job.note='사용 가능한 CLI를 확인하세요.';return}
     const talking=isTalk(job)
+    const command=!talking&&job.mode!=='Discuss'&&!job.resolve&&!job.boardTasks&&commandAgent(job.prompt,commands.get(project.id),job.mode)
+    if(command)job.command=command
+    else delete job.command
     if(!job.baseCommit&&!talking){
       const sourceDirtyAtStart=isEditableJob(job)?readSourceDirty(project.root,{force:true}):null
       if(job.continueFrom){
@@ -1489,10 +1504,12 @@ async function start(job,controller,ticket){
     job.selection=manual?'직접 지정':editRanked[0]?.name
     const reactTarget=talking||job.reaction||job.turns?.length?null:reactionTarget(job,jobs)
     if(job.chat){
-      const fallbackPool=job.fallback?[...new Set([...pool,...ranked.map(r=>r.name)])]:pool
+      // Another AI could not run the command.
+      const fallback=job.fallback&&!job.command
+      const fallbackPool=fallback?[...new Set([...pool,...ranked.map(r=>r.name)])]:pool
       const files=job.attachments
       const talk=files?(name,prompt,dir,selection,options)=>invoke(name,prompt+attachmentPrompt(files,dir),dir,selection,{...options,images:imagePaths(files,dir)}):invoke
-      job.status=await run(job,save,fallbackPool,talk,health,{signal:controller.signal,context,fallbackOnLimit:job.fallback,fallback:job.fallback,reactionTarget:reactTarget})
+      job.status=await run(job,save,fallbackPool,talk,health,{signal:controller.signal,context,fallbackOnLimit:fallback,fallback,reactionTarget:reactTarget})
       const replied=new Set(job.steps.slice(firstStep).map(s=>s.name))
       for(const name of replied)dropExcluded(job,name)
       // A default AI that is still paused is skipped without a step of its own.
@@ -1694,7 +1711,8 @@ async function start(job,controller,ticket){
             const assignment=assignRepair(false,pass,initialValidation)
             if(!assignment)break
             const {name,handoff}=assignment
-            const repairJob={...job,mode:name,prompt:job.prompt+'\n\n자동 검증 실패 — 아래 문제를 수정하세요:\n'+(job.validation.summary||'')}
+            // The command has done its work. A repair is about what failed after it.
+            const repairJob={...job,command:undefined,mode:name,prompt:job.prompt+'\n\n자동 검증 실패 — 아래 문제를 수정하세요:\n'+(job.validation.summary||'')}
             const repairResult=await run(repairJob,save,[name],call,health,{signal:controller.signal,handoff,over:()=>over(job)})
             if(controller.signal.aborted){
               status='중단'
@@ -1902,7 +1920,7 @@ export const state={
   validRequestId,sameOwner,ownsRequest,ownsRemote,requestStatuses,previousRequest,
   creationMode,pendingCreation,createFromName,saveProjects,locked,active,currentGrant,sameSecret,
   heldFor,addExcluded,exclude,addHeld,validIgnoreReserve,parseExpected,
-  permitted,permittedFor,learnedRouting,route,supports,
+  commands,commandsFor,commandMode,permitted,permittedFor,learnedRouting,route,supports,
   talkers,extensionSource,steerTalk,evaluateTalkOpinions,talkParticipants,talkPreview,
   installedEnabled,limitToAwait,limitBlock,canReserveLimit,reservableLimit,
   launch,enqueueFor,tickSchedules,history,

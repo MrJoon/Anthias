@@ -4,6 +4,7 @@ import {homedir} from 'node:os'
 import {randomUUID} from 'node:crypto'
 import {agents} from '../../providers/index.js'
 import {resolveDepth} from '../../public/depth.js'
+import {commandAgent} from '../../public/commands.js'
 import {defaultPicks,efforts,pickable,pickedModels,publishBlock} from '../../public/planner.js'
 import {REACTION_KINDS} from '../../public/routing.js'
 import {limitedAgents,limitOf,waitText} from '../ai/exhaustion.js'
@@ -83,7 +84,9 @@ export async function submitJob(reply,context,body,read,extendOf){
     const primaryAvailable=state.available.includes(state.settings.mainChat.name)
     const primary=state.providers.find(p=>p.name===state.settings.mainChat.name)
     const primaryExhausted=state.usedUp(state.settings.mainChat.name)
-    const fallbackName=state.settings.routing.fallback&&!primaryAvailable&&primaryExhausted?state.route({prompt:typeof body.prompt==='string'?body.prompt:'',ignoreReserve})[0]?.name:null
+    // Another AI could not run a command of the default one.
+    const ownCommand=commandAgent(body.prompt,state.commandsFor({remote}),state.settings.mainChat.name)===state.settings.mainChat.name
+    const fallbackName=!ownCommand&&state.settings.routing.fallback&&!primaryAvailable&&primaryExhausted?state.route({prompt:typeof body.prompt==='string'?body.prompt:'',ignoreReserve})[0]?.name:null
     if(!primaryAvailable&&!fallbackName){
       const limit=limitOf(primary||{},{quota:state.quota[state.settings.mainChat.name],pause:state.health.snapshot()[state.settings.mainChat.name]})
       if(!limit)return reply(409)
@@ -95,6 +98,7 @@ export async function submitJob(reply,context,body,read,extendOf){
       Object.assign(body,{model:'',effort:state.settings.mainChat.effort||'auto',mode:fallbackName,repair:false,recover:false,queue:false})
     }
   }
+  if(!chat&&!body.resolve)body.mode=state.commandMode(body.mode,body.prompt,{remote})
   const {prompt,mode,effort='auto',model='',defaultLlm='',defaultModel='',defaultEffort='auto',tokens=0,usd=0,session='기본'}=body
   if(!Number.isSafeInteger(tokens)||tokens<0||!Number.isFinite(usd)||usd<0||
      typeof session!=='string'||!session.trim()||session.length>60)return reply(400,body.continueFrom?state.invalidParent:{})
@@ -387,7 +391,9 @@ export async function handleJobRoutes(req,reply,ctx,body){
       if(typeof body.prompt!=='string'||body.prompt.length>4000)return reply(400)
       if(!state.validIgnoreReserve(body.ignoreReserve))return reply(400,state.invalidIgnoreReserve)
       const ignoreReserve=body.ignoreReserve?[...new Set(body.ignoreReserve)]:job.ignoreReserve
-      if(!state.supports(job.mode,{...job,ignoreReserve}))return reply(400)
+      const mode=job.resolve||job.boardTasks?job.mode:state.commandMode(job.mode,body.prompt,{remote:job.remote,when:job.when})
+      if(!state.supports(mode,{...job,ignoreReserve}))return reply(400)
+      job.mode=mode
       // Without the field, a resumed task keeps the choice made for it. An empty list clears it.
       if(ignoreReserve?.length)job.ignoreReserve=ignoreReserve
       else delete job.ignoreReserve

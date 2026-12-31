@@ -81,6 +81,11 @@
 - 모델 이름은 옵션 버튼의 이름과 도움말, 옵션 창에 있습니다.
 - **앞 결과에서 이어서 작업 · 새로 시작**(`#continueChoice`), **대화 / 작업**(`#intentSwitch`)과 **토의**(`#talkStart`)는 옵션 창(`#quickOptions`) 맨 위에 있습니다.
 - 토의를 켜면 쓰이지 않는 모델과 추론 강도 선택(`#modelLabel`, `#effortLabel`)을 숨기고, 끄면 고른 값 그대로 되돌립니다. Grok을 고르면 추론 강도를 **자동**으로 되돌려 끄고 **Grok은 CLI 기본값으로 실행돼요**(`#cliDefaultHint`)를 보여 줍니다. 모델 선택은 숨깁니다.
+- 글이 `/`(Codex는 `$`도)로 시작하면 글 아래에 명령 목록(`#commandMenu`)이 나옵니다. 줄마다 명령, 설명, AI 이름을 적습니다. 어떤 AI의 명령을 보여 주고 누구에게 보내는지는 [자동 배정과 분산](routing.md#cli-명령과-스킬)에 있습니다.
+  - `listbox`이고 포커스는 입력창에 남습니다. 고른 줄은 `aria-activedescendant`로 알립니다. 위아래 화살표, Enter·Tab(고르기), Esc(닫기), 마우스와 터치를 받습니다. 한글을 조합하는 중에는 키를 가로채지 않습니다.
+  - 이름을 끝까지 친 뒤의 Enter는 바로 보냅니다. Enter가 줄바꿈인 터치 기기에서는 이름만 완성합니다.
+  - 자동 선택에서 명령이 AI를 정하면 `#commandNote`에 그 AI를 적습니다.
+  - `/model`은 옵션 창을 열고 `/clear`는 새 대화를 시작합니다. 보내기 버튼으로 보내도 같습니다.
 
 ### 첫 실행
 
@@ -225,6 +230,7 @@
 | 2026-12-29 | 모든 화면은 시안 C의 배치를 따른다. 시안에 없는 기능은 지우지 않고 한두 번 눌러 여는 접힌 줄에 둔다 | 사용자 요청(2026-12-29) | 5단계 뒤 |
 | 2026-12-29 | Anthias가 만든 프로젝트는 폴더까지 지울 수 있고(휴지통으로만), 등록한 기존 폴더는 Anthias에서만 제거한다 | 사용자 결정(2026-12-29) | 5단계 뒤 |
 | 2026-12-31 | **설정 → AI 연결**에서 CLI를 업데이트한다. Orca가 관리하는 CLI는 Orca에 맡긴다. 휴대폰에는 버전만 보여 준다 | 사용자 요청(2026-12-31) | 5단계 뒤 |
+| 2026-12-31 | 입력창에서 `/`로 CLI의 명령과 스킬을 고른다. 휴대폰도 같다. `/model`과 `/clear`는 Anthias가 처리한다 | 사용자 요청(2026-12-31) | 5단계 뒤 |
 
 ### 5단계
 
@@ -257,6 +263,7 @@
 - [remove-folder.js](../../server/projects/remove-folder.js) — 옮겨도 되는 폴더인지 검사, 미리보기, 휴지통 이동
 - [station.js](../../public/station.js) — 설정 5개 분류 이동, AI 연결 카드 보강, 사용량 남겨 두기 켜기/끄기, 접힌 줄의 머리(`moreHead`), 24시간 추이
 - [cli-updates.js](../../public/cli-updates.js) — **AI 도구** 목록
+- [commands.js](../../public/commands.js) — 명령 목록과 `/model`·`/clear`
 - [hub-ui.js](../../public/hub-ui.js) — 원격에서 프로젝트 도구 접힘 영역 숨김
 - [app.js](../../public/app.js) — `compareChanges`, `resumeJob`, `loadFiles`
 - [language.js](../../public/language.js) — 영어 문구
@@ -277,6 +284,7 @@
 - [talk-chat-ui.test.js](../../test/talk-chat-ui.test.js) — 휴대폰에서 본문이 차지하는 높이
 - [phase4-ui.test.js](../../test/phase4-ui.test.js) — 현황의 순서와 접힌 줄, 한도 카드의 **더 보기**, `localUsage` 차트/표, 프로젝트 카드와 접힌 줄, 설정의 AI 줄·**연결하기**·**더 보기**·보존 토글(한국어·영어)
 - [cli-updates.test.js](../../test/cli-updates.test.js) — **AI 도구**의 줄과 버튼(한국어·영어), 버튼 없는 휴대폰 화면
+- [commands-ui.test.js](../../test/commands-ui.test.js) — 명령 목록의 거르기, 키보드·마우스, AI 지정, `/model`·`/clear`, 휴대폰(영어)
 - [dashboard-usage.test.js](../../test/dashboard-usage.test.js) — 현황 한도 카드, Grok 요금제 한도, 프로젝트 설정
 - [design-regression.test.js](../../test/design-regression.test.js) — 1·2·4개 AI 구성별 회귀 검사
 - [depth.test.js](../../test/depth.test.js) — 작업 강도와 고급 설정 구조

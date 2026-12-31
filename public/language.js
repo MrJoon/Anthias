@@ -1024,6 +1024,9 @@ Object.assign(en,{
   '실행 중이거나 대기 중인 작업이 있어 지금은 업데이트할 수 없습니다.':'Tasks are running or queued, so updates are not available now.',
   '실행 중이거나 대기 중인 작업이 있어 업데이트할 수 없습니다. 끝난 뒤 다시 시도하세요.':'Tasks are running or queued. Update after they finish.',
   'Orca가 관리하는 도구는 Orca에서 업데이트하세요.':'Orca manages this tool. Update it in Orca.',
+  '명령과 스킬':'Commands and skills',
+  'AI와 모델 고르기':'Choose the AI and model',
+  '새 대화 시작':'Start a new conversation',
   'AI 도구를 업데이트하는 중입니다. 끝난 뒤 다시 시도하세요.':'AI tools are being updated. Try again after that.',
   '앱 캐시 업데이트가 없습니다.':'The app is up to date.',
   '새 버전을 적용하려면 작성 중인 내용을 저장한 뒤 새로고침하세요.':'Save what you are writing, then reload to use the new version.',
@@ -1361,6 +1364,8 @@ export function translate(value){
   if((m=/^((?:JSON )?구문 오류) (\([\s\S]+)$/.exec(value)))return translate(m[1])+' '+m[2]
   if((m=/^한도 비교 · (\S+) 우선$/.exec(value)))return 'Quota comparison · '+m[1]+' first'
   if((m=/^보존 한도 적용: ([^·]+)$/.exec(value)))return 'Quota reserves: '+m[1]
+  if((m=/^이 명령은 (\S+)에서 실행합니다\.$/.exec(value)))return 'This command runs on '+m[1]+'.'
+  if((m=/^명령 (\d+)개$/.exec(value)))return m[1]+(m[1]==='1'?' command':' commands')
   if((m=/^일시정지: (.+)$/.exec(value)))return 'Paused: '+m[1].replace(/\(([^)]+)\)/g,(_,r)=>'('+translate(r)+')')
   if((m=/^대화 보내기 · (\S+)$/.exec(value)))return 'Send chat · '+m[1]
   if((m=/^메인 대화 예상 \((\S+)\)$/.exec(value)))return 'Default chat estimate ('+m[1]+')'

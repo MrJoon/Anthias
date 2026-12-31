@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Commands and skills in the message box.** Typing **/** at the start of a message lists the commands and skills of the AI you chose, or of every AI while it is chosen automatically. Type to filter, pick with the arrow keys and Enter or Tab, by mouse or by touch, and close the list with Esc. It works the same on phones.
+  - Picking a command sends the request to its AI, and the CLI receives the command unchanged at the start of the prompt. A command you type in full does the same.
+  - Claude's list comes from its last run in the project and from the skill and command folders. Codex skills are written **$name**. Grok and Gemini tell no list; with Grok chosen, a typed **/name** goes to it as it is.
+  - **/model** opens the model choice and **/clear** starts a new conversation. Other commands that need the terminal screen, such as /compact and /config, are left out.
 - **Update your AI tools in Anthias.** **Settings → Connect an AI → AI tools** lists the installed Claude Code, Codex, Gemini and Grok CLIs with their version and, when known, the newest one. **Update** runs that tool's own update command, and **Update all** goes through them one at a time. Nothing updates without a click.
   - Updates wait until no task is running or queued, and new tasks wait until the update ends. If an update fails, the end of the tool's message appears below it, with your home folder and text that looks like an access key masked.
   - Tools that Orca installed show **Managed by Orca** and are left to Orca. Phones show the versions only.

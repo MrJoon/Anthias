@@ -40,6 +40,27 @@ Choose how a task runs from **Task options**, opened with **⋯** in the message
   - A denied tool permission does not count as poor model performance. In Standard and Lean, short greetings, questions about features and simple explanations use low effort by default.
   - A sign-in failure pauses automatic selection of that AI for 30 minutes. A usage limit pauses it until the reset of the window measured at 0%, or for 15 minutes when that cannot be measured. [When an AI is paused after a usage limit](quota.md#when-an-ai-is-paused-after-a-usage-limit)
 
+### CLI commands and skills
+
+Type `/` at the start of the message box to see the commands and skills your AI tools can run, right under the box. Phones show the same list.
+
+- With **Auto**, the list has the commands of every AI. If you chose an AI, it has only that AI's. In **Ask** it has only those of the default LLM, which then may read files but not change them. **Develop + review**, **Parallel**, **Discuss** and Talk offer no AI commands.
+- Keep typing to filter. Pick with the arrow keys and Enter or Tab, by mouse or by touch, and close the list with Esc. Add what you want after the command, then send.
+- With **Auto**, a request that starts with a command goes to the AI that has it. The same happens when you type the command yourself, and a line such as **This command runs on Claude.** appears under the box. This counts as choosing the AI yourself: it comes before the [quota reserve](quota.md#quota-reserves), and no other AI takes over.
+- The command is put at the very start of the prompt, unchanged. Work rules and session memory follow it.
+
+| AI | How to write it | Where the list comes from |
+|---|---|---|
+| Claude | `/name` | The commands and skills named by the last Claude run in this project, and the `skills` and `commands` folders in `~/.claude` and the project's `.claude` |
+| Codex | `$name` | `~/.codex/skills`, and `.agents/skills` and `.codex/skills` in the project |
+| Grok | `/name` | No list. With Grok chosen, what you type is passed on as it is. |
+| Gemini | — | None |
+
+- Plugin skills appear after Claude has run once in the project. Skills in the project folder appear only once they are committed, because a task's copy holds committed files only.
+- Only the name and one `description` line (up to 120 characters) are taken from the folders. Settings and sign-in files are never opened.
+- `/model` opens the model choice and `/clear` starts a new conversation. Neither is sent to an AI. Commands that need the terminal screen, such as `/compact` and `/config`, are not listed.
+- Text that starts with a path such as `/src/app.js`, or with a word that is not in the list, is sent as an ordinary request.
+
 ### Specs and long changes in reviews
 
 If the request gives the absolute path of a spec outside the repository, such as `/Users/me/docs/spec.md`, every AI that develops, reviews or fixes gets its content.

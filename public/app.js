@@ -18,6 +18,7 @@ import {classify,categories} from './routing.js'
 import {afterRegister,mountManagement} from './manage.js'
 import {CLI_NAMES,dashboard,pauseNote,usageView} from './dashboard.js'
 import {mountCliUpdates} from './cli-updates.js'
+import {commandAgent} from './commands.js'
 import {estimate,models,pickable,publishBlock,takesOptions} from './planner.js'
 import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthLabel,difficultyLabel,normalizeEffort,resolveDepth} from './depth.js'
 import {mountExtras} from './extras.js'
@@ -263,7 +264,11 @@ function showAssignment(parent,job){
 }
 const money=n=>n==null?uiLabel('비용 미제공'):'≈ $'+n.toFixed(4)
 const count=n=>Number.isFinite(n)?n.toLocaleString('ko'):'—'
-const selection=()=>({mode:$('#mode').value,model:$('#model').value,effort:$('#effort').value})
+// A command of one AI chooses that AI for an automatic request, for as long as the text starts with it.
+function selection(){
+  const mode=$('#mode').value
+  return {mode:mode==='Auto'&&commandAgent($('#compose textarea').value,context?.commands)||mode,model:$('#model').value,effort:$('#effort').value}
+}
 // The default AI of this device with its saved model and effort. The host keeps its own in the settings.
 function remoteDefault(state){
   const saved=state.remote?readRemoteDefaultLlm():null

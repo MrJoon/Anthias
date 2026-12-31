@@ -7,6 +7,7 @@ import {afterRegister} from './manage.js'
 import {renderReply} from './prose.js'
 import {canSubmitJobs,copyButton,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,peopleLine,renderActions,renderChecks,renderFailureGuidance,renderHeld,renderPeople,renderTalk,renderTracker,requestedFrom,resultActions,resultView,talkRefusal,unverifiedReason} from './detail.js'
 import {mountGraph} from './studio.js'
+import {commandAgent,localCommand,mountCommandMenu} from './commands.js'
 import {defaultSpec,normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText,isQueuedForRestart,exhaustedAgents,limitRefusal} from './conductor.js'
 const $=q=>document.querySelector(q)
 function add(parent,tag,cls,text){
@@ -472,7 +473,23 @@ function updateMode(){
     if(hint)hint.hidden=true
   }else if(talkSending===place)btn.disabled=true
   paintTalk()
+  commandMenu?.refresh()
   if(!savingDefault)syncQuickDefault()
+}
+let commandMenu
+// Whose commands the message box offers: the AI the message goes to, or every AI while it is chosen automatically.
+function commandScope(){
+  const lists=data?.commands||{},mode=$('#mode').value
+  if(!data||talkSetting().on||runningTalk())return {lists,agents:[]}
+  if(asChat)return {lists,agents:[data.mainChat?.name].filter(Boolean)}
+  if(mode!=='Auto')return {lists,agents:[mode]}
+  return {lists,agents:Object.keys(lists),pinned:commandAgent($('#compose textarea').value,lists)}
+}
+function runLocal(name){
+  if(name==='clear')return $('#fresh').click()
+  options(true)
+  // A chat always goes to the default AI, which is chosen in the settings.
+  $(asChat?'#quickDefaultLink':'#mode').focus()
 }
 // '/토의 <topic>' turns Talk on and sends the topic, '/검토 [focus]' opens the adversarial review.
 const TALK_COMMANDS={토의:'opinions',검토:'critique'}
@@ -1490,7 +1507,17 @@ function setup(){
     sync()
   }
   const ta=$('#compose textarea')
+  // Before the other key handlers of the box, so an open list takes Enter first.
+  commandMenu=mountCommandMenu(ta,{scope:commandScope,run:runLocal})
   $('#compose').addEventListener('submit',event=>{
+    const local=localCommand(ta.value)
+    if(local){
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      ta.value=''
+      ta.dispatchEvent(new window.Event('input',{bubbles:true}))
+      return runLocal(local)
+    }
     if(takeTalk()){
       event.preventDefault()
       event.stopImmediatePropagation()
@@ -1564,6 +1591,7 @@ function setup(){
       ta.style.height=''
       options(false)
     }
+    commandMenu.refresh()
   })
   document.addEventListener('keydown',e=>{
     if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!$('dialog[open]')&&!$('#room').hidden){
@@ -1589,7 +1617,7 @@ function setup(){
   panel.append($('.x-compose-tools'))
   const box=add(panel,'div','work-options')
   for(const item of [...$('#compose').children]){
-    if(item.matches('textarea,footer,input[type=hidden],#designChip'))continue
+    if(item.matches('textarea,footer,input[type=hidden],#designChip,#commandMenu,#commandNote'))continue
     for(const el of item.querySelectorAll('input,select'))el.setAttribute('form','compose')
     ;(item.matches('.session')?panel:box).append(item)
   }

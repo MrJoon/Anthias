@@ -29,6 +29,8 @@ export function handleGetState(reply,ctx){
   data.quotaTrend=Object.fromEntries(state.available.map(n=>[n,{series:state.readings.filter(s=>n in s.values).map(s=>[s.at,s.values[n]]),projection:projection(state.readings,n,state.quota[n]?.fiveResetAt)}]))
   // What each installed CLI offers, for the same model lists on this computer and on phones.
   data.catalogModels=state.catalogModels
+  // Who can only look has no message box to type a command in.
+  if(!remote||requester&&state.current().policy?.allowRemote!==false)data.commands=state.commandsFor({remote})
   // Why an update failed is for this computer only, where it can be tried again.
   data.cliUpdates=state.cliUpdates.list().map(row=>external?{...row,lastError:null}:row)
   if(!external)data.cliUpdatesBlocked=state.cliUpdateBlock()

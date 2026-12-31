@@ -86,6 +86,17 @@
 - 실행 파일의 실제 경로가 `orca/agent-runtimes/` 아래이면 Orca가 관리하는 것으로 보고 업데이트하지 않습니다. 실행 직전에 다시 확인합니다.
 - 실패하면 출력의 끝 600자만 홈 경로와 비밀값을 가려 메모리에 둡니다. 로그에는 남기지 않습니다.
 
+### CLI 명령과 스킬
+
+- **자동 선택** 요청이 한 AI의 목록에 있는 명령으로 시작하면 그 AI를 직접 고른 것으로 처리합니다(`commandMode`). 화면, 브리지, 보드와 반복 작업, 이어 하기에 모두 적용합니다. 다른 실행 방식은 바꾸지 않습니다. 명령을 가진 AI를 고를 수 없으면 목록에 없는 것으로 보고 보통 요청으로 배정합니다.
+- 명령을 맡은 AI에게는 요청 글을 그대로 프롬프트 맨 앞에 넣고 작업 규칙, 세션 기억, 첨부 안내를 그 뒤에 붙입니다(`job.command`). CLI는 맨 앞의 명령만 펼치기 때문입니다. 인자가 없으면 이름 뒤에 공백 하나를 둡니다. 검토하는 AI와 자동 수정에는 지금처럼 보통 글로 보냅니다.
+- 대화에서도 명령을 맨 앞에 넣되 읽기 전용입니다. 한도가 끝나도 다른 AI가 대신 답하지 않습니다.
+- Claude의 목록은 실행의 첫 `init` 이벤트에 있는 `skills`와 `slash_commands`에서 `terminal_slash_commands`와 대화형 내장 명령(`providers/claude.js`의 `INTERACTIVE`, `__`로 시작하는 이름)을 뺀 것입니다. 저장소 밖에서 부르는 토의 호출은 세지 않습니다. 여기에 `~/.claude`, `CLAUDE_CONFIG_DIR`, 프로젝트 `.claude`의 `skills/*/SKILL.md`와 `commands/*.md`를 더합니다.
+- Codex의 목록은 `~/.codex/skills`, `CODEX_HOME`, 프로젝트의 `.agents/skills`와 `.codex/skills`의 폴더 이름이고 `$이름`으로 씁니다. Gemini와 Grok은 목록이 없습니다. Grok을 고른 요청의 `/이름`은 모두 명령으로 봅니다.
+- 폴더에서는 파일마다 처음 4KB만 읽어 `description`(120자)만 씁니다. 다른 이름의 파일을 가리키는 링크와 프로젝트 밖으로 나가는 링크는 따라가지 않습니다. 프로젝트 폴더는 커밋된 것만 보여 줍니다. 결과는 30초 동안 다시 씁니다.
+- 이름은 `/^[a-z0-9][a-z0-9:_.-]{0,80}$/i`만 받고, 설명은 홈 경로와 비밀값을 가립니다. `init`에서 온 목록은 데이터 폴더의 `commands.json`에 프로젝트별 이름과 설명만 저장합니다.
+- `/state`의 `commands`는 보고 있는 프로젝트에서 고를 수 있는 AI의 목록입니다. 요청을 보낼 수 없는 원격 기기에는 보내지 않습니다.
+
 ## 합의된 결정과 이유
 
 | 날짜 | 결정 | 이유 | 근거 |
@@ -103,6 +114,7 @@
 | 2026-12-28 | 실행 중 감점을 0.14에서 0.22로, 상한을 0.32에서 0.44로 올린다 | Claude가 쉬는데도 두 작업이 모두 Codex로 갔다 | `160fb8a` |
 | 2026-12-28 | 프로젝트 상한 2→3건, 서버 상한 3→4건 | AI 4개가 함께 일할 수 있게 한다 | `d567c5a` |
 | 2026-12-31 | Anthias에서 CLI를 업데이트할 수 있게 한다. Orca가 관리하는 CLI는 Orca에 맡긴다 | 사용자가 다른 데스크톱 앱 같은 업데이트 목록을 요청했다. Orca의 CLI를 바꾸면 Orca와 충돌한다 | 사용자 요청(2026-12-31) |
+| 2026-12-31 | CLI의 명령과 스킬을 Anthias에서 쓸 수 있게 하고, 명령으로 시작한 자동 요청은 그 AI가 맡는다. 대화형 내장 명령은 뺀다 | 사용자가 CLI의 슬래시 명령을 요청했다. 대화형 명령은 한 번 실행하고 끝나는 호출에서 쓸모가 없거나 Anthias에 같은 기능이 있다 | 사용자 요청(2026-12-31) |
 
 실력 점수의 계수(0.42, 0.34, 0.25)와 등급 경계(0.1, 0.2, 0.3)를 고른 이유는 **근거 기록 없음**입니다.
 
@@ -114,6 +126,7 @@
 - 환경 문제(로그인·권한·네트워크)로 실패한 단계를 실력 기록으로 세지 않습니다.
 - 미리보기와 서버 배정은 같은 함수를 씁니다.
 - CLI 업데이트는 사용자가 이 PC에서 누를 때만, 작업이 없을 때만 실행합니다.
+- 명령 글은 고치지 않고 프롬프트 맨 앞에 둡니다. 스킬 폴더에서 이름과 설명 말고는 쓰지 않습니다.
 
 ## 관련 코드 파일
 
@@ -123,6 +136,8 @@
 - [providers.js](../../server/ai/providers.js), [workflow.js](../../server/jobs/workflow.js) — 실제 배정과 인계
 - [catalog.js](../../server/ai/catalog.js) — 설치된 CLI의 모델 찾기, 자동 모델의 최신 버전 적용
 - [cli-updates.js](../../server/ai/cli-updates.js) — CLI의 버전 확인과 업데이트
+- [commands.js](../../server/projects/commands.js), [public/commands.js](../../public/commands.js) — CLI 명령과 스킬의 목록, 명령이 고르는 AI
+- [runner.js](../../server/jobs/runner.js) — 명령을 앞에 둔 프롬프트
 - [slots.js](../../server/jobs/slots.js), [server/ai/provider-slots.js](../../server/ai/provider-slots.js), [queue.js](../../server/jobs/queue.js) — 동시 실행 상한과 대기열
 
 ## 관련 테스트
@@ -132,6 +147,7 @@
 - [preview-parity.test.js](../../test/preview-parity.test.js), [slots.test.js](../../test/slots.test.js), [concurrency.test.js](../../test/concurrency.test.js)
 - [picked-options.test.js](../../test/picked-options.test.js), [claude-model.test.js](../../test/claude-model.test.js), [catalog.test.js](../../test/catalog.test.js), [model-catalog.test.js](../../test/model-catalog.test.js) — 고를 수 있는 모델, 고른 모델과 추론 강도
 - [cli-updates.test.js](../../test/cli-updates.test.js) — CLI 버전 읽기와 비교, Orca 구분, 403·409, 하나씩 실행, 실패 이유 가리기
+- [commands.test.js](../../test/commands.test.js), [commands-server.test.js](../../test/commands-server.test.js) — 명령 목록 읽기와 저장, `/state`, 명령이 고르는 AI, 프롬프트의 순서
 - [judgment.test.js](../../test/judgment.test.js), [reaction-server.test.js](../../test/reaction-server.test.js)
 
 ## 확인하지 못한 것
@@ -141,3 +157,4 @@
 - 실제 AI 4개를 함께 실행하는 과정
 - 실제 CLI의 업데이트와 Windows의 업데이트 명령
 - 실제 대화에서 반응 판정이 얼마나 정확한지
+- 실제 CLI가 Anthias를 거친 명령과 스킬을 펼쳐 실행하는지([아직 확인하지 못한 것](../verification.md))

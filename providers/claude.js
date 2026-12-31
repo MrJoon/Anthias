@@ -10,6 +10,19 @@ function tokens(usage){
 // outbound network is blocked, and local ports may open so server tests can run instead of hanging.
 export const SANDBOX=JSON.stringify({sandbox:{enabled:true,autoAllowBashIfSandboxed:true,allowUnsandboxedCommands:false,network:{allowLocalBinding:true}}})
 
+// Commands of the interactive screen. They do nothing useful in a one-shot run, or Anthias has its own control for them.
+const INTERACTIVE=new Set(['clear','compact','model','config','color','effort','fast','focus','heapdump','init','mcp','import','rename',
+  'agents','auto-mode-setup','autocompact','output-style','reload-skills','reload-plugins','doctor','usage','usage-credits','extra-usage',
+  'insights','recap','list-agents','team-onboarding','context','login','logout','resume','exit','help','status','cost','theme','vim','ide',
+  'hooks','permissions','memory','add-dir','terminal-setup','advisor','goal','workflow-launch-exec'])
+export const interactive=name=>name.startsWith('__')||INTERACTIVE.has(name.toLowerCase())
+// The commands and skills the first event of a run names, without those that need the terminal.
+export function commandNames(event){
+  const names=value=>Array.isArray(value)?value.filter(name=>typeof name==='string'):[]
+  const terminal=new Set(names(event.terminal_slash_commands))
+  return [...new Set([...names(event.skills),...names(event.slash_commands)])].filter(name=>!terminal.has(name)&&!interactive(name))
+}
+
 export default {
   cmd:'claude',
   args:readOnly=>readOnly
@@ -25,7 +38,7 @@ export default {
     return tested||quota||/^(pro|max|team|enterprise)$/i.test(account.subscriptionType||'')?'사용 가능':'확인 필요'
   },
   cacheSeparate:true,
-  consume(state,e,log,reportTokens){
+  consume(state,e,log,reportTokens,reportCommands){
     if(e.type==='result'||(!e.type&&typeof e.result==='string')){
       state.final=true
       state.failed=!!e.is_error||!!e.subtype&&e.subtype!=='success'
@@ -42,7 +55,8 @@ export default {
       state.usage=e.usage
       state.model=Object.keys(e.modelUsage||{}).join(', ')||undefined
       if(Number.isFinite(e.total_cost_usd))state.cost=e.total_cost_usd
-    }else if(e.type==='assistant'&&Array.isArray(e.message?.content)){
+    }else if(e.type==='system'&&e.subtype==='init')reportCommands?.(commandNames(e))
+    else if(e.type==='assistant'&&Array.isArray(e.message?.content)){
       const {id,usage}=e.message
       if(reportTokens&&id&&usage){
         state.messageTokens??=new Map()

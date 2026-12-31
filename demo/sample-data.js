@@ -105,6 +105,7 @@ export function createSample({ko=false,now=Date.now()}={}){
           applied:own.filter(job=>job.applied).length,periods:metrics(own,now).periods}
       }),
       available:names,order:['Codex','Claude','Gemini','Grok'],
+      commands:{Claude:[{name:'code-review',description:'Review the current changes for bugs'},{name:'dataviz',description:'Design a clear chart'},{name:'security-review'}],Codex:[{name:'release-notes',description:'Write release notes'}]},
       providers:names.map(name=>({name,installed:true,enabled:true,ready:true,status:'사용 가능',canTest:true})),
       cliUpdates:[['Claude','2.1.358','2.1.360'],['Codex','0.180.0','0.180.0'],['Gemini','1.6.6',null],['Grok','2.0.25','2.0.25']].map(([name,version,latest])=>
         ({name,version,latest,updateAvailable:name==='Claude',managedBy:null,updating:false,lastError:null})),cliUpdatesBlocked:'',
