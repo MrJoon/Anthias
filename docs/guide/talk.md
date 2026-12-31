@@ -181,7 +181,7 @@ If only one AI can take part, you can only run an adversarial review. A request 
 | `balanced` | Middle model | medium |
 | `deep` | Upper model | high |
 
-The model steps are Terra, Sol and Astra for Codex, and Hydrogen, Neon and Neon for Gemini. Gemini's middle and upper steps are the same model, so only the effort differs. Claude has no model steps, so a level sets only its effort and its CLI picks the model. Picking for Claude by hand offers fable, opus, sonnet, haiku and other models found in Claude Code. Grok's CLI takes neither setting, so both are ignored and it runs with its **CLI default**.
+The model steps are Terra, Sol and Astra for Codex, and Hydrogen, Neon and Neon for Gemini. Gemini's middle and upper steps are the same model, so only the effort differs. Claude has no model steps, so a level sets only its effort and its CLI picks the model. Picking for Claude by hand offers the models found in Claude Code. If the model of a level is [locked because your plan does not cover it](quota.md#models-your-plan-does-not-cover), the AI speaks with the model of another step. Grok's CLI takes neither setting, so both are ignored and it runs with its **CLI default**.
 
 To set each AI separately, add `talkPicks` to `POST /jobs`. A pick comes before `talkLevel`, and anything you leave out follows `talkLevel`. The screen dialog and `ask` in a terminal have no option for it.
 
@@ -202,6 +202,7 @@ When the default chat AI does the consensus check and the consensus summary, it 
 
 - `model` must be in that AI's model list. Leaving it out or sending an empty string means no pick. [Models the installed CLI offers](quota.md) count too; `GET /state` lists them in `catalogModels`.
 - `effort` is `auto`, `low`, `medium`, `high` or `xhigh`. Leaving it out or sending `auto` means no pick.
+- A pick of a [locked model](quota.md#models-your-plan-does-not-cover) is refused with a 409 and the reason.
 - An unknown AI name, a value that is not in the list, or any key other than `model` and `effort` is refused with a 400 and the reason. Only a pick for Grok is dropped without being checked.
 - `talkStyle`, `talkLevel` and `talkPicks` are also refused with a 400 on a request that is not a Talk.
 

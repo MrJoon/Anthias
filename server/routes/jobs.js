@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto'
 import {agents} from '../../providers/index.js'
 import {resolveDepth} from '../../public/depth.js'
 import {commandAgent} from '../../public/commands.js'
-import {defaultPicks,efforts,pickable,pickedModels,publishBlock} from '../../public/planner.js'
+import {defaultPicks,efforts,pickedModels,publishBlock,validModel} from '../../public/planner.js'
 import {REACTION_KINDS} from '../../public/routing.js'
 import {limitedAgents,limitOf,waitText} from '../ai/exhaustion.js'
 import {readTalkAttachments,resolveAttachments} from '../files/attachments.js'
@@ -107,8 +107,8 @@ export async function submitJob(reply,context,body,read,extendOf){
     return !!provider&&!!limitOf(provider,{quota:state.quota[name],pause:state.health.snapshot()[name]})
   }
   if(typeof defaultLlm!=='string'||(defaultLlm&&!state.available.includes(defaultLlm)&&!spentAgent(defaultLlm)))return reply(400)
-  if(!efforts.includes(defaultEffort)||typeof defaultModel!=='string'||(defaultModel&&!pickable(defaultLlm,state.knownModels).includes(defaultModel)))return reply(400)
-  if(!efforts.includes(effort)||typeof model!=='string'||(model&&!pickable(mode,state.knownModels).includes(model))) return reply(400)
+  if(!efforts.includes(defaultEffort)||typeof defaultModel!=='string'||(defaultModel&&!validModel(defaultLlm,defaultModel,state.knownModels)))return reply(400)
+  if(!efforts.includes(effort)||typeof model!=='string'||(model&&!validModel(mode,model,state.knownModels))) return reply(400)
   const namedMode=Object.hasOwn(agents,mode)
   const namedExhausted=namedMode&&state.settings.enabled[mode]!==false&&spentAgent(mode)
   const autoMode=state.AUTO_MODES.includes(mode)
@@ -124,6 +124,9 @@ export async function submitJob(reply,context,body,read,extendOf){
   if(talking&&body.attachments!==undefined&&!Array.isArray(body.attachments))return reply(400)
   const talkRequest=talkOptions(body,state.knownModels)
   if(talkRequest.refused)return reply(400,talkRequest.refused)
+  // Only what this request picked. The saved default and an extended Talk go on with the CLI's own model instead.
+  const lockedModel=chat||extendOf?null:state.lockedRequest({mode,model,talkPicks:talkRequest.fields.talkPicks})
+  if(lockedModel)return reply(409,lockedModel)
   const expected=state.parseExpected(body.expected)
   const job={chat,recover:!remote&&!talking&&body.recover===true,repair:!remote&&!talking&&body.repair===true,id:randomUUID(),projectId:state.viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...defaultPicks({defaultLlm,defaultModel,defaultEffort,model,effort}),...pickedModels({mode,model,defaultLlm,defaultModel}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),...talkRequest.fields,remote,owner:identity.owner,date:Date.now(),steps:[],status:state.pending}
   if(extendOf){

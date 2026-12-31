@@ -7,7 +7,7 @@ import {run,invoke,stepLog} from './runner.js'
 import {REQUEST_FILES,REVIEW_ACCESS,UNCONFIRMED_RULE,attachmentOf,reviewMaterial} from '../review/review-input.js'
 import {git,branch,combine,holdReport,assertSafeConfig} from '../projects/workspace.js'
 import {classify} from '../../public/routing.js'
-import {authorsOf,reviewRequest,plan,needsReview,autoReview} from '../../public/planner.js'
+import {LOCKED,authorsOf,reviewRequest,plan,needsReview,autoReview} from '../../public/planner.js'
 import {shouldPlan} from '../../public/plan-rules.js'
 export {shouldPlan}
 
@@ -387,6 +387,7 @@ export async function workflow(job,save,pool,health,signal,context,call=invoke,r
           defaultEffort:job.defaultEffort,
           pickedModels:job.pickedModels,
           [REQUEST_FILES]:attachmentOf(job),
+          [LOCKED]:job[LOCKED],
           steps:[],
           prompt:`${prefix}${task.prompt}\n공통 목표(본인에게 할당된 범위만 구현) ${job.prompt}`
         }

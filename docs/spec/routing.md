@@ -66,7 +66,8 @@
 
 ### 모델과 추론 강도
 
-- 고를 수 있는 모델은 고정 목록(`choices`) 뒤에 설치된 CLI에서 찾은 모델을 붙인 것입니다(`pickable`). 모든 선택 화면과 서버 검증이 이 함수를 씁니다. Gemini의 추론 강도 접미사(`-low`, `-high` 등)는 떼고 하나로 합칩니다.
+- 고를 수 있는 모델은 고정 목록(`choices`) 뒤에 설치된 CLI에서 찾은 모델을 붙인 것입니다(`pickable`). Claude의 고정 목록은 비어 있어, 찾기 전에는 **CLI 기본값**만 보입니다. 모든 선택 화면은 이 목록을 `modelEntries`로 보여 줍니다. Gemini의 추론 강도 접미사(`-low`, `-high` 등)는 떼고 하나로 합칩니다.
+  - 서버는 `validModel`로 확인합니다. 고를 수 있는 모델에 더해, 예전 고정 목록에 있던 Claude의 별칭(`fable`, `opus`, `sonnet`, `haiku`)을 저장한 설정과 작업을 위해 계속 받습니다. 찾은 목록에 없으면 화면에는 보여 주지 않습니다.
   - 상태를 확인할 때마다(5분) Codex는 `app-server`의 `model/list`, Gemini는 `agy models`로 찾습니다. Claude는 `claude --help`의 `--model` 설명에 따옴표로 적힌 별칭과, 최근 로그 50개(파일마다 끝 256KB)의 `message.model` 중 `claude-`로 시작하는 ID를 씁니다. 인증 파일은 열지 않으며, 실패하거나 시간이 넘으면 빈 목록입니다.
   - `/state`는 로컬과 원격 모두에 AI별 마지막 목록을 `catalogModels`로 보냅니다. 조회에 실패하거나 한도가 끝난 AI는 앞서 찾은 목록을 유지합니다.
   - 한 번 찾은 모델은 설정의 `seenModels`에 남겨, CLI 목록에서 빠지거나 서버를 다시 켜도 저장한 선택과 요청을 거절하지 않습니다. 고정 목록에 없는 모델을 고른 작업은 `pickedModels`에 그 모델을 적어 두고 그대로 실행합니다.
@@ -76,6 +77,15 @@
 - 직접 고른 모델은 같은 AI가 이어서 고치는 라운드(추가 지시, 자동 보완)에서도 유지합니다. 다른 AI가 이어받으면 자동으로 정합니다.
 - 최신 버전으로 바꾸는 것은 자동으로 정한 모델뿐입니다(`adapt`). 자동 배정의 단계와 가격은 찾은 목록의 영향을 받지 않습니다.
 - Grok은 두 값을 받지 않습니다(`takesOptions`).
+
+### 요금제에서 쓸 수 없는 모델
+
+- 모델을 지정한 실행이 실패하고 출력에 요금제·크레딧·접근 권한 거절 문구가 있으면(`modelRefusal`) 그 AI의 그 모델을 24시간 잠급니다. 한도, 요청 속도 제한, 로그인, 권한, 네트워크 오류, 시간 초과, 중단은 잠금으로 보지 않습니다. 한도 문구가 함께 있어도 마찬가지입니다. 2,000자가 넘는 답은 실제로 실행된 모델의 글로 보고 읽지 않습니다. 거절된 실행의 결과와 상태는 바꾸지 않습니다.
+- 데이터 폴더의 `model-locks.json`에 `{agent, model, reason, until}`만 저장합니다. 이유는 거절 문구가 있는 첫 줄이며 비밀값을 가린 뒤 160자로 자릅니다. 기한이 지난 잠금은 읽을 때 지웁니다.
+- `/state`는 로컬과 원격 모두에 `lockedModels`를 보냅니다. 모든 모델 목록은 잠긴 모델을 `🔒 모델 · 요금제에서 쓸 수 없음`으로 보여 주되 고를 수 없게 하고, 이유를 `title`에 넣습니다.
+- 자동 단계의 모델이 잠기면 바로 아래 단계, 없으면 위 단계를 씁니다. 모두 잠기면 모델을 지정하지 않습니다. 최신 버전 적용(`adapt`)과 토의에서 자기 답을 비판할 모델(`rivalModel`)도 잠긴 모델을 건너뜁니다.
+- 저장한 기본 모델이나 이미 받은 작업의 모델이 잠기면 모델을 지정하지 않고 실행하고, 그 단계의 기록에 안내를 남깁니다. 이 안내는 기록이 길어져도 지우지 않습니다. AI의 차례를 기다리는 동안 잠긴 모델도 실행 직전에 다시 확인합니다.
+- 잠긴 모델을 `model`이나 `talkPicks`로 지정한 새 요청은 409와 `{error: 'model_locked', agent, model, reason, until}`로 거절합니다. **다시 실행**은 잠긴 모델을 빼고 보냅니다.
 
 ### CLI 업데이트
 
@@ -114,6 +124,8 @@
 | 2026-12-28 | 실행 중 감점을 0.14에서 0.22로, 상한을 0.32에서 0.44로 올린다 | Claude가 쉬는데도 두 작업이 모두 Codex로 갔다 | `160fb8a` |
 | 2026-12-28 | 프로젝트 상한 2→3건, 서버 상한 3→4건 | AI 4개가 함께 일할 수 있게 한다 | `d567c5a` |
 | 2026-12-31 | Anthias에서 CLI를 업데이트할 수 있게 한다. Orca가 관리하는 CLI는 Orca에 맡긴다 | 사용자가 다른 데스크톱 앱 같은 업데이트 목록을 요청했다. Orca의 CLI를 바꾸면 Orca와 충돌한다 | 사용자 요청(2026-12-31) |
+| 2026-12-31 | Claude의 고정 모델 목록을 없애고 Claude Code에서 찾은 모델만 보여 준다. 예전 별칭은 저장된 값으로만 받는다 | Claude Code의 별칭을 이미 `claude --help`에서 읽고 있어 고정 목록이 필요 없다 | 사용자 요청(2026-12-31) |
+| 2026-12-31 | 요금제에서 쓸 수 없는 모델은 거절된 실행에서 배워 24시간 잠근다. 저장한 모델이 잠기면 CLI 기본 모델로 실행하고, 새 요청은 거절한다 | fable을 고르면 실행한 뒤에야 사용량 크레딧이 필요하다고 거절됐다 | 사용자 요청(2026-12-31) |
 | 2026-12-31 | CLI의 명령과 스킬을 Anthias에서 쓸 수 있게 하고, 명령으로 시작한 자동 요청은 그 AI가 맡는다. 대화형 내장 명령은 뺀다 | 사용자가 CLI의 슬래시 명령을 요청했다. 대화형 명령은 한 번 실행하고 끝나는 호출에서 쓸모가 없거나 Anthias에 같은 기능이 있다 | 사용자 요청(2026-12-31) |
 
 실력 점수의 계수(0.42, 0.34, 0.25)와 등급 경계(0.1, 0.2, 0.3)를 고른 이유는 **근거 기록 없음**입니다.
@@ -122,6 +134,7 @@
 
 - 사용자 선호 가산점은 목표 몫 감점보다 커야 합니다.
 - 사용자가 직접 고른 AI와 모델은 자동 배정보다 우선합니다.
+- 잠긴 모델로는 실행하지 않습니다. 한도 소진이나 네트워크 오류로 모델을 잠그지 않습니다.
 - 등급은 순위만 바꿉니다. 다른 AI를 쓸 수 없으면 `support`도 개발을 맡습니다.
 - 환경 문제(로그인·권한·네트워크)로 실패한 단계를 실력 기록으로 세지 않습니다.
 - 미리보기와 서버 배정은 같은 함수를 씁니다.
@@ -132,9 +145,10 @@
 
 - [public/routing.js](../../public/routing.js) — 점수, 등급, 목표 몫, 순위
 - [public/allocation.js](../../public/allocation.js) — 배정 이유와 후보
-- [public/planner.js](../../public/planner.js) — 난이도와 작업 계획, 모델과 추론 강도(`plan`, `defaultPicks`, `pickable`)
+- [public/planner.js](../../public/planner.js) — 난이도와 작업 계획, 모델과 추론 강도(`plan`, `defaultPicks`, `pickable`, `validModel`, `modelEntries`)
 - [providers.js](../../server/ai/providers.js), [workflow.js](../../server/jobs/workflow.js) — 실제 배정과 인계
 - [catalog.js](../../server/ai/catalog.js) — 설치된 CLI의 모델 찾기, 자동 모델의 최신 버전 적용
+- [model-locks.js](../../server/ai/model-locks.js) — 요금제 거절 판별과 24시간 잠금
 - [cli-updates.js](../../server/ai/cli-updates.js) — CLI의 버전 확인과 업데이트
 - [commands.js](../../server/projects/commands.js), [public/commands.js](../../public/commands.js) — CLI 명령과 스킬의 목록, 명령이 고르는 AI
 - [runner.js](../../server/jobs/runner.js) — 명령을 앞에 둔 프롬프트
@@ -146,6 +160,7 @@
 - [providers.test.js](../../test/providers.test.js), [provider-policy.test.js](../../test/provider-policy.test.js), [sequential-order.test.js](../../test/sequential-order.test.js)
 - [preview-parity.test.js](../../test/preview-parity.test.js), [slots.test.js](../../test/slots.test.js), [concurrency.test.js](../../test/concurrency.test.js)
 - [picked-options.test.js](../../test/picked-options.test.js), [claude-model.test.js](../../test/claude-model.test.js), [catalog.test.js](../../test/catalog.test.js), [model-catalog.test.js](../../test/model-catalog.test.js) — 고를 수 있는 모델, 고른 모델과 추론 강도
+- [model-locks.test.js](../../test/model-locks.test.js) — 거절 문구 판별, 잠금 저장과 만료, 잠긴 모델 건너뛰기와 안내
 - [cli-updates.test.js](../../test/cli-updates.test.js) — CLI 버전 읽기와 비교, Orca 구분, 403·409, 하나씩 실행, 실패 이유 가리기
 - [commands.test.js](../../test/commands.test.js), [commands-server.test.js](../../test/commands-server.test.js) — 명령 목록 읽기와 저장, `/state`, 명령이 고르는 AI, 프롬프트의 순서
 - [judgment.test.js](../../test/judgment.test.js), [reaction-server.test.js](../../test/reaction-server.test.js)
@@ -155,6 +170,7 @@
 - 실제 운영에서 작업 쏠림이 줄어드는지와 등급 기준이 적절한지
 - 버려지는 한도가 실제로 줄어드는지와 비슷한 실력의 범위가 적절한지
 - 실제 AI 4개를 함께 실행하는 과정
+- 실제 CLI의 거절이 Anthias를 거친 작업에서 잠금으로 이어지는지([아직 확인하지 못한 것](../verification.md))
 - 실제 CLI의 업데이트와 Windows의 업데이트 명령
 - 실제 대화에서 반응 판정이 얼마나 정확한지
 - 실제 CLI가 Anthias를 거친 명령과 스킬을 펼쳐 실행하는지([아직 확인하지 못한 것](../verification.md))

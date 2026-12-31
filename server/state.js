@@ -18,6 +18,7 @@ import {balance,devTiers,recoveryCandidates,reserveAllows,effectiveReserve,learn
 import {stopAllPreviews} from './projects/devtools.js'
 import {discoverCatalog,adapt} from './ai/catalog.js'
 import {createCliUpdates} from './ai/cli-updates.js'
+import {createModelLocks} from './ai/model-locks.js'
 import {commandAgent} from '../public/commands.js'
 import {discard,resolveAttachments,deliver,share,attachmentPrompt,imagePaths,readTalkAttachments} from './files/attachments.js'
 import {SlackAccess} from './notify/slack-access.js'
@@ -29,7 +30,7 @@ import {workflow,over} from './jobs/workflow.js'
 import {isSynced} from './ai/metrics.js'
 import {discover,providerStatus} from './ai/providers.js'
 import {AUTH_PAUSED,AgentHealth,agents,run,exclusion,recentDialogue,sessionContext,sentChars,invoke as invokeAgent,stepLog} from './jobs/runner.js'
-import {canContinue,authorsOf,choices,efforts,pickable,pickedModels,smallTalk,explainOnly,riskyPrompt,autoReview,nonEditJob,readOnlyRequest,workLevel} from '../public/planner.js'
+import {LOCKED,canContinue,authorsOf,choices,efforts,pickable,pickedModels,smallTalk,explainOnly,riskyPrompt,autoReview,nonEditJob,readOnlyRequest,workLevel} from '../public/planner.js'
 import {depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from '../public/depth.js'
 import {ensureLocalKey,localCodes} from './remote/local-auth.js'
 import {createSessionMemory,agentLabel} from './memory/session-memory.js'
@@ -130,6 +131,14 @@ function knownModels(){
   const models={...settings.seenModels},{name,model}=settings.mainChat||{}
   if(name&&model)models[name]=[...(models[name]||[]),model]
   return {models}
+}
+// Models the account was refused. Every plan of a run looks them up here, so one learned meanwhile counts at once.
+const modelLocks=createModelLocks({path:base+'/model-locks.json'})
+// A new request that asks for a locked model by name -> the refusal to answer with, or null.
+function lockedRequest({mode,model,talkPicks}){
+  const asked=[[mode,model],...Object.entries(talkPicks||{}).map(([name,pick])=>[name,pick.model])]
+  const lock=asked.map(([name,id])=>modelLocks.get(name,id)).find(Boolean)
+  return lock?{error:'model_locked',...lock}:null
 }
 const readingsPath=base+'/quota-history.json'
 let readings=fs.existsSync(readingsPath)?JSON.parse(fs.readFileSync(readingsPath,'utf8')):[]
@@ -767,6 +776,7 @@ function learnedRouting(){
   return {stats,tiers:devTiers(stats)}
 }
 function route(job,project=current(),learned=learnedRouting()){
+  job={...job,[LOCKED]:modelLocks.list}
   const paused=health.snapshot()
   const preferredDefault=job?.defaultLlm&&available.includes(job.defaultLlm)?job.defaultLlm:project.policy?.preferred||settings.mainChat?.name
   const effective=allowance(quota,jobs,job.id)
@@ -1341,6 +1351,7 @@ async function start(job,controller,ticket){
     save()
   }
   const invoke=async(name,prompt,dir,selection,options)=>{
+    options={...options,modelLocked:model=>Boolean(modelLocks.get(name,model))}
     const result=await invokeAgent(name,prompt,dir,selection,name==='Claude'?{
       ...options,
       // A call outside the repository does not see the project's own skills.
@@ -1353,6 +1364,7 @@ async function start(job,controller,ticket){
       },
       reportTokens:(count,running)=>claudeTask?.report(count,running)
     }:{...options,onStart:()=>countContext(prompt)})
+    if(result.refusal)modelLocks.learn(name,selection.model,result.refusal)
     if(result.limited&&!result.policy){
       if(name==='Claude'&&claudeTask&&!shuttingDown){
         claudeProjects.add(job.projectId)
@@ -1363,6 +1375,7 @@ async function start(job,controller,ticket){
     }
     return result
   }
+  job[LOCKED]=modelLocks.list
   const firstStep=job.steps.length
   // Later rankings (split tasks, reviews, repairs) can also lose an AI. One that already did part of
   // this run was not left out.
@@ -1769,6 +1782,7 @@ async function start(job,controller,ticket){
     clearTimeout(timer)
     controllers.delete(job.id)
     delete job[REQUEST_FILES]
+    delete job[LOCKED]
     if(job.deadline&&Date.now()>=job.deadline&&controller.signal.aborted)job.status='시간 종료'
     if(job.rounds>1&&job.status==='완료'&&!/\[목표 완료\]\s*$/.test(job.steps.findLast(s=>['개발','수정'].includes(s.role))?.text||'')){
       job.status=over(job)?'예산 도달':'검토 필요'
@@ -1891,6 +1905,8 @@ export const state={
   get catalog(){return catalog},
   get catalogModels(){return catalogModels},
   get knownModels(){return knownModels()},
+  get lockedModels(){return modelLocks.list()},
+  lockedRequest,
   get readings(){return readings},
   get slack(){return slack},
   set slack(value){slack=value},

@@ -13,7 +13,10 @@
 - **Fixed:** Claude Code and Codex chats no longer show the tool's name twice in the chat, as "Claude" above the reply and "Claude Code" below it. The task page still says where the chat came from.
 - **Only the chats you have open in Orca.** For a project with Claude Code or Codex tabs in Orca, the chat list on this computer and on your phone now shows just those tabs instead of every past session. **Show N chats closed in Orca** at the end of the list brings up the rest, and nothing is deleted. Chats you sent a request in from Anthias always stay, and without Orca the list is unchanged.
 - **New models without an Anthias update.** Every model list now also shows what the installed Codex, Gemini and Claude Code offer, on this computer and on phones. For Claude these are the names in its help text and the models in its recent logs. A model you saved stays selected and usable even if the CLI stops listing it. Automatic picks are unchanged.
-- **Fable for Claude.** Claude's model list now also offers fable. Depending on your plan it needs usage credits, and without them the result shows why Claude Code refused.
+- **Claude's models come from Claude Code.** Claude's model list no longer has fixed names. It shows what your Claude Code offers, and only **CLI default** until that is known. If you saved fable, opus, sonnet or haiku, it keeps working.
+- **Models your plan does not cover are locked.** When a CLI refuses a model because of your plan or missing credits, every model list shows it as **🔒 Not on your plan** for 24 hours, on this computer and on phones, with the reason on hover.
+  - Automatic picks skip a locked model. If your saved model is locked, the task runs with the CLI's default model and says so in its steps. A new request that names a locked model is refused with the reason.
+  - Usage limits and network errors never lock a model.
 - **Release notes on GitHub.** Each release page now lists that version's changes from this file, followed by the compare link. The 0.2.x releases were filled in the same way.
 
 ## 0.2.3 — 2026-12-30

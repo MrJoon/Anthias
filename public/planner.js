@@ -17,10 +17,11 @@ export const models={
   Codex:['gpt-6.1-terra','gpt-6.2-sol','gpt-6.3-astra'],
   Gemini:['gemini-4-hydrogen','gemini-4-neon','gemini-4-neon']
 }
-// The fixed part of what a person can pick; `pickable` adds the rest. Claude Code takes its own aliases for
-// the newest Fable, Opus, Sonnet and Haiku (Fable may need usage credits on the account); automatic work
-// keeps Claude Code's own default for Claude, so Claude has no steps in `models`.
-export const choices={...models,Claude:['fable','opus','sonnet','haiku']}
+// The fixed part of what a person can pick; `pickable` adds the rest. Claude has none: its models are the ones
+// found in Claude Code, and automatic work keeps Claude Code's own default, so it has no steps in `models` either.
+export const choices={...models,Claude:[]}
+// Aliases Claude was offered before its list came from Claude Code. Saved choices and tasks may still name them.
+const LEGACY={Claude:['fable','opus','sonnet','haiku']}
 // Gemini lists a model once per effort. The effort is picked apart from the model, so only the model is offered.
 export const EFFORT_SUFFIX=/-(?:none|low|medium|high|xhigh|max)$/i
 // Every model a person can pick for one AI: the fixed list first, then what its installed CLI offers.
@@ -30,6 +31,29 @@ export function pickable(name,catalog){
   const found=Array.isArray(catalog?.models?.[name])?catalog.models[name].filter(id=>typeof id==='string'&&id.trim()):[]
   return [...new Set([...choices[name],...found.map(id=>name==='Gemini'?id.trim().replace(EFFORT_SUFFIX,''):id.trim())])]
 }
+// Whether one AI may be asked for this model: anything it can be offered, and the aliases saved by earlier versions.
+export const validModel=(name,model,catalog)=>typeof model==='string'&&Boolean(model)&&
+  (pickable(name,catalog).includes(model)||Object.hasOwn(LEGACY,name)&&LEGACY[name].includes(model))
+/* Models the account cannot use, learned from refused runs: [{agent,model,reason,until}]. A job carries a function
+   that returns the current list under this symbol, so it is never saved with the job. */
+export const LOCKED=Symbol('locked models')
+export const lockOf=(locks,name,model)=>model&&Array.isArray(locks)?locks.find(l=>l?.agent===name&&l.model===model):undefined
+export const isLocked=(job,name,model)=>Boolean(lockOf(job?.[LOCKED]?.(),name,model))
+// Names whose last sound is a consonant take 은. A model id has no spelling rule for it, so this goes by common endings.
+const topic=id=>/(?:[lmn]e?|ng|[aeiou][bckgpt]|[013678])$/i.test(id)?'은':'는'
+export const lockedNote=model=>model+topic(model)+' 요금제에서 쓸 수 없어 CLI 기본 모델로 실행했어요'
+// The entries of a model picker: {model,text}, and for a locked one the `reason` it cannot be chosen.
+// `keep` is a saved or picked model, which stays listed when its CLI no longer offers it.
+export function modelEntries(name,state,keep=''){
+  const list=pickable(name,{models:state?.catalogModels})
+  if(keep&&!list.includes(keep))list.push(keep)
+  return list.map(model=>{
+    const lock=lockOf(state?.lockedModels,name,model)
+    return lock?{model,text:'🔒 '+model+' · 요금제에서 쓸 수 없음',reason:String(lock.reason||'')}:{model,text:model}
+  })
+}
+// What a picker says when no model is chosen. Without automatic steps, the CLI is the one that decides.
+export const noModelLabel=name=>Object.hasOwn(choices,name)&&!Object.hasOwn(models,name)?'CLI 기본값':'자동 선택'
 // The models of a request that are not in the fixed list, kept on the task once they have been checked.
 // Its run then still uses them after a restart or a CLI update, when the discovered list may differ.
 export function pickedModels({mode,model,defaultLlm,defaultModel}){
@@ -38,16 +62,23 @@ export function pickedModels({mode,model,defaultLlm,defaultModel}){
     if(id&&Object.hasOwn(choices,name)&&!choices[name].includes(id))(picked[name]??=[]).push(id)
   return Object.keys(picked).length?{pickedModels:picked}:{}
 }
-const accepts=(name,model,picked)=>Boolean(model)&&pickable(name,{models:picked}).includes(model)
+// The model of one automatic step. A locked one gives way to the next step down, then up. With none left, the CLI decides.
+function stepModel(job,name,tier){
+  const list=models[name]||[]
+  return [...list.slice(0,tier+1).reverse(),...list.slice(tier+1)].find(id=>!isLocked(job,name,id))
+}
+// A model a person picked or saved. A locked one leaves the choice to the CLI, and `lockedModel` says which it was.
+const pickedModel=(job,name,model)=>isLocked(job,name,model)?{model:undefined,lockedModel:model}:{model}
 // Grok's CLI takes neither a model nor an effort, so nothing can be picked for it.
 export const takesOptions=name=>name!=='Grok'
 // Lays the saved model and effort of a default AI over what was chosen automatically. Values that are empty,
-// automatic or unknown leave the automatic choice in place.
-export function withSaved(name,selection,{model,effort,pickedModels:picked}={}){
+// automatic or unknown leave the automatic choice in place. `job` knows the locked models.
+export function withSaved(name,selection,{model,effort,pickedModels:picked}={},job){
   if(!takesOptions(name))return selection
+  const {effort:planned,...automatic}=selection
   return {
-    model:accepts(name,model,picked)?model:selection.model,
-    effort:effort!=='auto'&&efforts.includes(effort)?effort:selection.effort
+    ...(validModel(name,model,{models:picked})?pickedModel(job,name,model):automatic),
+    effort:effort!=='auto'&&efforts.includes(effort)?effort:planned
   }
 }
 // The part of a default AI's saved model and effort that a request carries. What the user picked for this
@@ -147,8 +178,9 @@ export function plan(job,name,reviewer=false,options={}){
     effortIdx=Math.min(3,effortIdx+1)
   }
   const effort=job?.effort && job.effort!=='auto'?job.effort:effortLevels[effortIdx]
-  const model=accepts(name,job?.model,job?.pickedModels)?job.model:models[name]?.[tier]
-  return job?.defaultLlm===name?withSaved(name,{model,effort},{model:job.defaultModel,effort:job.defaultEffort,pickedModels:job.pickedModels}):{model,effort}
+  const chosen=validModel(name,job?.model,{models:job?.pickedModels})?pickedModel(job,name,job.model):{model:stepModel(job,name,tier)}
+  const selection={...chosen,effort}
+  return job?.defaultLlm===name?withSaved(name,selection,{model:job.defaultModel,effort:job.defaultEffort,pickedModels:job.pickedModels},job):selection
 }
 // How much each AI spends in a Talk. Every level after auto is one step of `models` and `effortLevels`.
 export const talkLevels=['auto','light','balanced','deep']
@@ -158,18 +190,18 @@ export function talkPlan(job,name,options={}){
   const base=plan({...job,defaultLlm:undefined},name,false,options)
   if(!takesOptions(name))return base
   const tier=talkLevels.indexOf(job?.talkLevel)-1,pick=job?.talkPicks?.[name]
-  const chosen=tier<0?base:{model:models[name]?.[tier],effort:effortLevels[tier]}
-  return {model:pick?.model||chosen.model,effort:pick?.effort&&pick.effort!=='auto'?pick.effort:chosen.effort}
+  const chosen=tier<0?base:{model:stepModel(job,name,tier),effort:effortLevels[tier]}
+  return {...chosen,...(pick?.model?pickedModel(job,name,pick.model):{}),effort:pick?.effort&&pick.effort!=='auto'?pick.effort:chosen.effort}
 }
 // The model an AI uses to question its own answer: the chosen one if it differs from the model that
 // answered, else the next step up, else a step down. Without another step it stays the same model.
-export function rivalModel(name,chosen,answered){
+export function rivalModel(name,chosen,answered,job){
   // A reported id can carry a newer version than the list, so only the family and step are compared.
   const step=id=>String(id||'').toLowerCase().replace(/\d+(?:\.\d+)*/,'').replace(/-(?:low|medium|high|xhigh)$/,'')
   const list=models[name]||[]
   const known=list.some(id=>step(id)===step(answered))?answered:chosen
   if(step(chosen)!==step(known))return chosen
-  const at=list.findIndex(id=>step(id)===step(known)),other=id=>step(id)!==step(known)
+  const at=list.findIndex(id=>step(id)===step(known)),other=id=>step(id)!==step(known)&&!isLocked(job,name,id)
   return list.slice(at+1).find(other)??list.slice(0,Math.max(0,at)).findLast(other)??chosen
 }
 const RISKY=/보안|인증(?!서)|결제|마이그레이션|security|migration|payments?\b|billing|\b(?:auth|authentication|authorization|oauth2?|jwt)\b/i

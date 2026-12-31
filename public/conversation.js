@@ -1,4 +1,4 @@
-import {canContinue,takesOptions} from './planner.js'
+import {canContinue,choices,takesOptions} from './planner.js'
 import {statusLabel} from './allocation.js'
 import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
@@ -400,7 +400,7 @@ function updateMode(){
   updateContinuation(modeVal)
   // A Talk goes by its level, so the model and effort of a task have no say in it. Their values stay for the next task.
   $('#effortLabel').hidden=toTalk
-  $('#modelLabel').hidden=toTalk||$('#model').options.length===1
+  $('#modelLabel').hidden=toTalk||!Object.hasOwn(choices,modeVal)
   $('#effort').disabled=$('#model').disabled=!takesOptions(modeVal)
   $('#cliDefaultHint').hidden=toTalk||takesOptions(modeVal)
   const modeText=$('#mode').selectedOptions[0]?.textContent||'자동 선택'

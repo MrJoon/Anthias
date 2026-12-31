@@ -759,6 +759,7 @@ Object.assign(en,{
   '비판':'Critique',
   '수정 답변':'Revised answer',
   'CLI 기본값':'CLI default',
+  '요금제에서 쓸 수 없음':'Not on your plan',
   'Grok은 CLI 기본값으로 실행돼요':'Grok runs with its CLI defaults',
   '단일 AI 검토(역할 분담)':'Single-AI review (split roles)',
   '수정 답변을 받지 못해 비판만 남았습니다.':'No revised answer was received, so only the critique is available.',
@@ -1287,6 +1288,8 @@ export function translate(value){
   if((m=/^작업 (\d+)$/.exec(value)))return 'Task '+m[1]
   if((m=/^(\d+)라운드$/.exec(value)))return 'Round '+m[1]
   if((m=/^(\S+)에서 고를 수 없는 (모델|추론 강도)입니다\.$/.exec(value)))return `This ${m[2]==='모델'?'model':'effort level'} is not available for ${m[1]}.`
+  if((m=/^🔒 (.+) · 요금제에서 쓸 수 없음$/.exec(value)))return '🔒 '+m[1]+' · Not on your plan'
+  if((m=/^(\S+)[은는] 요금제에서 쓸 수 없어 CLI 기본 모델로 실행했어요$/.exec(value)))return m[1]+" is not on your plan, so the CLI's default model ran instead"
   if((m=/^레인 (\d+)$/.exec(value)))return 'Lane '+m[1]
   if((m=/^변경 파일 (\d+)개$/.exec(value)))return m[1]==='1'?'1 changed file':m[1]+' changed files'
   if((m=/^웹훅 등록됨 · 웹훅 인증 연결 (\d+)개$/.exec(value)))return 'Webhook configured · '+m[1]+' authenticated sessions'

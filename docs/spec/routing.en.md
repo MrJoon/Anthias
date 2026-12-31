@@ -66,7 +66,8 @@ Balanced, Quality, Economy, Remaining quota and Custom. **Use one AI at a time, 
 
 ### Model and effort
 
-- The models to pick from are the fixed list (`choices`) followed by the models found in the installed CLI (`pickable`). Every picker and every server check uses this function. Gemini's effort suffixes (`-low`, `-high` and so on) are dropped, so each model is listed once.
+- The models to pick from are the fixed list (`choices`) followed by the models found in the installed CLI (`pickable`). Claude's fixed list is empty, so until its models are found only **CLI default** is shown. Every picker shows this list through `modelEntries`. Gemini's effort suffixes (`-low`, `-high` and so on) are dropped, so each model is listed once.
+  - The server checks with `validModel`. Besides the models to pick from, it still takes the Claude aliases of the earlier fixed list (`fable`, `opus`, `sonnet`, `haiku`), for saved settings and tasks. The pickers do not show them unless they are found.
   - They are looked up with each status check (every 5 minutes): Codex through `model/list` of `app-server`, Gemini through `agy models`. For Claude they are the aliases quoted in the `--model` text of `claude --help`, and the `message.model` ids starting with `claude-` in the 50 newest logs (the last 256 KB of each). Credential files are never opened. A failure or timeout gives an empty list.
   - `/state` sends the last list of each AI as `catalogModels`, both locally and remotely. An AI whose lookup fails or whose quota is used up keeps the list found before.
   - A model found once is kept as `seenModels` in the settings, so saved choices and requests are not refused when the CLI stops listing it or the server restarts. A task with a picked model outside the fixed list notes it in `pickedModels` and runs with it.
@@ -85,6 +86,15 @@ Balanced, Quality, Economy, Remaining quota and Custom. **Use one AI at a time, 
 - The `update` command of each CLI runs one at a time with a 5-minute limit. Afterwards the versions, the AI status and the model lists are read again. Until then new tasks get 409, the queue starts nothing, and a scheduled restart waits for the update.
 - If the real path of the program is under `orca/agent-runtimes/`, Orca manages it and Anthias does not update it. This is checked again right before the update.
 - After a failure only the last 600 characters of the output stay in memory, with the home path and secrets masked. They are not logged.
+
+### Models the plan does not cover
+
+- When a run that named its model fails and its output has the wording of a refusal over plan, credits or access (`modelRefusal`), that model of that AI is locked for 24 hours. Quota, rate limits, sign-in, permissions, network errors, timeouts and stops do not count, also when a limit message mentions the plan. An answer over 2,000 characters is taken as the text of a model that did run and is not read. The result and status of the refused run do not change.
+- `model-locks.json` in the data folder keeps only `{agent, model, reason, until}`. The reason is the first line with such wording, with secrets masked and then cut to 160 characters. Expired locks are dropped when the list is read.
+- `/state` sends `lockedModels`, both locally and remotely. Every model list shows a locked model as `🔒 model · Not on your plan`, cannot be set to it, and has the reason in its `title`.
+- If the model of an automatic step is locked, the next step down is used, else a step up. If all are locked, no model is named. Moving to a newer version (`adapt`) and the model that questions its own answer in a Talk (`rivalModel`) skip locked models too.
+- If the saved default model or the model of an accepted task is locked, the run names no model and its step log says so. That line stays however long the log gets. A model locked while the run waits for its AI is caught by a last check before the run.
+- A new request that names a locked model in `model` or `talkPicks` gets 409 and `{error: 'model_locked', agent, model, reason, until}`. **Run again** leaves a locked model out.
 
 ### CLI commands and skills
 
@@ -114,6 +124,8 @@ Balanced, Quality, Economy, Remaining quota and Custom. **Use one AI at a time, 
 | 2026-12-28 | The penalty per running task rises from 0.14 to 0.22, and its cap from 0.32 to 0.44 | Two tasks both went to Codex while Claude was idle | `160fb8a` |
 | 2026-12-28 | The project limit rises from 2 to 3 and the server limit from 3 to 4 | Four AIs can work side by side | `d567c5a` |
 | 2026-12-31 | CLIs can be updated from Anthias. CLIs managed by Orca are left to Orca | The user asked for an update list like in other desktop apps. Changing Orca's CLIs would fight Orca | User request (2026-12-31) |
+| 2026-12-31 | Claude has no fixed model list any more, only the models found in Claude Code. The earlier aliases are accepted only as saved values | Claude Code's aliases are already read from `claude --help`, so a fixed list is not needed | User request (2026-12-31) |
+| 2026-12-31 | Models the plan does not cover are learned from refused runs and locked for 24 hours. A locked saved model gives way to the CLI's default, and a new request for one is refused | fable could be picked, and only the run showed that it needs usage credits | User request (2026-12-31) |
 | 2026-12-31 | CLI commands and skills can be used from Anthias, and an automatic request that starts with one goes to its AI. Interactive built-ins are left out | The user asked for CLI slash commands. Interactive commands do nothing useful in a one-shot call, or Anthias already has the same function | User request (2026-12-31) |
 
 There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the tier boundaries (0.1, 0.2, 0.3).
@@ -122,6 +134,7 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 
 - The user's preference bonus stays larger than the target share penalty.
 - An AI or model the user picks directly takes precedence over automatic routing.
+- No run uses a locked model. Used-up quota and network errors never lock one.
 - Tiers only affect rank. A `support` AI still develops when no other AI can.
 - Steps that failed because of sign-in, permission or network problems are not skill records.
 - The preview and the server use the same functions.
@@ -132,9 +145,10 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 
 - [public/routing.js](../../public/routing.js) — scores, tiers, target shares and ranking
 - [public/allocation.js](../../public/allocation.js) — candidates and assignment reasons
-- [public/planner.js](../../public/planner.js) — difficulty and task planning, model and effort (`plan`, `defaultPicks`, `pickable`)
+- [public/planner.js](../../public/planner.js) — difficulty and task planning, model and effort (`plan`, `defaultPicks`, `pickable`, `validModel`, `modelEntries`)
 - [providers.js](../../server/ai/providers.js), [workflow.js](../../server/jobs/workflow.js) — actual assignment and handoffs
 - [catalog.js](../../server/ai/catalog.js) — models of the installed CLIs, newer versions for automatic models
+- [model-locks.js](../../server/ai/model-locks.js) — telling a refusal over the plan apart, and the 24-hour locks
 - [cli-updates.js](../../server/ai/cli-updates.js) — version checks and updates of the CLIs
 - [commands.js](../../server/projects/commands.js), [public/commands.js](../../public/commands.js) — the lists of CLI commands and skills, and the AI a command chooses
 - [runner.js](../../server/jobs/runner.js) — the prompt with the command first
@@ -146,6 +160,7 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 - [providers.test.js](../../test/providers.test.js), [provider-policy.test.js](../../test/provider-policy.test.js), [sequential-order.test.js](../../test/sequential-order.test.js)
 - [preview-parity.test.js](../../test/preview-parity.test.js), [slots.test.js](../../test/slots.test.js), [concurrency.test.js](../../test/concurrency.test.js)
 - [picked-options.test.js](../../test/picked-options.test.js), [claude-model.test.js](../../test/claude-model.test.js), [catalog.test.js](../../test/catalog.test.js), [model-catalog.test.js](../../test/model-catalog.test.js) — models to pick from, picked model and effort
+- [model-locks.test.js](../../test/model-locks.test.js) — wording of refusals, storing and ending locks, skipping locked models and the note
 - [cli-updates.test.js](../../test/cli-updates.test.js) — reading and comparing CLI versions, telling Orca's apart, 403 and 409, one at a time, masked failure reasons
 - [commands.test.js](../../test/commands.test.js), [commands-server.test.js](../../test/commands-server.test.js) — reading and storing the lists, `/state`, the AI a command chooses, the order of the prompt
 - [judgment.test.js](../../test/judgment.test.js), [reaction-server.test.js](../../test/reaction-server.test.js)
@@ -155,6 +170,7 @@ There is **no reason on record** for the score weights (0.42, 0.34, 0.25) or the
 - Whether work spreads more evenly in real use, and whether the tier thresholds fit
 - Whether less quota is wasted, and whether the range of similar skill fits
 - Four real AIs running together
+- Whether a refusal by a real CLI leads to a lock in a task run through Anthias ([Not confirmed yet](../verification.en.md))
 - Updates of the real CLIs, and the update commands on Windows
 - How accurately reactions are read in real conversations
 - Whether the real CLIs expand and run commands and skills sent through Anthias ([Not confirmed yet](../verification.en.md))

@@ -1,5 +1,5 @@
 import {priority} from '../../public/allocation.js'
-import {expectsPatch,pickable} from '../../public/planner.js'
+import {expectsPatch,validModel} from '../../public/planner.js'
 import {effectiveReserve,reserveAllows,tightestWindow} from '../../public/routing.js'
 import {over} from './workflow.js'
 
@@ -45,7 +45,7 @@ export function continuation(job){
 // and an effort given with the instruction comes before the one saved for the default AI.
 export function followSelection(job,agent,effort){
   return {
-    model:agent===job.mode&&pickable(agent,{models:job.pickedModels}).includes(job.model)?job.model:'',
+    model:agent===job.mode&&validModel(agent,job.model,{models:job.pickedModels})?job.model:'',
     effort:effort||job.effort,
     ...(effort&&effort!=='auto'?{defaultEffort:undefined}:{})
   }

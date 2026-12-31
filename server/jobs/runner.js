@@ -12,16 +12,19 @@ import {homedir} from 'node:os'
 import {writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 
-import {authorsOf,reviewRequest,plan,needsReview,smallTalk,explainOnly,followUp} from '../../public/planner.js'
+import {authorsOf,reviewRequest,plan,needsReview,smallTalk,explainOnly,followUp,lockedNote} from '../../public/planner.js'
 import {reactionInstruction,parseReaction,resolveReaction} from '../../public/routing.js'
 import {argumentsFor,outputReader} from '../ai/usage.js'
+import {modelRefusal} from '../ai/model-locks.js'
 
 import {invocation,adapters} from '../../providers/index.js'
 export {agents} from '../../providers/index.js'
 
+// Only the latest lines stay, and those marked `keep`, which would otherwise be gone by the end of a long run.
 export function stepLog(step,save){
-  return message=>{
-    step.events=[...(step.events||[]).slice(-14),{at:Date.now(),message}]
+  return (message,keep)=>{
+    const events=step.events||[]
+    step.events=[...events.slice(0,-14).filter(e=>e.keep),...events.slice(-14),{at:Date.now(),message,...(keep?{keep}:{})}]
     save()
   }
 }
@@ -50,6 +53,11 @@ async function execute(name,prompt,cwd,selection,options){
     if(denied)return denied
     if(options.signal?.aborted)return interrupted()
   }
+  // Another run can have learned of a refusal while this one waited for its turn.
+  const late=Boolean(selection.model&&options.modelLocked?.(selection.model))
+  const skipped=late?selection.model:selection.lockedModel
+  if(skipped)options.log?.(lockedNote(skipped),true)
+  if(late)selection={...selection,model:undefined}
   const [cmd, ...args] = invocation(name,options)
   const adapter=adapters[name]
   if(adapter.prompt)prompt=adapter.prompt(prompt,cwd,options)
@@ -105,7 +113,9 @@ async function execute(name,prompt,cwd,selection,options){
   const permission=denied||grokDenied||Boolean(error&&name==='Gemini'&&/permission that headless mode cannot prompt/i.test(err+' '+out))
   const limited = /rate.limit exceeded|usage limit|quota exceeded|resource_exhausted|too many requests|hit your limit|out of credits|rate_limit_error|insufficient_quota|exhausted your|사용량 한도/i.test(err+' '+out)
   const auth = error && /failed to authenticate|oauth session expired|not logged in|please log in|authentication_error|invalid api key|please run .?login/i.test(out+" "+err)
-  return {auth,usage,model,denied:permission,ok:!error && !!out.trim(), limited:limited && error,
+  // Only a run that named its model can say something about that model.
+  const refusal=selection.model&&error&&!expired&&!options.signal?.aborted&&!limited&&!auth&&!permission?modelRefusal(out,err):''
+  return {auth,usage,model:model||(late?'CLI 기본값':undefined),denied:permission,ok:!error && !!out.trim(), limited:limited && error,...(refusal?{refusal}:{}),
     text:expired ? '시간 초과' : out.trim() || err.slice(-500) || '응답 없음'}
 }
 

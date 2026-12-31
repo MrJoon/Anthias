@@ -5,7 +5,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
 import postcss from 'postcss'
 import {threadState} from '../public/conversation.js'
-import {choices,models} from '../public/planner.js'
+import {models} from '../public/planner.js'
 
 // Tabs, conversation list and the choices above the message box, on a simulated DOM with a mocked server.
 const HTML=readFileSync('public/index.html','utf8')
@@ -30,6 +30,7 @@ async function page(t,{jobs=[],lang='ko',phone=false,...extra}={}){
       if(init.method!=='POST')return Response.json(state)
       const body=JSON.parse(init.body)
       if(url==='/talk/preview')return Response.json({participants:['Codex','Claude'],excluded:[],calls:7,maxRounds:5,target:null})
+      if(url==='/jobs'&&state.refuse){sent.push(body);return Response.json(state.refuse,{status:409})}
       if(url==='/jobs'){sent.push(body);return Response.json({id:'new',status:'실행 중'},{status:202})}
       if(url==='/control'){controls.push(body);return new Response('',{status:202})}
       return Response.json({})
@@ -335,5 +336,35 @@ test('요청 옵션의 모델 목록은 CLI가 알려 준 모델을 보여 주�
   assert.deepEqual(options(),['',...models.Codex,'gpt-8-sol','gpt-7-sol'])
   el('#mode').value='Claude'
   el('#mode').dispatchEvent(new window.Event('change',{bubbles:true}))
-  assert.deepEqual([el('#model').value,options()],['',['',...choices.Claude]])
+  // Nothing was found for Claude yet, so its list only has the CLI's own choice.
+  assert.deepEqual([el('#model').value,options()],['',['']])
+  assert.equal(el('#model').options[0].text,'CLI 기본값')
+  assert.equal(el('#modelLabel').hidden,false)
+  state.catalogModels={Claude:['opus','nova']}
+  send('버튼 색을 바꿔 줘')
+  await until(()=>options().includes('nova'),'Claude 모델 표시')
+  assert.deepEqual(options(),['','opus','nova'])
+})
+
+test('요청 옵션은 잠긴 모델을 고를 수 없게 보여 주고, 서버가 거절하면 이유를 알린다',async t=>{
+  const reason='Fable 5.2 requires usage credits',fable={agent:'Claude',model:'fable',reason,until:Date.now()+1000}
+  for(const [lang,label,empty] of [['ko','🔒 fable · 요금제에서 쓸 수 없음','CLI 기본값'],['en','🔒 fable · Not on your plan','CLI default']])await t.test(lang,async t=>{
+    const {window,el,state,send,sent,until}=await page(t,{lang,catalogModels:{Claude:['fable','opus']}})
+    const options=()=>[...el('#model').options].map(o=>[o.value,o.text,o.disabled,o.title])
+    el('#mode').value='Claude'
+    el('#mode').dispatchEvent(new window.Event('change',{bubbles:true}))
+    await until(()=>options()[0][1]===empty,'기본 항목')
+    assert.deepEqual(options(),[['',empty,false,''],['fable','fable',false,''],['opus','opus',false,'']])
+    el('#model').value='fable'
+    el('#model').dispatchEvent(new window.Event('change',{bubbles:true}))
+    // The refusal is learned while the page is open.
+    state.lockedModels=[fable]
+    state.refuse={error:'model_locked',...fable}
+    send('버튼 색을 바꿔 줘')
+    await until(()=>options()[1][1]===label,'잠긴 모델 표시')
+    assert.deepEqual(options()[1],['fable',label,true,reason])
+    await until(()=>window.document.body.textContent.includes(label+' · '+reason),'거절 이유')
+    assert.equal(el('#model').value,'')
+    assert.equal(sent[0].model,'fable')
+  })
 })

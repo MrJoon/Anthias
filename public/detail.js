@@ -1,7 +1,7 @@
 import {renderReply} from './prose.js'
 import {statusLabel,SPARE_REASON} from './allocation.js'
 import {english,label as tr} from './language.js'
-import {authorsOf,efforts,isEditableRequest,pickable,publishBlock} from './planner.js'
+import {authorsOf,efforts,isEditableRequest,lockOf,publishBlock,validModel} from './planner.js'
 export {isEditableRequest}
 import {depthLabel,difficultyLabel} from './depth.js'
 import {formatLocalTime,pauseWindowText,slotBlockReason} from './conductor.js'
@@ -1013,8 +1013,10 @@ export function retryJobPayload(state,job,{ignoreReserve,includeAttachments=true
   const chat=!remote&&job?.chat===true
   const mode=job?.mode||'Auto'
   const effort=efforts.includes(job?.effort)?job.effort:'auto'
-  const offered=(name,id)=>typeof id==='string'&&Boolean(id)&&[state?.catalogModels,job.pickedModels].some(models=>pickable(name,{models}).includes(id))
-  const model=offered(mode,job?.model)?job.model:''
+  const offered=(name,id)=>[state?.catalogModels,job.pickedModels].some(models=>validModel(name,id,{models}))
+  // A new request for a locked model would be refused, so the AI runs again with the model it picks itself.
+  const locked=(name,id)=>Boolean(lockOf(state?.lockedModels,name,id))
+  const model=offered(mode,job?.model)&&!locked(mode,job.model)?job.model:''
   const rawReserve=ignoreReserve!==undefined?ignoreReserve:job?.ignoreReserve
   const available=Array.isArray(state?.available)?state.available:null
   const reserveList=Array.isArray(rawReserve)
@@ -1031,7 +1033,11 @@ export function retryJobPayload(state,job,{ignoreReserve,includeAttachments=true
   }
   if(job?.depth)payload.depth=job.depth
   // Without these a retried adversarial review would start as a round of opinions.
-  if(mode==='Talk')for(const key of ['talkStyle','talkLevel','talkPicks'])if(job[key]!==undefined)payload[key]=job[key]
+  if(mode==='Talk'){
+    for(const key of ['talkStyle','talkLevel','talkPicks'])if(job[key]!==undefined)payload[key]=job[key]
+    if(payload.talkPicks)payload.talkPicks=Object.fromEntries(Object.entries(payload.talkPicks)
+      .map(([name,pick])=>[name,locked(name,pick?.model)?{...pick,model:''}:pick]))
+  }
   if(chat)payload.chat=true
   if(job?.defaultLlm&&state?.available?.includes(job.defaultLlm)){
     payload.defaultLlm=job.defaultLlm

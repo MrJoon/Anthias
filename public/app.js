@@ -9,7 +9,7 @@ import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} fr
 import {deviceRoleLabel,mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId,openProvidersPanel,prepareAgentSwitch,renderFirstRunGuide,usageLine} from './conversation.js'
 import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,fillFiles,renderFiles,renderTimeline,renderTop,resultActions,resultView,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderLaneReviews,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction,isFinalAnswer,isUserTurn,modeLabel,specification,stepTitle,talkRefusal} from './detail.js'
-import {mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart,waitReasonText,exhaustedAgents,limitRefusal,limitReservation,limitRetryBody} from './conductor.js'
+import {addModels,mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart,waitReasonText,exhaustedAgents,limitRefusal,limitReservation,limitRetryBody} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
 import {mountNotifications} from './notifications.js'
 import {mountDevUI} from './devui.js'
@@ -19,7 +19,7 @@ import {afterRegister,mountManagement} from './manage.js'
 import {CLI_NAMES,dashboard,pauseNote,usageView} from './dashboard.js'
 import {mountCliUpdates} from './cli-updates.js'
 import {commandAgent} from './commands.js'
-import {estimate,models,pickable,publishBlock,takesOptions} from './planner.js'
+import {estimate,modelEntries,models,noModelLabel,publishBlock,takesOptions} from './planner.js'
 import {DEPTH_LABELS,PRESERVED_STRATEGIES,depthLabel,difficultyLabel,normalizeEffort,resolveDepth} from './depth.js'
 import {mountExtras} from './extras.js'
 import {showBrowser} from './browser.js'
@@ -329,15 +329,21 @@ function preview(){
   }
   $('#compare').hidden=!options.children.length
 }
+// What the model list shows for the chosen AI: the entry for no model, then its models.
+function modelMenu(state,keep=''){
+  const name=$('#mode').value,saved=state?remoteDefault(state):{}
+  // On a phone, the model saved for the default AI also applies when that AI is chosen by name.
+  return {empty:saved.defaultLlm===name&&saved.defaultModel?'자동 선택':noModelLabel(name),entries:modelEntries(name,state,keep)}
+}
 let offeredModels=''
-// `keep` is the model picked so far, which stays while its AI does, even if it is no longer offered.
+// `keep` is the model picked so far, which stays while its AI does, even if it is no longer offered. A locked one
+// is let go, since a request for it would be refused.
 function fillModels(keep=''){
-  const menu=$('#model'),list=pickable($('#mode').value,{models:context?.catalogModels})
-  offeredModels=list.join()
-  if(keep&&!list.includes(keep))list.push(keep)
-  menu.replaceChildren(new Option('자동 선택',''))
-  for(const m of list)menu.add(new Option(m,m))
-  menu.value=keep
+  const menu=$('#model'),{empty,entries}=modelMenu(context,keep)
+  offeredModels=JSON.stringify(modelMenu(context))
+  menu.replaceChildren(new Option(empty,''))
+  addModels(menu,entries)
+  menu.value=entries.some(entry=>entry.model===keep&&entry.reason===undefined)?keep:''
 }
 function chooseMode(){
   fillModels()
@@ -1359,7 +1365,7 @@ function draw(data){
   renderLimitNotice()
   if(select.value!==previous)chooseMode()
   // A CLI update can bring new models while the page is open.
-  else if(pickable(select.value,{models:data.catalogModels}).join()!==offeredModels)fillModels($('#model').value)
+  else if(JSON.stringify(modelMenu(data))!==offeredModels)fillModels($('#model').value)
   preview()
   $('#aggregate').replaceChildren()
   const visible=data.jobs.filter(j=>!$('#filter').value||$('#filter').value===(j.session||'기본'))
@@ -1945,6 +1951,13 @@ async function post(path,body,onError,resend=false,{accepted,lost}={}){
             // The copy kept for sending again would otherwise start the same request twice.
             accepted:resend?()=>{closeRequests([original.requestId]);accepted?.()}:accepted})
           onError?.({...answer,reason:[refusal.title,...refusal.lines].join(' ')})
+          return false
+        }
+        // The lock can be newer than the list on screen.
+        if(answer.error==='model_locked'){
+          const reason=uiLabel('🔒 '+answer.model+' · 요금제에서 쓸 수 없음')+' · '+answer.reason
+          if(onError)onError({...answer,reason})
+          else showErrorToast(reason)
           return false
         }
         const refusal=body.mode==='Talk'&&talkRefusal(answer)

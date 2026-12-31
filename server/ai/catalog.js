@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { resolve as resolvePath } from 'node:path'
 import { promisify } from 'node:util'
 import { agents } from '../../providers/index.js'
-import { EFFORT_SUFFIX, plan } from '../../public/planner.js'
+import { EFFORT_SUFFIX, isLocked, plan } from '../../public/planner.js'
 import { claudeLogs, claudeRoots } from './cli-logs.js'
 
 const defaultExec = promisify(execFile)
@@ -362,6 +362,7 @@ export function adapt(job, name, catalog, reviewer = false, chosen = null) {
     if (!parsed) continue
     if (parsed.family !== baseline.family || parsed.tier !== baseline.tier) continue
     if (compareVersions(parsed.version, baseline.version) <= 0) continue
+    if (isLocked(copy, name, parsed.id)) continue
 
     if (!best) {
       best = parsed

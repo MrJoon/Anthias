@@ -1,5 +1,5 @@
 import {authorized} from './auth.js'
-import {efforts, pickable, pickedModels, takesOptions} from './planner.js'
+import {LOCKED, efforts, modelEntries, noModelLabel, pickedModels, takesOptions} from './planner.js'
 import {forecast} from './routing.js'
 import {label as tr} from './language.js'
 
@@ -429,16 +429,23 @@ function getProviderEntries(state) {
   return Array.from(map.values())
 }
 
+// Adds the entries of a model list. One the account cannot use is shown but cannot be chosen, and its hint says why.
+export function addModels(select, entries) {
+  for (const {model, text, reason} of entries) {
+    const option = new Option(text, model)
+    if (reason !== undefined) {
+      option.disabled = true
+      option.title = reason
+    }
+    select.add(option)
+  }
+}
+
 function populateModelSelect(select, providerName, preferredModel = '', disabled = false) {
   if (!select) return
-  const list = providerName ? pickable(providerName, {models: ui.lastState?.catalogModels}) : []
-  select.replaceChildren(new Option('자동 선택', ''))
-  for (const m of list) {
-    select.add(new Option(m, m))
-  }
-  if (preferredModel && !list.includes(preferredModel)) {
-    select.add(new Option(preferredModel, preferredModel))
-  }
+  select.replaceChildren(new Option(noModelLabel(providerName), ''))
+  // A saved model that is locked stays selected, so the screen shows what was saved.
+  if (providerName) addModels(select, modelEntries(providerName, ui.lastState, preferredModel))
   select.value = preferredModel && providerName ? preferredModel : ''
   select.disabled = disabled || !providerName || !takesOptions(providerName)
 }
@@ -546,7 +553,8 @@ function renderForecast() {
   const effort = document.getElementById('effort')?.value || 'auto'
   const jobs = Array.isArray(state.jobs) ? state.jobs : []
 
-  const workEstimate = safeForecast({prompt, mode, model, effort, depth: state.depth, ...pickedModels({mode, model}),
+  const locks = {[LOCKED]: () => state.lockedModels}
+  const workEstimate = safeForecast({prompt, mode, model, effort, depth: state.depth, ...pickedModels({mode, model}), ...locks,
     crossReview: state.order?.length < 2 ? false : state.routingPolicy?.crossReview || undefined}, jobs)
 
   const savedMain = normalizeMainChat(state.mainChat)
@@ -565,6 +573,7 @@ function renderForecast() {
         model: selectedMainModel,
         effort: selectedMainEffort,
         ...pickedModels({mode: selectedMainName, model: selectedMainModel}),
+        ...locks,
       }, jobs)
     : null
 

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, open, rm, symlink, utimes, writeFile, chmod } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { discoverCatalog, adapt } from '../server/ai/catalog.js'
-import { choices, estimate, pickable } from '../public/planner.js'
+import { estimate, pickable } from '../public/planner.js'
 
 async function makeCli(dir, name, body) {
   const path = join(dir, name)
@@ -280,7 +280,7 @@ test('Claude 모델은 도움말의 별칭과 최근 로그의 모델 ID에서 �
   assert.deepEqual(models.Claude, ['fable', 'opus', 'nova', 'claude-haiku-9', 'claude-opus-9-1', 'claude-opus-9-1[1m]'])
   assert.deepEqual(opened.map(([path, flags]) => [path.replaceAll('\\', '/'), flags]).sort(),
     [['.claude/projects/p/a.jsonl', 'r'], ['.claude/projects/p/s/subagents/b.jsonl', 'r']])
-  assert.deepEqual(pickable('Claude', { models }), [...choices.Claude, 'nova', 'claude-haiku-9', 'claude-opus-9-1', 'claude-opus-9-1[1m]'])
+  assert.deepEqual(pickable('Claude', { models }), models.Claude)
 })
 
 test('Claude 로그는 최근 50개 파일의 마지막 256KB만 읽는다', async t => {
@@ -294,12 +294,12 @@ test('Claude 로그는 최근 50개 파일의 마지막 256KB만 읽는다', asy
   for (const id of ['claude-m-2', 'claude-m-50', 'claude-late']) assert.ok(models.Claude.includes(id), id)
 })
 
-test('Claude 모델을 찾지 못하면 고정 목록만 남고, 한쪽 실패는 다른 쪽을 막지 않는다', async t => {
+test('Claude 모델을 찾지 못하면 목록이 비고, 한쪽 실패는 다른 쪽을 막지 않는다', async t => {
   const { discover } = await claudeHome(t, { '.claude/projects/p/a.jsonl': answer('claude-opus-9-1') })
   const broken = async () => { throw Error('failed') }
   const nothing = await discover({ exec: broken, open: broken })
   assert.deepEqual(nothing, { versions: {}, models: {} })
-  assert.deepEqual(pickable('Claude', nothing), choices.Claude)
+  assert.deepEqual(pickable('Claude', nothing), [])
   // Reading that never ends is given up on.
   const slow = await discover({ exec: broken, open: () => new Promise(() => {}), timeoutMs: 50 })
   assert.deepEqual(slow.models, {})

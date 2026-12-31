@@ -3,7 +3,7 @@ const PLAN_READS='이 실행에서는 터미널 명령이 거부됩니다. 파�
 export default {
   cmd:'agy',
   args:readOnly=>['--sandbox','--mode',readOnly?'plan':'accept-edits','--print-timeout','1800s','-p'],
-  flags:({model,effort})=>['--output-format','stream-json','--effort',effort,'--model',model+'-'+effort],
+  flags:({model,effort})=>['--output-format','stream-json','--effort',effort,...(model?['--model',model+'-'+effort]:[])],
   testArgs:['--sandbox','--mode','plan','--print-timeout','8s','-p'],
   prompt(prompt,cwd,options){
     // Plan mode refuses terminal commands and then ends the turn without an answer, so point it at its file tools.

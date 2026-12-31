@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {registerHooks} from 'node:module'
 import {setImmediate as turn} from 'node:timers/promises'
 import {JSDOM} from 'jsdom'
+import {translate} from '../public/language.js'
 import {choices} from '../public/planner.js'
 
 const HTML = readFileSync('public/index.html', 'utf8')
@@ -409,7 +410,7 @@ test('default AI pickers list the models the CLIs offer and keep a saved one tha
   assert.match(el('#cd-summary-badge').textContent, /gpt-6\.9-sol/)
   el('#cd-provider').value = 'Claude'
   el('#cd-provider').dispatchEvent(new window.Event('change', {bubbles: true}))
-  assert.deepEqual(values('#cd-model'), ['', ...choices.Claude, 'nova', 'claude-opus-9-1'])
+  assert.deepEqual(values('#cd-model'), ['', 'nova', 'claude-opus-9-1'])
 
   window.localStorage.setItem('anthias:default-llm:v1', JSON.stringify(gone))
   mountConductor(makeState({remote: true, catalogModels}))
@@ -418,3 +419,23 @@ test('default AI pickers list the models the CLIs offer and keep a saved one tha
   mountConductor(makeState({remote: true}))
   assert.deepEqual(values('#cd-remote-model'), ['', ...choices.Codex, 'gpt-6.9-sol'])
 })
+
+for (const [lang, label, empty] of [['ko', '🔒 fable · 요금제에서 쓸 수 없음', 'CLI 기본값'], ['en', '🔒 fable · Not on your plan', 'CLI default']]) {
+  test('default AI pickers show a locked model that cannot be chosen: ' + lang, async (t) => {
+    const {window, el} = setupDom(t)
+    const shown = (text) => lang === 'en' ? translate(text) : text
+    const {mountConductor} = await import(`../public/conductor.js?case=${++seq}`)
+    const saved = {name: 'Claude', model: 'fable', effort: 'high'}
+    const reason = 'Fable 5.2 requires usage credits'
+    const extra = {available: ['Codex', 'Claude'], catalogModels: {Claude: ['fable', 'opus']},
+      lockedModels: [{agent: 'Claude', model: 'fable', reason, until: Date.now() + 1000}]}
+    window.localStorage.setItem('anthias:default-llm:v1', JSON.stringify(saved))
+    for (const [sel, remote] of [['#cd-model', false], ['#cd-remote-model', true]]) {
+      mountConductor(makeState({...extra, remote, mainChat: remote ? null : saved}))
+      const options = Array.from(el(sel).options).map(o => [o.value, shown(o.text), o.disabled, o.title])
+      assert.deepEqual(options, [['', empty, false, ''], ['fable', label, true, reason], ['opus', 'opus', false, '']])
+      // What was saved stays on screen; the run falls back by itself.
+      assert.equal(el(sel).value, 'fable')
+    }
+  })
+}

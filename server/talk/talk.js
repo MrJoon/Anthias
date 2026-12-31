@@ -5,7 +5,7 @@ import {councilCall,excerpt,missingOpinions} from './council-call.js'
 import {talkFilePaths} from '../files/attachments.js'
 import {allowance} from '../../public/allocation.js'
 import {DEPTH_PRESETS} from '../../public/depth.js'
-import {efforts,pickable,rivalModel,talkLevels,talkPlan,withSaved} from '../../public/planner.js'
+import {efforts,rivalModel,talkLevels,talkPlan,validModel,withSaved} from '../../public/planner.js'
 import {quotaWindows} from '../../public/routing.js'
 import {agents} from '../../providers/index.js'
 import {clip,redact} from '../memory/session-memory.js'
@@ -201,7 +201,7 @@ export function talkOptions(body,catalog){
       if(name==='Grok')continue
       if(!isObject(pick)||Object.keys(pick).some(key=>!['model','effort'].includes(key)))return {refused:shape}
       const {model='',effort='auto'}=pick
-      if(model!==''&&!pickable(name,catalog).includes(model))return {refused:bad(name+'에서 고를 수 없는 모델입니다.')}
+      if(model!==''&&!validModel(name,model,catalog))return {refused:bad(name+'에서 고를 수 없는 모델입니다.')}
       if(!efforts.includes(effort))return {refused:bad(name+'에서 고를 수 없는 추론 강도입니다.')}
       if(model||effort!=='auto')picks[name]={...(model?{model}:{}),...(effort!=='auto'?{effort}:{})}
     }
@@ -444,7 +444,7 @@ async function runCritique(job,save,pool,say,health,options){
   let selection=talkPlan(job,critic,{stats:options.stats})
   // Its own answer is best questioned by another model, unless the user picked one for this AI.
   if(critic===author&&selection.model&&!job.talkPicks?.[critic]?.model)
-    selection={...selection,model:rivalModel(critic,selection.model,answer.model)}
+    selection={...selection,model:rivalModel(critic,selection.model,answer.model,job)}
   const critique=await say(critic,ask(CRITIQUE,material),selection,CRITIC)
   if(options.signal?.aborted)return '중단'
   if(!critique.ok||!critique.text.trim())return options.over?.()?'예산 도달':'중단'
@@ -564,7 +564,7 @@ async function runOpinions(job,save,{names,pausedOut,say,health,options}){
   // The default AI sums up with its own saved model and effort, unless the user picked something for it in this Talk.
   const closingPlan=name=>{
     const selection=talkPlan(job,name,{stats:options.stats})
-    return name===options.preferredSynthesizer&&!job.talkPicks?.[name]?withSaved(name,selection,options.synthesizerOptions):selection
+    return name===options.preferredSynthesizer&&!job.talkPicks?.[name]?withSaved(name,selection,options.synthesizerOptions,job):selection
   }
   // Whether the opinions of round 1 agree, in which case the check has become the closing summary. A check that
   // failed decides nothing, and its AI only leaves when it reached its limit.

@@ -1,6 +1,6 @@
 import {allowance,deferDenied,deniedRecently,priority} from './allocation.js'
 import {depthBehavior,resolveDepth,resolveJobEffort} from './depth.js'
-import {defaultPicks,explainOnly,fixRequest,forecast,needsReview,pickedModels,plan,smallTalk} from './planner.js'
+import {LOCKED,defaultPicks,explainOnly,fixRequest,forecast,needsReview,pickedModels,plan,smallTalk} from './planner.js'
 import {balance,classify,recommend,reserveAllows} from './routing.js'
 
 const AUTO_MODES=new Set(['Auto','Review','Parallel','Discuss'])
@@ -89,7 +89,7 @@ export function previewAssignment(state,input={}){
     ignoreReserve:input.ignoreReserve
   },now)
   // Same rule as server/routes/jobs.js: the saved model and effort go along unless the user picked some.
-  const saved={...defaultPicks(input),...pickedModels(input)}
+  const saved={...defaultPicks(input),...pickedModels(input),[LOCKED]:()=>state?.lockedModels}
   const baseJob={
     mode:rawMode,
     model:input.model||'',

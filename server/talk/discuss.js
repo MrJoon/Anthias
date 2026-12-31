@@ -118,7 +118,7 @@ export async function runDiscussion(job,save,pool,call,health,options={}){
   // Fall back to another participant only when the chosen synthesizer fails.
   for(const name of [preferred,...okNames.filter(n=>n!==preferred)]){
     // The default AI sums up with its own saved model and effort.
-    const selection=name===options.preferredSynthesizer?withSaved(name,plan(job,name,true,{stats:options.stats}),options.synthesizerOptions):undefined
+    const selection=name===options.preferredSynthesizer?withSaved(name,plan(job,name,true,{stats:options.stats}),options.synthesizerOptions,job):undefined
     const result=await ask(name,'합의',synthesis,true,false,selection)
     if(result.ok)return '완료'
     const reason=halted()

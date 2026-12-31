@@ -9,7 +9,7 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {git,project} from './workspace.js'
 import {categories} from '../../public/routing.js'
-import {efforts,pickable} from '../../public/planner.js'
+import {efforts,validModel} from '../../public/planner.js'
 
 const execute=promisify(execFile)
 const check=ok=>{if(!ok)throw Error('입력값을 확인하세요.')}
@@ -60,7 +60,7 @@ export function backup(input,catalog){
     const {name,model='',effort='auto'}=mainChat
     check(typeof name==='string'&&Object.hasOwn(agents,name)&&efforts.includes(effort)&&typeof model==='string')
     // A backup from another computer can name a model this one has not seen. The AI then picks its own.
-    result.mainChat={name,model:pickable(name,catalog).includes(model)?model:'',effort}
+    result.mainChat={name,model:validModel(name,model,catalog)?model:'',effort}
   }
   for(const key of ['enabled','reserve','recoveryFloor','preferred']){
     const values=input[key]

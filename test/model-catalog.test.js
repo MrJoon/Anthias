@@ -9,21 +9,21 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import {previewAssignment} from '../public/assignment.js'
 import {retryJobPayload} from '../public/detail.js'
-import {choices,models,pickable,pickedModels,plan} from '../public/planner.js'
+import {models,pickable,pickedModels,plan} from '../public/planner.js'
 import {followSelection} from '../server/jobs/autonomy.js'
 import {backup} from '../server/projects/management.js'
 import {git} from '../server/projects/workspace.js'
 import {talkOptions} from '../server/talk/talk.js'
 import {freePort} from './free-port.js'
 
-// Models that only the installed CLI knows, next to the fixed list. Every CLI here is a mock.
+// Models that only the installed CLI knows, next to the fixed list of Codex and Gemini. Every CLI here is a mock.
 const NEW='gpt-7-sol',found={Codex:[models.Codex[1],NEW],Gemini:['gemini-5-neon-low','gemini-5-neon-high','gemini-4-neon-high'],Claude:['opus','claude-opus-9-1']}
 
 test('고를 수 있는 모델은 고정 목록 뒤에 CLI가 알려 준 모델을 겹치지 않게 붙인다',()=>{
   const catalog={models:found}
   assert.deepEqual(pickable('Codex',catalog),[...models.Codex,NEW])
   assert.deepEqual(pickable('Gemini',catalog),[...new Set(models.Gemini),'gemini-5-neon'])
-  assert.deepEqual(pickable('Claude',catalog),[...choices.Claude,'claude-opus-9-1'])
+  assert.deepEqual(pickable('Claude',catalog),found.Claude)
   for(const nothing of [undefined,{},{models:{}},{models:{Codex:'gpt'}},{models:{Codex:[null,'']}}])assert.deepEqual(pickable('Codex',nothing),models.Codex)
   for(const name of ['Grok','Auto','constructor',undefined])assert.deepEqual(pickable(name,{models:{Grok:['grok-9']}}),[])
 })
@@ -98,7 +98,9 @@ case "$1" in
 --version) echo '2.1.358 (Claude Code)';;
 --help) [ -f "${home}/old" ] && exit 1; cat "${home}/help";;
 auth) echo '{"loggedIn":true,"subscriptionType":"team"}';;
-*) echo "claude $*" >> "${calls}"; echo '{"type":"result","subtype":"success","is_error":false,"result":"done","usage":{"input_tokens":1,"output_tokens":1}}';;
+*) echo "claude $*" >> "${calls}"
+[ -f "${home}/refuse" ] && case "$*" in *'--model fable'*) echo '{"type":"result","subtype":"success","is_error":true,"result":"Fable 5.2 requires usage credits"}'; exit 1;; esac
+echo '{"type":"result","subtype":"success","is_error":false,"result":"done","usage":{"input_tokens":1,"output_tokens":1}}';;
 esac
 `,{mode:0o700})
   let local,remote
@@ -127,9 +129,12 @@ esac
     proc.stdout.resume()
     return until(async()=>{const now=await state();return ready(now)&&now},'서버 준비 실패')
   }
-  const run=async(body,key)=>{
+  const finish=async(body,key)=>{
     const {id}=await request('/jobs',{prompt:'파일 구조를 설명해 줘',...body},202,key)
-    const job=await until(async()=>(await state()).jobs.find(j=>j.id===id&&!['실행 중','대기열','승인 대기'].includes(j.status)),'작업 미완료')
+    return until(async()=>(await state()).jobs.find(j=>j.id===id&&!['실행 중','대기열','승인 대기'].includes(j.status)),'작업 미완료')
+  }
+  const run=async(body,key)=>{
+    const job=await finish(body,key)
     assert.equal(job.status,'완료',job.note)
     return job.steps[0]
   }
@@ -165,4 +170,43 @@ esac
   assert.equal((await run({mode:'Auto',defaultLlm:'Codex',defaultModel:NEW},again)).model,NEW)
   assert.equal((await request('/manage',{projectId:'default',action:'export'})).settings.mainChat.model,NEW)
   await request('/main-chat',{name:'Codex',model:'gpt-0'},400)
+
+  // Claude Code offers no model here, but the aliases of earlier versions still run.
+  assert.equal((await run({mode:'Claude',model:'sonnet'})).model,'sonnet')
+  await request('/main-chat',{name:'Claude',model:'fable',effort:'high'})
+  assert.equal((await run({mode:'Auto',defaultLlm:'Claude',defaultModel:'fable'})).model,'fable')
+  assert.deepEqual(later.lockedModels,[])
+
+  // The plan stops covering a model. The run that finds out still fails with the CLI's words.
+  fs.writeFileSync(join(home,'refuse'),'')
+  const refused=await finish({mode:'Claude',model:'fable'})
+  assert.equal(refused.status,'중단')
+  assert.match(refused.steps[0].text,/Fable 5\.2 requires usage credits/)
+  const {lockedModels}=await state()
+  assert.deepEqual(lockedModels.map(({until,...lock})=>lock),[{agent:'Claude',model:'fable',reason:'Fable 5.2 requires usage credits'}])
+  assert.ok(Math.abs(lockedModels[0].until-Date.now()-24*3600000)<60000)
+  await request('/grant',{action:'away'})
+  const phone=(await state()).grant.secret
+  assert.deepEqual((await state(phone)).lockedModels,lockedModels)
+
+  // A new request for it is refused, on this computer and on a phone, also as a pick in a Talk.
+  for(const key of [undefined,phone]){
+    const answer=await request('/jobs',{prompt:'x',mode:'Claude',model:'fable'},409,key)
+    assert.deepEqual([answer.error,answer.model,answer.reason],['model_locked','fable','Fable 5.2 requires usage credits'])
+  }
+  assert.equal((await request('/jobs',{prompt:'x',mode:'Talk',talkPicks:{Claude:{model:'fable'}}},409)).error,'model_locked')
+
+  // A saved default goes on with the CLI's own model and says so, also after a restart.
+  await stop()
+  const restarted=await start(({available,versions})=>available.length===2&&versions.Claude)
+  assert.deepEqual(restarted.lockedModels,lockedModels)
+  await request('/grant',{action:'away'})
+  const saved=(await state()).grant.secret
+  fs.rmSync(calls)
+  const steps=[await run({chat:true}),await run({mode:'Claude',defaultLlm:'Claude',defaultModel:'fable'},saved)]
+  for(const step of steps){
+    assert.notEqual(step.model,'fable')
+    assert.ok(step.events.some(({message})=>message==='fable은 요금제에서 쓸 수 없어 CLI 기본 모델로 실행했어요'),JSON.stringify(step.events))
+  }
+  assert.doesNotMatch(fs.readFileSync(calls,'utf8'),/--model/)
 })

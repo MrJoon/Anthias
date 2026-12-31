@@ -4,7 +4,7 @@ export default {
   // Codex refuses to start outside a Git repository unless it is told that this is intended.
   outsideRepoArgs:['--skip-git-repo-check'],
   flagIndex:1,
-  flags:({model,effort})=>['--json','--model',model,'-c','model_reasoning_effort="'+effort+'"'],
+  flags:({model,effort})=>['--json',...(model?['--model',model]:[]),'-c','model_reasoning_effort="'+effort+'"'],
   statusArgs:['login','status'],
   status:(raw,quota)=>quota||/logged in/i.test(raw||'')?'사용 가능':'로그인 확인 필요',
   consume(state,e,log){

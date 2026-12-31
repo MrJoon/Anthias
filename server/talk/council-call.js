@@ -1,4 +1,5 @@
 import {plan} from '../../public/planner.js'
+import {stepLog} from '../jobs/runner.js'
 
 // Shared council helpers used by multi-LLM discussion modes (Discuss, Talk).
 
@@ -58,7 +59,7 @@ export async function councilCall({
   const step={...picked,...extra,name,role,category:job.category,started:Date.now(),status:'실행 중'}
   job.steps.push(step)
   save?.()
-  const log=message=>{step.events=[...(step.events||[]).slice(-14),{at:Date.now(),message:redact?redact(message):message}];save?.()}
+  const write=stepLog(step,()=>save?.()),log=(message,keep)=>write(redact?redact(message):message,keep)
   log(name+' '+role+' 시작')
   let result
   try{
