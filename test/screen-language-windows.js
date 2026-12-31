@@ -50,7 +50,7 @@ export function windows(lang){
     await walk.open('prefs')
     await walk.buttons('#prefsPage button')
     await walk.open('chat')
-    await walk.buttons('#threadManage, #modeChips button')
+    await walk.buttons('#threadManage, #talkStart')
     assert.ok(view.asked.length>=3)
     has(walk.shown,...say(['새 프로젝트','저장 공간 정리','개발 환경','대화 관리','Anthias 시작하기 · '],['New project','Clean up storage','Development environment','Manage chats','Get started · ']))
     walk.check()

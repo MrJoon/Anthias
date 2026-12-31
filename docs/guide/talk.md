@@ -2,7 +2,7 @@
 
 [Guide contents](../guide.md) · [한국어](talk.ko.md) · Design and decisions: [Talk](../spec/talk.en.md), [Multi-LLM Discuss](../spec/discuss.en.md)
 
-Talk is a mode for holding an open discussion between several AIs on a conversation topic rather than on development work, or for having another AI challenge a recent answer. Start one from the conversation screen by choosing **Talk it over** above the message box and sending a message as usual, or with the `/토의` and `/검토` commands, or from a terminal with `ask --mode Talk` or `POST /jobs`. Existing **Multi-LLM Discuss** and **Chat** behavior stays unchanged.
+Talk is a mode for holding an open discussion between several AIs on a conversation topic rather than on development work, or for having another AI challenge a recent answer. Start one from the conversation screen by turning on **Debate mode** above the message box and sending a message as usual, or with the `/토의` and `/검토` commands, or from a terminal with `ask --mode Talk` or `POST /jobs`. Existing **Multi-LLM Discuss** and **Chat** behavior stays unchanged.
 
 | | Multi-LLM Discuss | Talk |
 |---|---|---|
@@ -20,10 +20,10 @@ There are two styles.
 
 ## Turning Talk on and off in a conversation
 
-The **Talk it over** chip above the message box or the **Talk** button in the options (**⋯**) switches Talk on. Choosing another chip or pressing **Talk** again switches it off. While it is on, the text and files you send in this conversation go straight into an open discussion as its topic and material, with no dialog. Switch it off and your next message is a normal chat or task again. The consensus of a finished Talk carries over through [session memory](#rules-and-session-memory).
+The **Debate mode** switch above the message box turns Talk on and off. While it is on, the text and files you send in this conversation go straight into an open discussion as its topic and material, with no dialog. Switch it off and your next message returns to automatic chat or task routing. The consensus of a finished Talk carries over through [session memory](#rules-and-session-memory).
 
-- **Level** — Pick **Auto** (default), **Light**, **Balanced** or **Deep** in the **Level · Auto** picker. It is at the start of the participants line above the message box, and is hidden while a Talk runs.
-- **Message box** — **＋**, the text, **⋯** (options) and **Send** share one line. The model name and the **Talk** button are behind **⋯**. A Talk sets the model and effort from its level, so the model and effort selects behind **⋯** are hidden while it is on. They come back with your picks when you turn it off.
+- **Level** — Pick **Auto** (default), **Light**, **Balanced** or **Deep** in the **Level · Auto** picker. It sits next to **Debate mode** before the participants line above the message box, and is hidden while a Talk runs.
+- **Message box** — **＋**, the text, **⋯** (options) and **Send** share one line. The model name and task options are behind **⋯**. A Talk sets the model and effort from its level, so the model and effort selects behind **⋯** are hidden while it is on. They come back with your picks when you turn it off.
 - **What is remembered** — On/off and level are saved in that browser for each project and conversation. Other conversations and other devices are not affected.
 - **Participants line** — When you switch Talk on, and again right before sending, Anthias checks who can take part without calling any AI (`POST /talk/preview`). One line above the message box shows the participants, the AIs left out this time and why.
 - **When a message is not sent** — If fewer than two AIs can take part, or this could not be checked, nothing is sent and you see why. If the server refuses the Talk, its reason is shown too. Your text and files stay in the box. A request that goes to the queue or waits for approval can be sent with fewer than two, because participants are checked again when it starts.
@@ -78,7 +78,7 @@ Run `node bridge.mjs talk-extend <jobId>` or send `{"jobId":"<jobId>"}` to `POST
 
 ## Adding to a running Talk and stopping it
 
-While an open discussion runs, the message box of that conversation reads **Add to the Talk**. What you send then joins the discussion as your statement instead of starting a new task. This is the same whether **Talk** is on or off, and `/토의 <text>` also joins the running Talk. If you switch Talk off while it runs, messages go to the normal chat once it ends. `/검토` still opens the pre-start dialog.
+While an open discussion runs, the message box of that conversation reads **Add to the Talk**. What you send then joins the discussion as your statement instead of starting a new task. This is the same whether **Debate mode** is on or off, and `/토의 <text>` also joins the running Talk. If you switch Debate mode off while it runs, messages return to automatic routing once it ends. `/검토` still opens the pre-start dialog.
 
 - **When it is read** — An AI that is already speaking does not see it. AIs read it **from the next turn on**. A message during round 1 skips the agreement check. A message during the check overrides its verdict. In either case the AIs read your message at the start of round 2. Several messages are all added in the order you sent them.
 - **How AIs read it** — Unlike the statements of other AIs, it is passed on as your words following the request, and the AIs are told to follow the later message when it differs from the request or an earlier one. Long messages are shortened in the middle, like the AIs' statements.

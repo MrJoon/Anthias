@@ -79,7 +79,7 @@ Four tabs switch screens. They are at the top on a computer and at the bottom on
 
 <p align="center"><img src="https://mrjoon.github.io/Anthias/shots/chat-en.png" width="820" alt="Chat screen with a finished result card: all tests passed, reviewed by another AI, and an Apply button"></p>
 
-- **Chat** — Each conversation says in plain words where it stands, such as **AI at work**, **2 things left to fix** or **Your turn to check**. Choose **Build or fix**, **Ask** or **Talk it over** above the message box. The first time, three cards lead you to your first request.
+- **Chat** — Each conversation says in plain words where it stands, such as **AI at work**, **2 things left to fix** or **Your turn to check**. Anthias tells questions and tasks apart automatically; turn on **Debate mode** above the message box when you want several AIs to talk a topic over. The first time, three cards lead you to your first request.
 - **Result card** — A finished task shows what the AIs did, what was checked and one main button: **Apply**, or **Fix it again** while something is left to fix. **Details** has the review, changed files, timeline and logs.
 - **Dashboard** — How much quota each AI has left and when it refills. **Records on this PC** charts the tokens each model used, split into Anthias and direct use.
 - **Projects** — Your current project as a large card, and the others one click away.

@@ -154,13 +154,13 @@ test('/model은 모델 선택을 열고 /clear는 새 대화를 시작하며 둘
   assert.equal(p.sent.length,0)
 })
 
-test('대화에서는 기본 AI의 명령만 보인다',async t=>{
+test('기본 LLM이 있어도 모든 AI의 명령이 보이고 /model은 모델 선택을 연다',async t=>{
   const p=await page(t,{mainChat:{name:'Codex',effort:'auto'}})
   p.type('/')
-  assert.deepEqual(p.rows().map(row=>row.split('|')[2]),['Anthias','Anthias','Codex'])
+  assert.deepEqual(p.rows().map(row=>row.split('|')[2]),['Anthias','Anthias','Claude','Claude','Codex'])
   p.type('/model')
   p.key('Enter')
-  assert.equal(p.window.document.activeElement,p.el('#quickDefaultLink'))
+  assert.equal(p.window.document.activeElement,p.el('#mode'))
 })
 
 test('휴대폰에서도 같은 목록이 영어로 보이고 누르거나 Enter로 고른다',async t=>{

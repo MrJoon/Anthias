@@ -92,9 +92,9 @@ export function display(rows,data,act,api,current=()=>data){
       const info=t('선택한 시안 자료를 개발 AI에 보냅니다. 입력창의 요청을 시안 구현 요청으로 바꿀까요?','Design details will go to the developer AI. Replace the draft with an implementation request?')
       if(original&&original!==row.brief&&!confirm(info))return
       document.querySelector('[data-screen=chat]').click()
-      $('workIntent')?.click()
       field.value=t('선택한 시안을 기존 프로젝트에 맞게 구현하고 화면 차이를 점검해 테스트해 주세요. ','Implement the selected design, verify visual differences and run tests. ')+row.brief
       field.dispatchEvent(new window.Event('input',{bubbles:true}))
+      window.dispatchEvent(new window.Event('anthias:task-draft'))
       selected={id:row.id,project:data.projectId}
       const chip=$('designChip')
       chip.hidden=false;chip.onclick=detach

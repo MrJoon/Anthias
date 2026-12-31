@@ -138,7 +138,8 @@ test('두 대화 동시 실행 중 전송 가능, 상한 시 대기열 전환, �
   assert.equal(el('#startWork').textContent, '대기열에 추가 ↗')
   // Light chat does not count towards the project limit; work does.
   assert.equal(el('#composeQueueHint').hidden, true)
-  el('#workIntent').click()
+  el('#compose textarea').value = '로그인 버튼 고쳐 줘'
+  el('#compose textarea').dispatchEvent(new window.Event('input', {bubbles: true}))
   assert.match(el('#composeQueueHint').textContent, /프로젝트 3개 실행 중/)
   const approveBtnFull = [...window.document.querySelectorAll('#jobs article')].find(a => a.textContent.includes('B 승인 요청')).querySelector('.actions button')
   assert.equal(approveBtnFull.disabled, true)
@@ -427,9 +428,6 @@ test('앞 결과 선택은 대화마다 유지되고 새로 시작하면 continu
   await new Promise(r=>setImmediate(r))
   const choose=name=>el('#threadList [data-name="'+name+'"]').click()
   choose('기본')
-  el('#talkIntent').click()
-  assert(el('#continueChoice').hidden)
-  el('#workIntent').click()
   assert(!el('#continueChoice').hidden)
   assert.equal(el('#useResult').getAttribute('aria-pressed'),'true')
   el('#startFresh').click()

@@ -143,12 +143,6 @@ body:not(:has(#room:not([hidden]))) #destinations{display:none}
 #menuToggle,#newThread,#rail #dismissLibrary{
  background:var(--glass);box-shadow:var(--rim);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:0;color:var(--ink)
 }
-#modeChips:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
-#modeChips button{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:6px 18px;border:1px solid var(--line);border-radius:999px;background:var(--paper);box-shadow:none;color:var(--ink);font-size:15px;font-weight:600;letter-spacing:-.2px;white-space:normal;line-height:1.25}
-#modeChips svg{display:none}
-#modeChips button:hover{background:var(--mist)}
-#modeChips button[aria-disabled=true]{background:var(--mist);color:var(--quiet)}
-#modeChips button[aria-pressed=true]{background:var(--bubble);border-color:transparent;color:#fff}
 #dock textarea::placeholder{color:var(--quiet);opacity:1}
 #dock textarea:placeholder-shown{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Chrome lets a one-line placeholder run under the buttons inside the box unless the placeholder itself is cut off. */
@@ -165,12 +159,17 @@ body:not(:has(#room:not([hidden]))) #destinations{display:none}
 .command-agent{flex:none;color:var(--quiet);font-size:13px}
 #commandNote{grid-column:1/-1;grid-row:4;margin:4px 8px;color:var(--quiet);font-size:13px}
 #commandNote:empty{display:none}
-#talkReady:has(>:not([hidden])){display:flex;align-items:center;gap:8px;margin-bottom:6px}
-#quickOptions #talkStart{display:flex;align-items:center;gap:8px;min-width:44px;min-height:44px;margin:0 0 10px;padding:8px 14px;border:0;border-radius:12px;background:var(--mist);color:var(--ink);font-size:14px}
-#quickOptions #talkStart[hidden]{display:none}
-#quickOptions #talkStart[aria-pressed=true]{background:var(--bubble);color:#fff}
+/* Debate mode, with its level and who takes part next to it. On phones the names take a line of their own. */
+#talkReady:has(>:not([hidden])){display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;margin-bottom:4px}
+#dock #talkStart{display:flex;align-items:center;gap:8px;min-width:44px;min-height:44px;margin:0;padding:4px 6px;border:0;background:none;box-shadow:none;color:var(--quiet);font-size:14px;font-weight:600}
+#dock #talkStart[hidden]{display:none}
+#dock #talkStart:hover,#dock #talkStart[aria-checked=true]{color:var(--ink)}
+.switch-mark{flex:none;box-sizing:border-box;width:36px;height:20px;padding:3px;border-radius:999px;background:var(--quiet)}
+.switch-mark::before{content:"";display:block;width:14px;height:14px;border-radius:50%;background:var(--paper);transition:transform .15s ease}
+[aria-checked=true]>.switch-mark{background:var(--brand)}
+[aria-checked=true]>.switch-mark::before{transform:translateX(16px)}
 #dock #talkLevelPick{flex:none;appearance:none;-webkit-appearance:none;box-sizing:border-box;width:auto;max-width:156px;height:46px;padding:0 24px 0 12px;border-radius:999px;color:var(--ink);background:linear-gradient(45deg,transparent 50%,var(--quiet) 50%) right 14px center/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,var(--quiet) 50%) right 9px center/5px 5px no-repeat,var(--mist);font-size:14px;text-overflow:ellipsis}
-.talk-info{flex:1 1 0;min-width:0;margin:0;max-height:4.4em;overflow:auto;overscroll-behavior:contain;font-size:13px;line-height:1.45;color:var(--quiet);overflow-wrap:anywhere}
+.talk-info{flex:1 1 220px;min-width:0;margin:0;max-height:4.4em;overflow:auto;overscroll-behavior:contain;font-size:13px;line-height:1.45;color:var(--quiet);overflow-wrap:anywhere}
 .talk-info b{font-size:inherit;font-weight:600;letter-spacing:0;color:var(--ink)}
 .talk-info .talk-blocked{color:var(--warn-text)}
 .talk-info button{min-height:44px;margin-left:6px;padding:4px 10px;background:none;color:var(--brand);font-size:13px}
@@ -196,9 +195,9 @@ body:not(:has(#room:not([hidden]))) #destinations{display:none}
 .default-llm-alert{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:11px;background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn-text) 24%,transparent);font-size:12px;color:var(--ink)}
 .default-llm-alert button{padding:6px 10px;font-size:12px;border-radius:9px;background:var(--paper);color:var(--brand);border:1px solid var(--line)}
 .default-llm-note{margin:0;font-size:12px;color:var(--quiet);line-height:1.45}
-#intentSwitch,.tool-tabs{display:flex;gap:3px;padding:3px;border-radius:13px;background:var(--pill);margin:10px 0}
-#intentSwitch button,.tool-tabs button{flex:1;font-size:14px;border:0;border-radius:10px;color:var(--ink);background:transparent;padding:7px 4px}
-#intentSwitch button[aria-pressed=true],.tool-tabs button[aria-pressed=true]{background:var(--paper);box-shadow:0 1px 4px #0002}
+.tool-tabs{display:flex;gap:3px;padding:3px;border-radius:13px;background:var(--pill);margin:10px 0}
+.tool-tabs button{flex:1;font-size:14px;border:0;border-radius:10px;color:var(--ink);background:transparent;padding:7px 4px}
+.tool-tabs button[aria-pressed=true]{background:var(--paper);box-shadow:0 1px 4px #0002}
 .talking .work-options,#error:empty{display:none}
 #room:not([hidden])~#error:not(:empty),main:has(#room:not([hidden])) #retry:not([hidden]){position:fixed;top:calc(var(--head) + var(--safe) + 8px);bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:min(calc(100vw - 32px),420px);max-width:calc(100vw - 32px);background:var(--paper);box-shadow:var(--rim);border:1px solid var(--line);border-radius:14px;padding:12px 16px;text-align:center;line-height:1.45;pointer-events:auto;cursor:pointer;z-index:20}
 #appearance{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
@@ -320,9 +319,6 @@ body:has(#login:not([hidden])) header{visibility:hidden}
  .footnote{gap:0 9px}
  #messages .footnote button{min-height:44px}
  #dock{width:calc(100% - 28px);padding:4px 0 var(--bottom)}
- /* Three equal chips stay on one line. */
- #modeChips:not([hidden]){display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin-bottom:4px}
- #modeChips button{padding:4px 6px;font-size:14px;line-height:1.2}
  #dock #compose{padding:2px;gap:0;border-radius:18px}
  #dock textarea{height:46px;min-height:46px;padding:12px 4px;font-size:16px}
  #dock footer :is(#cd-chat-submit,#startWork){height:44px;min-width:58px;margin:1px;padding:0 8px}
@@ -1428,6 +1424,6 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 }
 
 @media(prefers-reduced-motion:reduce){
- #meters .tide-meter,.reserve-switch input[type=checkbox]::before,
+ #meters .tide-meter,.reserve-switch input[type=checkbox]::before,.switch-mark::before,
  #prefsNav button,.lu-model-row,.project-card{transition:none;animation:none}
 }

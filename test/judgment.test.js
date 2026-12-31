@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {execFileSync} from 'node:child_process'
 import {evaluateQuality,mergeVerdicts,openPrompt,parseVerdicts,verifyChanges} from '../server/review/verify.js'
-import {classify,expectsPatch,hasIndependentReview,publishBlock,readOnlyRequest,riskyPrompt} from '../public/planner.js'
+import {classify,expectsPatch,hasIndependentReview,publishBlock,readOnlyRequest,requestKind,riskyPrompt} from '../public/planner.js'
 import {learn,peerScores} from '../public/routing.js'
 import {statusLabel} from '../public/allocation.js'
 import {continuation} from '../server/jobs/autonomy.js'
@@ -82,6 +82,18 @@ test('requests are read by intent: risk, read-only and category',()=>{
   for(const p of ['Add a read-only mode to settings','읽기 전용 배지를 추가해 줘','분석만 하지 말고 README를 수정해 줘','계획을 세워서 구현해 줘','변경 사항을 README에 추가해 줘'])assert(expectsPatch(p)&&!readOnlyRequest(p),p)
   for(const p of ['파일을 수정하지 말고 변경 내역을 검토해 줘','파일을 수정하거나 명령을 실행하지 마. 코드 검토해 줘.','읽기 전용 검토다. 수정 방법을 추가로 제안해 줘','분석만 해 줘','계획을 세워 줘'])assert(readOnlyRequest(p)&&!expectsPatch(p),p)
   assert.deepEqual(['화면 버그 고쳐','화면 테스트 추가','오류 화면 디자인','add unit tests for the UI'].map(classify),['debug','test','ui','test'])
+  for(const p of ['로그인은 어떻게 동작해?','이 함수 설명해 줘','안녕','파일을 수정하지 말고 코드 검토해 줘'])assert.equal(requestKind(p),'ask',p)
+  for(const p of ['로그인 버튼 고쳐 줘','새 설정 파일 만들어 줘','안 쓰는 import 제거해 줘','테스트 실행해 줘','Can you add a dark mode?','Run npm test'])assert.equal(requestKind(p),'work',p)
+  // Casual requests that end in "…봐", and short go-aheads after an answer.
+  for(const p of ['테스트 돌려봐','고쳐봐'])assert.equal(requestKind(p),'work',p)
+  for(const p of ['ㅇㅇ 진행해','ㄱㄱ'])assert.equal(requestKind(p,'chat'),'work',p)
+  assert.equal(requestKind('ㅇㅇ','chat'),'unsure')
+  assert.equal(requestKind('이거 한번 봐 줘'),'ask')
+  for(const p of ['로그인 화면','그렇게 해 줘'])assert.equal(requestKind(p),'unsure',p)
+  for(const p of ['그렇게 고쳐 줘','그렇게 해 줘','do it','go ahead'])assert.equal(requestKind(p,'chat'),'work',p)
+  assert.equal(requestKind('좋아','chat'),'unsure')
+  assert.equal(requestKind('왜 그런 거야?','chat'),'ask')
+  for(const p of ['계속해 줘','버튼이 아직 안 눌려'])assert.equal(requestKind(p,'work'),'work',p)
 })
 test('learning counts failures, review fixes and new requests for what they are',()=>{
   const rework=(role,extra={})=>learn([{category:'ui',status:'완료',validation:{ok:true},steps:[dev,{...dev,role}],...extra}]).ui.Codex.reworkRate

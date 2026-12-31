@@ -1,4 +1,4 @@
-import {canContinue,choices,takesOptions} from './planner.js'
+import {canContinue,choices,requestKind,takesOptions} from './planner.js'
 import {statusLabel} from './allocation.js'
 import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
@@ -8,6 +8,7 @@ import {renderReply} from './prose.js'
 import {canSubmitJobs,copyButton,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,peopleLine,renderActions,renderChecks,renderFailureGuidance,renderHeld,renderPeople,renderTalk,renderTracker,requestedFrom,resultActions,resultView,talkRefusal,unverifiedReason} from './detail.js'
 import {mountGraph} from './studio.js'
 import {commandAgent,localCommand,mountCommandMenu} from './commands.js'
+import {attached} from './design-flow.js'
 import {defaultSpec,normalizeMainChat,quotaInfo,bestAlternativeProvider,readRemoteDefaultLlm,writeRemoteDefaultLlm,notifyDefaultLlmChange,slotBlockReason,waitReasonText,isQueuedForRestart,exhaustedAgents,limitRefusal} from './conductor.js'
 const $=q=>document.querySelector(q)
 function add(parent,tag,cls,text){
@@ -39,7 +40,7 @@ export function usageLine(job){
 }
 const labels={chat:'대화',dash:'현황',tools:'프로젝트',prefs:'설정',detail:'작업 상세'}
 let selectView,onRerunHeld,onGuidanceAction,onStartTalk,onTalkControl,onExtendTalk,onResult
-let data,screen='chat',thread,detail,asChat,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false,showClosed=false
+let data,screen='chat',thread,detail,asChat=false,taskDraft=false,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false,showClosed=false
 const session=j=>j.session||'기본'
 // Names of the chats of other tools that have no tab in Orca, while Orca has tabs of this project. A chat with a
 // task of Anthias itself is never one of them.
@@ -329,7 +330,7 @@ export function continuationId(state,name,mode,chat){
 }
 function updateContinuation(mode){
   const box=$('#continueChoice'),name=thread||'기본'
-  const id=continuationId(data,name,mode,asChat)
+  const id=continuationId(data,name,mode)
   box.hidden=!id
   if(!id)return
   const key='anthias.fresh.'+JSON.stringify([data.projectId,name])
@@ -356,23 +357,28 @@ function runningTalk(){
     j.mode==='Talk'&&(j.talkStyle??'opinions')==='opinions')
 }
 let steerPlace='',steering=false
-// The three choices above the message box set the same Chat / Task and Talk controls as before.
-function paintChips(talking,canChat){
-  const now=talking?'talk':asChat?'chat':'work'
-  $('#modeChips').hidden=!canSubmitJobs(data)
-  for(const chip of $('#modeChips').children)chip.setAttribute('aria-pressed',String(chip.dataset.ask===now))
-  // Other devices can only send tasks and Talks. On the host, choosing it says what is missing.
-  const chat=$('#modeChips [data-ask=chat]')
-  chat.hidden=!!data.remote
-  chat.setAttribute('aria-disabled',String(!canChat))
+// Whether the default LLM can answer. Other devices only send tasks and Talks.
+const canChat=()=>!data.remote&&!!data.mainChat?.name&&(data.available.includes(data.mainChat.name)||exhaustedAgents(data).includes(data.mainChat.name))
+// What came before in this conversation, which a follow-up such as "do it" goes by.
+function lastKind(){
+  const job=data.jobs.find(j=>session(j)===(thread||'기본')&&!j.archived)
+  return job&&(job.chat||job.linked||['Talk','Discuss','Chat'].includes(job.mode)?'chat':'work')
 }
-function chooseAsk(kind){
-  if(kind==='chat'&&$('#modeChips [data-ask=chat]').getAttribute('aria-disabled')==='true')
-    return talkHint('물어보기는 기본 LLM이 있어야 쓸 수 있습니다. 설정 → AI 연결에서 기본 LLM과 연결 상태를 확인하세요.')
-  saveTalk({on:kind==='talk'})
-  if(kind!=='talk')asChat=kind==='chat'
-  talkHint(kind!=='talk'&&runningTalk()?'진행 중인 토의가 끝난 뒤부터 고른 방식으로 보냅니다.':'')
-  updateMode()
+// With Debate mode off, each message decides whether the default LLM answers it (true) or it becomes a task.
+// A schedule, a design and a draft prepared by Anthias are always tasks.
+function goesToChat(){
+  const text=$('#compose textarea').value,mode=$('#mode').value
+  if(!text.trim())taskDraft=false
+  if(!canChat()||taskDraft||$('#queue')?.checked||attached(data.projectId))return false
+  const command=commandAgent(text,data.commands,mode),picked=mode==='Auto'?command:mode
+  const kind=requestKind(command?text.replace(/^\s*\S+/,''):text,lastKind())
+  if(!picked)return kind!=='work'
+  // An AI, command, model or effort chosen by hand is a task. A chat always runs with the saved default.
+  return kind==='ask'&&picked===data.mainChat.name&&!$('#model').value&&$('#effort').value==='auto'
+}
+// The send button follows the text while it is typed.
+function syncKind(){
+  if(data&&goesToChat()!==asChat)updateMode()
 }
 function updateMode(){
   const chat=$('#cd-chat-submit')
@@ -383,13 +389,7 @@ function updateMode(){
   steerPlace=talk?place:''
   $('#dock').dataset.policy=!data.remote?'':!data.grant?'조회 전용':!(data.grant.direct||data.grant.remaining)?'승인 후 실행':'바로 실행'
   $('#dock').dataset.policyLabel=tr($('#dock').dataset.policy)
-  const allowed=!data.remote&&!!data.mainChat?.name&&(data.available.includes(data.mainChat.name)||exhaustedAgents(data).includes(data.mainChat.name))
-  if(!allowed)asChat=false
-  else if(asChat==null)asChat=true
-  $('#intentSwitch').hidden=!allowed
-  paintChips(toTalk,allowed)
-  $('#talkIntent').setAttribute('aria-pressed',String(asChat))
-  $('#workIntent').setAttribute('aria-pressed',String(!asChat))
+  asChat=goesToChat()
   const btn=asChat&&!toTalk?chat:$('#startWork')
   if(chat)chat.hidden=!asChat||toTalk
   $('#startWork').hidden=asChat&&!toTalk
@@ -405,13 +405,14 @@ function updateMode(){
   $('#cliDefaultHint').hidden=toTalk||takesOptions(modeVal)
   const modeText=$('#mode').selectedOptions[0]?.textContent||'자동 선택'
   const name=asChat?data.mainChat.name:modeText
-  $('#dock').classList.toggle('talking',asChat)
+  $('#dock').classList.toggle('talking',!!talk)
   const pendingApproval=data.remote&&!(data.grant?.direct||data.grant?.remaining)
   const slotReason=slotBlockReason(data,{session:thread||'기본',chat:Boolean(asChat)&&!toTalk})
   const willQueue=!data.remote&&(Boolean(data.restart)||Boolean($('#queue')?.checked)||Boolean(slotReason))
-  $('#compose textarea').placeholder=asChat?'메시지':pendingApproval&&!compact()?'작업 요청 · 승인 필요':$('#queue')?.checked?'예약할 작업':'무엇을 만들거나 고칠까요? 편하게 적어 주세요'
-  $('#compose textarea').setAttribute('aria-label',asChat?'메시지':'작업 요청')
-  btn.setAttribute('aria-label',willQueue?'대기열에 추가':asChat?'메시지 보내기':pendingApproval?'승인 요청 보내기':'작업 시작')
+  const open=canChat()
+  $('#compose textarea').placeholder=pendingApproval&&!compact()?'작업 요청 · 승인 필요':$('#queue')?.checked?'예약할 작업':open?'궁금한 점이나 할 일을 편하게 적어 주세요':'무엇을 만들거나 고칠까요? 편하게 적어 주세요'
+  $('#compose textarea').setAttribute('aria-label',open?'메시지':'작업 요청')
+  btn.setAttribute('aria-label',willQueue?'대기열에 추가':asChat?'질문 보내기':pendingApproval?'승인 요청 보내기':'작업 시작')
   btn.title=btn.getAttribute('aria-label')||btn.textContent
   const hint=$('#composeQueueHint')
   if(hint){
@@ -452,7 +453,7 @@ function updateMode(){
     +(data.remote?((data.grant?.direct||data.grant?.remaining)?' · 즉시 실행':' · 승인 후 실행'):'')
   if(toTalk){
     const text=talk?'토의에 의견 보태기':'토의할 내용',send=talk?'의견 보내기':willQueue?'대기열에 추가':pendingApproval?'승인 요청 보내기':'토의 시작'
-    $('#continueChoice').hidden=$('#intentSwitch').hidden=true
+    $('#continueChoice').hidden=true
     $('#compose textarea').placeholder=text
     $('#compose textarea').setAttribute('aria-label',text)
     btn.setAttribute('aria-label',send)
@@ -467,8 +468,7 @@ function updateMode(){
   $('#activeModel').setAttribute('aria-label',purpose)
   $('#activeModel').title=purpose
   if(talk){
-    // None of the options for a new task apply to a message that joins the Talk.
-    $('#dock').classList.add('talking')
+    // None of the options for a new task apply to a message that joins the Talk, so they are hidden above.
     btn.disabled=steering
     if(hint)hint.hidden=true
   }else if(talkSending===place)btn.disabled=true
@@ -477,19 +477,17 @@ function updateMode(){
   if(!savingDefault)syncQuickDefault()
 }
 let commandMenu
-// Whose commands the message box offers: the AI the message goes to, or every AI while it is chosen automatically.
+// Whose commands the message box offers: the AI that was chosen, or every AI while it is chosen automatically.
 function commandScope(){
   const lists=data?.commands||{},mode=$('#mode').value
   if(!data||talkSetting().on||runningTalk())return {lists,agents:[]}
-  if(asChat)return {lists,agents:[data.mainChat?.name].filter(Boolean)}
   if(mode!=='Auto')return {lists,agents:[mode]}
   return {lists,agents:Object.keys(lists),pinned:commandAgent($('#compose textarea').value,lists)}
 }
 function runLocal(name){
   if(name==='clear')return $('#fresh').click()
   options(true)
-  // A chat always goes to the default AI, which is chosen in the settings.
-  $(asChat?'#quickDefaultLink':'#mode').focus()
+  $('#mode').focus()
 }
 // '/토의 <topic>' turns Talk on and sends the topic, '/검토 [focus]' opens the adversarial review.
 const TALK_COMMANDS={토의:'opinions',검토:'critique'}
@@ -544,7 +542,7 @@ async function askTalk(body){
   return null
 }
 const needsApproval=()=>!!data.remote&&!data.grant?.direct&&!data.grant?.remaining
-const startsLater=name=>!data.remote&&(Boolean(data.restart)||!asChat&&!!$('#queue')?.checked||!!slotBlockReason(data,{session:name}))
+const startsLater=name=>!data.remote&&(Boolean(data.restart)||!!$('#queue')?.checked||!!slotBlockReason(data,{session:name}))
 // A Talk that starts later picks its AIs then, so who could join right now does not stop it.
 const tooFew=(answer,name)=>answer.participants.length<2&&!startsLater(name)&&!needsApproval()
 
@@ -568,7 +566,8 @@ function paintTalk(){
   const button=$('#talkStart'),pick=$('#talkLevelPick'),box=$('#talkInfo')
   const {on,level}=talkSetting(),allowed=canSubmitJobs(data),shown=allowed&&on&&!runningTalk()
   button.hidden=!allowed
-  button.setAttribute('aria-pressed',String(on))
+  // Messages go to a running Talk either way, so the switch says so until it ends.
+  button.setAttribute('aria-checked',String(on||!!runningTalk()))
   pick.hidden=!shown
   pick.value=level
   box.hidden=!shown
@@ -664,7 +663,7 @@ async function sendTalk(prompt,typed){
     if(data.projectId!==scope.projectId)return tell(NOT_STARTED)
     if(!answer||tooFew(answer,scope.session))
       return tell(failureText('보내지 않았습니다. 입력한 글과 첨부는 그대로 있습니다.',answer?'':'참여할 AI를 확인하지 못했습니다.'))
-    await onStartTalk?.({...scope,talkStyle:'opinions',talkLevel:level,prompt,work:!asChat},{
+    await onStartTalk?.({...scope,talkStyle:'opinions',talkLevel:level,prompt,work:true},{
       accepted(){
         // Keep anything typed since then.
         if(here()&&box.value===typed)box.value=''
@@ -848,7 +847,7 @@ function openReview(topic=''){
     sending=true
     paintCheck()
     try{
-      await onStartTalk?.({...scope,...picked(),prompt:prompt(),work:!asChat},{
+      await onStartTalk?.({...scope,...picked(),prompt:prompt(),work:true},{
         accepted(){
           dialog.close()
           // Keep anything typed since then.
@@ -1487,6 +1486,7 @@ function setupPCs(){
 }
 function setup(){
   talkCheck=talkMemory=null
+  taskDraft=false
   talkSending=''
   talkNotices.clear()
   setupPCs()
@@ -1523,6 +1523,7 @@ function setup(){
       event.stopImmediatePropagation()
       return
     }
+    syncKind()
     if(asChat&&!$('#cd-chat-submit').hidden&&$('#chatIntent').value!=='yes'){
       event.preventDefault()
       event.stopImmediatePropagation()
@@ -1559,10 +1560,9 @@ function setup(){
   $('#talkStart').onclick=()=>{
     const on=!talkSetting().on
     saveTalk({on})
-    talkHint(!on&&runningTalk()?'진행 중인 토의가 끝난 뒤부터 일반 대화로 보냅니다.':'')
+    talkHint(!runningTalk()?'':on?'진행 중인 토의가 끝난 뒤에도 토론 모드를 켜 둡니다.':'진행 중인 토의가 끝나면 토론 모드를 끕니다.')
     updateMode()
   }
-  for(const chip of $('#modeChips').children)chip.onclick=()=>chooseAsk(chip.dataset.ask)
   $('#talkLevelPick').onchange=e=>{saveTalk({level:e.target.value});updateMode()}
   // A renamed conversation keeps its setting, and a deleted one leaves none to a later one with its name.
   window.addEventListener('anthias:thread-changed',({detail:{from,to}})=>{
@@ -1571,9 +1571,9 @@ function setup(){
     if(to&&on)saveTalk({on,level},talkPlace(to))
     updateMode()
   })
-  $('#talkIntent').onclick=()=>{asChat=true;updateMode();ta.focus()}
-  $('#workIntent').onclick=()=>{asChat=false;updateMode();ta.focus()}
-  $('#mode').addEventListener('change',updateMode)
+  // Text that another screen put in the box as a task stays one until the box is empty.
+  window.addEventListener('anthias:task-draft',()=>{taskDraft=true;syncKind()})
+  for(const id of ['mode','model','effort'])$('#'+id).addEventListener('change',updateMode)
   $('#queue')?.addEventListener('change',updateMode)
   $('#session').addEventListener('change',()=>{thread=$('#session').value.trim()||'기본';openNotice();renderKey=null;memoryKey='';paint();syncSessionMemory()})
   ta.addEventListener('keydown',e=>{
@@ -1582,7 +1582,7 @@ function setup(){
       if(ta.value.trim())$($('#startWork').hidden?'#cd-chat-submit':'#startWork').click()
     }
   })
-  ta.addEventListener('input',()=>talkHint())
+  ta.addEventListener('input',()=>{talkHint();syncKind()})
   ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=Math.min(160,ta.scrollHeight)+'px'})
   $('#compose').addEventListener('anthias:submitted',e=>{
     renderKey=null
@@ -1805,8 +1805,8 @@ function setup(){
     if($('#sessionMemStatus'))$('#sessionMemStatus').textContent=''
     if(memDialog.showModal)memDialog.showModal()
   }
-  // The message box keeps only attach, options and send. Talk and the choice to start over wait in the options.
-  panel.prepend(heading,info,$('#continueChoice'),$('#intentSwitch'),$('#talkTools'),defaultBox,memBox)
+  // The message box keeps only attach, options and send. The choice to start over waits in the options.
+  panel.prepend(heading,info,$('#continueChoice'),defaultBox,memBox)
   $('#listMore').onclick=()=>{
     const open=$('#listTools').hidden
     listTools(open)
@@ -1828,13 +1828,13 @@ export function prepareAgentSwitch(job,agent){
   if(!$('#quickOptions').children.length)setup()
   const targetSession=job.session||'기본'
   if(thread!==targetSession||screen!=='chat')changeThread(targetSession)
-  asChat=false
-  updateMode()
   const ta=$('#compose textarea')
   if(ta&&job.prompt){
     ta.value=job.prompt
     ta.dispatchEvent(new window.Event('input',{bubbles:true}))
   }
+  taskDraft=true
+  updateMode()
   const mode=$('#mode')
   if(mode&&agent&&Array.from(mode.options).some(o=>o.value===agent&&!o.disabled)){
     mode.value=agent
@@ -1912,7 +1912,7 @@ const firstRunCards=device=>[
   device?{title:'AI 연결',text:DEVICE_CONNECTION_STEP,button:'설정 열기',go:()=>openProvidersPanel()}
     :{title:'AI 연결',text:'쓰고 있는 AI 도구를 하나만 연결해도 시작할 수 있습니다.',button:'연결하기',go:()=>openIntro?.(0)},
   {title:'작업할 폴더 고르기',text:'AI는 이 폴더의 마지막 커밋을 복사해서 작업합니다. 원본은 바로 바뀌지 않습니다.',button:'폴더 고르기',go:()=>device?show('tools'):openIntro?.(1)},
-  {title:'첫 요청 보내기',text:'입력창 위에서 무엇을 할지 고르고, 하고 싶은 일을 적어 보내세요.',button:'요청 적기',go(){show('chat');$('#compose textarea').focus()}}
+  {title:'첫 요청 보내기',text:'질문이나 하고 싶은 일을 적어 보내세요. 여러 AI의 의견이 필요하면 토론 모드를 켜세요.',button:'요청 적기',go(){show('chat');$('#compose textarea').focus()}}
 ]
 
 export function renderFirstRunGuide(root,state){
@@ -1997,7 +1997,6 @@ export function mountConversation(state,changeView,rerun,guidanceAction,startTal
   if(switched){
     drawer(false)
     expanded.clear()
-    asChat=undefined
     showClosed=false
     screen='chat'
     renderKey=null

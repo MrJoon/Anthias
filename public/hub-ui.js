@@ -9,11 +9,11 @@ const locale=()=>english()?'en':'ko'
 function draft(text,mode='Auto',strategy='balanced'){
   if($('#compose textarea').value.trim()&&!confirm(tr('작성 중인 초안을 교체할까요?')))return false
   $('[data-screen=chat]').click()
-  $('#workIntent').click()
   $('#mode').value=mode;$('#mode').dispatchEvent(new window.Event('change'))
   $('#strategy').value=strategy
   const field=$('#compose textarea')
   field.value=text;field.dispatchEvent(new window.Event('input'));field.focus()
+  window.dispatchEvent(new window.Event('anthias:task-draft'))
   return true
 }
 async function passkey(enroll){

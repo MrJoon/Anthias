@@ -81,7 +81,7 @@ async function page(t,{jobs=[],lang='ko',preview=()=>PREVIEW,onJob=()=>Response.
       await until(()=>![...window.document.querySelectorAll('#attachTray small')].some(n=>/올리는 중|Uploading/.test(n.textContent)),'첨부')
     },
     files:()=>[...window.document.querySelectorAll('#attachTray b')].map(n=>n.textContent),
-    on:()=>el('#talkStart').getAttribute('aria-pressed')==='true',
+    on:()=>el('#talkStart').getAttribute('aria-checked')==='true',
     // Turns Talk on and waits until who can take part is known.
     async turnOn(){
       el('#talkStart').click()
@@ -316,11 +316,11 @@ test('명령은 줄 앞의 /토의와 /검토만 알아본다',()=>{
 
 const CHAT={mainChat:{name:'Codex',model:'',effort:'auto'}}
 const done=(session,extra)=>({id:'d-'+session,prompt:session+' 질문',mode:'Codex',chat:true,session,status:'완료',date:50,steps:[{name:'Codex',role:'대화',status:'완료',text:'답'}],...extra})
-const WORK_HINT='무엇을 만들거나 고칠까요? 편하게 적어 주세요'
+const WORK_HINT='무엇을 만들거나 고칠까요? 편하게 적어 주세요',CHAT_HINT='궁금한 점이나 할 일을 편하게 적어 주세요'
 const KEPT='보내지 않았습니다. 입력한 글과 첨부는 그대로 있습니다.'
 
 test('토의를 켜고 보내면 창 없이 입력한 글과 첨부가 그대로 토의로 가고 끄면 일반 대화로 돌아간다',async t=>{
-  for(const [label,extra,normal] of [['작업 모드',{},WORK_HINT],['대화 모드',CHAT,'메시지']])await t.test(label,async t=>{
+  for(const [label,extra,normal] of [['기본 LLM 없음',{},WORK_HINT],['기본 LLM 있음',CHAT,CHAT_HINT]])await t.test(label,async t=>{
     const ui=await page(t,extra)
     assert.deepEqual([ui.on(),ui.el('#talkLevelPick').hidden,ui.el('#talkInfo').hidden,ui.previews.length],[false,true,true,0])
     await ui.turnOn()
@@ -333,7 +333,7 @@ test('토의를 켜고 보내면 창 없이 입력한 글과 첨부가 그대로
     await ui.until(()=>ui.sent.length&&!ui.input.value&&!ui.files().length)
     const {requestId,...body}=ui.sent[0]
     assert.deepEqual(body,{prompt:'취업',mode:'Talk',talkStyle:'opinions',talkLevel:'auto',projectId:'p1',session:'기본',
-      attachments:['file-1','file-2'],...(extra.mainChat?{}:{tokens:0,usd:0})})
+      attachments:['file-1','file-2'],tokens:0,usd:0})
     assert.deepEqual(talkOptions(body).fields,{talkStyle:'opinions',talkLevel:'auto'})
     // Checked when it was turned on and again right before sending, with what is being sent.
     assert.deepEqual(ui.previews.at(-1),{talkStyle:'opinions',talkLevel:'auto',prompt:'취업',session:'기본'})
@@ -413,7 +413,7 @@ test('토의를 켠 채 토의가 끝나면 참여 AI를 다시 확인하고 새
   await ui.until(()=>ui.el('#talkInfo').hidden)
   // Turned off during a Talk, the message box says when that takes effect.
   ui.el('#talkStart').click()
-  assert.equal(ui.el('#talkHint').textContent,'진행 중인 토의가 끝난 뒤부터 일반 대화로 보냅니다.')
+  assert.equal(ui.el('#talkHint').textContent,'진행 중인 토의가 끝나면 토론 모드를 끕니다.')
 })
 
 test('토의 켜짐과 수준은 대화마다 따로 기억하고 대화를 옮기거나 새로 열어도 되돌린다',async t=>{
@@ -511,9 +511,9 @@ test('빠지는 AI와 이유를 입력창 위에 보여주고 참여할 AI가 2�
     assert.match(ui.el('#talkInfo').textContent,/Codex · /)
     assert.deepEqual([ui.input.value,ui.files(),ui.sent],['naming',['note.txt'],[]])
     if(lang==='en'){
-      const own=ui.el('#talkInfo').textContent.replace('/검토','')+ui.el('#talkTools').textContent+ui.input.placeholder+ui.el('#startWork').title+ui.el('#activeModel').textContent
+      const own=ui.el('#talkInfo').textContent.replace('/검토','')+ui.el('#talkStart').textContent+ui.input.placeholder+ui.el('#startWork').title+ui.el('#activeModel').textContent
       assert.doesNotMatch(own,HANGUL)
-      for(const id of ['#talkStart','#talkLevelPick'])assert.doesNotMatch(ui.el(id).title+ui.el(id).getAttribute('aria-label'),HANGUL)
+      for(const id of ['#talkStart','#talkLevelPick'])assert.doesNotMatch(ui.el(id).title+(ui.el(id).getAttribute('aria-label')??''),HANGUL)
     }
     // Sending checks again, so the Talk starts once there is room for it.
     participants=['Codex','Claude']
@@ -809,7 +809,7 @@ test('검토를 거절하면 창과 입력을 남겨 이유를 보여주고 확�
   assert.equal(ui.sent.length,1)
 })
 
-test('좁은 폭에서 토의 토글은 옵션 안에, 수준 선택은 참여 AI 줄에 있어 별도 행이 없다',()=>{
+test('좁은 폭에서 토론 모드와 수준 선택은 입력창 위 한 줄에 있고 참여 AI는 그 아래로 넘어간다',()=>{
   const css=postcss.parse(readFileSync('public/conversation.css','utf8'))
   const mobile=css.nodes.filter(n=>n.type==='atrule'&&n.params==='(max-width:760px)').flatMap(n=>n.nodes)
   const own=(selector,scope)=>Object.fromEntries(scope.filter(n=>n.type==='rule'&&n.selectors.includes(selector))
@@ -822,16 +822,16 @@ test('좁은 폭에서 토의 토글은 옵션 안에, 수준 선택은 참여 A
   const {window}=new JSDOM(HTML),el=q=>window.document.querySelector(q)
   assert.equal(el('#talkLevelPick').parentElement,el('#talkInfo').parentElement)
   assert.equal(el('#talkLevelPick').closest('#compose'),null)
-  assert.equal(el('#attachFile').nextElementSibling.firstElementChild,el('#talkStart'))
+  assert.equal(el('#talkStart').nextElementSibling,el('#talkLevelPick'))
   window.close()
   const pick=style('#dock #talkLevelPick'),info=style('.talk-info')
-  assert.equal(style('#talkReady:has(>:not([hidden]))').display,'flex')
+  assert.deepEqual([style('#talkReady:has(>:not([hidden]))').display,style('#talkReady:has(>:not([hidden]))')['flex-wrap'],info.flex],['flex','wrap','1 1 220px'])
   // Smaller text makes iPhones zoom in when the list opens.
   assert.deepEqual([pick.height,pick['font-size'],pick.position],['44px','16px',undefined])
   assert.deepEqual([info['overflow-wrap'],info.overflow,info['min-width'],Boolean(info['max-height'])],['anywhere','auto','0',true])
 })
 
-test('390×844 화면에서 탭과 선택 칩까지 빼도 본문이 60% 이상이고 작업 띠가 접혀 있거나 토의를 준비할 때도 절반을 넘는다',()=>{
+test('390×844 화면에서 탭과 토론 모드 스위치까지 빼도 본문이 60% 이상이고 작업 띠가 접혀 있거나 토의를 준비할 때도 절반을 넘는다',()=>{
   const css=postcss.parse(readFileSync('public/conversation.css','utf8'))
   const mobile=css.nodes.filter(n=>n.type==='atrule'&&n.params==='(max-width:760px)').flatMap(n=>n.nodes)
   const get=(selector,prop)=>[...css.nodes,...mobile].filter(n=>n.type==='rule'&&n.selectors.includes(selector))
@@ -841,11 +841,12 @@ test('390×844 화면에서 탭과 선택 칩까지 빼도 본문이 60% 이상�
   const banner=parseInt(get('#requestBanner button','min-height'))+2*parseInt(get('#requestBanner:not([hidden])','padding'))+1
   const dock=parseInt(get('#dock','padding'))+parseInt(get('#dock textarea','height'))+parseInt(get('#room','--bottom'))
     +2*parseInt(get('#dock #compose','padding'))+2
-  const ready=parseInt(get('#dock #talkLevelPick','height'))+parseInt(get('#talkReady:has(>:not([hidden]))','margin-bottom'))
+  // Two lines of names below the switch and the level.
+  const ready=Math.ceil(parseFloat(get('.talk-info','max-height'))*parseInt(get('.talk-info','font-size')))
   // The tab bar holds the home indicator's space, so the message box only adds its own margin.
   const tabs=parseInt(get(':root','--tabs').match(/calc\((\d+)px/)[1])+bottom
-  const chips=parseInt(get('#modeChips button','min-height'))+parseInt(get('#modeChips:not([hidden])','margin-bottom'))
-  const body=844-top-parseInt(get(':root','--head'))-tabs-chips-dock
+  const line=parseInt(get('#dock #talkStart','min-height'))+parseInt(get('#talkReady:has(>:not([hidden]))','margin-bottom'))
+  const body=844-top-parseInt(get(':root','--head'))-tabs-line-dock
   assert.ok(body>=507,`본문 ${body}px`)
   assert.ok(body-banner-ready>=422,`작업 띠와 토의 준비 중 본문 ${body-banner-ready}px`)
 })

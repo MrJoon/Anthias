@@ -29,7 +29,7 @@ test('모바일 터치 영역과 입력 행 높이를 유지하는 스타일을 
   for(const selector of ['#menuToggle','#newThread','.lang-pill','#messages .footnote button','.st-ios-guide-btn']){
     assert.equal(style(selector,rules)['min-height'],'44px',selector)
   }
-  for(const selector of ['#dock footer #activeModel','#dock footer #attachFile','#quickOptions #talkStart','.head-right #headProject','#jobs .detail-trace','#jobs .detail-record .copyReply'])
+  for(const selector of ['#dock footer #activeModel','#dock footer #attachFile','#dock #talkStart','.head-right #headProject','#jobs .detail-trace','#jobs .detail-record .copyReply'])
     assert.equal(style(selector)['min-height'],'44px',selector)
   assert.ok(parseInt(style('#rail .libraryHead #listMore')['min-height'])>=44)
   const choice=style('#continueChoice button')
@@ -92,13 +92,14 @@ test('표면에 합성한 배경 기준으로 작업실의 지정 색이 4.5:1 �
     const narrow=mobile.flatMap(rule=>rule.nodes),strip=style('#requestBanner:not([hidden])').background
     check('완료 칩',style('#requestBanner #requestFold:not([hidden])',narrow).color,'var(--paper)',strip)
     check('요청 닫기',style('#requestList .request-close',narrow).color,'var(--paper)',strip)
-    check('토의 켜짐',style('#quickOptions #talkStart[aria-pressed=true]').color,style('#quickOptions #talkStart[aria-pressed=true]').background)
-    for(const [label,rule] of [['탭','#destinations button[aria-current=true]'],['선택 칩','#modeChips button[aria-pressed=true]']]){
+    check('토론 모드 꺼짐',style('#dock #talkStart').color,'var(--canvas)')
+    check('토론 모드 켜짐',style('#dock #talkStart[aria-checked=true]').color,'var(--canvas)')
+    for(const mark of ['.switch-mark','[aria-checked=true]>.switch-mark'])check('스위치 '+mark,style(mark).background,'var(--canvas)')
+    for(const [label,rule] of [['탭','#destinations button[aria-current=true]']]){
       const on=style(rule),off=style(rule.replace(/\[.*/,''))
       check(label+' 켜짐',on.color,'var(--paper)',...on.background?[on.background]:[])
       check(label,off.color,'var(--paper)','var(--mist)')
     }
-    check('쓸 수 없는 칩',style('#modeChips button[aria-disabled=true]').color,'var(--paper)','var(--mist)')
     check('새로 시작하기',style('#room #rail #fresh').color,style('#room #rail #fresh').background)
     const guide=style('#firstRunGuide .first-run-go')
     check('첫 실행 버튼',guide.color,'var(--paper)',guide.background)

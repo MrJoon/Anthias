@@ -76,7 +76,7 @@ test('채팅 첫 화면, 단일 요청 상세, 대시보드 및 대화 전환',a
  assert.equal(el('.question').textContent,'첫 질문')
  el('#activeModel').click()
  assert.equal(el('#quickOptions').hidden,false)
- assert(el('#quickOptions #intentSwitch'))
+ assert(el('#quickOptions #continueChoice'))
  el('.option-title button').click()
  assert(el('#quickOptions').hidden)
  el('#menuToggle').click()
@@ -94,7 +94,8 @@ test('채팅 첫 화면, 단일 요청 상세, 대시보드 및 대화 전환',a
  assert.equal(el('.question').textContent,'다른 질문')
  assert.equal(el('#session').value,'대화 1')
  assert.equal(el('#startWork').hidden,true)
- el('#workIntent').click()
+ el('#compose textarea').value='버튼을 고쳐 줘'
+ el('#compose textarea').dispatchEvent(new window.Event('input'))
  assert.equal(el('#startWork').hidden,false)
 })
 

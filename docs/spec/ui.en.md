@@ -62,24 +62,24 @@ A few helper names sit in the same place: `--mist` for light gray areas, `--on-b
 
 **Queued** and **Needs review** show only the status name. A conversation with nothing left to do says **Applied**, **Answered**, **Undone** or similar, with the time.
 
-### Mode chips
+### Debate mode switch and automatic routing
 
-`#modeChips` is above the message box, outside `#compose`. It adds no state of its own and changes the existing settings.
+`#talkStart` (`role="switch"`, `aria-checked`, label **Debate mode**) stands above `#compose` inside `#talkReady`, next to the Talk level picker (`#talkLevelPick`) and the participants line (`#talkInfo`). The former mode chips (`#modeChips`) and separate Chat / Task toggle (`#intentSwitch`, `#workIntent`, `#talkIntent`) have been removed from the interface.
 
-| Chip | Setting it changes |
-|---|---|
-| **Build or fix** | Talk off, task (same as `#workIntent`) |
-| **Ask** | Talk off, chat (same as `#talkIntent`). Without a default LLM it only says why; it is hidden on remote devices. |
-| **Talk it over** | Talk on (same as `#talkStart`) |
-
-- While a Talk runs, **Talk it over** stays on and messages go to that Talk. Choosing another chip applies once the Talk ends.
-- The chips are hidden on devices that cannot send requests. The approval rules are unchanged.
+- **On** — Sends the text and attachments straight into an open discussion (`opinions`). Adversarial review (`/검토`) remains available as before. While a Talk runs, the switch stays on (`aria-checked="true"`) and messages go to that Talk; toggling the switch while it runs applies once the Talk ends.
+- **Off (automatic)** — `requestKind` in `public/planner.js` and `goesToChat` in `public/conversation.js` decide for each message whether it goes to chat with the default LLM (`asChat=true`, no work copy, no file edits) or becomes a routed task.
+  - Questions, explanations, small talk and read-only requests go to chat; requests to create, change, fix, add, remove or run things go to work.
+  - When unsure, chat is preferred so no files are changed. Follow-ups such as "그렇게 고쳐 줘", "그렇게 해 줘" or "do it" after a chat answer become work.
+  - Without a usable default LLM, everything goes to work. Remote devices keep their existing behavior (always work).
+  - Picking an AI in options (**⋯**) or using a `/` command runs as work on that AI, unless the classifier reads the message as a question (`'ask'`) and that AI is the default LLM with its default model and effort. Scheduled requests, attached designs and drafts opened as tasks from other screens (`anthias:task-draft`) always go to work.
+  - The send button's spoken label (`aria-label`) and `title` (**Send question**, **Start task**, **Add to queue**, **Send approval request**, **Start a Talk**, **Send to the Talk**) are computed from the same decision before sending.
+- The switch is hidden on devices that cannot send requests. The approval rules are unchanged.
 
 ### Message box
 
-- `#compose` is one white box with attach (＋), the text, options (⋯, `#activeModel`) and **Send** only. Screen readers hear what **Send** will really do, such as **Start task** or **Add to queue**. At 374px or less it shows ↑ instead of **Send**.
+- `#compose` is one white box with attach (＋), the text, options (⋯, `#activeModel`) and **Send** only. Screen readers hear what **Send** will really do, such as **Send question**, **Start task** or **Add to queue**. At 374px or less it shows ↑ instead of **Send**.
 - The model name is in the label and tooltip of the options button and in the options window.
-- The choice between continuing from the last result and starting fresh (`#continueChoice`), **Chat / Task** (`#intentSwitch`) and **Talk** (`#talkStart`) are at the top of the options window (`#quickOptions`).
+- The choice between continuing from the last result and starting fresh (`#continueChoice`) is at the top of the options window (`#quickOptions`).
 - Talk does not use the model and effort selects (`#modelLabel`, `#effortLabel`), so they are hidden while it is on and come back with the picked values. Choosing Grok sets the effort back to **Auto**, turns it off and shows **Grok runs with its CLI defaults** (`#cliDefaultHint`). The model select is hidden.
 - While the text starts with `/` (or `$` for Codex), a list of commands (`#commandMenu`) appears under it. Each row has the command, its description and the AI's name. Whose commands are offered and where they go is described in [Automatic routing](routing.en.md#cli-commands-and-skills).
   - It is a `listbox`, and the focus stays in the message box, which names the marked row with `aria-activedescendant`. It takes the arrow keys, Enter and Tab (pick), Esc (close), mouse and touch. Keys are left alone while Korean text is being composed.
@@ -237,6 +237,7 @@ The source for every row is the request that created this page (2026-12-29), wri
 | 2026-12-31 | Update the CLIs under **Settings → Connect an AI**. CLIs managed by Orca are left to Orca. Phones show the versions only | User request (2026-12-31) | After 5 |
 | 2026-12-31 | Pick CLI commands and skills with `/` in the message box, on phones too. Anthias handles `/model` and `/clear` itself | User request (2026-12-31) | After 5 |
 | 2026-12-31 | When a newer CLI version is found, show a notice in a corner of this computer's screen that only **×** closes | User request (2026-12-31) | After 5 |
+| 2026-12-31 | Replace the three mode chips (2026-12-29 decision) with one **Debate mode** switch. Off handles questions and tasks automatically; on starts a Talk | User decision (2026-12-31): other tools do not split these, so Anthias should not either | After 5 |
 
 ### The five phases
 
@@ -261,8 +262,9 @@ The user set the scope of every phase.
 
 ## Related code
 
-- [index.html](../../public/index.html) — markup of the tabs, list, chips, dashboard, projects and settings
-- [conversation.js](../../public/conversation.js) — `threadState`, `paintChips`, `chooseAsk`, `renderFirstRunGuide`, layout of the result card
+- [index.html](../../public/index.html) — markup of the tabs, list, Debate mode switch, dashboard, projects and settings
+- [conversation.js](../../public/conversation.js) — `threadState`, `goesToChat`, `paintTalk`, `renderFirstRunGuide`, layout of the result card
+- [planner.js](../../public/planner.js) — `requestKind` (automatic chat-vs-task classification)
 - [detail.js](../../public/detail.js) — `resultView`, `resultActions`, `resultChecks`, `renderTop`, `renderVerdicts`, `renderFiles`, `renderTimeline`, `renderPeople`
 - [dashboard.js](../../public/dashboard.js) — `renderMeters`, `aggregateLocalModels`, `aggregateLocalTrend`, `renderLocalUsage`, `renderWeekSummary`
 - [manage.js](../../public/manage.js) — current and other project cards, top registration/creation actions, the rows **Work copies for AIs** and **Advanced**
@@ -284,7 +286,8 @@ The user set the scope of every phase.
 ## Related tests
 
 - [mobile-style.test.js](../../test/mobile-style.test.js) — contrast, touch targets, number of columns of the quota and project cards, reduced motion, AI bar colors, aliases, old colors
-- [redesign-ui.test.js](../../test/redesign-ui.test.js) — header and tabs, the list only on Chat, finding and managing chats, plain wording in the list, mode chips, the buttons left in the message box
+- [redesign-ui.test.js](../../test/redesign-ui.test.js) — header and tabs, the list only on Chat, finding and managing chats, plain wording in the list, Debate mode switch and automatic chat-vs-task routing, the buttons left in the message box
+- [judgment.test.js](../../test/judgment.test.js) — unit checks for `requestKind` classification of questions, tasks and follow-ups
 - [result-card-ui.test.js](../../test/result-card-ui.test.js) — result card, the AIs that took part and the two columns of the task page
 - [first-run-guide-ui.test.js](../../test/first-run-guide-ui.test.js) — first-run cards
 - [talk-chat-ui.test.js](../../test/talk-chat-ui.test.js) — how much height the content keeps on a phone
@@ -301,7 +304,8 @@ The user set the scope of every phase.
 ## Not yet verified
 
 - How the new colors look in real browsers and on real devices. Contrast was computed from the CSS values.
-- The layout of the tabs, chips, conversation list and first-run cards in real browsers and on real devices, and how the bottom bar behaves with the home indicator and the on-screen keyboard. These were checked only on a simulated DOM and from the CSS values.
+- The layout of the tabs, Debate mode switch, conversation list and first-run cards in real browsers and on real devices, and how the bottom bar behaves with the home indicator and the on-screen keyboard. These were checked only on a simulated DOM and from the CSS values.
+- How accurately automatic chat-vs-task classification (`requestKind`) handles real user prompts and follow-ups. This was checked only with unit tests and on a simulated DOM.
 - Layout, line breaks and focus movement of the result card and task page in real browsers and on real devices. These were checked only on a simulated DOM and from the CSS values.
 - Whether the header, conversation list, message box, chat, two-column task page, Dashboard, Projects and Settings look like the concept C mockups in a real browser. The work environment could not start a browser, so no screenshots were compared.
 - Layout, contrast, hover/focus tooltips and phone views of phase 4 (dashboard quota cards, **Records on this PC** SVG charts and table, project cards, five-group settings) in real browsers and on real devices.

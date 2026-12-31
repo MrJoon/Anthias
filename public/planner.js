@@ -341,6 +341,49 @@ export function followUpKind(prompt){
 // Whether a follow-up asks to correct the earlier result rather than to extend or restyle it.
 export const fixRequest=prompt=>followUpKind(prompt)==='defect'
 
+const ACK='(?:(?:ok|okay|yes|yep|sure|alright|great|good|ㅇㅇ|ㅇㅋ|넵|넹|웅|네|응|예|그래(?:요)?|좋아(?:요)?|오케이|그럼|자|이제)[\\s,!.~]*)*'
+const ONLY_ACK=new RegExp('^'+ACK+'$','i')
+// Tells the AI to do what was just said. It names nothing to do, so it means something only after an answer.
+const GO_AHEAD=new RegExp('^'+ACK+'(?:(?:(?:그렇게|그대로|이대로|그걸로|이걸로|그거|그것도|(?:말한|제안한?|추천한?|설명한)\\s*대로)\\s*)?(?:진행|적용|작업|반영|시작|수정)?\\s*(?:좀\\s*)?(?:해(?:라|요)?|하자|합시다|해\\s*(?:줘|주세요|주라|줄래(?:요)?)|부탁해(?:요)?)|(?:진행|적용|시작)'+
+  '|(?:please\\s+)?(?:do\\s+(?:it|that|this|so)|go\\s+(?:ahead|for\\s+it)|proceed|let[\'’]?s\\s+(?:do\\s+(?:it|that|this)|go)|make\\s+(?:it\\s+(?:so|happen)|(?:the|that|this|those|these)\\s+changes?)|apply\\s+(?:it|that|this|them|those))(?:\\s+(?:now|please|then|for\\s+me))*)[.!~\\s]*$','i')
+// Edits already made or only supposed, and "the last update" as a thing, ask for nothing.
+const NOT_ASKED=/(?:수정|추가|생성|구현|변경|삭제|업데이트)(?:된|한|했|하신|되었|됐|하면|되면|할지|해야)[가-힣]*|만들(?:어진|어졌|었|면)[가-힣]*|\b(?:the|this|that|your|last|latest|recent)\s+(?:\w+\s+)?(?:fix|update|change|edit|refactor)s?\b/gi
+// A request in Korean ends in one of these, in a question ("고쳐 줄래?") or not.
+const ORDER_KO=/(?:줘(?:요|라|봐)?|주세요|주라|주시(?:오|죠|면\s*(?:돼요|됩니다|좋겠[가-힣]*|감사[가-힣]*))|줄래(?:요)?|주실래(?:요)?|주시겠(?:어요|습니까)|줄\s*수\s*(?:있|없)[가-힣]*|주실\s*수\s*(?:있|없)[가-힣]*|주면\s*(?:안\s*[돼될][가-힣]*|좋겠[가-힣]*)|부탁(?:해|해요|드려요|드립니다|합니다)?|달라|하자|합시다|해라|하세요|하시오|하기|할\s*것|바랍니다|바꾸자|고치자|만들자|바꿔|옮겨|키워|줄여|늘려|넓혀|좁혀|숨겨|없애|합쳐|다듬어|지워|돌려|넣어|(?:실행|재시작|빌드|설치|배포|커밋|푸시|제거|교체|이동|개선|최적화|작성|저장)(?:해)?)[.!~?？\s]*$/
+const DO_KO=/(?:작성|저장|실행|재시작|빌드|설치|배포|커밋|푸시|제거|교체|이동|정렬|분리|통합|개선|최적화|디자인|보강|완성|통일|등록|연결|설정|전환|초기화|테스트)(?:[을를])?\s*(?:좀\s*)?(?:해|하[자세시기라]|부탁|$|[.!~])|돌려|써\s*[줘주]|적어\s*[줘주]|짜\s*[줘주]|넣어|지워|붙여|띄워|잡아\s*[줘주]/
+const DO_EN=/^(?:move|rename|delete|replace|run|execute|build|install|deploy|commit|push|write|make|set|use|turn|put|hide|swap|migrate|convert|extract|split|merge|apply|enable|disable|restart|revert|undo|redo|generate|implement|introduce|support|extend|polish|clean|optimi[sz]e|improve|align|center|resize)\b/i
+// "버튼을 추가하고 이유를 알려 줘" does something before it tells.
+const THEN_KO=/(?:고치|바꾸|만들|지우|넣|(?:수정|추가|삭제|구현|변경|적용|생성|작성|실행)하)고(?!\s*(?:싶|있))/
+const THEN_EN=/\b(?:and|then)\s+(?:then\s+)?(?:fix|add|update|remove|create|change|edit|implement|refactor|delete|apply|write)\b/i
+const TELL_KO=/(?:알려|설명해?|말해|보여|가르쳐|요약해?|비교해?|검토해?|리뷰해?|분석해?|찾아|확인해?|점검해?|추천해?|조사해?|번역해?|봐|답해?)\s*(?:봐\s*)?(?:주|줘|줄|부탁|달라)[^.!?？]*[.!~?？\s]*$|(?:궁금|모르겠)[가-힣]*[.!~\s]*$/
+const TELL_EN=/^(?:tell|explain|describe|show\s+me|list|summari[sz]e|compare|review|check|find|look|analy[sz]e|help\s+me\s+understand|walk\s+me|give\s+me|let\s+me\s+know)\b/i
+const QUESTION=/[?？]\s*$|(?:인가요?|[은는던한]가요?|[가-힣]나요|까요?|습니까|니까|[은는]지요?|어때요?|뭐야|뭐지|뭔가요?|뭔데|왜\s*이래|있나|없나|되나|했나)[.!~\s]*$|^(?:왜|what|why|how|when|where|who|which)(?=[\s'’])/i
+const POLITE_EN=/^(?:(?:hey|hi|ok|okay|yes|please|and|also|so|then|now|just)[\s,]+)*(?:(?:can|could|would|will)\s+you\s+(?:(?:please|kindly|also|just)\s+)*)?/i
+// What one sentence asks for: something to do, an answer, or neither for sure.
+// A casual Korean request can end in "…봐" ("돌려봐", "고쳐 봐"), which asks to try it.
+const TRY_KO=/[아어여워쳐려해]\s*봐(?:요|라|줘)?\s*[.!~]*$/
+function sentenceKind(line){
+  const polite=POLITE_EN.exec(line)[0],text=line.slice(polite.length)
+  const order=ORDER_KO.test(text)||TRY_KO.test(text),then=order&&THEN_KO.test(text)||THEN_EN.test(text)
+  if(!then&&(TELL_KO.test(text)||TELL_EN.test(text)))return 'ask'
+  if(!order&&!/\byou\b/i.test(polite)&&QUESTION.test(text))return 'ask'
+  if(then||expectsPatch(text.replace(NOT_ASKED,' '))||DO_EN.test(text)||order&&(DO_KO.test(text)||followUpKind(text)!=='unclear'))return 'work'
+  return 'unsure'
+}
+// Whether a message wants an answer ('ask') or something done ('work'), or 'unsure' when its words do not tell.
+// `last` is what came before it in the conversation, 'chat' or 'work'. After an answer "do it" is work, and
+// after a task so are "keep going" and a report that something is still wrong.
+export function requestKind(prompt,last){
+  const text=String(prompt||'').trim()
+  if(!text)return 'unsure'
+  if(last&&!ONLY_ACK.test(text)&&(GO_AHEAD.test(text)||/^(?:ㄱㄱ+|ㄱ|고고|go|gogo)[\s!.~]*$/i.test(text)||last==='work'&&!smallTalk(text)&&text.length<=60&&UNCLEAR_FOLLOW_UP.test(text)))return 'work'
+  if(readOnlyRequest(text))return 'ask'
+  const kinds=text.split(/(?<=[.!?？])\s+|\n+/).map(line=>line.trim()).filter(Boolean).map(sentenceKind)
+  if(kinds.includes('work'))return 'work'
+  if(kinds.includes('ask'))return 'ask'
+  return last==='work'&&followUpKind(text)!=='unclear'?'work':'unsure'
+}
+
 function priceTokens(model,input,output){
   const rate=rates[model]
   if(!rate)return null

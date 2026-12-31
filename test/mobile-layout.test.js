@@ -74,12 +74,13 @@ test('원격 iPhone 다크 모드에서 PWA 가이드·힌트·대화 토큰/한
   assert.equal(el('header #studio-pwa'),null)
   assert(el('#prefsPage #hint'))
 
-  // The message box line holds every control; the Talk level waits outside it until Talk is on.
-  assert.deepEqual([...document.querySelectorAll('#compose footer>button,#talkTools>*')].map(n=>n.id).slice(0,3),['talkStart','attachFile','activeModel'])
+  // The switch stands above the message box; the Talk level waits next to it until Debate mode is on.
+  assert.deepEqual([...document.querySelectorAll('#talkStart,#compose footer>button')].map(n=>n.id).slice(0,3),['talkStart','attachFile','activeModel'])
   assert.equal(el('#compose #talkLevelPick'),null)
   assert.equal(el('#talkLevelPick').hidden,true)
   assert.equal(el('#requestBanner').hidden,true)
-  for(const id of ['attachFile','talkStart','activeModel','talkLevelPick'])assert(el('#'+id).getAttribute('aria-label'),id)
+  assert.equal(el('#talkStart').textContent,'토론 모드')
+  for(const id of ['attachFile','activeModel','talkLevelPick'])assert(el('#'+id).getAttribute('aria-label'),id)
 
   assert(el('.question.excerpt'))
   el('.expand').click()

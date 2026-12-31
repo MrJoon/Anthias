@@ -607,10 +607,10 @@ function review(row,state,id){
       if(!feedback.value.trim())return
       box.close()
       $('[data-screen=chat]').click()
-      $('#workIntent').click()
       const ta=$('#compose textarea')
       ta.value+='\n'+feedback.value
       ta.dispatchEvent(new window.Event('input'));ta.focus()
+      window.dispatchEvent(new window.Event('anthias:task-draft'))
     })
   })
 }

@@ -78,13 +78,13 @@ const said=(steerId,text,round=2)=>({role:USER_ROLE,speaker:USER_SPEAKER,text,ro
   usage:{input:0,output:0,usd:0},events:[{at:95,message:'사용자 발언 반영'}]})
 const pending=(id,text)=>({id,text,at:95,status:'pending'})
 const HINT='토의에 의견 보태기'
-const WORK_HINT='무엇을 만들거나 고칠까요? 편하게 적어 주세요'
+const WORK_HINT='무엇을 만들거나 고칠까요? 편하게 적어 주세요',CHAT_HINT='궁금한 점이나 할 일을 편하게 적어 주세요'
 const bubbles=ui=>[...ui.window.document.querySelectorAll('.talk-user')].map(n=>[
   n.querySelector('.talk-said').textContent,n.querySelector('.talk-wait')?.textContent??''])
 
 test('토의가 진행되는 동안만 입력창이 의견 보태기로 바뀌고 끝나거나 중단되면 되돌아온다',async t=>{
   const chat={mainChat:{name:'Codex',model:'',effort:'auto'}}
-  for(const [label,extra,normal,name,button] of [['작업 모드',{},WORK_HINT,'작업 요청','#startWork'],['대화 모드',chat,'메시지','메시지','#cd-chat-submit']])
+  for(const [label,extra,normal,name,button] of [['작업 모드',{},WORK_HINT,'작업 요청','#startWork'],['대화 모드',chat,CHAT_HINT,'메시지','#cd-chat-submit']])
     for(const status of ['완료','중단'])await t.test(label+' · '+status,async t=>{
       const job=talk([turn('Codex'),speaking('Claude',1)],{status:'대기열'})
       const ui=await page(t,{jobs:[job],...extra})

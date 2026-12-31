@@ -7,7 +7,7 @@ import postcss from 'postcss'
 import {threadState} from '../public/conversation.js'
 import {models} from '../public/planner.js'
 
-// Tabs, conversation list and the choices above the message box, on a simulated DOM with a mocked server.
+// Tabs, conversation list and the switch above the message box, on a simulated DOM with a mocked server.
 const HTML=readFileSync('public/index.html','utf8')
 const HANGUL=/[가-힣]/
 const CHAT={name:'Codex',model:'',effort:'auto'}
@@ -50,15 +50,14 @@ async function page(t,{jobs=[],lang='ko',phone=false,...extra}={}){
     assert.ok(ready(),label)
   }
   await until(()=>el('#connection').textContent.startsWith('●'),'첫 화면')
+  const input=el('#compose textarea')
+  const type=text=>{input.value=text;input.dispatchEvent(new window.Event('input',{bubbles:true}))}
+  const enter=()=>input.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))
   return {window,state,sent,controls,el,all,until,
-    chip:kind=>el(`#modeChips [data-ask=${kind}]`),
-    picked:()=>all('#modeChips [aria-pressed=true]').map(chip=>chip.dataset.ask),
-    send(text){
-      const input=el('#compose textarea')
-      input.value=text
-      input.dispatchEvent(new window.Event('input',{bubbles:true}))
-      input.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))
-    }}
+    on:()=>el('#talkStart').getAttribute('aria-checked')==='true',
+    // What the visible send button is called.
+    sends:()=>all('#startWork,#cd-chat-submit').filter(button=>!button.hidden).map(button=>button.getAttribute('aria-label')).join(),
+    type,enter,send(text){type(text);enter()}}
 }
 const talk=extra=>({id:'t1',prompt:'이름 정하기',mode:'Talk',talkStyle:'opinions',talkLevel:'auto',session:'기본',status:'실행 중',date:100,
   steps:[{name:'Codex',role:'토의 의견',status:'실행 중',round:1}],...extra})
@@ -112,7 +111,7 @@ test('탭은 PC에서 로고 옆 아이콘 없는 44px 알약이고 휴대폰에
   assert.ok(Number(bar['z-index'])<Number(style('#sheetShade')['z-index']))
   assert.equal(style(':root[data-keyboard]')['--tabs'],'0px')
   assert.equal(style(':root[data-keyboard] #destinations',phone).display,'none')
-  for(const [selector,scope] of [['#modeChips button',css.nodes],['#room #rail #fresh',css.nodes],['#firstRunGuide .first-run-go',css.nodes]])
+  for(const [selector,scope] of [['#dock #talkStart',css.nodes],['#room #rail #fresh',css.nodes],['#firstRunGuide .first-run-go',css.nodes]])
     assert.ok(parseInt(style(selector,scope)['min-height'])>=44,selector)
 })
 
@@ -173,86 +172,153 @@ test('새로 시작하기는 목록 맨 위의 주요 버튼이고 새 대화를
   })
 })
 
-test('입력창 위 세 칩은 작업·대화·토의로 보내고 기존 버튼과 상태가 같다',async t=>{
-  const ui=await page(t,{mainChat:CHAT})
-  assert.equal(ui.el('#compose #modeChips'),null)
-  assert.ok(ui.el('#modeChips').compareDocumentPosition(ui.el('#compose'))&4)
-  assert.deepEqual(ui.picked(),['chat'])
-  ui.send('질문')
-  await ui.until(()=>ui.sent.length===1)
-  assert.equal(ui.sent[0].chat,true)
+const answered={id:'c1',chat:true,mode:'Codex',session:'기본',status:'완료',prompt:'왜 안 눌려?',date:50,steps:[{name:'Codex',role:'대화',status:'완료',text:'이벤트가 빠졌습니다. 고칠까요?'}]}
 
-  ui.chip('work').click()
-  assert.deepEqual(ui.picked(),['work'])
-  assert.equal(ui.el('#workIntent').getAttribute('aria-pressed'),'true')
-  assert.equal(ui.el('#compose textarea').placeholder,'무엇을 만들거나 고칠까요? 편하게 적어 주세요')
-  await ui.until(()=>!ui.el('#startWork').disabled)
-  ui.send('고쳐 줘')
-  await ui.until(()=>ui.sent.length===2)
-  assert.deepEqual([Boolean(ui.sent[1].chat),ui.sent[1].mode],[false,'Auto'])
-
-  ui.chip('talk').click()
-  assert.deepEqual(ui.picked(),['talk'])
-  assert.equal(ui.el('#talkStart').getAttribute('aria-pressed'),'true')
-  await ui.until(()=>ui.el('#talkInfo').textContent==='참여 AI Codex, Claude')
-  ui.send('의논해 줘')
-  await ui.until(()=>ui.sent.length===3)
-  assert.equal(ui.sent[2].mode,'Talk')
-  // The older controls move the chips too.
-  await ui.until(()=>!ui.el('#startWork').disabled)
-  ui.el('#talkStart').click()
-  assert.deepEqual(ui.picked(),['work'])
-  ui.el('#talkIntent').click()
-  assert.deepEqual(ui.picked(),['chat'])
-})
-
-test('토의가 진행 중이면 칩은 의논하기에 머물고 바꾼 선택은 끝난 뒤 적용된다',async t=>{
-  const job=talk()
-  const ui=await page(t,{jobs:[job],mainChat:CHAT})
-  assert.deepEqual(ui.picked(),['talk'])
-  ui.chip('work').click()
-  assert.deepEqual(ui.picked(),['talk'])
-  assert.equal(ui.el('#talkHint').textContent,'진행 중인 토의가 끝난 뒤부터 고른 방식으로 보냅니다.')
-  ui.send('짧게 정하자')
-  await ui.until(()=>ui.controls.length)
-  assert.deepEqual(ui.controls,[{action:'steer',id:'t1',text:'짧게 정하자'}])
-  assert.deepEqual(ui.sent,[])
-  job.status='완료'
-  await ui.until(()=>{
-    if(ui.picked()[0]==='work')return true
-    ui.window.dispatchEvent(new ui.window.Event('online'))
-    return false
-  },'끝난 뒤 작업으로 바뀜')
-})
-
-test('기본 LLM이 없으면 물어보기는 이유를 알리고 선택을 바꾸지 않는다',async t=>{
-  for(const lang of ['ko','en'])await t.test(lang,async t=>{
-    const ui=await page(t,{lang})
-    assert.deepEqual(ui.picked(),['work'])
-    assert.equal(ui.chip('chat').getAttribute('aria-disabled'),'true')
-    ui.chip('chat').click()
-    assert.deepEqual(ui.picked(),['work'])
-    assert.match(ui.el('#talkHint').textContent,lang==='ko'?/기본 LLM이 있어야/:/needs a default LLM/)
-    if(lang==='en'){
-      await delay(0)
-      assert.doesNotMatch(ui.el('#modeChips').textContent+ui.el('#compose textarea').placeholder+ui.el('#modeChips').getAttribute('aria-label')
-        +ui.all('#modeChips button').map(chip=>chip.title).join(''),HANGUL)
-    }
+test('입력창 위에는 토론 모드 스위치 하나가 있고 켜면 토의를 시작하고 끄면 자동으로 정한다',async t=>{
+  for(const [lang,name] of [['ko','토론 모드'],['en','Debate mode']])await t.test(lang,async t=>{
+    const ui=await page(t,{lang,mainChat:CHAT}),button=ui.el('#talkStart')
+    await delay(0)
+    assert.deepEqual([button.tagName,button.getAttribute('role'),button.getAttribute('aria-checked'),button.textContent,button.hidden],['BUTTON','switch','false',name,false])
+    assert.equal(button.closest('#compose'),null)
+    assert.ok(button.compareDocumentPosition(ui.el('#compose'))&4)
+    for(const gone of ['#modeChips','#intentSwitch','#workIntent','#talkIntent'])assert.equal(ui.el(gone),null,gone)
+    if(lang==='en')assert.doesNotMatch(button.title+ui.el('#compose textarea').placeholder,HANGUL)
+    button.click()
+    assert.equal(ui.on(),true)
+    // The English text follows a moment later.
+    await delay(0)
+    assert.equal(ui.sends(),lang==='ko'?'토의 시작':'Start a Talk')
+    await ui.until(()=>/Codex, Claude/.test(ui.el('#talkInfo').textContent))
+    ui.send('로그인 버튼 고쳐 줘')
+    await ui.until(()=>ui.sent.length===1)
+    assert.deepEqual([ui.sent[0].mode,ui.sent[0].talkStyle,ui.sent[0].chat],['Talk','opinions',undefined])
+    await ui.until(()=>!ui.el('#startWork').disabled)
+    button.click()
+    assert.equal(ui.on(),false)
+    ui.send('로그인은 어떻게 동작해?')
+    await ui.until(()=>ui.sent.length===2)
+    assert.equal(ui.sent[1].chat,true)
   })
 })
 
-test('원격 기기에는 보낼 수 있는 칩만 보이고 조회 전용이면 숨긴다',async t=>{
+test('토론 모드가 꺼져 있으면 글마다 질문과 작업을 스스로 정하고 보내기 전에 버튼 이름으로 알린다',async t=>{
+  const ui=await page(t,{mainChat:CHAT})
+  assert.equal(ui.el('#compose textarea').placeholder,'궁금한 점이나 할 일을 편하게 적어 주세요')
+  for(const [text,chat] of [['로그인은 어떻게 동작해?',true],['로그인 버튼 고쳐 줘',false],['로그인 화면',true],['Can you add a dark mode?',false],['안녕',true]]){
+    const before=ui.sent.length
+    ui.type(text)
+    assert.equal(ui.sends(),chat?'질문 보내기':'작업 시작',text)
+    ui.enter()
+    await ui.until(()=>ui.sent.length===before+1&&!ui.el('#compose textarea').value,text)
+    const {chat:sent,mode}=ui.sent.at(-1)
+    assert.deepEqual([sent,mode],[chat,'Auto'],text)
+    await ui.until(()=>!ui.el('#startWork').disabled)
+  }
+  // Filled in without an input event, the text is still judged when it is sent.
+  ui.el('#compose textarea').value='README 오타 수정'
+  ui.el('#cd-chat-submit').hidden=true
+  ui.el('#startWork').click()
+  await ui.until(()=>ui.sent.length===6)
+  assert.equal(ui.sent[5].chat,false)
+})
+
+test('답변 뒤의 "그렇게 해 줘"는 작업이 되고 앞 대화가 없으면 질문으로 둔다',async t=>{
+  for(const [label,jobs,text,chat] of [
+    ['답변 뒤 고쳐 줘',[answered],'그렇게 고쳐 줘',false],['답변 뒤 해 줘',[answered],'그렇게 해 줘',false],['답변 뒤 do it',[answered],'do it',false],
+    ['답변 뒤 질문',[answered],'왜 그런 거야?',true],['답변 뒤 맞장구',[answered],'좋아',true],
+    ['다른 대화의 답변',[{...answered,session:'다른 대화',date:10},{...base,id:'w',session:'끝난 일',prompt:'앞 작업',changed:false,date:90}],'질문이 있어',true],
+    ['처음부터 해 줘',[],'그렇게 해 줘',true],
+    ['작업 뒤 문제',[{...base,id:'w',session:'기본',prompt:'앞 작업',changed:false,date:90}],'버튼이 아직 안 눌려',false]
+  ])await t.test(label,async t=>{
+    const ui=await page(t,{mainChat:CHAT,jobs})
+    ui.send(text)
+    await ui.until(()=>ui.sent.length===1)
+    assert.equal(ui.sent[0].chat,chat)
+  })
+})
+
+test('기본 LLM이 없거나 쓸 수 없으면 모두 작업으로 보낸다',async t=>{
+  for(const [label,extra] of [['없음',{}],['연결 안 됨',{mainChat:{name:'Gemini',model:'',effort:'auto'}}]])await t.test(label,async t=>{
+    const ui=await page(t,extra)
+    assert.equal(ui.el('#compose textarea').placeholder,'무엇을 만들거나 고칠까요? 편하게 적어 주세요')
+    ui.type('로그인은 어떻게 동작해?')
+    assert.equal(ui.sends(),'작업 시작')
+    ui.enter()
+    await ui.until(()=>ui.sent.length===1)
+    assert.equal(ui.sent[0].chat,false)
+  })
+})
+
+test('직접 고른 AI와 명령, 예약, 다른 화면이 넣은 초안은 작업이고 기본 LLM을 고른 질문만 대화다',async t=>{
+  const commands={Codex:[{name:'tidy'}],Claude:[{name:'review'}]}
+  const pick=(id,value)=>ui=>{ui.el(id).value=value;ui.el(id).dispatchEvent(new ui.window.Event('change',{bubbles:true}))}
+  for(const [label,setup,text,chat] of [
+    ['기본 LLM을 골라 질문',pick('#mode','Codex'),'로그인은 어떻게 동작해?',true],
+    ['기본 LLM을 골라 애매한 글',pick('#mode','Codex'),'로그인 화면',false],
+    ['다른 AI를 골라 질문',pick('#mode','Claude'),'로그인은 어떻게 동작해?',false],
+    ['개발 + 검토',pick('#mode','Review'),'로그인은 어떻게 동작해?',false],
+    ['모델까지 고른 질문',ui=>{pick('#mode','Codex')(ui);pick('#model',models.Codex[0])(ui)},'로그인은 어떻게 동작해?',false],
+    ['다른 AI의 명령',()=>{},'/review',false],
+    ['기본 LLM의 명령',()=>{},'$tidy',false],
+    ['기본 LLM의 명령으로 질문',()=>{},'$tidy 왜 이렇게 나뉘어 있어?',true],
+    ['예약',ui=>{ui.el('#queue').checked=true},'로그인은 어떻게 동작해?',false]
+  ])await t.test(label,async t=>{
+    const ui=await page(t,{mainChat:CHAT,commands})
+    setup(ui)
+    ui.send(text)
+    await ui.until(()=>ui.sent.length===1)
+    assert.equal(ui.sent[0].chat,chat)
+  })
+  await t.test('초안',async t=>{
+    const ui=await page(t,{mainChat:CHAT})
+    ui.type('아래 자료를 요약해 줘.')
+    assert.equal(ui.sends(),'질문 보내기')
+    ui.window.dispatchEvent(new ui.window.Event('anthias:task-draft'))
+    assert.equal(ui.sends(),'작업 시작')
+    ui.type('아래 자료를 짧게 요약해 줘.')
+    assert.equal(ui.sends(),'작업 시작')
+    ui.type('')
+    ui.type('아래 자료를 요약해 줘.')
+    assert.equal(ui.sends(),'질문 보내기')
+  })
+})
+
+test('토의가 진행 중이면 스위치는 켜진 채로 있고 바꾼 선택은 끝난 뒤 적용된다',async t=>{
+  const job=talk()
+  const ui=await page(t,{jobs:[job],mainChat:CHAT})
+  assert.equal(ui.on(),true)
+  ui.el('#talkStart').click()
+  assert.deepEqual([ui.on(),ui.el('#talkHint').textContent],[true,'진행 중인 토의가 끝난 뒤에도 토론 모드를 켜 둡니다.'])
+  ui.el('#talkStart').click()
+  assert.deepEqual([ui.on(),ui.el('#talkHint').textContent],[true,'진행 중인 토의가 끝나면 토론 모드를 끕니다.'])
+  ui.send('짧게 고쳐 줘')
+  await ui.until(()=>ui.controls.length)
+  assert.deepEqual(ui.controls,[{action:'steer',id:'t1',text:'짧게 고쳐 줘'}])
+  assert.deepEqual(ui.sent,[])
+  job.status='완료'
+  await ui.until(()=>{
+    if(!ui.on())return true
+    ui.window.dispatchEvent(new ui.window.Event('online'))
+    return false
+  },'끝난 뒤 꺼짐')
+})
+
+test('원격 기기는 지금처럼 모두 작업으로 보내고 요청을 보낼 수 없으면 스위치를 숨긴다',async t=>{
   const remote={remote:true,providers:undefined,mainChat:undefined}
-  const visible=ui=>ui.el('#modeChips').hidden?[]:ui.all('#modeChips button:not([hidden])').map(chip=>chip.dataset.ask)
-  await t.test('조회 전용',async t=>assert.deepEqual(visible(await page(t,{...remote,grant:null})),[]))
-  await t.test('요청 차단',async t=>assert.deepEqual(visible(await page(t,{...remote,requestsBlocked:true,grant:{remaining:3,expires:Date.now()+600000}})),[]))
+  await t.test('조회 전용',async t=>assert.equal((await page(t,{...remote,grant:null})).el('#talkStart').hidden,true))
+  await t.test('요청 차단',async t=>assert.equal((await page(t,{...remote,requestsBlocked:true,grant:{remaining:3,expires:Date.now()+600000}})).el('#talkStart').hidden,true))
   await t.test('승인 후 실행',async t=>{
     const ui=await page(t,{...remote,grant:{remaining:0,expires:Date.now()+600000}})
-    assert.deepEqual(visible(ui),['work','talk'])
+    assert.deepEqual([ui.el('#talkStart').hidden,ui.on()],[false,false])
     assert.equal(ui.el('#dock').dataset.policy,'승인 후 실행')
-    assert.equal(ui.el('#startWork').getAttribute('aria-label'),'승인 요청 보내기')
-    ui.chip('talk').click()
-    assert.equal(ui.el('#startWork').getAttribute('aria-label'),'승인 요청 보내기')
+    ui.type('로그인은 어떻게 동작해?')
+    assert.equal(ui.sends(),'승인 요청 보내기')
+    ui.enter()
+    await ui.until(()=>ui.sent.length===1)
+    assert.equal(ui.sent[0].chat,false)
+    await ui.until(()=>!ui.el('#startWork').disabled)
+    ui.el('#talkStart').click()
+    assert.equal(ui.sends(),'승인 요청 보내기')
   })
 })
 
@@ -308,10 +374,10 @@ test('머리글 오른쪽은 연결된 AI 수와 프로젝트를 한 줄로 적�
   })
 })
 
-test('입력창에는 첨부·옵션·보내기만 있고 이어서 작업과 토의는 옵션 안에 있다',async t=>{
+test('입력창에는 첨부·옵션·보내기만 있고 이어서 작업은 옵션 안에 있다',async t=>{
   for(const [lang,send] of [['ko','보내기'],['en','Send']])await t.test(lang,async t=>{
     const {el,all}=await page(t,{lang,mainChat:CHAT})
-    for(const id of ['continueChoice','talkTools','intentSwitch'])assert.ok(el('#quickOptions').contains(el('#'+id)),id)
+    assert.ok(el('#quickOptions').contains(el('#continueChoice')))
     assert.deepEqual(all('#compose>footer>*').map(n=>n.id).sort(),['activeModel','attachFile','cd-chat-submit','startWork'].sort())
     assert.deepEqual([el('#startWork').dataset.send,el('#cd-chat-submit').dataset.send],[send,send])
     el('#activeModel').click()

@@ -44,7 +44,7 @@ Choose how a task runs from **Task options**, opened with **⋯** in the message
 
 Type `/` at the start of the message box to see the commands and skills your AI tools can run, right under the box. Phones show the same list.
 
-- With **Auto**, the list has the commands of every AI. If you chose an AI, it has only that AI's. In **Ask** it has only those of the default LLM, which then may read files but not change them. **Develop + review**, **Parallel**, **Discuss** and Talk offer no AI commands.
+- With **Auto**, the list has the commands of every AI. If you chose an AI, it has only that AI's. A command runs as a task on its AI, except a clear question starting with a command of the default LLM (with its default model and effort) answers as read-only chat. **Develop + review**, **Parallel**, **Discuss** and Talk offer no AI commands.
 - Keep typing to filter. Pick with the arrow keys and Enter or Tab, by mouse or by touch, and close the list with Esc. Add what you want after the command, then send.
 - With **Auto**, a request that starts with a command goes to the AI that has it. The same happens when you type the command yourself, and a line such as **This command runs on Claude.** appears under the box. This counts as choosing the AI yourself: it comes before the [quota reserve](quota.md#quota-reserves), and no other AI takes over.
 - The command is put at the very start of the prompt, unchanged. Work rules and session memory follow it.

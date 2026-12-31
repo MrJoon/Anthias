@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Simpler message box with one Debate mode switch.** The three mode chips (**Build or fix**, **Ask**, **Talk it over**) and the separate Chat / Task and Talk buttons in options are replaced by a single **Debate mode** switch above the message box.
+  - With **Debate mode** off, Anthias decides for each message whether it is a question for the default LLM (read-only chat, no file changes) or a task to create, edit or run things. When unsure it prefers chat, and a follow-up such as "그렇게 고쳐 줘" or "do it" after a chat answer becomes a task. Without a default LLM, or over remote access, every message stays a task.
+  - Picking an AI in options (**⋯**) or starting with a **/** command runs as a task on that AI, except a clear question for the default LLM using its default model and effort. The send button's spoken label and tooltip (**Send question**, **Start task**, and so on) show what will happen before you send.
+  - Turning **Debate mode** on starts a Talk (with the level picker next to it and **/검토** adversarial review still available). While a Talk is running, the switch stays on and messages join it; turning it off applies once the Talk ends.
 - **Commands and skills in the message box.** Typing **/** at the start of a message lists the commands and skills of the AI you chose, or of every AI while it is chosen automatically. Type to filter, pick with the arrow keys and Enter or Tab, by mouse or by touch, and close the list with Esc. It works the same on phones.
   - Picking a command sends the request to its AI, and the CLI receives the command unchanged at the start of the prompt. A command you type in full does the same.
   - Claude's list comes from its last run in the project and from the skill and command folders. Codex skills are written **$name**. Grok and Gemini tell no list; with Grok chosen, a typed **/name** goes to it as it is.

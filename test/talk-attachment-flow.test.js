@@ -210,7 +210,7 @@ test('긴 글 두 개를 붙여넣고 취업이라고만 보내도 모든 AI가 
 
   // With Talk off, the normal chat continues from the consensus without the pasted text.
   ui.el('#talkStart').click()
-  ui.send('이력서 문구를 다듬어 줘')
+  ui.send('이력서에는 무엇을 먼저 써야 해?')
   await ui.until(()=>ui.sent.length===3&&!ui.input.value,'일반 대화 전송')
   assert.deepEqual([ui.sent[2].status,ui.sent[2].body.chat,ui.sent[2].body.talkStyle],[202,true,undefined])
   await ui.until(async()=>(await s.jobs())[0].status==='완료','대화 완료')

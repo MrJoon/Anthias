@@ -696,7 +696,7 @@ function updateChatButton(state) {
     ui.chatBtn.textContent = mainChat
       ? `대화 보내기 · ${mainChat.name}`
       : '대화 보내기'
-    ui.chatBtn.setAttribute('aria-label', '메시지 보내기')
+    ui.chatBtn.setAttribute('aria-label', '질문 보내기')
   }
 }
 
