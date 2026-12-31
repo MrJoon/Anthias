@@ -198,6 +198,11 @@ body:not(:has(#room:not([hidden]))) #destinations{display:none}
 .tool-tabs{display:flex;gap:3px;padding:3px;border-radius:13px;background:var(--pill);margin:10px 0}
 .tool-tabs button{flex:1;font-size:14px;border:0;border-radius:10px;color:var(--ink);background:transparent;padding:7px 4px}
 .tool-tabs button[aria-pressed=true]{background:var(--paper);box-shadow:0 1px 4px #0002}
+#otherChatsBox{display:grid;gap:6px;margin:0 0 10px}
+#otherChatList{display:grid;border:0;margin:0;padding:0;min-width:0}
+#otherChatList label{display:flex;align-items:center;gap:10px;min-height:44px;min-width:0;color:var(--ink)}
+#otherChatList input{flex:none}
+#otherChatList span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .talking .work-options,#error:empty{display:none}
 #room:not([hidden])~#error:not(:empty),main:has(#room:not([hidden])) #retry:not([hidden]){position:fixed;top:calc(var(--head) + var(--safe) + 8px);bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:min(calc(100vw - 32px),420px);max-width:calc(100vw - 32px);background:var(--paper);box-shadow:var(--rim);border:1px solid var(--line);border-radius:14px;padding:12px 16px;text-align:center;line-height:1.45;pointer-events:auto;cursor:pointer;z-index:20}
 #appearance{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
@@ -815,6 +820,7 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 :is(#jobs,#jobLog) .detail-step em.is-bad{color:var(--bad-text)}
 :is(#jobs,#jobLog) .detail-step[open]{padding-bottom:12px}
 :is(#jobs,#jobLog) .detail-note,:is(#jobs,#jobLog) .detail-events p{font-size:13px;margin:8px 0;color:var(--quiet)}
+#jobs .detail-others{overflow-wrap:anywhere}
 #jobs .detail-context{overflow-wrap:anywhere;word-break:keep-all}
 :is(#jobs,#jobLog) .detail-raw pre{white-space:pre-wrap;font-size:13px}
 #jobs .detail-lanes{margin-top:16px}

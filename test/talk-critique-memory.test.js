@@ -574,6 +574,8 @@ test('서버는 완료 Talk의 ## 합의만 1~2줄로 세션 기억에 기록하
 
 test('토의를 끈 뒤 같은 세션의 일반 대화는 합의와 첨부 이름만 이어받고 다른 세션·중단된 토의는 섞이지 않는다',unix,async t=>{
   const s=await server(t)
+  // With other chats turned off, each chat only knows itself.
+  await s.request('/other-chats',{enabled:false})
   await s.request('/main-chat',{name:'Codex',model:'',effort:'auto'})
   s.flag('codex.agree')
   s.flag('grok.agree')

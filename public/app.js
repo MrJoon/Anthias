@@ -7,7 +7,7 @@ import {statusLabel,SPARE_REASON,sequentialOrder,sequentialPreset} from './alloc
 import {previewAssignment,renderAssignmentMismatch} from './assignment.js'
 import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
 import {deviceRoleLabel,mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
-import {mountConversation,continuationId,openCliTools,openProvidersPanel,prepareAgentSwitch,renderFirstRunGuide,usageLine} from './conversation.js'
+import {mountConversation,continuationId,openCliTools,openProvidersPanel,otherChatsChoice,prepareAgentSwitch,renderFirstRunGuide,usageLine} from './conversation.js'
 import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,fillFiles,renderFiles,renderTimeline,renderTop,resultActions,resultView,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderLaneReviews,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction,isFinalAnswer,isUserTurn,modeLabel,specification,stepTitle,talkRefusal} from './detail.js'
 import {addModels,mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart,waitReasonText,exhaustedAgents,limitRefusal,limitReservation,limitRetryBody} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
@@ -426,6 +426,35 @@ function depthPanel(data){
     }
   }
 }
+let savingOtherChats=false
+function otherChatsPanel(data){
+  const panel=$('#otherChatsPanel'),toggle=$('#otherChatsToggle')
+  if(!panel)return
+  panel.hidden=data.remote||typeof data.otherChats!=='boolean'
+  if(panel.hidden||savingOtherChats)return
+  toggle.checked=data.otherChats
+  // A phone shows how it is set. Only this computer changes it.
+  toggle.disabled=!!data.device
+  $('#otherChatsLocal').hidden=!data.device
+  $('#otherChatsLabel').textContent=uiLabel(data.otherChats?'켜짐':'꺼짐')
+  toggle.onchange=async()=>{
+    if(savingOtherChats)return
+    const enabled=toggle.checked
+    savingOtherChats=toggle.disabled=true
+    $('#otherChatsLabel').textContent=uiLabel(enabled?'켜짐':'꺼짐')
+    let saved
+    try{saved=await post('/other-chats',{enabled})}
+    finally{
+      savingOtherChats=toggle.disabled=false
+      // A refused change goes back to what is saved.
+      if(saved)data.otherChats=enabled
+      $('#otherChatsStatus').textContent=saved?uiLabel('적용됨'):''
+      otherChatsPanel(data)
+    }
+    last=''
+    await refresh()
+  }
+}
 function loginText(p,pause){
   if(p.installed&&p.enabled&&(['로그인 필요','로그인 확인 필요'].includes(p.status)||pause?.reason==='인증 필요'))return uiLabel('로그인이 필요해요')
   return (CLI_NAMES[p.name]||p.name)+' · '+uiLabel(p.ready?'로그인됨':p.status)
@@ -690,6 +719,7 @@ function rate(parent,job,step,index){
 
 function preferences(data){
   depthPanel(data)
+  otherChatsPanel(data)
   providerPanel(data)
   mountCliUpdates(data,post)
   mountDesign(data,refresh)
@@ -2034,13 +2064,14 @@ async function startTalk({prompt,session,projectId,talkStyle,talkLevel,work},{ac
   const ready=()=>canSubmitJobs(context)&&context.projectId===projectId
   if(!ready())return refused({})
   if(attached(projectId))return refused({reason:'디자인 시안은 토의에 보낼 수 없습니다. 시안을 빼고 다시 보내세요.'})
+  const otherChats=otherChatsChoice()
   const attachments=await attachmentIds(session)
   // A file that could not be attached is named next to it.
   if(!attachments||!ready())return refused({})
   // post() drops a request made while another one is on its way.
   if(sending)return refused({reason:'다른 요청을 처리하고 있습니다. 잠시 후 다시 시도하세요.'})
   const queue=work&&!context.remote&&!!$('#queue')?.checked
-  const sent=await post('/jobs',{prompt,mode:'Talk',talkStyle,talkLevel,projectId,session,
+  const sent=await post('/jobs',{prompt,mode:'Talk',talkStyle,talkLevel,projectId,session,...otherChats,
     ...(attachments.length?{attachments}:{}),
     ...(queue?{queue,when:Date.parse($('#when')?.value)||0}:{}),
     ...(work?{tokens:Number($('#tokens').value),usd:Number($('#usd').value)}:{})},refused,false,{accepted(){
@@ -2167,7 +2198,7 @@ function init(){
     const intent=$('#chatIntent')
     const chat=intent?.value==='yes'
     if(intent)intent.value=''
-    const picked=selection()
+    const picked=selection(),otherChats=otherChatsChoice()
     const continueFrom=$('#useResult').getAttribute('aria-pressed')==='true'&&continuationId(targetContext,targetSession,picked.mode,chat)
     const saved=remoteDefault(targetContext)
     const execution=chat||targetContext.remote?{}:executionOptions()
@@ -2195,7 +2226,7 @@ function init(){
       when:queue?when:undefined,
       ...saved
     }).expected:null
-    await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...saved,...(expected?{expected}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair},undefined,false,{accepted(){
+    await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...saved,...otherChats,...(expected?{expected}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair},undefined,false,{accepted(){
       const currentSession=$('#session').value.trim()||'기본'
       if(currentSession===targetSession&&context?.projectId===targetProject){
         // Keep anything typed while the server was answering.

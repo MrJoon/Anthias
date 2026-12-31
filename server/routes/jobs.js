@@ -10,6 +10,7 @@ import {REACTION_KINDS} from '../../public/routing.js'
 import {limitedAgents,limitOf,waitText} from '../ai/exhaustion.js'
 import {readTalkAttachments,resolveAttachments} from '../files/attachments.js'
 import {options as autonomyOptions} from '../jobs/autonomy.js'
+import {readChoice} from '../memory/other-chats.js'
 import {waiting} from '../jobs/queue.js'
 import {blocked} from '../jobs/slots.js'
 import {over} from '../jobs/workflow.js'
@@ -128,7 +129,9 @@ export async function submitJob(reply,context,body,read,extendOf){
   const lockedModel=chat||extendOf?null:state.lockedRequest({mode,model,talkPicks:talkRequest.fields.talkPicks})
   if(lockedModel)return reply(409,lockedModel)
   const expected=state.parseExpected(body.expected)
-  const job={chat,recover:!remote&&!talking&&body.recover===true,repair:!remote&&!talking&&body.repair===true,id:randomUUID(),projectId:state.viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...defaultPicks({defaultLlm,defaultModel,defaultEffort,model,effort}),...pickedModels({mode,model,defaultLlm,defaultModel}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),...talkRequest.fields,remote,owner:identity.owner,date:Date.now(),steps:[],status:state.pending}
+  const others=readChoice(body.otherChats)
+  if(!others.ok)return reply(400)
+  const job={chat,recover:!remote&&!talking&&body.recover===true,repair:!remote&&!talking&&body.repair===true,id:randomUUID(),projectId:state.viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...defaultPicks({defaultLlm,defaultModel,defaultEffort,model,effort}),...pickedModels({mode,model,defaultLlm,defaultModel}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),...(others.choice?{otherChats:others.choice}:{}),...talkRequest.fields,remote,owner:identity.owner,date:Date.now(),steps:[],status:state.pending}
   if(extendOf){
     const source=state.scoped().find(j=>j.id===extendOf)
     job.extendOf=extendOf

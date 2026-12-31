@@ -172,6 +172,14 @@ export function contextInfoLine(job){
   return Object.hasOwn(CONTEXT_DECISION_LABELS,decision)?`${text} · ${CONTEXT_DECISION_LABELS[decision]}`:text
 }
 
+// Which other chats the AI was told about, so the user can see why it knew something.
+export function otherChatsLine(job){
+  const {chars,chats}=job?.contextInfo||{}
+  const titles=Array.isArray(chats)?chats.filter(title=>typeof title==='string'&&title):[]
+  // Without any characters nothing reached an AI.
+  return titles.length&&chars>0?tr('참고한 다른 대화')+' · '+titles.map(title=>title==='기본'?tr(title):title).join(' / '):''
+}
+
 const VALIDATION_REASONS=Object.freeze({
   passed:'테스트 통과',
   failed:'테스트 실패',
@@ -284,6 +292,7 @@ export function renderSummary(card,job,alerts=card){
   if(limitStartLine(job))add(card,'p','detail-note',tr(limitStartLine(job)))
   const contextLine=contextInfoLine(job)
   if(contextLine)add(card,'p','detail-note detail-context',tr(contextLine))
+  if(otherChatsLine(job))add(card,'p','detail-note detail-others',otherChatsLine(job))
 
   const guidance=normalizeGuidance(job)
   const note=typeof job.note==='string'&&job.note&&!(guidance&&job.note.trim()===guidance.reason)?job.note:''
@@ -1032,6 +1041,7 @@ export function retryJobPayload(state,job,{ignoreReserve,includeAttachments=true
     ...(reserveList.length?{ignoreReserve:reserveList}:{})
   }
   if(job?.depth)payload.depth=job.depth
+  if(job?.otherChats)payload.otherChats=job.otherChats
   // Without these a retried adversarial review would start as a round of opinions.
   if(mode==='Talk'){
     for(const key of ['talkStyle','talkLevel','talkPicks'])if(job[key]!==undefined)payload[key]=job[key]

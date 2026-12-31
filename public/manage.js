@@ -135,7 +135,7 @@ function download(root,name,text){
 const localDay=(date=new Date())=>[date.getFullYear(),date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,'0')).join('-')
 const CLEAN_WARNING='변경 없는 임시 작업본만 정리합니다. 해당 작업은 재개할 수 없습니다. 원본 프로젝트는 유지됩니다.'
 const LINKED={claude:'Claude Code',codex:'Codex'}
-const LINKED_NOTE='사용자와 AI가 주고받은 글만 이 컴퓨터에서 읽고, 인증 키로 보이는 글과 홈 폴더는 가립니다. 있던 대화를 최근 것부터 모두 가져오고 새 메시지도 이어서 보여 줍니다. 이 PC 기록도 함께 보기를 켠 폴더의 모델과 토큰 수를 집계합니다. Claude Code와 Codex의 파일은 바꾸지 않습니다.'
+const LINKED_NOTE='사용자와 AI가 주고받은 글만 이 컴퓨터에서 읽고, 인증 키로 보이는 글과 홈 폴더는 가립니다. 있던 대화를 최근 것부터 모두 가져오고 새 메시지도 이어서 보여 줍니다. 이 PC 기록도 함께 보기를 켠 폴더의 모델과 토큰 수를 집계합니다. Claude Code와 Codex의 파일은 바꾸지 않습니다. 같은 프로젝트의 다른 대화에서 요청할 때 짧은 요약이 AI에게 전달될 수 있으며, 설정의 다른 대화 참고에서 끌 수 있습니다.'
 // Tells which chats could not be read. `told` is the earlier answer, whose skipped logs were already mentioned.
 function reportUnread(found={},told={}){
   for(const [tool,{status,skipped}] of Object.entries(found)){

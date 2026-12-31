@@ -158,7 +158,7 @@ Answers from completed steps are still sent, so test output that an AI quoted in
 
 ## Context length on remote devices
 
-On remote screens, including owner devices, task details show [the context that was sent](memory.md#automatic-context) as **a number only**, such as **Context sent: 1,840 characters**. The context itself is never saved with the task. The decision (Continued, New topic or Standard) is not sent either, because it can hint at what was asked. Check it on the host computer.
+On remote screens, including owner devices, task details show [the context that was sent](memory.md#automatic-context) as **a number only**, such as **Context sent: 1,840 characters**. The context itself is never saved with the task. The decision (Continued, New topic or Standard) is not sent either, because it can hint at what was asked, and neither are the titles of [other chats that were used](memory.md#using-other-chats). Check them on the host computer.
 
 The session memory screen is separate from this. Owner devices see the same memory as the host computer, and other remote devices see only memory built up from remote requests.
 

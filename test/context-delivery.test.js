@@ -160,6 +160,8 @@ esac
   assert.equal((await once(child,'message'))[0],'ready')
   await request('/state')
   await request('/main-chat',{name:'Codex'},undefined,200)
+  // What other chats add has its own tests.
+  await request('/other-chats',{enabled:false},undefined,200)
   async function finished(id){
     for(let i=0;i<600;i++){
       const job=(await request('/state')).jobs.find(j=>j.id===id)

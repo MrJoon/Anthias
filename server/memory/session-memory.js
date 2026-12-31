@@ -12,6 +12,9 @@ const BUDGET={
   continue:{chat:3500,dev:2200,older:4}
 }
 const DEFAULT_SESSION='기본'
+const talks=(chat,mode)=>Boolean(chat||mode==='Discuss'||mode==='chat')
+// The most characters a chat's own memory and what is added to it may take together.
+export const contextBudget=(decision,{chat,mode}={})=>(BUDGET[decision]||BUDGET.normal)[talks(chat,mode)?'chat':'dev']
 // Claude Code is the CLI behind the Claude provider, so both share one name.
 export const agentLabel=name=>/^claude[ _-]?code$/i.test(String(name).trim())?'Claude':String(name).trim()
 
@@ -142,7 +145,7 @@ export function extract(text){
   return {decisions,openIssues,resolved}
 }
 
-const firstSentence=text=>{
+export const firstSentence=text=>{
   const s=flat(text)
   const m=/^(.{20,}?[.!?。]|.{20,}?(?:니다|어요|해요|했다|한다)\.?)(?:\s|$)/.exec(s)
   return m?m[1]:s
@@ -194,6 +197,8 @@ function score(words,text){
   return matches
 }
 const turnText=t=>[t.prompt,t.reply].join(' ')
+// How many topic words of a request appear in a text.
+export const overlap=(prompt,text)=>score(keywords(prompt,MAX_KEYWORDS),text)
 
 export function decideContext(entry,prompt='',mode){
   return classify(entry,prompt,keywords(prompt,MAX_KEYWORDS),mode)
@@ -354,8 +359,8 @@ export function createSessionMemory(filePath){
     return moved
   }
 
-  // Whole local entries of a project, for moving its chats to another computer.
-  const entriesOf=projectId=>[...entries.values()].filter(e=>e.projectId===projectId&&!e.remote&&hasContent(e)).map(copy)
+  // Whole entries of a project in one scope. The local ones also move its chats to another computer.
+  const entriesOf=(projectId,remote=false)=>[...entries.values()].filter(e=>e.projectId===projectId&&e.remote===!!remote&&hasContent(e)).map(copy)
   const body=raw=>{
     const {projectId,session,remote,...rest}=cleanEntry(raw)
     return JSON.stringify(rest)
@@ -403,7 +408,7 @@ export function buildContext(entry,prompt='',{chat,mode,maxChars}={}){
   const cap=Number.isFinite(Number(maxChars))?Math.max(0,Math.floor(Number(maxChars))):8000
   // Keep the existing explicit caps for chat, development and the empty bridge preview.
   const legacy=chat===undefined&&mode===undefined&&maxChars!==undefined
-  const isChat=chat||mode==='Discuss'||mode==='chat'||legacy
+  const isChat=talks(chat,mode)||legacy
   const budget=legacy&&!prompt?Math.min(cap,8000):Math.min(cap,isChat?limits.chat:limits.dev)
   let previous='',best=0
   for(const segment of entry.segments||[]){

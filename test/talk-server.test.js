@@ -374,6 +374,8 @@ test('토의는 빈 폴더에서 세션 기억만 받아 말하고 폴더를 지
 
 test('토의는 학습·반응·일반 작업 알림·프로젝트 공통 기억에서 빠지고 세션 기억에는 한 줄만 남긴다',unix,async t=>{
   const s=await server(t)
+  // This is about what one chat remembers by itself.
+  await s.request('/other-chats',{enabled:false})
   await s.request('/slack',{action:'save',url:hook,alerts:false,mode:'view',language:'ko'})
   await s.request('/slack',{action:'notifications',projectId:'default',enabled:true,events:{complete:true,failed:true,approval:true,quota:false,server:false,'talk-round':false,'talk-done':false}})
   const dev=await s.work({mode:'Codex',prompt:'app.js 코드를 수정해 줘'})

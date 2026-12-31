@@ -750,3 +750,44 @@ test('Claude Code 로그의 첫 줄에 폴더가 없어도 로그 폴더 이름�
   const found=await chats.detect(root)
   assert.equal(found.claude.count,1)
 })
+
+test('서버: 새 요청은 Orca에 열린 도구 대화만 참고하고 외부 요청에는 전달하지 않는다',unix,async t=>{
+  const home=folder(t),root=join(home,'app'),sent=join(home,'prompt.txt')
+  write(claudeFile(home,root,'open'),lines([claude(root,'open').user('열어 둔 탭의 질문'),claude(root,'open').ai('열린 탭의 답')]))
+  write(claudeFile(home,root,'closed'),lines([claude(root,'closed').user('닫은 탭의 질문'),claude(root,'closed').ai('닫힌 탭의 답')]))
+  write(join(home,'orca-list.json'),JSON.stringify({ok:true,result:{agents:[{orcaSessionId:'tab',kind:'terminal',agent:'claude',worktreeId:'repo::'+root}]}}))
+  write(join(home,'orca-read.json'),JSON.stringify({ok:true,result:{entries:[{kind:'message',role:'user',text:'열어 둔 탭의 질문'}]}}))
+  write(join(home,'bin/codex'),`#!/bin/sh
+case "$1" in
+  login) echo 'Logged in using ChatGPT';;
+  exec) for last do :; done; printf '%s' "$last" > '${sent}'; echo '{"type":"item.completed","item":{"type":"agent_message","text":"확인"}}';;
+  *) exit 1;;
+esac
+`)
+  chmodSync(join(home,'bin/codex'),0o755)
+  const {request}=await startServer(t,home,root),{id}=await request('/project',{action:'register',path:root}),view={view:id}
+  const state=()=>request('/state',undefined,200,view)
+  await request('/manage',{projectId:id,id,action:'linkedChats',linkedChats:{claude:true}},200,view)
+  for(let i=0;i<500&&!(await state()).orcaTabs?.open.length;i++)await delay(50)
+  const finished=async job=>{
+    for(let i=0;i<500;i++){
+      const found=(await state()).jobs.find(row=>row.id===job)
+      if(!['실행 중','승인 대기','대기열'].includes(found.status))return found.contextInfo
+      await delay(20)
+    }
+    assert.fail('작업 시간 초과')
+  }
+  const ask={mode:'Codex',session:'새 대화',prompt:'화면 색을 바꿔'}
+  const info=await finished((await request('/jobs',ask,202,view)).id),prompt=readFileSync(sent,'utf8')
+  assert.deepEqual(info.chats,['열어 둔 탭의 질문'])
+  assert.match(prompt,/최근 답변 요지: 열린 탭의 답/)
+  assert.doesNotMatch(prompt,/닫은 탭|닫힌 탭/)
+
+  await request('/project',{action:'default',id},200)
+  await request('/manage',{projectId:id,id,action:'policy',policy:{allowRemote:true}},200,view)
+  await request('/grant',{action:'request'},200,view)
+  const key=(await state()).grant.secret,remote=await request('/jobs',{...ask,otherChats:['열어 둔 탭의 질문']},202,{key})
+  await request('/decision',{id:remote.id,action:'approve'},200,view)
+  assert.equal((await finished(remote.id)).chats,undefined)
+  assert.doesNotMatch(readFileSync(sent,'utf8'),/열린 탭/)
+})

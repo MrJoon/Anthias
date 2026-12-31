@@ -41,6 +41,14 @@ export async function handleSettingsRoutes(req,reply,ctx,body){
       return reply(200)
     }catch{return reply(400)}
   }
+  if(req.url==='/other-chats'){
+    // Phones follow this setting, but only this computer changes it.
+    if(ctx.external)return reply(403)
+    if(typeof body.enabled!=='boolean')return reply(400)
+    state.settings.otherChats=body.enabled
+    state.saveSettings()
+    return reply(200,{otherChats:state.settings.otherChats})
+  }
   if(!remote&&req.url==='/main-chat'){
     const {name,model='',effort='auto'}=body
     if(name!==''&&(!state.available.includes(name)||!efforts.includes(effort)||typeof model!=='string'||model&&!validModel(name,model,state.knownModels)))return reply(400)

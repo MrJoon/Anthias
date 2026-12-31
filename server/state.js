@@ -34,6 +34,7 @@ import {LOCKED,canContinue,authorsOf,choices,efforts,pickable,pickedModels,small
 import {depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from '../public/depth.js'
 import {ensureLocalKey,localCodes} from './remote/local-auth.js'
 import {createSessionMemory,agentLabel} from './memory/session-memory.js'
+import {candidates as otherChats,wantsOthers,withOtherChats} from './memory/other-chats.js'
 import {runDiscussion} from './talk/discuss.js'
 import {EXTENSION_ROUNDS,SYNTHESIS,TALK_QUOTA_REASON,TALK_ROLE,talkTranscript,critiquePair,critiqueTarget,filterTalkParticipants,isTalk,isTalkOpinions,runTalk,talkBlock,talkCalls,talkQuotaCheck,talkSeats,talkSummary,targetInfo} from './talk/talk.js'
 import {createQueue,waiting} from './jobs/queue.js'
@@ -47,7 +48,7 @@ import {REQUEST_FILES,attachmentSection,requestFiles,requestText} from './review
 import {aboutTestsOnly,lowerUntested,validationBrief} from './review/review-validation.js'
 import {createTunnel} from './remote/tunnel.js'
 import {createLocalUsage} from './ai/local-usage.js'
-import {createLinkedChats,isLinked} from './projects/linked-chats.js'
+import {LINKED_TOOLS,createLinkedChats,isLinked} from './projects/linked-chats.js'
 import {createOrcaTabs} from './projects/orca-tabs.js'
 import {createCommands} from './projects/commands.js'
 import {SERVER_STOPPED,failureGuidance,failureInfo} from './jobs/failure-guidance.js'
@@ -102,6 +103,7 @@ settings.recoveryFloor??={}
 settings.effort=normalizeEffort(settings.effort)
 settings.depth=resolveDepth(settings)
 settings.limitAction=manage.limitAction(['ask','auto','off'].includes(settings.limitAction)?settings.limitAction:'ask')
+settings.otherChats=settings.otherChats!==false
 function saveSettings(){
   fs.writeFileSync(settingsPath+'.tmp',JSON.stringify(settings),{mode:0o600})
   fs.renameSync(settingsPath+'.tmp',settingsPath)
@@ -822,7 +824,7 @@ function extensionSource(id){
   const participants=turns.filter(s=>s.role===TALK_ROLE&&s.name&&s.round===last).map(s=>s.name)
   if(participants.length<2)return
   return {mode:'Talk',talkStyle:'opinions',prompt:source.prompt,session:source.session,
-    talkLevel:source.talkLevel,talkPicks:source.talkPicks,extendOf:id,talkParticipants:participants}
+    talkLevel:source.talkLevel,talkPicks:source.talkPicks,otherChats:source.otherChats,extendOf:id,talkParticipants:participants}
 }
 function talkSteerBlock(job){
   if(!isTalk(job))return null
@@ -1154,6 +1156,7 @@ function remoteValidation({ok,unverified,checked,syntaxOk,repaired,retested,repo
   return {ok,unverified,checked,syntaxOk,repaired,retested,reported,...(tests?{tests:{ran,skipped,ok:passed,reason,code,timedOut,durationMs}}:{})}
 }
 // How much session context a task received. The decision hints at what was asked, so it stays on this computer.
+// Titles of the other chats that were used stay here as well.
 const remoteContextInfo=info=>Number.isFinite(info?.chars)?{contextInfo:{chars:info.chars}}:{}
 const shareDirectChat=process.env.ANTHIAS_SHARE_DIRECT_CHAT==='1'
 function history(remote,includeChat=false,viewer={remote}){
@@ -1173,6 +1176,8 @@ function history(remote,includeChat=false,viewer={remote}){
       Object.assign(row,remoteContextInfo(job.contextInfo))
     }
     if(remote){
+      // Names of chats picked for a task are for whoever picked them.
+      if(Array.isArray(row.otherChats)&&!ownsRemote(job,viewer))delete row.otherChats
       // A reaction names the earlier task and tells what its requester thought of it.
       if(row.reaction&&!(ownsRemote(job,viewer)&&ownsRemote(own.find(j=>j.id===job.reaction.target),viewer)))delete row.reaction
       const {dir,steps,parts,hold,ports,talkTarget,routing,meter,trial,parentPrompt,parentRemote,conflictFiles,startStamp,grade,attachments,validation,...j}=row
@@ -1260,6 +1265,13 @@ function continuationSource(job,root,preflight=false){
     finally{fs.rmSync(folder,{recursive:true,force:true})}
   }
   return {parent,diff}
+}
+// The other chats a request may learn about. Remote work only sees remote memory, and chats of other tools stay with the owner.
+function otherChatsFor(job,remote){
+  const {projectId,session:current}=job,rows=jobs.filter(j=>j.projectId===projectId)
+  return otherChats({memories:sessionMemory.entriesOf(projectId,remote),current,
+    linked:job.remote?[]:LINKED_TOOLS.flatMap(tool=>linkedChats.chats(projectId,tool)),tabs:orcaTabs.get(projectId),
+    archived:new Set(rows.filter(j=>j.archived).map(j=>j.session))})
 }
 function continueJob(job,root){
   const {parent,diff}=continuationSource(job,root)
@@ -1449,10 +1461,12 @@ async function start(job,controller,ticket){
     // Remote and local sessions are stored under separate keys unless opt-in direct sharing is enabled.
     const memRemote=!!job.remote&&!(shareDirectChat&&job.directRequest)
     const chat=!!job.chat||talking||skipIndex
-    const remembered=sessionMemory.buildContext(project.id,job.session,job.prompt,{remote:memRemote,chat,mode:job.mode})
+    const recall=maxChars=>sessionMemory.buildContext(project.id,job.session,job.prompt,{remote:memRemote,chat,mode:job.mode,maxChars})
+    const remembered=wantsOthers(job.prompt,job.otherChats,settings.otherChats)
+      ?withOtherChats(recall,otherChatsFor(job,memRemote),{prompt:job.prompt,choice:job.otherChats,chat,mode:job.mode}):recall()
     const session=sessionContext(job,prior,remembered,{dialogue:skipIndex,chat})
     sessionText=session.text
-    job.contextInfo={chars:0,decision:session.decision}
+    job.contextInfo={chars:0,decision:session.decision,...(remembered.titles?.length?{chats:remembered.titles}:{})}
     const sessBlock=sessionText?'\n'+sessionText+'\n':''
     // The repository context also summarizes recent tasks of this session, which a new topic leaves out.
     const related=session.decision==='new-topic'?[]:prior

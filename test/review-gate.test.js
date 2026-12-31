@@ -303,6 +303,8 @@ else printf '{"type":"result","subtype":"success","is_error":false,"result":"%s"
   }
   assert.equal(state?.available.length,2)
   assert.equal(state.routingPolicy.crossReview,false)
+  // The mock AIs act on words anywhere in the prompt, so requests of other chats must stay out of it.
+  assert.equal((await post('/other-chats',{enabled:false})).status,200)
   const work=async body=>{
     const {status,body:{id}}=await post('/jobs',{projectId:state.projectId,...body})
     assert.equal(status,202)

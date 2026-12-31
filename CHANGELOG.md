@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Chats in a project know about each other.** When you send a request or start a Talk, the AI also gets a short summary of up to 3 other chats of the same project: their titles, when they were last active, goals, decisions and latest requests. Chats on the same topic come first, then the most recent ones.
+  - Claude Code and Codex chats you chose to show take part while they are open as tabs in Orca, or without Orca tabs if they changed in the last 24 hours. Archived chats and chats closed in Orca are left out.
+  - **Settings → How AI works → Use other chats** turns it off. It is on at first, and only the computer that runs Anthias can change it.
+  - **Other chats** in the message options (**⋯**) turns it off or picks up to 3 chats for one message.
+  - Task details on this computer list the chats that were used. Phones see only the number of characters sent, and remote requests refer only to other remote chats.
+  - The summary takes up to 1,500 characters within the existing context limits, so a long chat may have no room for it unless you pick a chat yourself.
 - **Simpler message box with one Debate mode switch.** The three mode chips (**Build or fix**, **Ask**, **Talk it over**) and the separate Chat / Task and Talk buttons in options are replaced by a single **Debate mode** switch above the message box.
   - With **Debate mode** off, Anthias decides for each message whether it is a question for the default LLM (read-only chat, no file changes) or a task to create, edit or run things. When unsure it prefers chat, and a follow-up such as "그렇게 고쳐 줘" or "do it" after a chat answer becomes a task. Without a default LLM, or over remote access, every message stays a task.
   - Picking an AI in options (**⋯**) or starting with a **/** command runs as a task on that AI, except a clear question for the default LLM using its default model and effort. The send button's spoken label and tooltip (**Send question**, **Start task**, and so on) show what will happen before you send.

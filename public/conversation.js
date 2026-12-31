@@ -52,6 +52,63 @@ function closedInOrca({jobs,orcaTabs}){
   for(const j of jobs)if(!j.linked||open.has(j.linked.chat))closed.delete(session(j))
   return closed
 }
+// The other chats that a message may refer to, latest first. The server applies the same rules when it starts.
+const OTHER_CHATS=3,OTHER_LISTED=8,OTHER_LINKED_AGE=24*3600000
+export function otherChatNames(state,current,now=Date.now()){
+  const found=new Map(),closed=closedInOrca(state),hidden=new Set()
+  for(const [name,entry] of Object.entries(state.sessionMemory||{}))
+    if(entry.turnCount||entry.goal||entry.summary)found.set(name,entry.updatedAt||0)
+  for(const j of state.jobs){
+    const name=session(j),at=j.finished||j.date
+    if(j.archived)hidden.add(name)
+    if(j.linked&&(state.orcaTabs?.orca?state.orcaTabs.open.includes(j.linked.chat):now-at<=OTHER_LINKED_AGE))found.set(name,Math.max(found.get(name)||0,at))
+  }
+  return [...found].filter(([name])=>name!==current&&!hidden.has(name)&&!closed.has(name)).sort((a,b)=>b[1]-a[1]).slice(0,OTHER_LISTED).map(([name])=>name)
+}
+// For the next message only: 'auto' follows the setting.
+let otherChoice={mode:'auto',names:[]}
+export function otherChatsChoice(){
+  const {mode,names}=otherChoice
+  return mode==='off'?{otherChats:'off'}:mode==='pick'&&names.length?{otherChats:[...names]}:{}
+}
+function resetOtherChats(){
+  otherChoice={mode:'auto',names:[]}
+  paintOtherChats()
+}
+function paintOtherChats(){
+  const select=$('#otherChats'),list=$('#otherChatList')
+  if(!select||!data)return
+  const {mode,names}=otherChoice,rows=mode==='pick'?otherChatNames(data,thread||'기본'):[]
+  // A picked chat stays in sight when newer ones push it off the list.
+  for(const name of names)if(!rows.includes(name))rows.push(name)
+  select.value=mode
+  list.hidden=mode!=='pick'||!rows.length
+  const stamp=JSON.stringify([data.projectId,rows.map(name=>[name,titleFor(name)])])
+  if(list.dataset.stamp!==stamp){
+    list.dataset.stamp=stamp
+    list.replaceChildren()
+    for(const name of rows){
+      const label=add(list,'label',''),box=add(label,'input','')
+      box.type='checkbox'
+      box.value=name
+      const title=add(label,'span','',titleFor(name))
+      title.translate=false
+      title.title=title.textContent
+      box.onchange=()=>{
+        otherChoice.names=box.checked?[...otherChoice.names,name]:otherChoice.names.filter(other=>other!==name)
+        paintOtherChats()
+      }
+    }
+  }
+  for(const box of list.querySelectorAll('input')){
+    box.checked=names.includes(box.value)
+    box.disabled=!box.checked&&names.length>=OTHER_CHATS
+  }
+  const note=mode==='pick'?rows.length?names.length?'':'최대 3개까지 고를 수 있습니다. 고르지 않으면 자동으로 정합니다.':'고를 수 있는 다른 대화가 없습니다.'
+    :mode==='auto'&&data.otherChats===false?'설정에서 꺼 두어 다른 대화를 참고하지 않습니다.':''
+  $('#otherChatsNote').textContent=tr(note)
+  $('#otherChatsNote').hidden=!note
+}
 // What a state means in everyday words, shown next to its name. States left out already read plainly.
 function plainStatus(kind,job,remote){
   if(kind==='approval')return tr(remote?'승인을 기다리고 있어요':'시작을 승인해 주세요')
@@ -104,7 +161,7 @@ export function threadState(threadJobs,limits,restart,remote=false){
 function titleFor(name){
   if(name==='기본')return tr(name)
   if(!/^새 대화 · \d+$/.test(name))return name
-  return data.jobs.findLast(j=>session(j)===name)?.prompt.slice(0,36)||tr('새 대화')
+  return data.jobs.findLast(j=>session(j)===name)?.prompt.slice(0,36)||data.sessionMemory?.[name]?.goal?.slice(0,36)||tr('새 대화')
 }
 function filterThreads(){
   const query=$('#searchThread').value.trim().toLowerCase()
@@ -473,6 +530,7 @@ function updateMode(){
     if(hint)hint.hidden=true
   }else if(talkSending===place)btn.disabled=true
   paintTalk()
+  paintOtherChats()
   commandMenu?.refresh()
   if(!savingDefault)syncQuickDefault()
 }
@@ -1575,7 +1633,7 @@ function setup(){
   window.addEventListener('anthias:task-draft',()=>{taskDraft=true;syncKind()})
   for(const id of ['mode','model','effort'])$('#'+id).addEventListener('change',updateMode)
   $('#queue')?.addEventListener('change',updateMode)
-  $('#session').addEventListener('change',()=>{thread=$('#session').value.trim()||'기본';openNotice();renderKey=null;memoryKey='';paint();syncSessionMemory()})
+  $('#session').addEventListener('change',()=>{thread=$('#session').value.trim()||'기본';resetOtherChats();openNotice();renderKey=null;memoryKey='';paint();syncSessionMemory()})
   ta.addEventListener('keydown',e=>{
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229&&!window.matchMedia?.('(pointer: coarse)').matches){
       e.preventDefault()
@@ -1590,6 +1648,7 @@ function setup(){
     if(!submittedSession||submittedSession===(thread||'기본')){
       ta.style.height=''
       options(false)
+      resetOtherChats()
     }
     commandMenu.refresh()
   })
@@ -1621,6 +1680,17 @@ function setup(){
     for(const el of item.querySelectorAll('input,select'))el.setAttribute('form','compose')
     ;(item.matches('.session')?panel:box).append(item)
   }
+  const others=add(box,'section','')
+  others.id='otherChatsBox'
+  const othersLabel=add(others,'label','','참고할 대화'),othersPick=add(othersLabel,'select','')
+  othersPick.id='otherChats'
+  othersPick.setAttribute('aria-describedby','otherChatsNote')
+  for(const [value,text] of [['auto','자동'],['off','사용 안 함'],['pick','직접 고르기']])othersPick.add(new window.Option(tr(text),value))
+  othersPick.onchange=()=>{otherChoice={mode:othersPick.value,names:[]};paintOtherChats()}
+  const othersList=add(others,'fieldset','')
+  othersList.id='otherChatList'
+  othersList.setAttribute('aria-label',tr('참고할 대화'))
+  add(others,'p','mode-hint').id='otherChatsNote'
   $("#compose").prepend(panel)
   const heading=add(panel,'div','option-title')
   let origin
@@ -1998,6 +2068,7 @@ export function mountConversation(state,changeView,rerun,guidanceAction,startTal
     drawer(false)
     expanded.clear()
     showClosed=false
+    otherChoice={mode:'auto',names:[]}
     screen='chat'
     renderKey=null
     detail=null
