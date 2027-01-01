@@ -3,6 +3,7 @@ import {applyDepthPreset,depthAfterAdvanced} from '../../public/depth.js'
 import {efforts,validModel} from '../../public/planner.js'
 import {categories} from '../../public/routing.js'
 import {verify} from '../ai/providers.js'
+import {readPages} from '../projects/screens.js'
 import * as manage from '../projects/management.js'
 import {state} from '../state.js'
 
@@ -48,6 +49,24 @@ export async function handleSettingsRoutes(req,reply,ctx,body){
     state.settings.otherChats=body.enabled
     state.saveSettings()
     return reply(200,{otherChats:state.settings.otherChats})
+  }
+  if(req.url==='/screen-check'){
+    // It decides whether project code runs by itself, so only this computer changes it.
+    if(ctx.external)return reply(403)
+    const {enabled,pages}=body
+    if(pages===undefined){
+      if(typeof enabled!=='boolean')return reply(400)
+      state.settings.screenCheck=enabled
+    }else{
+      const list=readPages(pages),id=state.viewId()
+      if(!list||enabled!==undefined||body.projectId!==id)return reply(body.projectId===id?400:409)
+      const saved={...state.settings.screenPages}
+      if(list.length)saved[id]=list
+      else delete saved[id]
+      state.settings.screenPages=saved
+    }
+    state.saveSettings()
+    return reply(200,{screenCheck:state.settings.screenCheck,screenPages:state.settings.screenPages?.[state.viewId()]||[]})
   }
   if(!remote&&req.url==='/main-chat'){
     const {name,model='',effort='auto'}=body

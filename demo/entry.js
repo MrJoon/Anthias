@@ -57,6 +57,11 @@ const server=createDemoServer({ko,notify})
 keep('anthias.cliUpdateDismissed',query.get('toast')==='1'?null:
   server.sample.state().cliUpdates.filter(row=>row.updateAvailable).map(row=>row.name+'@'+row.latest).sort().join())
 globalThis.fetch=server
+// ?screens=1 adds before and after pictures to the result, for checking that block.
+if(query.get('screens')==='1'){
+  const job=server.sample.jobs.find(item=>item.id===JOBS.ready)
+  job.screens={state:'done',at:Date.now(),shots:['desktop','mobile'].map(device=>({path:'/',device,before:`before-${device}-0.jpg`,after:`after-${device}-0.jpg`}))}
+}
 window.open=()=>{notify(ko?'데모에서는 다른 주소를 열지 않습니다.':'The demo does not open other addresses.');return null}
 
 function openView(view){

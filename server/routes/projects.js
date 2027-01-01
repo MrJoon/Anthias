@@ -87,6 +87,11 @@ async function deleteRecords(item){
   // Other parts of the server hold on to this list, so it is changed in place.
   for(let i=state.jobs.length-1;i>=0;i--)if(state.jobs[i].projectId===item.id)state.jobs.splice(i,1)
   state.save()
+  state.screens.sweep()
+  if(state.settings.screenPages?.[item.id]){
+    delete state.settings.screenPages[item.id]
+    state.saveSettings()
+  }
   state.sessionMemory.clearProject(item.id)
   state.saveProjects()
 }
@@ -226,6 +231,7 @@ export async function handleProjectRoutes(req,reply,ctx,body){
           for(const isRemote of [false,true])state.sessionMemory.clear({projectId:state.viewId(),session:from,remote:isRemote})
         }
         state.save()
+        if(body.thread.action==='delete')state.screens.sweep()
         // Chats of other tools are kept apart from the tasks.
         await state.linkedChats[body.thread.action==='delete'?'drop':'keep'](group)
       }else if(action==='storage')return reply(200,manage.storage(rows.filter(j=>!j.appliedHash),null,protectedRoots))

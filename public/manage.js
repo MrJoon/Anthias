@@ -505,8 +505,18 @@ export function mountManagement(state,headers,refresh,post,selectView){
     usd.step='any'
     const allow=field(box,'외부 작업 요청 허용',p.allowRemote!==false,'checkbox')
     const listed=field(box,'외부 전환 요청 목록에 이름 공개',!!p.listed,'checkbox')
+    const saved=(state.screenPages||[]).join(' ')
+    const pages=field(box,'확인할 주소 · 작업 전후 화면을 찍을 곳, 최대 3개를 띄어쓰기로 구분',saved)
+    pages.placeholder='/ /login'
+    pages.translate=false
     button(box,'저장',async()=>{
       await send('policy',{id:projectId,policy:{preferred:agent.value,rules:rules.value,tokens:Number(tokens.value),usd:Number(usd.value),allowRemote:allow.checked,listed:listed.checked}})
+      const wanted=pages.value.split(/[\s,]+/).filter(Boolean)
+      if(wanted.join(' ')!==saved){
+        const r=await authorized('/screen-check',{method:'POST',headers:{'Content-Type':'application/json',...headers()},body:JSON.stringify({projectId,pages:wanted})})
+        if(!r.ok)throw Error('확인할 주소는 /로 시작해야 하고 3개까지 쓸 수 있습니다.')
+        await refresh()
+      }
       box.close()
     },'primary')
   })

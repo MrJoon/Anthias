@@ -74,6 +74,7 @@ module.exports = function verifyPackage({ appOutDir, electronPlatformName, packa
     'server/projects/delivery.js',
     'server/projects/devtools.js',
     'server/projects/hub.js',
+    'server/projects/screens.js',
     'server/review/verify.js',
     'server/review/review-fix.js',
     'server/review/review-input.js',

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Before and after screenshots on the result card.** When a task changes a screen, its result now shows **Screen check** with the page before and after, side by side (one above the other on a phone). Switch between **PC** and **Mobile**, and tap a picture for its full size.
+  - It happens by itself only when the task had automatic checks on and the project has a `dev` script, including results that need review or failed their checks. Otherwise, or if the task was stopped on the way, the card has a **Take screenshots** button, which asks before it runs `npm run dev`. Owner devices enter their PIN, and other remote devices only see the pictures.
+  - Chrome, Chromium or Edge runs without a window and with an empty temporary profile, so your own browser is not touched. No AI is called. If the pictures cannot be taken, the card says why and the task is not affected.
+  - **Settings → How AI works → Before and after screenshots** turns the automatic pictures off. Choose up to 3 **Pages to check** under **Projects → Advanced → Project settings**; the default is `/`.
+  - Pages that need a sign-in cannot be taken, and files a page loads from other sites, such as web fonts, are missing from the pictures.
 - **Fixed: a Codex free plan showed its monthly limit as the 5-hour limit.** Anthias now places each Codex limit by its length, so a single 30-day window shows as **Plan limit** with its real reset date, and routing and reserves treat it that way. Paid plans with 5-hour and weekly windows are unchanged.
 - **Shorter release notes in Korean and English.** A release page now shows a short summary from `docs/releases/<version>.md`, English first and then Korean, followed by the compare link. Without that file it falls back to this file's section. The 0.2.4 page was shortened the same way.
 

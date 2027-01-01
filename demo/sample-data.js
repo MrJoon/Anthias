@@ -121,7 +121,7 @@ export function createSample({ko=false,now=Date.now()}={}){
       localUsage:usageByModel,metrics:metrics(rows,now),allMetrics:metrics(all,now),
       savings:{observed:Object.fromEntries(names.map(name=>[name,{five:{seen:0,count:0},week:{seen:0,count:0}}])),results:{},plan:{seen:0,count:0}},
       routingPolicy:{auto:true,fallback:true,crossReview:true,strategy:'balanced',weights:{},excluded:[],remoteExcluded:[],queueExcluded:[]},
-      depth:'standard',effort:'auto',limitAction:'ask',otherChats:true,preferred:{},stats:{},mainChat:null,threads:{},
+      depth:'standard',effort:'auto',limitAction:'ask',otherChats:true,screenCheck:true,preferred:{},stats:{},mainChat:null,threads:{},
       tunnel:{installed:true,state:'stopped',url:''},slack:{registered:false,sessions:0,mode:'off',alerts:false},devices:[],
       hub:{roles:{},memory:'',board:[],timers:[],plugins:[],audit:[]},
       jobs:rows

@@ -19,7 +19,7 @@ export function handleGetState(reply,ctx){
   const learned=state.learnedRouting()
   const data={bootId:state.bootId,canRestart:localOrOwner,restart:state.restart.state(),
     sourceDirty:remote?{count:sourceDirty.count}:{count:sourceDirty.count,files:sourceDirty.files},
-    routingPolicy:state.settings.routing,depth:resolveDepth(state.settings),effort:normalizeEffort(state.settings.effort),limitAction:state.settings.limitAction,otherChats:state.settings.otherChats,project:state.current().name,projectId:state.viewId(),remote,available:state.permitted({remote},false),quota:state.quota,checkedAt:state.checkedAt,
+    routingPolicy:state.settings.routing,depth:resolveDepth(state.settings),effort:normalizeEffort(state.settings.effort),limitAction:state.settings.limitAction,otherChats:state.settings.otherChats,screenCheck:state.settings.screenCheck,project:state.current().name,projectId:state.viewId(),remote,available:state.permitted({remote},false),quota:state.quota,checkedAt:state.checkedAt,
     quotaReasons:{...state.quotaReasons,Claude:state.providers.some(p=>p.name==='Claude'&&p.installed&&p.enabled)?state.claudeQuota.reason():undefined},
     order:state.route({prompt:'',remote},state.current(),learned).map(r=>r.name),metrics:metrics(state.scoped()),paused:state.pausedState(),jobs:state.history(remote,directShared,{remote,external,...identity,requester,access})}
   if(remote){
@@ -45,6 +45,7 @@ export function handleGetState(reply,ctx){
   if(remote&&state.current().policy?.allowRemote===false)data.requestsBlocked=true
   if(!remote){
     data.defaultProjectId=state.config.selected
+    data.screenPages=state.settings.screenPages?.[state.viewId()]||[]
     data.limits=limits
     data.switchRequest=state.switchRequest
     data.creationFolder=state.current().creation?.root||homedir()+'/Anthias-Projects'

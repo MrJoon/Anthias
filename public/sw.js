@@ -1,4 +1,4 @@
-const CACHE='anthias-static-v17'
+const CACHE='anthias-static-v18'
 const STATIC_ASSETS=new Set([
   '/style.css',
   '/conversation.css',

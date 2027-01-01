@@ -49,6 +49,15 @@ export function handleDiff(req,reply,ctx){
   }catch{return reply(409)}
 }
 
+// A picture of a task, for whoever sees that task in the list.
+export function handleScreen(req,reply,ctx){
+  const {remote,slackSession}=ctx
+  const [,id,name]=/^\/jobs\/([\w-]{1,80})\/screens\/([a-z]+-[a-z]+-\d\.jpg)$/.exec(req.url)||[]
+  const job=id&&state.visibleJobs(remote,Boolean(state.shareDirectChat&&slackSession?.direct)).recent.find(j=>j.id===id)
+  const image=job&&state.screens.read(job,name)
+  return image?reply.jpeg(image):reply(404)
+}
+
 // Runs without waiting, except to read Talk attachments. It then starts over with what was `read`, so the
 // access, duplicate, quota and queue checks and the new job all see the state at that moment.
 export async function submitJob(reply,context,body,read,extendOf){
@@ -307,6 +316,17 @@ export async function handleJobRoutes(req,reply,ctx,body){
     job.grade={result,source,note:note.trim(),at:Date.now()}
     state.save()
     return reply(200,{id:job.id,grade:job.grade})
+  }
+  const shooting=/^\/jobs\/([^/]+)\/screens$/.exec(req.url)
+  if(shooting){
+    if(remote)return reply(403)
+    if(body.action!=='take')return reply(400)
+    const job=state.scoped().find(j=>j.id===shooting[1])
+    if(!job)return reply(404)
+    if(state.restart.draining||state.shuttingDown)return reply(503,state.restarting)
+    if(state.porting.has(job.id)||manage.busy(job)||job.screens?.state==='taking'||state.locked())return reply(409,state.integrationBusy)
+    if(!job.dir||!job.baseCommit||!fs.existsSync(job.dir)||!state.screens.take(job))return reply(409,state.integrationUnavailable)
+    return reply(202,{screens:job.screens})
   }
   if(remote&&req.url==='/control'){
     // Adding to a Talk is part of taking part in it, so its requester may do that and nothing else here.

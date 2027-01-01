@@ -426,30 +426,33 @@ function depthPanel(data){
     }
   }
 }
-let savingOtherChats=false
-function otherChatsPanel(data){
-  const panel=$('#otherChatsPanel'),toggle=$('#otherChatsToggle')
+// A switch under How AI works that only this computer changes. `field` is its name in /state and in the page.
+const savingSwitch=new Set()
+function switchPanel(data,field,path){
+  const panel=$('#'+field+'Panel'),toggle=$('#'+field+'Toggle')
   if(!panel)return
-  panel.hidden=data.remote||typeof data.otherChats!=='boolean'
-  if(panel.hidden||savingOtherChats)return
-  toggle.checked=data.otherChats
+  panel.hidden=data.remote||typeof data[field]!=='boolean'
+  if(panel.hidden||savingSwitch.has(field))return
+  toggle.checked=data[field]
   // A phone shows how it is set. Only this computer changes it.
   toggle.disabled=!!data.device
-  $('#otherChatsLocal').hidden=!data.device
-  $('#otherChatsLabel').textContent=uiLabel(data.otherChats?'켜짐':'꺼짐')
+  $('#'+field+'Local').hidden=!data.device
+  $('#'+field+'Label').textContent=uiLabel(data[field]?'켜짐':'꺼짐')
   toggle.onchange=async()=>{
-    if(savingOtherChats)return
+    if(savingSwitch.has(field))return
     const enabled=toggle.checked
-    savingOtherChats=toggle.disabled=true
-    $('#otherChatsLabel').textContent=uiLabel(enabled?'켜짐':'꺼짐')
+    savingSwitch.add(field)
+    toggle.disabled=true
+    $('#'+field+'Label').textContent=uiLabel(enabled?'켜짐':'꺼짐')
     let saved
-    try{saved=await post('/other-chats',{enabled})}
+    try{saved=await post(path,{enabled})}
     finally{
-      savingOtherChats=toggle.disabled=false
+      savingSwitch.delete(field)
+      toggle.disabled=false
       // A refused change goes back to what is saved.
-      if(saved)data.otherChats=enabled
-      $('#otherChatsStatus').textContent=saved?uiLabel('적용됨'):''
-      otherChatsPanel(data)
+      if(saved)data[field]=enabled
+      $('#'+field+'Status').textContent=saved?uiLabel('적용됨'):''
+      switchPanel(data,field,path)
     }
     last=''
     await refresh()
@@ -719,7 +722,8 @@ function rate(parent,job,step,index){
 
 function preferences(data){
   depthPanel(data)
-  otherChatsPanel(data)
+  switchPanel(data,'otherChats','/other-chats')
+  switchPanel(data,'screenCheck','/screen-check')
   providerPanel(data)
   mountCliUpdates(data,post)
   mountDesign(data,refresh)
@@ -945,6 +949,10 @@ async function compareChanges(job,{focusApply=false}={}){
     const next=!$('#apply').disabled?$('#apply'):$('#reviewUnmet').hidden?null:$('#acceptUnmet')
     if(focusApply&&$('#review').open&&!$('#apply').hidden)next?.focus()
   }catch{alert(uiLabel('변경 비교를 불러오지 못했습니다.'))}
+}
+async function takeScreens(job){
+  if(!askConfirm(uiLabel('프로젝트 코드(npm run dev)를 실행해 화면을 찍습니다. 계속할까요?')))return false
+  return post('/jobs/'+job.id+'/screens',{action:'take'},error=>showErrorToast(uiLabel(error.reason||'요청을 처리하지 못했습니다.')))
 }
 const handleResult=(action,job)=>action==='redo'?resumeJob(job):compareChanges(job,{focusApply:action==='apply'})
 
@@ -1897,7 +1905,7 @@ async function refreshState(){
       for(const mount of [mountConductor,mountAttachments,mountNotifications,mountDevUI]){
         try{mount(data)}catch(error){console.error(error)}
       }
-      try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction,startTalk,controlTalk,extendTalk,{act:handleResult,opened:loadFiles})}catch(error){console.error(error)}
+      try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction,startTalk,controlTalk,extendTalk,{act:handleResult,opened:loadFiles,shoot:takeScreens})}catch(error){console.error(error)}
       mountCliToast(data,openCliTools)
       mountManagement(data,headers,refresh,post,selectView)
       mountStation(data,post,refresh)

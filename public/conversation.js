@@ -6,6 +6,7 @@ import {english,label as tr,translate} from './language.js'
 import {afterRegister} from './manage.js'
 import {renderReply} from './prose.js'
 import {canSubmitJobs,copyButton,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,peopleLine,renderActions,renderChecks,renderFailureGuidance,renderHeld,renderPeople,renderTalk,renderTracker,requestedFrom,resultActions,resultView,talkRefusal,unverifiedReason} from './detail.js'
+import {renderScreens} from './screens.js'
 import {mountGraph} from './studio.js'
 import {commandAgent,localCommand,mountCommandMenu} from './commands.js'
 import {attached} from './design-flow.js'
@@ -1058,6 +1059,8 @@ function timeline(rows){
     if(transfer)add(reply,'p','footnote',transfer.handoff.from+' · '+tr(transfer.handoff.reason)+' → '+transfer.name)
     renderHeld(reply,j,{canRerun,disabled:isRerunBlocked(data,j),onRerun:onRerunHeld})
     if(view)renderChecks(reply,j)
+    // These results have no card of their own, but what they changed can still be looked at.
+    if(view||!j.supersededBy&&['검토 필요','검토 미완료'].includes(j.status))renderScreens(reply,j,{remote:Boolean(data.remote),onTake:onResult?.shoot})
     renderFailureGuidance(reply,j,{onAction:onGuidanceAction})
     if(view)renderActions(reply,resultActions(j,Boolean(data.remote)),j,onResult?.act)
     const meta=add(reply,'div','footnote')

@@ -51,6 +51,7 @@ import {createLocalUsage} from './ai/local-usage.js'
 import {LINKED_TOOLS,createLinkedChats,isLinked} from './projects/linked-chats.js'
 import {createOrcaTabs} from './projects/orca-tabs.js'
 import {createCommands} from './projects/commands.js'
+import {createScreens} from './projects/screens.js'
 import {SERVER_STOPPED,failureGuidance,failureInfo} from './jobs/failure-guidance.js'
 
 const view=new AsyncLocalStorage()
@@ -104,6 +105,7 @@ settings.effort=normalizeEffort(settings.effort)
 settings.depth=resolveDepth(settings)
 settings.limitAction=manage.limitAction(['ask','auto','off'].includes(settings.limitAction)?settings.limitAction:'ask')
 settings.otherChats=settings.otherChats!==false
+settings.screenCheck=settings.screenCheck!==false
 function saveSettings(){
   fs.writeFileSync(settingsPath+'.tmp',JSON.stringify(settings),{mode:0o600})
   fs.renameSync(settingsPath+'.tmp',settingsPath)
@@ -555,6 +557,9 @@ for(const job of jobs) if(job.status==='실행 중'||job.status==='복구 대기
   if(job.status==='중단')job.failure??={reason:SERVER_STOPPED,at:Date.now()}
   for(const step of job.steps) if(step.status==='실행 중') step.status='중단'
 }
+const port=Number(process.env.PORT||4317)
+const screens=createScreens({base,jobs,settings,save,ports:[port,port+1]})
+screens.recover()
 save()
 const newKey=()=>randomBytes(24).toString('base64url')
 let key=newKey()
@@ -1009,6 +1014,7 @@ function launch(job){
   delete job.undone
   // A grade belongs to the result it checked.
   delete job.grade
+  screens.discard(job)
   // This result is being changed: it no longer matches what a later task took over, and it
   // replaces its own parent only once it finishes again.
   delete job.supersededBy
@@ -1159,13 +1165,17 @@ function remoteValidation({ok,unverified,checked,syntaxOk,repaired,retested,repo
 // Titles of the other chats that were used stay here as well.
 const remoteContextInfo=info=>Number.isFinite(info?.chars)?{contextInfo:{chars:info.chars}}:{}
 const shareDirectChat=process.env.ANTHIAS_SHARE_DIRECT_CHAT==='1'
-function history(remote,includeChat=false,viewer={remote}){
-  const guide=guidanceFor(viewer)
+// The tasks a screen may show -> {own,recent}. A remote one gets only the latest of its own.
+function visibleJobs(remote,includeChat=false){
   // Claude Code and Codex conversations stay with the owner, even where direct chats are shared.
   const own=scoped().filter(j=>!remote||includeChat&&!isLinked(j)||!j.chat)
   const visible=own.filter(j=>j.status===pending || j.status==='실행 중' || j.status==='대기열')
   const rest=own.filter(j=>!visible.includes(j))
-  const recent=remote?[...visible,...rest].slice(0,30):[...visible,...rest]
+  return {own,recent:remote?[...visible,...rest].slice(0,30):[...visible,...rest]}
+}
+function history(remote,includeChat=false,viewer={remote}){
+  const guide=guidanceFor(viewer)
+  const {own,recent}=visibleJobs(remote,includeChat)
   const extended=new Set(own.map(j=>j.extendOf))
   return recent.map(job=>{
     const {owner:jobOwner,requestBrowser,receipt,...row}=job
@@ -1191,7 +1201,6 @@ function history(remote,includeChat=false,viewer={remote}){
     return {...row,guidance:guide(job),...(owner?{sessionApprovalUntil:owner.expires}:{})}
   })
 }
-const port=Number(process.env.PORT||4317)
 // Only automated tests turn this off. Workers cannot change the server's own environment.
 const localKey=process.env.ANTHIAS_LOCAL_AUTH==='off'?'':ensureLocalKey()
 // A registered device keeps its id across key and passkey logins. Webhook
@@ -1805,15 +1814,17 @@ async function start(job,controller,ticket){
     for(const step of job.steps)if(step.status==='실행 중')step.status='중단'
     if(shuttingDown&&job.recover&&job.status==='중단')job.status='복구 대기'
     if(shuttingDown&&job.status==='중단')job.failure??={reason:SERVER_STOPPED,at:Date.now()}
-    let hasPatch
-    if(!job.chat&&job.status==='완료'&&job.steps.some(s=>s.role==='개발')){
+    let hasPatch,changedFiles=[]
+    // A result that failed its checks or needs a review changed the screen as well.
+    if(!job.chat&&!manage.busy(job)&&job.steps.some(s=>s.role==='개발')){
       try{
-        hasPatch=Boolean(git(job.dir,['diff','--no-ext-diff','--name-only',job.baseCommit,'--'])||
-          git(job.dir,['ls-files','--others','--exclude-standard']))
+        changedFiles=[['diff','--no-ext-diff','--name-only','-z',job.baseCommit,'--'],['ls-files','--others','--exclude-standard','-z']]
+          .flatMap(args=>git(job.dir,args).split('\0')).filter(Boolean)
+        // Inherited edits are not this task's work.
+        if(changedFiles.length&&job.startStamp&&!job.resolve&&stamp(job.dir)===job.startStamp)changedFiles=[]
+        if(job.status==='완료')hasPatch=changedFiles.length>0
       }catch{}
     }
-    // Inherited edits are not this task's work.
-    if(hasPatch&&job.startStamp&&!job.resolve&&stamp(job.dir)===job.startStamp)hasPatch=false
     if(hasPatch!==undefined)job.changed=hasPatch
     conclude(job,hasPatch)
     if(job.boardTasks&&job.status==='완료'&&hasPatch===false){job.status='검토 필요';job.note='묶음 작업의 변경 사항이 없습니다.'}
@@ -1849,6 +1860,7 @@ async function start(job,controller,ticket){
     }
     const aiSteps=job.steps.filter(s=>s.name)
     if(aiSteps.length)job.meter={reason:job.resuming?'재개·추가 지시':ticket!==measurement?'동시 실행':'조회 대기'}
+    screens.settle(job,changedFiles)
     save()
     if(claudeTask&&!shuttingDown)claudeProjects.add(job.projectId)
     const claudeAfter=shuttingDown?undefined:claudeTask?.finish()
@@ -1891,6 +1903,7 @@ function shutdown(scheduled=false){
   clearTimeout(limitTimer)
   limitTimer=null
   queue.close()
+  screens.stop()
   void closeScreens().catch(()=>{})
   // Keeps the external address for the next server. Only turning remote access off stops it.
   tunnel.close()
@@ -1936,7 +1949,7 @@ export const state={
   set creationRequest(value){creationRequest=value},
   get shuttingDown(){return shuttingDown},
   view,health,base,accessList,RESOLVE_PROMPT,mobile,center,
-  settings,verified,testedAt,localUsage,linkedChats,orcaTabs,claudeQuota,cliUpdates,cliUpdateBlock,
+  settings,verified,testedAt,localUsage,screens,visibleJobs,linkedChats,orcaTabs,claudeQuota,cliUpdates,cliUpdateBlock,
   design,board,ready,jobs,sessionMemory,registry,config,
   controllers,porting,queue,queues,bootId,restart,restarting,
   sessionOwners,pending,AUTO_MODES,creationResults,

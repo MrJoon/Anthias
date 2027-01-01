@@ -1,9 +1,12 @@
-import {execFileSync,spawnSync} from 'node:child_process'
+import {execFile,execFileSync,spawn,spawnSync} from 'node:child_process'
 import {createHash,randomUUID,randomBytes} from 'node:crypto'
-import {realpathSync,existsSync,statSync,lstatSync,readFileSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs'
+import {realpathSync,existsSync,statSync,lstatSync,readFileSync,readdirSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs'
+import {rm} from 'node:fs/promises'
 import {basename,dirname,isAbsolute,resolve,join} from 'node:path'
 import {tmpdir} from 'node:os'
+import {promisify} from 'node:util'
 
+const BASE_COPY='-before-'
 const SAFE_ARGS=['-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false']
 function baseEnv(){
   const env={GIT_TERMINAL_PROMPT:'0'}
@@ -71,14 +74,54 @@ export function project(path){
 // A copy-on-write clone costs no extra disk space and keeps the original out of reach, unlike a link.
 // Packages are copied only when the repository ignores them, so they never enter a patch.
 // Without clone support (or on Windows) the work copy goes without them, as before.
-export function sharePackages(from,dir){
+function packagesCopy(from,dir){
   const source=join(from,'node_modules'),target=join(dir,'node_modules')
   const flags=process.platform==='darwin'?['-cR']:process.platform==='linux'?['-R','--reflink=always']:null
-  if(!flags||!existsSync(source)||existsSync(target))return false
-  try{git(dir,['check-ignore','-q','node_modules/'])}catch{return false}
-  const copied=spawnSync('cp',[...flags,source,target],{stdio:'ignore',timeout:120000}).status===0
-  if(!copied)rmSync(target,{recursive:true,force:true})
+  if(!flags||!existsSync(source)||existsSync(target))return null
+  try{git(dir,['check-ignore','-q','node_modules/'])}catch{return null}
+  return {args:[...flags,source,target],target}
+}
+export function sharePackages(from,dir){
+  const copy=packagesCopy(from,dir)
+  if(!copy)return false
+  const copied=spawnSync('cp',copy.args,{stdio:'ignore',timeout:120000}).status===0
+  if(!copied)rmSync(copy.target,{recursive:true,force:true})
   return copied
+}
+/* The project as it was when the task started, in a folder of its own next to the work folder -> {dir,remove}.
+   Runs beside other work, so nothing here blocks the server. */
+export async function baseCopy(job,signal){
+  // The AI could write to this repository, so check it before Git fills a folder from it.
+  assertSafeConfig(job.dir)
+  const repo=job.dir
+  const run=args=>promisify(execFile)('git',[...SAFE_ARGS,'-C',repo,...args],{timeout:30000,env:sandboxEnv()})
+  const dir=repo+BASE_COPY+randomBytes(6).toString('hex')
+  const remove=async()=>{
+    await rm(dir,{recursive:true,force:true,maxRetries:3})
+    await run(['worktree','prune'])
+  }
+  try{
+    await run(['worktree','add','--detach',dir,job.baseCommit])
+    const copy=packagesCopy(repo,dir)
+    if(copy){
+      const copied=await new Promise(resolve=>{
+        const child=spawn('cp',copy.args,{stdio:'ignore',timeout:60000,signal})
+        child.once('error',()=>resolve(false))
+        child.once('close',code=>resolve(code===0))
+      })
+      if(!copied)await rm(copy.target,{recursive:true,force:true})
+    }
+    return {dir,remove}
+  }catch(error){await remove().catch(()=>{});throw error}
+}
+// Copies left behind when the server stopped in the middle.
+export function removeBaseCopies(job){
+  if(!job.dir)return
+  const prefix=basename(job.dir)+BASE_COPY
+  try{
+    for(const name of readdirSync(dirname(job.dir)))if(name.startsWith(prefix))rmSync(join(dirname(job.dir),name),{recursive:true,force:true})
+    git(job.dir,['worktree','prune'])
+  }catch{/* the work folder is gone */}
 }
 export function prepare(job,root){
   git(root,['clone','--quiet','--no-local','--single-branch','--',root,job.dir])

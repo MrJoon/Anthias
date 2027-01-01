@@ -120,6 +120,16 @@ Nothing is applied while your source has uncommitted changes. A result with unme
 
 When a task finishes normally, the changed files go through git diff --check and a syntax check for JS and JSON (.js, .mjs, .cjs, .json). Symbolic links, sensitive files and large files are skipped. Without a test run, the result is **Unverified** rather than passed if there is no file to check, code such as Python or TypeScript cannot be syntax-checked, or more than 100 files changed. With the check option on for a local task, npm test runs too, and a failure is fixed once and checked again. Tests that go over the time limit (three minutes) are not fixed automatically. Tests can fail because dependencies are not installed in the copy. On macOS, these tests are isolated from Anthias's local key and control port. The quality score measures runs and checks. Passing the default checks does not guarantee that all tests pass or that the code is good.
 
+### See how the screen changed
+
+When a task changes screen files, **Screen check** on the result card shows the page before and after the task, side by side. On a narrow screen they are one above the other. Switch the size with **PC / Mobile**, and tap a picture to see it in full size. This uses no AI quota.
+
+- **When it is automatic** — For a task sent on this computer with automatic checks on, if `package.json` has a `dev` script. Results that need review or failed their checks are included. Otherwise, or if the task was stopped on the way, there is a **Take screenshots** button, which first asks whether it may run `npm run dev`.
+- **Pages to check** — Enter up to 3, separated by spaces, under **Projects → Advanced → Project settings**. If it is empty, `/` is used.
+- **Turn it off** — Switch off **Settings → How AI works → Before and after screenshots**. Only this computer can change it.
+- **Browser** — Chrome, Chromium or Edge is needed. It runs briefly without a window and with an empty profile, so the browser you use is not touched.
+- **What cannot be taken** — Pages that need a sign-in, and fonts and images from other sites. Nothing can be taken either when the dev server does not start because dependencies are not installed. The card gives the reason in one line, and the result of the task is not affected.
+
 ## When a task stops
 
 When a task fails, stops, runs out of time, reaches its budget or a usage limit, fails its checks or needs sign-in, the answer and task details show the **Reason** and **What you can do**. Only buttons the server would accept right now appear.

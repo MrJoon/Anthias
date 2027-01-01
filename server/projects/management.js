@@ -52,6 +52,7 @@ export function backup(input,catalog){
   const result={mainChat:null}
   if(input.limitAction!==undefined)result.limitAction=limitAction(input.limitAction)
   if(input.otherChats!==undefined){check(typeof input.otherChats==='boolean');result.otherChats=input.otherChats}
+  if(input.screenCheck!==undefined){check(typeof input.screenCheck==='boolean');result.screenCheck=input.screenCheck}
   if(input.routing!==undefined)result.routing=routingPolicy(input.routing)
   if(input.depth!==undefined){check(['lean','standard','thorough','custom'].includes(input.depth));result.depth=input.depth}
   if(input.effort!==undefined){check(efforts.includes(input.effort));result.effort=input.effort}

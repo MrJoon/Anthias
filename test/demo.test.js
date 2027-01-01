@@ -198,8 +198,9 @@ test('the sample data holds nothing that looks private',async()=>{
     assert.doesNotMatch(text,/\b(?:sk|pk|rk)-[\w-]{16,}|\bgh[opsu]_\w{20,}|\bgithub_pat_|\bxox[abp]-|\bAKIA[A-Z\d]{16}|\bAIza[\w-]{30,}|\beyJ[\w-]{20,}|Bearer \w|-----BEGIN/,'token')
     assert.doesNotMatch(text,/trycloudflare\.com|hooks\.slack\.com|\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+/,'address of a real machine')
   }
+  // www.w3.org is the SVG namespace of the made-up screenshots, not an address that is visited.
   const urls=new Set(found.flatMap(text=>[...text.matchAll(/https?:\/\/[\w.-]+/g)].map(m=>m[0])))
-  assert.deepEqual([...urls].sort(),['http://127.0.0.1','http://demo.invalid','http://localhost','https://github.com'])
+  assert.deepEqual([...urls].sort(),['http://127.0.0.1','http://demo.invalid','http://localhost','http://www.w3.org','https://github.com'])
   // Access keys are 32 characters. The only long runs in the sample are made-up ids.
   const state=JSON.stringify(createSample().state())
   assert.deepEqual(state.match(/(?<![\w-])[A-Za-z\d_-]{32}(?![\w-])/g),null)
