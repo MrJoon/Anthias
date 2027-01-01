@@ -212,6 +212,9 @@ async function install(row,id,seconds){
 
 async function signIn({row,id,command,hosts}){
   closeBrowsers()
+  // Programs change the title, so a new terminal window is what counts.
+  const terminals=()=>help('windows')?read().split(/\r?\n/).filter(l=>/^\d+ (ConsoleWindowClass|CASCADIA_HOSTING_WINDOW_CLASS) /.test(l)):[]
+  const before=terminals().length
   if(!await press(row,'Sign in'))return note(`${row}: Sign in button`,false)
   let opened,printed,text='',terminal
   for(let i=0;i<30&&!opened;i++){
@@ -225,12 +228,10 @@ async function signIn({row,id,command,hosts}){
       printed=urls(text).find(u=>hosts.test(u.host))??printed
     }
   }
-  await delay(4000)
+  await delay(8000)
   shot(id+'-3-sign-in')
-  const windows=help('windows')?read():''
-  const visible=/(ConsoleWindowClass|CASCADIA_HOSTING_WINDOW_CLASS) .*Anthias/.test(windows)
-  note(`${row}: a terminal window opened`,!!terminal&&visible)
-  if(!visible)console.log(windows.split(/\r?\n/).filter(l=>l&&!l.startsWith('  ')).join('\n'))
+  const now=terminals()
+  note(`${row}: a terminal window opened`,!!terminal&&now.length>before,now.length>before?'':now.join(' ; '))
   note(`${row}: the setup window is ready again`,!(await view()).busy,(await view()).message)
   const show=u=>u?u.host+u.path:'none'
   note(`${row}: reached the official sign-in page`,!!(opened||printed),`browser ${show(opened)}, terminal ${show(printed)}`)
@@ -244,7 +245,14 @@ for(const name of ['git','codex','claude','agy','grok','winget']){
   const r=spawnSync('where',[name],{encoding:'utf8'})
   console.log('before:',name,r.status===0?r.stdout.trim().replace(/\r?\n/g,' ; '):'not on this computer')
 }
-const app=spawn(exe,[`--remote-debugging-port=${port}`,'--remote-allow-origins=*'],{stdio:'ignore'})
+// Most computers have no Node.js, so the app must not find the one on the runner.
+const system=process.env.SystemRoot
+const bare=[join(system,'System32'),system,join(system,'System32','Wbem'),join(system,'System32','WindowsPowerShell','v1.0'),join(process.env.LOCALAPPDATA,'Microsoft','WindowsApps')].join(';')
+const env={...Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^(path|psmodulepath|node_.*|npm_.*)$/i.test(k))),Path:bare}
+note('This computer has no Node.js or Git for the app',['node','git'].every(name=>spawnSync(join(system,'System32','where.exe'),[name],{env}).status!==0))
+// A new Edge covers the page with its welcome screen.
+spawnSync('reg',['add','HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge','/v','HideFirstRunExperience','/t','REG_DWORD','/d','1','/f'],{stdio:'ignore'})
+const app=spawn(exe,[`--remote-debugging-port=${port}`,'--remote-allow-origins=*'],{stdio:'ignore',env})
 try{
   await connect()
   for(let i=0;i<60&&(await view()).rows.length<5;i++)await delay(1000)

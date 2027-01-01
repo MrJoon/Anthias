@@ -161,6 +161,7 @@ async function installTool(name,plan,signal){
     return {notice:'setup.finishInstall'}
   }
   const {response}=await dialog.showMessageBox(setup,{
+    title:'Anthias',
     message:tr('setup.installMessage',{name:plan.label}),detail:tr('setup.installDetail',plan),
     buttons:[tr('setup.install'),tr('setup.cancel')],defaultId:0,cancelId:1
   })
@@ -256,12 +257,13 @@ function remoteOn(){
     status:async()=>(await api('/state')).tunnel,
     confirm:async()=>{
       const {response}=await dialog.showMessageBox({
+    title:'Anthias',
         message:tr('remote.message'),detail:tr('remote.detail',{folder:join(homedir(),'.anthias')}),
         buttons:[tr('remote.install'),tr('setup.cancel')],defaultId:0,cancelId:1
       })
       return response===0
     },
-    onInstalled:()=>void dialog.showMessageBox({message:tr('remote.ready'),detail:tr('remote.readyDetail')}).catch(report)
+    onInstalled:()=>void dialog.showMessageBox({title:'Anthias',message:tr('remote.ready'),detail:tr('remote.readyDetail')}).catch(report)
   }).finally(()=>{askingRemote=null})
 }
 async function copyAddress(){
@@ -392,6 +394,7 @@ async function installNow(){
 }
 async function offerDownload(version){
   const {response}=await dialog.showMessageBox({
+    title:'Anthias',
     message:tr('update.message',{version}),detail:tr('update.manual'),
     buttons:[tr('update.download'),tr('update.later')],cancelId:1
   })
@@ -411,6 +414,7 @@ async function checkUpdate(){
     refreshMenus()
     if(!staged)return await offerDownload(update.version)
     const {response}=await dialog.showMessageBox({
+    title:'Anthias',
       message:tr('update.ready',{version:update.version}),detail:tr('update.readyDetail'),
       buttons:[tr('update.restart'),tr('update.later')],cancelId:1
     })
