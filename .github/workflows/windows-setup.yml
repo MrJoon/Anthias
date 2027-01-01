@@ -8,9 +8,9 @@ on:
 permissions:
   contents: read
 jobs:
-  setup:
+  build:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
@@ -22,10 +22,38 @@ jobs:
           node-version: 24
           architecture: x64
       - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: desktop/.dist/Anthias-*-win-x64.zip
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  setup:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [codex, claude, gemini, grok]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: ${{ runner.temp }}/zip
       - name: Unpack the app
         shell: pwsh
         run: |
-          $archive = @(Get-ChildItem desktop/.dist -Filter 'Anthias-*-win-x64.zip')
+          $archive = @(Get-ChildItem "$env:RUNNER_TEMP/zip" -Filter '*.zip' -Recurse)
           if ($archive.Count -ne 1) { throw 'Expected one Windows ZIP.' }
           Expand-Archive -LiteralPath $archive[0].FullName -DestinationPath "$env:RUNNER_TEMP/app"
           $app = @(Get-ChildItem "$env:RUNNER_TEMP/app" -Filter Anthias.exe -Recurse -File)
@@ -38,13 +66,13 @@ jobs:
           Start-Process $uninstaller.FullName '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES' -Wait
           Start-Sleep 5
           if (Test-Path 'C:\Program Files\Git\cmd\git.exe') { throw 'Git is still installed.' }
-      - name: Install every tool and open its sign-in
+      - name: Install Git and the tool, then open its sign-in
         shell: pwsh
-        run: node desktop/windows-setup-check.mjs "$env:APP_DIR" "$env:RUNNER_TEMP/setup-check"
+        run: node desktop/windows-setup-check.mjs "$env:APP_DIR" "$env:RUNNER_TEMP/setup-check" ${{ matrix.tool }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-setup-check
+          name: setup-check-${{ matrix.tool }}
           path: |
             ${{ runner.temp }}/setup-check/*.png
             ${{ runner.temp }}/setup-check/result.txt

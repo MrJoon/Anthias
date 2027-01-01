@@ -1,6 +1,6 @@
 // Presses the real buttons of the packaged setup window on a disposable Windows runner:
 // installs every tool, then checks that Sign in leads to the official sign-in page.
-// It never signs in. Usage: node desktop/windows-setup-check.mjs <folder of Anthias.exe> <output folder>
+// It never signs in. Usage: node desktop/windows-setup-check.mjs <folder of Anthias.exe> <output folder> <codex|claude|gemini|grok>
 import {spawn,spawnSync} from 'node:child_process'
 import {appendFileSync,existsSync,mkdirSync,writeFileSync} from 'node:fs'
 import {join,resolve} from 'node:path'
@@ -37,6 +37,17 @@ public static class Native{
       if(pids.Contains(p)&&IsWindowVisible(h)&&s.ToString()=="#32770")found.Add(h);return true;},IntPtr.Zero);
     return found;
   }
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  public static bool Front(IntPtr h){SetForegroundWindow(h);System.Threading.Thread.Sleep(300);return GetForegroundWindow()==h;}
+  public static string Windows(){
+    var all=new StringBuilder();
+    EnumWindows((h,l)=>{if(!IsWindowVisible(h))return true;uint p;GetWindowThreadProcessId(h,out p);
+      var c=new StringBuilder(128);GetClassName(h,c,128);var t=new StringBuilder(256);GetWindowText(h,t,256);
+      all.AppendLine(p+" "+c+" "+t);return true;},IntPtr.Zero);
+    return all.ToString();
+  }
   [StructLayout(LayoutKind.Sequential)] public struct XY{public short X,Y;}
   [StructLayout(LayoutKind.Sequential)] public struct Info{public XY Size,Cursor;public ushort Attr;public short L,T,R,B;public XY Max;}
   [DllImport("kernel32.dll")] static extern bool FreeConsole();
@@ -70,8 +81,26 @@ switch($Action){
         [IO.File]::WriteAllText($File,$text)
         exit 0
       }
+      # Enter presses the default button, which is Install.
+      if([Native]::Front($h)){
+        [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        [IO.File]::WriteAllText($File,'(Enter) '+$text)
+        exit 0
+      }
     }
     exit 3
+  }
+  'windows'{
+    $text=[Native]::Windows()
+    foreach($p in Get-Process Anthias){
+      $mine=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ProcessIdProperty,$p.Id)
+      foreach($w in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children',$mine)){
+        foreach($e in $w.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition)){
+          $text+="  "+$p.Id+" "+$e.Current.ClassName+" "+$e.Current.ControlType.ProgrammaticName+" "+$e.Current.Name+[Environment]::NewLine
+        }
+      }
+    }
+    [IO.File]::WriteAllText($File,$text)
   }
   'shot'{
     $b=[Windows.Forms.SystemInformation]::VirtualScreen
@@ -90,8 +119,8 @@ const windowsPowershell=join(process.env.SystemRoot,'System32','WindowsPowerShel
 function help(action,value='',file=join(out,'helper.tmp')){
   // PowerShell 7 on the runner leaves a module path that Windows PowerShell cannot use.
   const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>k.toLowerCase()!=='psmodulepath'))
-  const r=spawnSync(windowsPowershell,['-NoProfile','-ExecutionPolicy','Bypass','-File',helper,action,String(value)||'-',file],{encoding:'utf8',timeout:60000,windowsHide:true,env})
-  if(r.status&&r.status!==3)console.log('helper',action,r.status,(r.stderr||'').slice(0,600))
+  const r=spawnSync(windowsPowershell,['-NoProfile','-ExecutionPolicy','Bypass','-File',helper,action,String(value)||'none',file],{encoding:'utf8',timeout:60000,windowsHide:true,env})
+  if(r.status!==0&&r.status!==3)console.log('helper',action,r.status,r.error?.message??'',(r.stderr||'').slice(0,600))
   return r.status===0
 }
 const {readFileSync}=await import('node:fs')
@@ -152,13 +181,15 @@ const tools=[
   {row:'Gemini CLI (agy)',id:'gemini',command:'agy login',hosts:/(^|\.)google\.com$/},
   {row:'Grok CLI',id:'grok',command:'grok login',hosts:/(^|\.)(x\.ai|grok\.com)$/}
 ]
+const tool=tools.find(t=>t.id===process.argv[4])
+if(!tool)throw Error('Name one tool: '+tools.map(t=>t.id).join(', '))
 // Only the host and path: the rest holds one-time sign-in values.
 const urls=text=>[...text.matchAll(/https:\/\/[^\s"'<>|]+/g)].flatMap(([u])=>{try{const x=new URL(u);return [{host:x.hostname,path:x.pathname}]}catch{return []}})
 
 async function install(row,id,seconds){
   const before=(await view()).rows.find(r=>r.name===row)
   if(!before?.buttons.includes('Install'))return note(`${row}: starts as not installed`,false,JSON.stringify(before))
-  await press(row,'Install')
+  if(!await press(row,'Install'))throw Error(row+': Install could not be pressed')
   let asked=''
   for(let i=0;i<15&&!asked;i++){
     await delay(700)
@@ -166,7 +197,11 @@ async function install(row,id,seconds){
     if(help('dialog','Install'))asked=read()
   }
   note(`${row}: asks before installing`,!!asked,asked)
-  if(!asked)return
+  if(!asked){
+    shot(id+'-error')
+    if(help('windows'))console.log(read())
+    throw Error('The question could not be answered, so the rest was not checked.')
+  }
   const v=await idle(seconds)
   await pageShot(id+'-2-installed')
   const after=v.rows.find(r=>r.name===row)
@@ -212,8 +247,8 @@ try{
   shot('0-desktop')
   note('Setup window opens',first.rows.length===5,first.rows.map(r=>r.name+': '+r.status).join(', '))
   await install('Git','git',420)
-  for(const tool of tools)await install(tool.row,tool.id,300)
-  for(const tool of tools)await signIn(tool)
+  await install(tool.row,tool.id,300)
+  await signIn(tool)
   await page(`document.getElementById('check').click()`)
   const last=await idle(90)
   await pageShot('9-end')
