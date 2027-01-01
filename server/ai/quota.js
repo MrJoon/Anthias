@@ -209,6 +209,28 @@ const readGemini = () => run("agy", ["usage"], "ignore", (child, finish) => {
   child.on("close", (code) => finish(code === 0 ? parseGemini(buf) : {}));
 });
 
+// Plans differ in their windows: a paid plan has five hours and a week, a free plan
+// can have a single 30-day window. Place each by its length, not its position.
+const codexSlot = (limit, fallback) => {
+  const mins = limit?.windowDurationMins;
+  if (!Number.isFinite(mins) || mins <= 0) return fallback;
+  if (mins <= 6 * 60) return "five";
+  if (mins <= 8 * 24 * 60) return "week";
+  return "plan";
+};
+export function parseCodexLimits(rl) {
+  const out = {};
+  for (const [limit, fallback] of [[rl?.primary, "five"], [rl?.secondary, "week"]]) {
+    const left = remain(limit?.usedPercent), slot = codexSlot(limit, fallback);
+    const key = slot === "plan" ? "planRemaining" : slot;
+    if (left === undefined || out[key] !== undefined) continue;
+    out[key] = left;
+    const at = limit?.resetsAt;
+    if (Number.isFinite(at) && at > 0) out[slot + "ResetAt"] = at < 1e12 ? at * 1000 : at;
+  }
+  return out;
+}
+
 const readCodex = () => run("codex", ["app-server"], "pipe", (child, finish) => {
   let buf = "";
   const send = (m) => { try { child.stdin.write(`${JSON.stringify(m)}\n`); } catch { finish(); } };
@@ -221,14 +243,7 @@ const readCodex = () => run("codex", ["app-server"], "pipe", (child, finish) => 
     // Some versions may reject an unknown method as an invalid request instead of -32601.
     if (m.error) return finish({},m.error.code===-32601||
       /unknown variant\W+account\/rateLimits\/read\b/i.test(m.error.message)?'unsupported':'failed');
-    const rl = m.result?.rateLimits;
-    const five = remain(rl?.primary?.usedPercent), week = remain(rl?.secondary?.usedPercent);
-    const out = { ...(five !== undefined && { five }), ...(week !== undefined && { week }) };
-    for (const [key, limit] of [["five", rl?.primary], ["week", rl?.secondary]]) {
-      const at = limit?.resetsAt;
-      if (out[key] != null && Number.isFinite(at) && at > 0) out[key+"ResetAt"] = at < 1e12 ? at * 1000 : at;
-    }
-    finish(out);
+    finish(parseCodexLimits(m.result?.rateLimits));
   };
   child.stdout.on("data", (c) => {
     if ((buf += c).length > MAX_BUF) return finish();

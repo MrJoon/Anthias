@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fixed: a Codex free plan showed its monthly limit as the 5-hour limit.** Anthias now places each Codex limit by its length, so a single 30-day window shows as **Plan limit** with its real reset date, and routing and reserves treat it that way. Paid plans with 5-hour and weekly windows are unchanged.
 - **Shorter release notes in Korean and English.** A release page now shows a short summary from `docs/releases/<version>.md`, English first and then Korean, followed by the compare link. Without that file it falls back to this file's section. The 0.2.4 page was shortened the same way.
 
 ## 0.2.4 — 2026-12-31

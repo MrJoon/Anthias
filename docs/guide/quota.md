@@ -28,6 +28,7 @@ The model list of a CLI does not say which models your plan covers. When a CLI r
 **Dashboard** starts with one remaining-quota card per AI.
 
 - **Claude, Codex and Gemini** — Show **5-hour** and **Weekly**, each with remaining %, a colored bar (Codex blue, Claude orange, Gemini purple, Grok charcoal; red at 20% or less for any AI) and refill times (`Refills at HH:MM`, or `Refills Mon D, HH:MM` on another day).
+- **When a plan changes** — Limits are read again at every check (startup, every five minutes and around tasks), so the card follows a plan change. For Codex the window length decides the row: a single 30-day window, as on a free plan, shows as one **Plan limit** row, and five-hour and weekly windows show as those two rows.
 - **Grok** — Shows one row (**Plan limit**) and notes **No 5-hour limit**.
 - **Status chip** — Shows **Room to spare** when available, **Resting** when exhausted or held by its reserve, **Paused** when paused, or **Idle** when nothing has been measured.
 

@@ -482,3 +482,16 @@ test('연결 상태 스캔은 모든 AI의 측정값에 같은 리셋 규칙을 
   assert.deepEqual(statuses(tested),{...all(['확인 필요',true,true]),Claude:['사용 가능',false,true]})
   assert.deepEqual(tested.available,['Claude'])
 })
+
+test('Codex 한도는 순서가 아니라 창 길이로 5시간·주간·요금제 한도에 넣는다',async()=>{
+  const {parseCodexLimits}=await import('../server/ai/quota.js')
+  // A free plan reports one 30-day window; it must not show as the five-hour limit.
+  assert.deepEqual(parseCodexLimits({primary:{usedPercent:10,windowDurationMins:43200,resetsAt:1801218125},secondary:null}),
+    {planRemaining:90,planResetAt:1801218125000})
+  assert.deepEqual(parseCodexLimits({primary:{usedPercent:20,windowDurationMins:300,resetsAt:1},secondary:{usedPercent:40,windowDurationMins:10080,resetsAt:2}}),
+    {five:80,fiveResetAt:1000,week:60,weekResetAt:2000})
+  assert.deepEqual(parseCodexLimits({primary:{usedPercent:50,windowDurationMins:10080,resetsAt:3}}),{week:50,weekResetAt:3000})
+  // Older CLIs leave out the length: keep the old order.
+  assert.deepEqual(parseCodexLimits({primary:{usedPercent:20,resetsAt:1},secondary:{usedPercent:40}}),{five:80,fiveResetAt:1000,week:60})
+  assert.deepEqual(parseCodexLimits(undefined),{})
+})
