@@ -362,7 +362,12 @@ echo "INF |  https://fake-$$.trycloudflare.com  |" >&2
 trap 'exit 0' TERM
 while [ -d "$HOME" ]; do sleep 0.05; done
 `,{mode:0o700})
-  const {tunnel}=await s.request('/tunnel',{action:'start'})
+  // Only this computer may download and install it, so not even an owner's phone can.
+  const {secret}=await s.request('/devices',{action:'issue',projectId:'default',name:'owner',role:'owner',days:1,pin:'test-only'},201)
+  for(const action of ['install','start'])await s.request('/tunnel',{action},403,secret)
+  assert.equal((await s.state()).tunnel.state,'stopped')
+  // It is already there, so nothing is downloaded and remote access just turns on.
+  const {tunnel}=await s.request('/tunnel',{action:'install'})
   assert.equal(tunnel.state,'running')
   const pid=Number(/fake-(\d+)/.exec(tunnel.url)[1])
   const resumed=async()=>{

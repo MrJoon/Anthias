@@ -1,8 +1,10 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {EventEmitter,once} from 'node:events'
-import {isSetupSender,isWorkspaceSender,navigation,origin,permissionPolicy,probe,remoteOnce,supervise} from './controller.mjs'
-import {installPlan,summarize} from './tools.mjs'
+import {existsSync,readFileSync} from 'node:fs'
+import {delimiter} from 'node:path'
+import {isSetupSender,isWorkspaceSender,navigation,origin,permissionPolicy,probe,remoteOnce,supervise,turnOnRemote} from './controller.mjs'
+import {downloadScript,install,installPlan,prefix,summarize,toolPath} from './tools.mjs'
 import {tunnelHost,tunnelClient} from './tunnel.mjs'
 
 test('only loopback Anthias opens inside the window',()=>{
@@ -151,7 +153,7 @@ test('an owned server restarts after exit, but quitting ends supervision',async(
   assert.equal(server.owned,false)
 })
 
-test('setup requires Git and one verified tool, and only installs known npm packages',()=>{
+test('setup requires Git and one verified tool, and offers every missing tool',()=>{
   const providers=[{name:'Codex',installed:true,status:'로그인 확인 필요'},
     {name:'Gemini',installed:true,canTest:true,status:'확인 필요'},
     {name:'Grok',installed:true,ready:true}]
@@ -164,10 +166,140 @@ test('setup requires Git and one verified tool, and only installs known npm pack
   assert.equal(result.ready,true)
   assert.equal(summarize(providers,false).ready,false)
   assert.equal(summarize(providers.slice(0,2),true).ready,false)
-  assert.deepEqual(installPlan('Codex'),{package:'@openai/codex'})
-  assert.deepEqual(installPlan('Claude'),{package:'@anthropic-ai/claude-code'})
-  for(const name of ['Gemini','Grok'])assert.match(installPlan(name).guide,/^https:/)
-  assert.deepEqual(installPlan('constructor','https://example.org'),{guide:'https://example.org'})
+})
+
+test('each tool has an installation plan for Mac and Windows with its source and place',()=>{
+  const windows={platform:'win32',home:'C:\\Users\\A B',env:{SystemRoot:'C:\\Windows',ProgramFiles:'C:\\Program Files',LOCALAPPDATA:'C:\\Users\\A B\\AppData\\Local'}}
+  const mac={platform:'darwin',home:'/Users/a b',env:{}}
+  for(const [name,packageName] of [['Codex','@openai/codex'],['Claude','@anthropic-ai/claude-code'],['Grok','@xai-official/grok']])
+    for(const system of [windows,mac]){
+      const plan=installPlan(name,system)
+      assert.equal(plan.package,packageName)
+      assert.equal(plan.target,prefix)
+      assert.ok(plan.source.includes(packageName))
+    }
+
+  const sh=installPlan('Gemini',mac),ps=installPlan('Gemini',windows)
+  assert.deepEqual([sh.script,sh.command,sh.args,sh.target],
+    ['https://antigravity.google/cli/install.sh','/bin/bash',[],'/Users/a b/.local/bin'])
+  assert.deepEqual([ps.script,ps.args,ps.target],['https://antigravity.google/cli/install.ps1',
+    ['-NoProfile','-ExecutionPolicy','Bypass','-File'],'C:\\Users\\A B\\AppData\\Local\\agy\\bin'])
+  assert.match(ps.command,/^C:\\Windows\\.*powershell\.exe$/)
+
+  const winget=installPlan('Git',windows),xcode=installPlan('Git',mac)
+  assert.equal(winget.command,'winget')
+  assert.deepEqual(winget.args,['install','--id','Git.Git','-e','--source','winget','--accept-package-agreements','--accept-source-agreements'])
+  assert.equal(winget.openGuide,true)
+  assert.match(winget.target,/Program Files\\Git.*Programs\\Git$/)
+  assert.deepEqual([xcode.command,xcode.args,xcode.notice],['/usr/bin/xcode-select',['--install'],'setup.finishInstall'])
+
+  for(const name of ['Git','Codex','Claude','Gemini','Grok'])for(const system of [windows,mac,{platform:'linux'}])
+    assert.match(installPlan(name,system).guide,/^https:/)
+  // Without an installer for the system, only the official page is left.
+  for(const name of ['Git','Gemini'])assert.equal(installPlan(name,{platform:'linux'}).source,undefined)
+  for(const name of ['constructor','',undefined])assert.equal(installPlan(name),null)
+})
+
+test('a new Git is found in both Windows folders without opening the app again',()=>{
+  const path=toolPath(null,{platform:'win32',home:'/home',env:{LOCALAPPDATA:'/local',ProgramFiles:'/programs',PATH:'/old'}}).split(delimiter)
+  for(const folder of ['/local/Programs/Git/cmd','/programs/Git/cmd','/old'])assert.ok(path.map(item=>item.replaceAll('\\','/')).includes(folder),folder)
+})
+
+const gemini=installPlan('Gemini',{platform:'darwin'})
+const answers=(...list)=>async(url,options)=>{
+  assert.equal(options.redirect,'manual')
+  const next=list.shift()
+  return typeof next==='function'?next(url):next
+}
+const redirect=location=>new Response(null,{status:302,headers:{location}})
+
+test('an installation script comes only from its own HTTPS host, up to a limit',async()=>{
+  const script='#!/bin/bash\necho ok\n'
+  assert.equal(String(await downloadScript(gemini.script,{fetchImpl:answers(new Response(script))})),script)
+  assert.equal(String(await downloadScript(gemini.script,{fetchImpl:answers(redirect('/cli/v2/install.sh'),url=>{
+    assert.equal(url,'https://antigravity.google/cli/v2/install.sh')
+    return new Response(script)
+  })})),script)
+  for(const location of ['https://example.org/install.sh','http://antigravity.google/cli/install.sh','https://antigravity.google.example.org/','https://antigravity.google:8443/'])
+    await assert.rejects(downloadScript(gemini.script,{fetchImpl:answers(redirect(location),()=>assert.fail(location))}),{key:'error.script'})
+  await assert.rejects(downloadScript(gemini.script,{fetchImpl:async()=>redirect(gemini.script)}),{key:'error.script'})
+  await assert.rejects(downloadScript(gemini.script,{fetchImpl:answers(new Response('x'.repeat(1024*1024+1)))}),{key:'error.script'})
+  for(const body of ['','<!DOCTYPE html><title>Sign in</title>'])
+    await assert.rejects(downloadScript(gemini.script,{fetchImpl:answers(new Response(body))}),{key:'error.script'})
+  await assert.rejects(downloadScript(gemini.script,{fetchImpl:answers(new Response('',{status:404}))}),{key:'error.download'})
+  await assert.rejects(downloadScript(gemini.script,{fetchImpl:async()=>{throw TypeError('offline')}}),{key:'error.download'})
+})
+
+function fakeSpawn(end){
+  const calls=[]
+  const spawnImpl=(command,args,options)=>{
+    const child=new EventEmitter()
+    calls.push({command,args,options,child})
+    setImmediate(()=>end?.(child,args))
+    return child
+  }
+  return {calls,spawnImpl}
+}
+
+test('a script runs from a temporary file that is gone afterwards, also after a failure',async()=>{
+  for(const code of [0,1]){
+    let text
+    const {calls,spawnImpl}=fakeSpawn((child,args)=>{
+      text=readFileSync(args.at(-1),'utf8')
+      child.emit('close',code)
+    })
+    const running=install(gemini,{platform:'darwin',spawnImpl,fetchImpl:answers(new Response('#!/bin/bash\n'))})
+    if(code)await assert.rejects(running,{key:'error.install'})
+    else await running
+    assert.equal(text,'#!/bin/bash\n')
+    assert.equal(calls[0].command,'/bin/bash')
+    assert.equal(calls[0].args.length,1)
+    assert.equal(calls[0].options.shell,undefined)
+    assert.equal(existsSync(calls[0].args[0]),false)
+  }
+  const {calls,spawnImpl}=fakeSpawn()
+  await assert.rejects(install(gemini,{spawnImpl,fetchImpl:answers(redirect('https://example.org'))}),{key:'error.script'})
+  assert.equal(calls.length,0)
+})
+
+test('a missing installer and a stopped installation are both reported, and nothing keeps running',async()=>{
+  const git=installPlan('Git',{platform:'win32'})
+  const missing=fakeSpawn(child=>child.emit('error',Object.assign(Error('spawn'),{code:'ENOENT'})))
+  await assert.rejects(install(git,{platform:'win32',spawnImpl:missing.spawnImpl}),{key:'error.installStart'})
+
+  const stopper=new AbortController(),killed=[]
+  const held=fakeSpawn(()=>stopper.abort())
+  await assert.rejects(install(git,{platform:'win32',signal:stopper.signal,spawnImpl:held.spawnImpl,kill:child=>{
+    killed.push(child)
+    child.emit('close',null)
+  }}),{key:'error.install'})
+  assert.deepEqual(killed,[held.calls[0].child])
+  // Quitting while the script is still on its way starts nothing.
+  const late=fakeSpawn()
+  await assert.rejects(install(gemini,{signal:stopper.signal,spawnImpl:late.spawnImpl,fetchImpl:answers(new Response('#!/bin/bash\n'))}))
+  assert.equal(late.calls.length,0)
+})
+
+test('remote access asks before it installs cloudflared, and a no leaves it off',async()=>{
+  const run=async(first,{agree=true,replies=[],stopped}={})=>{
+    const calls=[],say=name=>async action=>{calls.push(action??name);return action==='refresh'?first:replies.shift()}
+    const result=await turnOnRemote({tunnel:say(),status:say('status'),stopped,wait:async()=>{},
+      confirm:async()=>{calls.push('confirm');return agree},onInstalled:()=>calls.push('installed')}).catch(error=>error.message)
+    return {calls,result}
+  }
+  const missing={installed:false,installable:true,state:'stopped'},on={installed:true,state:'running'}
+  assert.deepEqual(await run(missing,{agree:false}),{calls:['refresh','confirm'],result:null})
+  assert.deepEqual(await run(missing,{replies:[on]}),{calls:['refresh','confirm','install','installed'],result:on})
+  assert.deepEqual((await run({...on,state:'stopped'},{replies:[on]})).calls,['refresh','start'])
+  assert.deepEqual((await run({...missing,installable:false},{replies:[on]})).calls,['refresh','start'])
+  // Someone already agreed to the installation in progress.
+  assert.deepEqual((await run({...missing,installing:true},{replies:[on]})).calls,['refresh','install','installed'])
+  // A long download is followed to its end.
+  assert.deepEqual((await run(missing,{replies:[{installing:true},{state:'starting'},on]})).calls,
+    ['refresh','confirm','install','status','status','installed'])
+  assert.equal((await run(missing,{replies:[{installing:true},{state:'error',error:'이유'}]})).result,'이유')
+  assert.deepEqual((await run(missing,{replies:[{installing:true},{state:'stopped'}]})).calls,['refresh','confirm','install','status'])
+  assert.deepEqual((await run(missing,{stopped:()=>true})).calls,['refresh','confirm'])
 })
 
 test('a replacement server sees the same tunnel and can stop it through IPC',async()=>{
@@ -175,7 +307,7 @@ test('a replacement server sees the same tunnel and can stop it through IPC',asy
   let current='',starts=0,stops=0
   const status=()=>({url:current,state:current?'running':'stopped'})
   const host=tunnelHost({status,start:async()=>{starts++;current=url;return status()},
-    stop:()=>{stops++;current='';return status()},refresh:status})
+    stop:()=>{stops++;current='';return status()},refresh:status,install:async()=>{starts++;current=url;return status()}})
   function connect(){
     const parent=new EventEmitter(),child=new EventEmitter()
     parent.connected=true
@@ -193,7 +325,8 @@ test('a replacement server sees the same tunnel and can stop it through IPC',asy
   assert.equal(starts,1)
   assert.equal(stops,0)
   assert.equal((await next.client.stop()).state,'stopped')
-  await next.client.start()
+  assert.equal((await next.client.install()).url,url)
+  assert.equal(starts,2)
   host.close()
   assert.equal(stops,2)
   assert.equal(current,'')

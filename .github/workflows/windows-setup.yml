@@ -1,0 +1,51 @@
+# Presses the real setup buttons in the packaged app on a disposable Windows computer. It installs the tools and
+# checks that Sign in opens the official page. No account is used and nobody signs in.
+name: Windows setup check
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-setup-check]
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          architecture: x64
+      - run: npm run dist:win
+      - name: Unpack the app
+        shell: pwsh
+        run: |
+          $archive = @(Get-ChildItem desktop/.dist -Filter 'Anthias-*-win-x64.zip')
+          if ($archive.Count -ne 1) { throw 'Expected one Windows ZIP.' }
+          Expand-Archive -LiteralPath $archive[0].FullName -DestinationPath "$env:RUNNER_TEMP/app"
+          $app = @(Get-ChildItem "$env:RUNNER_TEMP/app" -Filter Anthias.exe -Recurse -File)
+          if ($app.Count -ne 1) { throw 'Expected one Anthias.exe.' }
+          "APP_DIR=$($app[0].DirectoryName)" >> $env:GITHUB_ENV
+      - name: Remove Git, so the computer is like a new one
+        shell: pwsh
+        run: |
+          $uninstaller = Get-ChildItem 'C:\Program Files\Git' -Filter 'unins*.exe' | Select-Object -First 1
+          Start-Process $uninstaller.FullName '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 5
+          if (Test-Path 'C:\Program Files\Git\cmd\git.exe') { throw 'Git is still installed.' }
+      - name: Install every tool and open its sign-in
+        shell: pwsh
+        run: node desktop/windows-setup-check.mjs "$env:APP_DIR" "$env:RUNNER_TEMP/setup-check"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup-check
+          path: |
+            ${{ runner.temp }}/setup-check/*.png
+            ${{ runner.temp }}/setup-check/result.txt
+          retention-days: 7

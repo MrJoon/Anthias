@@ -13,6 +13,15 @@ Request and check work from a phone or another computer, with each device limite
 - `4317` is for the host computer only and needs a local key. It is never exposed.
 - `4318` accepts authenticated devices only. External addresses connect to this port.
 
+### Installing cloudflared
+
+- Without `cloudflared`, Mac (arm64, x64) and Windows (x64, arm64) show **Install and start**. It asks what to install, from where and to which folder, and sends `install` to `POST /tunnel` only after a yes. Turning remote access on (`start`) never downloads anything.
+- The file for this OS and CPU comes from the latest release on Cloudflare's official GitHub. Only HTTPS addresses under that repository's `releases/download/`, and GitHub's file storage after a redirect, are allowed, up to 200 MB.
+- The file is extracted or run only after it matches the SHA-256 in the release. Without a SHA-256, nothing is installed. The checked file moves to `~/.anthias/cloudflared` (`.exe` on Windows) in a single rename. After a failure the temporary files are deleted and an existing file stays as it was.
+- Remote access turns on when the installation is done. Requests made at the same time share one installation. Turning remote access off, or stopping the server or app, stops the download and leaves the tunnel off.
+- If it takes longer than 20 seconds, the server answers `202` and the screen shows the progress from `installing` in `/state`.
+- Where automatic installation is not supported, and after a failure, the screen tells how to install it by hand on that system.
+
 ### External address of a standalone server
 
 This covers a server started by launchd or `node server.js`. In the desktop app, [the app manages the tunnel](desktop-app.en.md).
@@ -41,7 +50,7 @@ Device keys last 1, 7 or 30 days and can be revoked at any time.
 
 ### Host-only actions
 
-Even an owner device cannot issue or revoke device keys, configure webhooks or the tunnel, record outside grades (`grade`) or test AI connections.
+Even an owner device cannot issue or revoke device keys, configure webhooks or the tunnel, install `cloudflared`, record outside grades (`grade`) or test AI connections.
 
 ## Agreed decisions and reasons
 
@@ -55,6 +64,7 @@ Even an owner device cannot issue or revoke device keys, configure webhooks or t
 | 2026-12-27 | **Remote and owner devices have the same rights** — owner devices do everything the host computer does | No reason on record | `3b0a184`, the request that created these pages |
 | 2026-12-31 | Show the sent-request banner only for Not received or Unknown | Sent messages already show in the chat, yet the banner kept covering the screen and needed × every time | User request |
 | 2026-12-29 | Keep the external address across server restarts | Phones had to sign in again after every restart | User request |
+| 2027-01-02 | Without `cloudflared`, ask and then install it from the official GitHub | People who do not use a terminal can turn on remote access too | User request |
 
 The host-only actions above are exceptions to this principle. There is **no reason on record** for them; the guide says only that they are managed on the host.
 
@@ -64,6 +74,7 @@ The host-only actions above are exceptions to this principle. There is **no reas
 - `4317` is never opened to the outside.
 - Work from collaborators does not run without approval, and guests cannot run anything.
 - Device names are never used to decide who owns a task.
+- `cloudflared` is not downloaded before the user confirms, and is not extracted or run before its SHA-256 matches.
 - The tunnel record never holds keys, and a process not confirmed as a `cloudflared` started by Anthias is never taken over or stopped.
 
 ## Related code
@@ -72,16 +83,18 @@ The host-only actions above are exceptions to this principle. There is **no reas
 - [server/app.js](../../server/app.js), [server/routes/remote.js](../../server/routes/remote.js), [local-auth.js](../../server/remote/local-auth.js) — telling connections apart, local authentication and remote control routes
 - [server/notify/slack-access.js](../../server/notify/slack-access.js), [server/notify/phone.js](../../server/notify/phone.js) — webhook sign-in, passkeys and push
 - [tunnel.js](../../server/remote/tunnel.js), [desktop/tunnel.mjs](../../desktop/tunnel.mjs) — external address
+- [cloudflared.js](../../server/remote/cloudflared.js) — downloading, checking and installing `cloudflared`
 - [restart.js](../../server/jobs/restart.js) — scheduled restarts
 
 ## Related tests
 
 - [station.test.js](../../test/station.test.js), [server.test.js](../../test/server.test.js), [remote-owner.test.js](../../test/remote-owner.test.js), [local-auth.test.js](../../test/local-auth.test.js), [security-hardening.test.js](../../test/security-hardening.test.js)
 - [request-status-server.test.js](../../test/request-status-server.test.js), [reconnect.test.js](../../test/reconnect.test.js), [restart-server.test.js](../../test/restart-server.test.js), [restart-safety.test.js](../../test/restart-safety.test.js)
-- [tunnel.test.js](../../test/tunnel.test.js), [tunnel-restart.test.js](../../test/tunnel-restart.test.js), [mobile.test.js](../../test/mobile.test.js)
+- [tunnel.test.js](../../test/tunnel.test.js), [tunnel-restart.test.js](../../test/tunnel-restart.test.js), [cloudflared.test.js](../../test/cloudflared.test.js), [mobile.test.js](../../test/mobile.test.js)
 
 ## Not yet verified
 
 - **The screen and the server disagree** — The first-run guide says an owner device can test connections with the confirmation password, but according to the code the server refuses its `/providers` requests. This was read in the code, not tried on a device. Which side should change is undecided.
 - Whether the address and sign-in survive a server restart with the real `cloudflared` and a real phone, and taking over the tunnel on Windows
+- Installing with the **Install and start** button on the real screen, and installing `cloudflared` and turning it on in Windows
 - Push and passkeys on a physical iPhone, and restarting and resending from a real phone

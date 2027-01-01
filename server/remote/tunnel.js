@@ -5,6 +5,7 @@ import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {cliEnv, processCommand} from '../platform/platform.js'
 import {tunnelClient} from '../../desktop/tunnel.mjs'
+import {cloudflaredFile, installCloudflared, installedName, manualGuide} from './cloudflared.js'
 
 const URL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/i
 const SAVED_URL_RE = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i
@@ -28,12 +29,13 @@ export function findCloudflared({
   existsSyncImpl = existsSync,
   execFileSyncImpl = execFileSync,
   home = homedir(),
+  platform = process.platform,
 } = {}) {
   if (binary) return existsSyncImpl(binary) ? binary : null
-  const bundled = join(home, '.anthias', process.platform==='win32'?'cloudflared.exe':'cloudflared')
+  const bundled = join(home, '.anthias', installedName(platform))
   if (existsSyncImpl(bundled)) return bundled
   try {
-    const found = execFileSyncImpl(process.platform==='win32'?'where':'which', ['cloudflared'], {
+    const found = execFileSyncImpl(platform === 'win32' ? 'where' : 'which', ['cloudflared'], {
       env: cliEnv(),
       encoding: 'utf8',
       timeout: 3000,
@@ -60,16 +62,25 @@ export function createTunnel({
   fetchImpl = (...args) => globalThis.fetch(...args),
   answerMs = 8000,
   pollMs = 2000,
+  platform = process.platform,
+  arch = process.arch,
+  installImpl = installCloudflared,
 } = {}) {
   const target = 'http://127.0.0.1:' + Number(remotePort)
   if(process.env.ANTHIAS_DESKTOP==='1'&&process.send)return tunnelClient(process,target)
-  let binPath = findCloudflared({binary, existsSyncImpl, execFileSyncImpl, home})
+  const find = () => findCloudflared({binary, existsSyncImpl, execFileSyncImpl, home, platform})
+  const installable = !binary && Boolean(cloudflaredFile(platform, arch))
+  const guide = manualGuide(platform)
+  let binPath = find()
   let child = null
   let state = 'stopped'
   let url = ''
   let startedAt = 0
   let error = ''
   let starting = null
+  // The installation in progress and what stops it.
+  let installing = null
+  let installStop = null
   // The process the next server can recognize. Any other one stops with this server.
   let keepable = null
   let closed = false
@@ -114,6 +125,9 @@ export function createTunnel({
   function status() {
     return {
       installed: Boolean(binPath),
+      installable,
+      installing: Boolean(installing),
+      guide,
       state,
       url,
       startedAt: startedAt || null,
@@ -123,15 +137,22 @@ export function createTunnel({
   }
 
   function refresh() {
-    binPath = findCloudflared({binary, existsSyncImpl, execFileSyncImpl, home})
+    binPath = find()
     if (!binPath && state === 'error') error = ''
     return status()
+  }
+
+  function stopInstall() {
+    installStop?.abort()
+    installStop = null
+    installing = null
   }
 
   function stop(nextState = 'stopped', nextError = '') {
     const proc = child
     turn++
     probe?.abort()
+    stopInstall()
     child = null
     starting = null
     // Written before the signal: if this server dies now, the next one finishes the job.
@@ -261,6 +282,7 @@ export function createTunnel({
     if (!dataDir || (child && child !== keepable)) return stop()
     closed = true
     probe?.abort()
+    stopInstall()
     // Without an address there is nothing to keep, but the next server still turns access on.
     if (child && state === 'starting') {
       try {
@@ -274,11 +296,12 @@ export function createTunnel({
   async function start() {
     if (closed || (state === 'running' && child)) return status()
     if (starting) return starting
-    binPath = findCloudflared({binary, existsSyncImpl, execFileSyncImpl, home})
+    if (installing) return installing
+    binPath = find()
     if (!binPath) {
       state = 'error'
       url = ''
-      error = 'cloudflared가 설치되어 있지 않습니다. brew install cloudflared 후 다시 확인하세요.'
+      error = 'cloudflared가 설치되어 있지 않습니다. ' + guide
       return status()
     }
 
@@ -378,5 +401,38 @@ export function createTunnel({
     return current
   }
 
-  return {status, refresh, start, stop, resume, close}
+  // Downloads cloudflared after the user agreed to it, then turns remote access on.
+  // Requests made meanwhile share one installation.
+  async function install() {
+    if (closed) return status()
+    if (installing) return installing
+    binPath = find()
+    if (binPath || child || starting || !installable) return start()
+    const stopper = installStop = new AbortController()
+    state = 'stopped'
+    error = ''
+    const current = installing = (async () => {
+      try {
+        await installImpl({home, platform, arch, signal: stopper.signal})
+      } catch (err) {
+        // Turning remote access off is not an error.
+        if (installStop === stopper) {
+          stopInstall()
+          state = 'error'
+          error = err.message + ' ' + guide
+          onChange(status())
+        }
+        return status()
+      }
+      if (installStop !== stopper) return status()
+      installStop = installing = null
+      const started = start()
+      onChange(status())
+      return started
+    })()
+    onChange(status())
+    return current
+  }
+
+  return {status, refresh, start, stop, install, resume, close}
 }

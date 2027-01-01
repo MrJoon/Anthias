@@ -12,9 +12,25 @@ The app includes Node.js and npm. It opens in Korean if that is your computer's 
 
 1. **Mac** — Open the `arm64` DMG for Apple Silicon or `x64` for Intel. Drag Anthias into Applications. If you downloaded a ZIP, extract it first. If macOS says it cannot verify the app the first time, choose **Done**, then **System Settings → Privacy & Security → Open Anyway**. If v0.1.0 says **"Anthias is damaged and can't be opened"**, that was a signing problem; download v0.1.1 or later.
 2. **Windows x64** — Extract the full ZIP, then run **Anthias.exe** from the extracted folder. Keep the executable beside its DLLs and resources.
-3. **Setup and sign-in** — Set up Git and at least one AI tool. **Install** installs Codex or Claude Code under `~/.anthias/tools`. **Installation guide** opens the official instructions for Gemini CLI (`agy`) and Grok CLI. **Sign in** runs the sign-in command in a new terminal. Finish signing in, then select **Check again** and **Start**. **Test connection** can use tokens.
+3. **Setup and sign-in** — Set up Git and at least one AI tool. [**Install**](#install-missing-programs) adds whatever is missing. Even if you have the ChatGPT or Claude desktop app, you need to install a tool here separately. One AI tool is enough. **Sign in** runs the sign-in command in a new terminal. Finish signing in, then select **Check again** and **Start**. **Test connection** can use tokens.
 
 If an Anthias server is already running on port 4317, the app connects to it. Otherwise it starts one in Anthias-Practice. If you used Anthias from source on this computer, or Claude Code or Codex in a terminal, register the same folder with **Projects → Add existing folder** to [see those chats too](projects.md#see-chats-that-are-already-on-this-computer). Requests you already imported from a file appear once when you enable linked chats. Chats from another computer [move with a file](projects.md#move-chat-history-to-another-computer). Continue with [Get your first reply](start.md#get-your-first-reply).
+
+## Install missing programs
+
+**Install** first shows the name, the source and where it goes. Nothing is downloaded until you agree, and **Cancel** changes nothing. One installation runs at a time, and quitting the app stops it.
+
+| Item | What it is | How it is installed |
+|---|---|---|
+| Git | A free program that keeps a record of file changes | `winget` on Windows, Apple's command line tools window on Mac |
+| Codex | Use with a ChatGPT account | The official npm package, in `~/.anthias/tools` |
+| Claude Code | Use with a Claude account | The official npm package, in `~/.anthias/tools` |
+| Gemini CLI (`agy`) | Use with a Google account | Google's official installation script |
+| Grok CLI | Use with a Grok account | The official npm package, in `~/.anthias/tools` |
+
+- **Git on Mac** — Apple's installer opens in its own window. Finish there, then select **Check again**.
+- **Git on Windows** — Windows may ask for permission during the installation. If `winget` is missing or the installation fails, the official download page opens.
+- **If it fails** — The window says why and shows **Installation guide**, which opens the tool's official instructions.
 
 ## Menu and quitting
 
@@ -42,7 +58,7 @@ It also works the other way: **EN / KO** or **Settings → Display & language �
 
 ## Remote access at every start
 
-**Turn on remote web access when Anthias starts** is off by default. Select it in the setup window or the menu to turn on remote access each time the app starts, beginning with the next start. It needs [`cloudflared`](remote.md#turn-on-remote-access), like turning it on by hand.
+**Turn on remote web access when Anthias starts** is off by default. Select it in the setup window or the menu to turn on remote access each time the app starts, beginning with the next start. If [`cloudflared`](remote.md#turn-on-remote-access) is missing, the app asks at start whether to install it. If you cancel, remote access stays off.
 
 The address changes each time the app starts. Use **Copy address** in the menu, open the address on the other device and [sign in](remote.md#turn-on-remote-access) with an access key or webhook code.
 
