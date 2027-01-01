@@ -155,16 +155,18 @@ export async function install(plan,{npm,log=()=>{},signal,platform=process.platf
   }
 }
 
-export function login(name){
+export function login(name,{platform=process.platform,spawnImpl=spawn}={}){
   if(!Object.hasOwn(tools,name))throw fault('error.unsupported')
   const command=tools[name].login
   const quote=value=>"'"+value.replaceAll("'", "'\\''")+"'"
   const script='export PATH='+quote(process.env.PATH)+'; '+command
-  const [program,args]=process.platform==='win32'
-    ?['cmd.exe',['/d','/c','start','Anthias','cmd.exe','/d','/k',command]]
+  // `start` takes its first word as the program unless it is a quoted title, and Node would drop the quotes.
+  const windows=platform==='win32'
+  const [program,args]=windows
+    ?['cmd.exe',['/d /c start "Anthias" cmd.exe /d /k '+command]]
     :['/usr/bin/osascript',['-e','tell application "Terminal" to activate','-e','tell application "Terminal" to do script '+JSON.stringify(script)]]
   return new Promise((resolve,reject)=>{
-    const child=spawn(program,args,{cwd:homedir(),stdio:'ignore',windowsHide:true})
+    const child=spawnImpl(program,args,{cwd:homedir(),stdio:'ignore',windowsHide:true,windowsVerbatimArguments:windows})
     child.once('error',reject)
     child.once('exit',code=>code===0?resolve():reject(fault('error.terminal')))
   })

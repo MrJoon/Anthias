@@ -4,7 +4,7 @@ import {EventEmitter,once} from 'node:events'
 import {existsSync,readFileSync} from 'node:fs'
 import {delimiter} from 'node:path'
 import {isSetupSender,isWorkspaceSender,navigation,origin,permissionPolicy,probe,remoteOnce,supervise,turnOnRemote} from './controller.mjs'
-import {downloadScript,install,installPlan,prefix,summarize,toolPath} from './tools.mjs'
+import {downloadScript,install,installPlan,login,prefix,summarize,toolPath} from './tools.mjs'
 import {tunnelHost,tunnelClient} from './tunnel.mjs'
 
 test('only loopback Anthias opens inside the window',()=>{
@@ -330,4 +330,21 @@ test('a replacement server sees the same tunnel and can stop it through IPC',asy
   host.close()
   assert.equal(stops,2)
   assert.equal(current,'')
+})
+
+test('Windows sign-in opens a titled terminal and ends with its starter',async()=>{
+  for(const [name,command] of [['Codex','codex login'],['Claude','claude auth login'],['Gemini','agy login'],['Grok','grok login']]){
+    let call
+    const done=login(name,{platform:'win32',spawnImpl:(...values)=>{
+      call=values
+      const child=new EventEmitter()
+      queueMicrotask(()=>child.emit('exit',0))
+      return child
+    }})
+    await done
+    assert.equal(call[0],'cmd.exe')
+    // Without the quotes Windows looks for a program named Anthias.
+    assert.deepEqual(call[1],['/d /c start "Anthias" cmd.exe /d /k '+command])
+    assert.equal(call[2].windowsVerbatimArguments,true)
+  }
 })

@@ -192,8 +192,8 @@ async function install(row,id,seconds){
   if(!await press(row,'Install'))throw Error(row+': Install could not be pressed')
   let asked=''
   for(let i=0;i<15&&!asked;i++){
-    await delay(700)
-    if(i===1)shot(id+'-1-question')
+    await delay(1200)
+    if(!i)shot(id+'-1-question')
     if(help('dialog','Install'))asked=read()
   }
   note(`${row}: asks before installing`,!!asked,asked)
@@ -217,7 +217,8 @@ async function signIn({row,id,command,hosts}){
   for(let i=0;i<30&&!opened;i++){
     await delay(1000)
     const list=processes()
-    terminal=list.find(p=>/^cmd\.exe$/i.test(p.Name)&&p.CommandLine.includes('/k')&&p.CommandLine.includes(command))??terminal
+    // Not the hidden command that starts it.
+    terminal=list.find(p=>/^cmd\.exe$/i.test(p.Name)&&p.CommandLine.includes('/k '+command)&&!/\bstart\b/.test(p.CommandLine))??terminal
     opened=list.filter(p=>browsers.test(p.Name)).flatMap(p=>urls(p.CommandLine)).find(u=>hosts.test(u.host))
     if(terminal&&help('console',terminal.ProcessId)){
       text=read()
@@ -226,7 +227,11 @@ async function signIn({row,id,command,hosts}){
   }
   await delay(4000)
   shot(id+'-3-sign-in')
-  note(`${row}: a terminal opened`,!!terminal)
+  const windows=help('windows')?read():''
+  const visible=/(ConsoleWindowClass|CASCADIA_HOSTING_WINDOW_CLASS) .*Anthias/.test(windows)
+  note(`${row}: a terminal window opened`,!!terminal&&visible)
+  if(!visible)console.log(windows.split(/\r?\n/).filter(l=>l&&!l.startsWith('  ')).join('\n'))
+  note(`${row}: the setup window is ready again`,!(await view()).busy,(await view()).message)
   const show=u=>u?u.host+u.path:'none'
   note(`${row}: reached the official sign-in page`,!!(opened||printed),`browser ${show(opened)}, terminal ${show(printed)}`)
   if(!opened)console.log(`--- ${row} terminal\n`+text.replace(/https:\/\/\S+/g,u=>u.split('?')[0]).replace(/\n{3,}/g,'\n\n').slice(0,3000))
@@ -242,6 +247,7 @@ for(const name of ['git','codex','claude','agy','grok','winget']){
 const app=spawn(exe,[`--remote-debugging-port=${port}`,'--remote-allow-origins=*'],{stdio:'ignore'})
 try{
   await connect()
+  for(let i=0;i<60&&(await view()).rows.length<5;i++)await delay(1000)
   const first=await idle(60)
   await pageShot('0-setup')
   shot('0-desktop')
