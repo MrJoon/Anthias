@@ -55,6 +55,7 @@ module.exports = function verifyPackage({ appOutDir, electronPlatformName, packa
     'server/remote/devices.js',
     'server/remote/local-auth.js',
     'server/remote/tunnel.js',
+    'server/remote/cloudflared.js',
     'server/files/uploads.js',
     'server/files/attachments.js',
     'server/files/office-text.js',

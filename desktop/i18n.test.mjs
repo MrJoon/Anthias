@@ -32,7 +32,7 @@ test('Korean and English have the same keys, values and placeholders',()=>{
 
 test('every key used by the desktop app exists',()=>{
   const files=['main.mjs','controller.mjs','tools.mjs','setup.js','setup.html'].map(source).join('\n')
-  const used=[...files.matchAll(/['"]((?:error|menu|update|setup|status)\.(?!m?js)[a-zA-Z]+)['"]/g)].map(match=>match[1])
+  const used=[...files.matchAll(/['"]((?:error|menu|remote|update|setup|status)\.(?!m?js)[a-zA-Z]+)['"]/g)].map(match=>match[1])
   assert.ok(used.length>40)
   for(const key of used)assert.ok(Object.hasOwn(strings.en,key),key)
 })
@@ -86,8 +86,11 @@ test('the setup window switches language and saves both options',async t=>{
     setRemoteOnStart:async on=>{calls.push(on)},
     check:async()=>({git:true,ready:true,rows:[row('Codex','ready',{ready:true}),row('Claude','off'),
       row('Gemini','exhausted'),row('Grok','check')]}),
-    login:async()=>({notice:'setup.finishLogin'})
+    login:async()=>({notice:'setup.finishLogin'}),
+    install:async name=>{calls.push('install '+name);return install()},
+    guide:async name=>{calls.push('guide '+name);return {notice:'setup.finishInstall'}}
   }
+  let install
   window.eval(source('setup.js'))
   await settle()
   const buttons=()=>[...document.querySelectorAll('#tools button')].map(button=>button.textContent)
@@ -119,4 +122,28 @@ test('the setup window switches language and saves both options',async t=>{
   await settle()
   assert.equal(select.value,'en')
   assert.equal(document.querySelector('h1').textContent,'Setup and sign-in')
+
+  // Every missing tool can be installed, and a failure keeps the official page within reach.
+  calls.length=0
+  const missing=['Codex','Claude','Gemini','Grok'].map(name=>row(name,'missing',{installed:false}))
+  window.setup.check=async()=>({git:false,ready:false,rows:missing})
+  document.querySelector('#check').click()
+  await settle()
+  assert.deepEqual(buttons(),Array(5).fill('Install'))
+  const about=[...document.querySelectorAll('#tools small')].map(item=>item.textContent)
+  assert.deepEqual(about,['Git','Codex','Claude','Gemini','Grok'].map(name=>strings.en['setup.about'+name]))
+  assert.ok(about.every(Boolean))
+  const failed=document.querySelector('#failed'),message=document.querySelector('#message'),press=async element=>{element.click();await settle()}
+  install=async()=>({canceled:true})
+  await press(document.querySelector('#tools button'))
+  assert.deepEqual([message.textContent,failed.hidden],['',true])
+  install=async()=>{throw Error("Error invoking remote method 'install': Error: "+strings.en['error.download'])}
+  await press(document.querySelectorAll('#tools button')[3])
+  assert.deepEqual([message.textContent,failed.hidden],[strings.en['error.download'],false])
+  await press(document.querySelector('#guide'))
+  assert.deepEqual([message.textContent,failed.hidden],[strings.en['setup.finishInstall'],true])
+  install=async()=>({failed:true,notice:'setup.noWinget'})
+  await press(document.querySelector('#tools button'))
+  assert.deepEqual([message.textContent,failed.hidden],[strings.en['setup.noWinget'],false])
+  assert.deepEqual(calls,['install Git','install Gemini','guide Gemini','install Git'])
 })

@@ -11,6 +11,7 @@ test('한도 소진량은 참여한 모델만 표시하고 리셋과 미측정�
 })
 
 import {JSDOM} from 'jsdom'
+import {translate} from '../public/language.js'
 import {readFileSync} from 'node:fs'
 test('채팅 첫 화면, 단일 요청 상세, 대시보드 및 대화 전환',async t=>{
  const {window}=new JSDOM(readFileSync('public/index.html','utf8'),{url:'http://localhost:4317'})
@@ -275,6 +276,76 @@ test('로컬 설정에서 선택형 Cloudflare 임시 터널 상태를 표시하
  assert.equal(el('#tunnelActive').hidden,false)
  assert.equal(el('#tunnelUrl').textContent,'https://demo-pc.trycloudflare.com')
  assert.equal(el('#stopTunnel').hidden,false)
+})
+
+test('cloudflared가 없으면 확인을 받은 뒤에만 설치하고 진행과 실패를 표시한다',async t=>{
+ const requests=[],questions=[]
+ const missing={installed:false,installable:true,installing:false,guide:'직접 설치하려면 터미널에서 winget install --id Cloudflare.cloudflared를 실행한 뒤 다시 확인하세요.',state:'stopped',url:'',target:'http://127.0.0.1:4318',error:''}
+ const state={
+   jobs:[],remote:false,available:['Gemini'],order:['Gemini'],quota:{},
+   projectId:'p',project:'test',projects:[],providers:[],preferred:{},stats:{},slack:{},tunnel:missing
+ }
+ const {window}=new JSDOM(readFileSync('public/index.html','utf8'),{url:'http://localhost:4317'})
+ window.localStorage.setItem('anthias.intro.v1','done')
+ const saved={}
+ let agree=false,answer
+ const fetch=async(url,init)=>{
+   if(init?.method!=='POST')return Response.json(state)
+   if(url!=='/tunnel')return Response.json({})
+   requests.push(JSON.parse(init.body).action)
+   return answer()
+ }
+ const confirm=text=>{questions.push(text);return agree}
+ for(const [keyName,value] of Object.entries({window,document:window.document,Option:window.Option,setInterval:()=>0,fetch,confirm})){
+   saved[keyName]=globalThis[keyName];globalThis[keyName]=value
+ }
+ t.after(()=>{Object.assign(globalThis,saved);window.close()})
+ await import('../public/app.js?tunnelinstall')
+ const settle=async()=>{for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r))}
+ await settle()
+ const el=s=>document.querySelector(s),start=el('#startTunnel')
+ assert.deepEqual([start.textContent,start.disabled],['설치하고 켜기',false])
+ assert.match(el('#tunnelStatus').textContent,/cloudflared가 필요합니다/)
+ start.click()
+ await settle()
+ assert.deepEqual(requests,[])
+ for(const part of ['cloudflared','Cloudflare의 무료 연결 프로그램','Cloudflare 공식 GitHub','~/.anthias'])assert.ok(questions[0].includes(part),part)
+ for(const line of questions[0].split('\n'))assert.doesNotMatch(translate(line),/[가-힣]/)
+
+ agree=true
+ let finish
+ answer=()=>new Promise(resolve=>{finish=resolve})
+ start.click()
+ await settle()
+ assert.deepEqual(requests,['install'])
+ assert.deepEqual([start.disabled,el('#stopTunnel').hidden],[true,false])
+ assert.match(el('#tunnelResult').textContent,/설치하는 중/)
+ const error='cloudflared 파일이 너무 커서 설치하지 않았습니다. '+missing.guide
+ state.tunnel={...missing,state:'error',error}
+ finish(Response.json({tunnel:state.tunnel},{status:422}))
+ await settle()
+ assert.equal(el('#tunnelResult').textContent,error)
+ assert.equal(start.disabled,false)
+
+ // A long download is answered early, and the status line goes on.
+ state.tunnel={...missing,installing:true}
+ answer=()=>Response.json({tunnel:state.tunnel},{status:202})
+ start.click()
+ await settle()
+ assert.equal(el('#tunnelResult').textContent,'')
+ assert.equal(el('#tunnelStatus').textContent,'cloudflared를 내려받아 설치하는 중…')
+ assert.deepEqual([start.disabled,el('#stopTunnel').hidden],[true,false])
+
+ state.tunnel={...missing,installed:true,state:'running',url:'https://demo-pc.trycloudflare.com'}
+ answer=()=>Response.json({tunnel:{...state.tunnel,state:'stopped'}})
+ el('#stopTunnel').click()
+ await settle()
+ assert.deepEqual([start.hidden,start.textContent,el('#tunnelActive').hidden],[true,'외부 접속 켜기',false])
+
+ state.tunnel={...missing,installable:false}
+ el('#checkTunnel').click()
+ await settle()
+ assert.deepEqual([start.disabled,el('#tunnelStatus').textContent],[true,missing.guide])
 })
 
 test('웹훅 테스트와 저장 요청은 누른 시점의 화면 언어를 함께 보낸다',async t=>{

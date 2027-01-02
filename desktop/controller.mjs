@@ -89,6 +89,25 @@ export function remoteOnce(enabled,start){
   }
 }
 
+// Turns remote access on. Without cloudflared it asks first, and only a yes installs it.
+// A long installation goes on after the first answer, so `status` is asked until it ends.
+export async function turnOnRemote({tunnel,confirm,status,onInstalled=()=>{},stopped=()=>false,wait=delay}){
+  let next=await tunnel('refresh')
+  if(!next.installing){
+    if(next.installed||!next.installable)return tunnel('start')
+    if(!await confirm()||stopped())return null
+  }
+  next=await tunnel('install')
+  while((next.installing||next.state==='starting')&&!stopped()){
+    await wait(1000)
+    if(!stopped())next=await status()
+  }
+  if(stopped())return next
+  if(next.state==='error')throw Error(next.error)
+  if(next.state==='running')onInstalled()
+  return next
+}
+
 export function supervise({detect,launch,onReady,onError,wait=delay}){
   let child,stopping=false,starting,failures=0,bootId
   async function connect(){

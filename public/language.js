@@ -153,7 +153,26 @@ Object.assign(en,{
  '웹훅을 먼저 등록하면 작업 완료와 원격 승인 요청 알림을 켤 수 있습니다.':'Set up a webhook to enable job and approval notifications.',
  '언어':'Language',
  '자동 (PC·브라우저 언어)':'Automatic (PC/browser language)',
- 'cloudflared가 설치되어 있지 않습니다. brew install cloudflared 후 다시 확인하세요.':'cloudflared is not installed. Run brew install cloudflared, then check again.',
+ 'cloudflared가 설치되어 있지 않습니다.':'cloudflared is not installed.',
+ '직접 설치하려면 터미널에서 brew install cloudflared를 실행한 뒤 다시 확인하세요.':'To install it yourself, run brew install cloudflared in a terminal, then check again.',
+ '직접 설치하려면 터미널에서 winget install --id Cloudflare.cloudflared를 실행한 뒤 다시 확인하세요.':'To install it yourself, run winget install --id Cloudflare.cloudflared in a terminal, then check again.',
+ '직접 설치하려면 Cloudflare 공식 안내(https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)를 따른 뒤 다시 확인하세요.':'To install it yourself, follow Cloudflare’s official instructions (https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), then check again.',
+ 'cloudflared를 내려받지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.':'cloudflared could not be downloaded. Check your internet connection and try again.',
+ '이 컴퓨터에 맞는 cloudflared 파일을 찾지 못했습니다.':'No cloudflared file was found for this computer.',
+ 'cloudflared 다운로드 주소가 허용된 곳이 아니어서 설치하지 않았습니다.':'cloudflared was not installed because its download address is not an allowed one.',
+ 'cloudflared 파일이 너무 커서 설치하지 않았습니다.':'cloudflared was not installed because the file is too large.',
+ 'cloudflared 파일의 체크섬이 공개되지 않아 설치하지 않았습니다.':'cloudflared was not installed because no checksum is published for the file.',
+ '내려받은 cloudflared 파일이 공개된 체크섬과 달라 설치하지 않았습니다.':'cloudflared was not installed because the file does not match its published checksum.',
+ 'cloudflared 파일을 설치 위치에 저장하지 못했습니다.':'The cloudflared file could not be saved where it belongs.',
+ '설치하고 켜기':'Install and start',
+ '외부 접속에는 Cloudflare의 무료 연결 프로그램 cloudflared가 필요합니다.':'Remote access needs cloudflared, Cloudflare’s free connection program.',
+ 'cloudflared를 내려받아 설치하는 중…':'Downloading and installing cloudflared…',
+ 'cloudflared를 설치하고 외부 접속을 켰습니다.':'cloudflared was installed and remote access is on.',
+ '외부 접속에 필요한 프로그램을 설치할까요?':'Install the program that remote access needs?',
+ '무엇을: cloudflared (Cloudflare의 무료 연결 프로그램)':'What: cloudflared (Cloudflare’s free connection program)',
+ '어디서: Cloudflare 공식 GitHub (github.com/cloudflare/cloudflared)':'From: Cloudflare’s official GitHub (github.com/cloudflare/cloudflared)',
+ '어디에: 이 컴퓨터의 홈 폴더 안 .anthias 폴더 (~/.anthias)':'To: the .anthias folder in this computer’s home folder (~/.anthias)',
+ '설치가 끝나면 외부 접속을 켭니다.':'Remote access turns on when the installation is done.',
  'cloudflared 실행에 실패했습니다.':'cloudflared could not be started.',
  '임시 주소를 받는 데 시간이 초과되었습니다. 네트워크 연결을 확인하세요.':'Timed out waiting for a temporary address. Check your network connection.',
  '터널을 시작하지 못했습니다.':'The tunnel could not be started.',
@@ -1391,6 +1410,7 @@ export function translate(value){
   if((m=/^([\d,]+) 토큰 · (.+)$/.exec(value)))return m[1]+' tokens · '+translate(m[2])
   if((m=/^([\d,]+) 토큰$/.exec(value)))return m[1]+' tokens'
   if((m=/^터널이 종료되었습니다\. \(코드 (\d+)\)$/.exec(value)))return `The tunnel stopped (code ${m[1]}).`
+  if((m=/^(.+\.) (직접 설치하려면 .+)$/.exec(value)))return translate(m[1])+' '+translate(m[2])
   if((m=/^임시 터널 실행 중 · (.+)$/.exec(value)))return 'Temporary tunnel active · '+m[1]
   if((m=/^오류 · (.+)$/.exec(value)))return 'Error · '+translate(m[1])
   if((m=/^현재: (.+)$/.exec(value)))return 'Current: '+m[1]

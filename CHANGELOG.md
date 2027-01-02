@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Set up without a terminal.** Programs that are missing can now be installed with a button. Anthias says what it installs, from where and to which folder, and downloads nothing until you agree.
+  - **Remote access:** when `cloudflared` is missing, **Settings → Phone access & alerts** shows **Install and start**. It downloads the file for your Mac or Windows PC from Cloudflare's official GitHub, checks its SHA-256, puts it in `~/.anthias` and turns remote access on. The desktop app's menu and **Turn on remote web access when Anthias starts** ask the same question. Turning remote access off or quitting stops the download. Phones cannot install it.
+  - **Desktop setup window:** Git, Gemini and Grok now have an **Install** button like Codex and Claude Code. Git uses winget on Windows and Apple's own installer on Mac. If an installation fails, the window says why and offers **Installation guide**.
+  - Each tool has a short description, and the window explains that the ChatGPT and Claude desktop apps do not replace these tools.
+  - Instructions for installing `cloudflared` yourself now match your system instead of always naming Homebrew.
+- **Fixed: on Windows, Sign in did not open a terminal.** The setup window stayed busy and no AI tool could be signed in from it. This affected every version up to 0.2.4.
+- **Fixed: on Windows, Claude Code or Grok installed with npm could show as not installed.** Anthias now also finds packages that ship their program as an `.exe`.
 - **Fixed: a Codex free plan showed its monthly limit as the 5-hour limit.** Anthias now places each Codex limit by its length, so a single 30-day window shows as **Plan limit** with its real reset date, and routing and reserves treat it that way. Paid plans with 5-hour and weekly windows are unchanged.
 - **Shorter release notes in Korean and English.** A release page now shows a short summary from `docs/releases/<version>.md`, English first and then Korean, followed by the compare link. Without that file it falls back to this file's section. The 0.2.4 page was shortened the same way.
 

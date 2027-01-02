@@ -1,5 +1,9 @@
 import {needsPin} from '../remote/devices.js'
+import {setTimeout as delay} from 'node:timers/promises'
 import {state} from '../state.js'
+
+// A slow download must not hold the request until a browser or the desktop app gives up on it.
+const INSTALL_REPLY=20000
 
 export function handleCancelRestart(reply,ctx){
   const {localOrOwner}=ctx
@@ -57,6 +61,19 @@ export async function handleRemoteRoutes(req,reply,ctx,body){
       try{
         const next=await state.tunnel.start()
         return reply(next.state==='running'?200:422,{tunnel:next})
+      }catch{
+        return reply(422,{tunnel:{...state.tunnel.status(),state:'error',error:'터널을 시작하지 못했습니다.'}})
+      }
+    }
+    if(action==='install'){
+      try{
+        const timer=new AbortController()
+        const next=await Promise.race([
+          state.tunnel.install(),
+          delay(INSTALL_REPLY,null,{signal:timer.signal,ref:false}).catch(()=>null)
+        ]).finally(()=>timer.abort())??state.tunnel.status()
+        // 202: still going on. The caller follows the tunnel in /state.
+        return reply(next.installing||next.state==='starting'?202:next.state==='error'?422:200,{tunnel:next})
       }catch{
         return reply(422,{tunnel:{...state.tunnel.status(),state:'error',error:'터널을 시작하지 못했습니다.'}})
       }

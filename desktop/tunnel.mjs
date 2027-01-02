@@ -8,7 +8,7 @@ export function tunnelHost(tunnel){
   function attach(child){
     server=child
     child.on('message',async ({action,id})=>{
-      if(server!==child||!['status','start','stop','refresh'].includes(action))return
+      if(server!==child||!['status','start','stop','refresh','install'].includes(action))return
       const result=tunnel[action]()
       publish()
       const tunnelState=await result
@@ -21,7 +21,7 @@ export function tunnelHost(tunnel){
 }
 
 export function tunnelClient(channel,target){
-  let state={target,installed:false,state:'stopped',url:'',startedAt:null,error:''}
+  let state={target,installed:false,installable:false,installing:false,guide:'',state:'stopped',url:'',startedAt:null,error:''}
   let sequence=0
   const pending=new Map()
   channel.on('message',message=>{
@@ -50,6 +50,7 @@ export function tunnelClient(channel,target){
     start:()=>request('start'),
     stop:()=>request('stop'),
     refresh:()=>request('refresh'),
+    install:()=>request('install'),
     close(){}
   }
 }

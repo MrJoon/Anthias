@@ -14,7 +14,8 @@
   section{background:white;border-radius:16px;padding:0 20px;box-shadow:0 2px 8px #1734510b}
   .row,footer{display:flex;gap:10px;align-items:center;min-height:64px}
   .row+.row{border-top:1px solid #e4ebef}
-  strong{flex:1}
+  .name{flex:1;min-width:0}
+  .name small{display:block;color:#4d6273;font-size:13px}
   .ready{color:#09694d}
   button{font:inherit;font-weight:600;border:0;border-radius:9px;padding:8px 14px;background:#e6eef7;color:#164970;cursor:pointer}
   button:disabled{opacity:.55;cursor:default}
@@ -29,12 +30,14 @@
     <label><span data-text="setup.language"></span><select id="language"><option value="en" lang="en">English</option><option value="ko" lang="ko">한국어</option></select></label>
   </header>
   <p data-text="setup.help"></p>
+  <p data-text="setup.helpApps"></p>
   <section id="tools" data-label="setup.tools"></section>
   <section class="option">
     <label><input type="checkbox" id="remote" aria-describedby="remoteHelp"> <span data-text="setup.remote"></span></label>
     <p id="remoteHelp" data-text="setup.remoteHelp"></p>
   </section>
   <p id="message" role="status"></p>
+  <p id="failed" hidden><button id="guide" data-text="setup.guide"></button></p>
   <pre id="log" hidden></pre>
   <footer><button id="check" data-text="setup.check"></button><button id="start" data-text="setup.start" disabled></button></footer>
 </main>
