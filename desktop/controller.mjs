@@ -79,6 +79,14 @@ export async function requireServer(available,action){
   return action()
 }
 
+export async function openBrowserLink({available,link,openExternal}){
+  return requireServer(available,async()=>{
+    const url=await link()
+    try{await openExternal(url)}
+    catch{throw fault('error.openBrowser')}
+  })
+}
+
 // Check the anonymous challenge before sending the local key. A foreign
 // listener, a bad key or a timeout must never trigger another server.
 export async function probe(key,fetchImpl=fetch){
@@ -252,7 +260,7 @@ export function createInstallSession({onChange=()=>{},onLog=()=>{},onDone=()=>{}
   }
 }
 
-export function supervise({detect,launch,onReady,onError,wait=delay}){
+export function supervise({detect,launch,onReady,onExit,onError,wait=delay}){
   let child,stopping=false,starting,failures=0,bootId
   async function connect(){
     const existing=await detect()
@@ -267,6 +275,7 @@ export function supervise({detect,launch,onReady,onError,wait=delay}){
     current.once('exit',code=>{
       if(child!==current)return
       child=null
+      onExit?.()
       if(stopping)return
       if(code===0)failures=0
       if(++failures>4)return onError(fault('error.start'))
@@ -275,6 +284,7 @@ export function supervise({detect,launch,onReady,onError,wait=delay}){
     current.once('error',error=>{
       if(child===current){
         child=null
+        onExit?.()
         onError(error)
       }
     })

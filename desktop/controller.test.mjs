@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {EventEmitter,once} from 'node:events'
 import {existsSync,readFileSync} from 'node:fs'
 import {delimiter} from 'node:path'
-import {checkTools,createInstallSession,installNotice,isSetupSender,isWorkspaceSender,navigation,nextExternalTunnel,origin,permissionPolicy,probe,remoteOnce,requireServer,supervise,turnOnRemote} from './controller.mjs'
+import {checkTools,createInstallSession,installNotice,isSetupSender,isWorkspaceSender,navigation,nextExternalTunnel,openBrowserLink,origin,permissionPolicy,probe,remoteOnce,requireServer,supervise,turnOnRemote} from './controller.mjs'
 import {checkGit,downloadScript,hasGit,install,installPlan,killTree,login,prefix,recoverInstall,summarize,toolPath} from './tools.mjs'
 import {tunnelHost,tunnelClient} from './tunnel.mjs'
 
@@ -416,6 +416,66 @@ test('remote menu actions tell the user to finish setup when no server is runnin
   await assert.rejects(requireServer(async()=>false,async()=>{ran=true}),{key:'error.finishSetup'})
   assert.equal(ran,false)
   assert.equal(await requireServer(async()=>true,async()=>'ok'),'ok')
+})
+
+test('Open in browser requires a running server, opens a one-time link, and hides the link on error',async()=>{
+  let linked=0,opened=[]
+  await assert.rejects(openBrowserLink({
+    available:async()=>false,
+    link:async()=>{linked++;return origin+'/#local=secretcode'},
+    openExternal:async url=>{opened.push(url)}
+  }),{key:'error.finishSetup'})
+  assert.equal(linked,0)
+  assert.deepEqual(opened,[])
+
+  await openBrowserLink({
+    available:async()=>true,
+    link:async()=>{linked++;return origin+'/#local=oneTimeCode12345678901234567890'},
+    openExternal:async url=>{opened.push(url)}
+  })
+  assert.equal(linked,1)
+  assert.deepEqual(opened,[origin+'/#local=oneTimeCode12345678901234567890'])
+
+  await assert.rejects(openBrowserLink({
+    available:async()=>true,
+    link:async()=>origin+'/#local=secretCodeMustNotLeak123456789',
+    openExternal:async url=>{throw Error('failed to open '+url)}
+  }),error=>{
+    assert.equal(error.key,'error.openBrowser')
+    assert.equal(error.message.includes('secretCodeMustNotLeak'),false)
+    return true
+  })
+
+  // Tray menu disables Open in browser when serverUp is false and uses openInBrowser without clipboard.
+  const mainSource=readFileSync(new URL('./main.mjs',import.meta.url),'utf8')
+  assert.match(mainSource,/\{label:tr\('menu\.openBrowser'\),enabled:serverUp,click:run\(openInBrowser\)\}/)
+  assert.match(mainSource,/onExit:\(\)=>\{\s*serverUp=false\s*\n\s*refreshMenus\(\)/)
+  const openFn=mainSource.match(/async function openInBrowser\(\)\{[\s\S]*?\n\}/)?.[0]||''
+  assert.match(openFn,/localLink\(origin\)/)
+  assert.match(openFn,/shell\.openExternal\(url\)/)
+  assert.equal(openFn.includes('clipboard'),false)
+  assert.equal(openFn.includes('console.'),false)
+})
+
+test('supervise invokes onExit when an owned server exits so menu state can disable',async()=>{
+  let child,ready=0,exits=0
+  const server=supervise({
+    detect:async()=>child?{bootId:1}:null,
+    launch:()=>{
+      child=new EventEmitter()
+      child.kill=()=>{child.emit('exit',0);child=null}
+      return child
+    },
+    onReady:()=>{ready++},
+    onExit:()=>{exits++},
+    onError:assert.fail,
+    wait:async()=>{}
+  })
+  await server.start()
+  assert.equal(ready,1)
+  assert.equal(exits,0)
+  await server.stop()
+  assert.equal(exits,1)
 })
 
 test('Mac killTree confirms the whole process group exited and sends SIGKILL to surviving grandchildren',async()=>{

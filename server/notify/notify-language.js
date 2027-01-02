@@ -72,8 +72,10 @@ export function detectSystemLanguage(options){
 
 export const notifyMessages={
   ko:{
-    testAuth:'접속 설정 확인 · 메신저 연결 테스트입니다. 인증 정보는 포함되지 않습니다.',
-    testNotify:'작업 알림 전송 확인',
+    connected:'연결됐어요! 작업이 끝나면 여기로 알려 드릴게요.',
+    connectedAuth:'연결됐어요! 인증번호와 접속 알림을 여기로 보내 드릴게요.',
+    testAuth:'시험 메시지예요. 잘 도착했어요.',
+    testNotify:'작업 알림 시험 메시지예요. 잘 도착했어요.',
     serverStart:'서버 시작',
     serverStop:'서버 종료',
     serverRestart:'서버 종료 · 예약 재시작',
@@ -82,7 +84,7 @@ export const notifyMessages={
     quotaReset:(label,hhmm)=>' · '+label+' 초기화 '+hhmm,
     windowFive:'5시간',
     windowWeek:'주간',
-    pending:'원격 승인 요청',
+    pending:'휴대폰에서 보낸 작업이 승인을 기다려요',
     talk:{
       round:(n,agree,disagree)=>n+'라운드 · 동의 '+agree+'/이견 '+disagree,
       opening:n=>'1라운드 · 각자 의견 '+n+'개',
@@ -104,26 +106,25 @@ export const notifyMessages={
       incomplete:'토의 결과를 확인해 주세요.'
     },
     terminal:{
-      '완료':'작업 완료',
-      '검토 필요':'작업 검토 필요',
-      '검토 미완료':'검토 미완료',
-      '시간 종료':'작업 시간 종료',
-      '검증 실패':'작업 검증 실패',
-      '예산 도달':'작업 예산 도달',
-      '중단':'작업 중단',
-      '통합 보류':'작업 통합 보류',
-      '인증 필요':'AI 로그인 필요'
+      '완료':'작업이 끝났어요',
+      '검토 필요':'작업을 확인해 주세요',
+      '검토 미완료':'검토가 끝나지 않았어요',
+      '시간 종료':'제한 시간이 지나 작업이 멈췄어요',
+      '검증 실패':'작업 검증에 실패했어요',
+      '예산 도달':'정한 예산에 도달해 작업이 멈췄어요',
+      '중단':'작업이 중간에 멈췄어요',
+      '통합 보류':'변경 합치기가 보류됐어요',
+      '인증 필요':'AI에 다시 로그인해 주세요'
     },
     shown:{
-      '보완 필요':'보완 필요',
-      '미검증':'미검증',
-      '대체 성공':'대체 성공',
-      '일부 단계 실패':'일부 단계 실패'
+      '보완 필요':'고칠 곳이 남았어요',
+      '미검증':'작업이 끝났어요 (자동 확인 없음)',
+      '대체 성공':'다른 AI가 대신 작업을 끝냈어요',
+      '일부 단계 실패':'일부 단계가 실패했어요'
     },
     push:{body:'앱에서 작업 내용을 확인하세요.'},
-    jobId:id=>'작업 #'+id,
-    mode:mode=>'방식 '+mode,
-    elapsed:text=>'소요 '+text,
+    jobId:id=>'#'+id,
+    elapsed:text=>text+' 걸렸어요',
     duration:(sec,min)=>min?min+'분 '+(sec%60)+'초':sec+'초',
     defaultSession:'기본',
     approveHint:'작업 상세 화면에서 승인하거나 거절하세요.',
@@ -145,8 +146,10 @@ export const notifyMessages={
     }
   },
   en:{
-    testAuth:'Connection check · This is a chat app connection test. No credentials are included.',
-    testNotify:'Job notification delivery check',
+    connected:"Connected! You'll hear from me here when a task finishes.",
+    connectedAuth:"Connected! Sign-in codes and access alerts will arrive here.",
+    testAuth:'This is a test message. It arrived safely.',
+    testNotify:'This is a test job alert. It arrived safely.',
     serverStart:'Server started',
     serverStop:'Server stopped',
     serverRestart:'Server stopped · Scheduled restart',
@@ -155,7 +158,7 @@ export const notifyMessages={
     quotaReset:(label,hhmm)=>' · '+label+' reset '+hhmm,
     windowFive:'5-hour',
     windowWeek:'weekly',
-    pending:'Remote approval requested',
+    pending:'A task from your phone is waiting for approval',
     talk:{
       round:(n,agree,disagree)=>'Round '+n+' · Agree '+agree+'/Disagree '+disagree,
       opening:n=>'Round 1 · '+n+' independent opinions',
@@ -177,26 +180,39 @@ export const notifyMessages={
       incomplete:'Check the discussion results.'
     },
     terminal:{
-      '완료':'Job completed',
-      '검토 필요':'Job needs review',
-      '검토 미완료':'Review incomplete',
-      '시간 종료':'Job timed out',
-      '검증 실패':'Job verification failed',
-      '예산 도달':'Job budget reached',
-      '중단':'Job stopped',
-      '통합 보류':'Job merge on hold',
-      '인증 필요':'AI sign-in required'
+      '완료':'Your task is done',
+      '검토 필요':'Please check your task',
+      '검토 미완료':'Review did not finish',
+      '시간 종료':'Your task timed out',
+      '검증 실패':'Task checks failed',
+      '예산 도달':'Your task reached its budget',
+      '중단':'Your task stopped midway',
+      '통합 보류':'Merging changes is on hold',
+      '인증 필요':'Please sign in to your AI again'
     },
     shown:{
-      '보완 필요':'Needs fixes',
-      '미검증':'Unverified',
-      '대체 성공':'Successful failover',
+      '보완 필요':'Some things still need fixing',
+      '미검증':'Task finished without automatic checks',
+      '대체 성공':'Another AI finished your task',
       '일부 단계 실패':'Some steps failed'
     },
     push:{
       body:'Open the app to view this job.',
       fallback:'Job update',
       status:{
+        '완료':'Job completed',
+        '검토 필요':'Job needs review',
+        '검토 미완료':'Review incomplete',
+        '시간 종료':'Job timed out',
+        '검증 실패':'Job verification failed',
+        '예산 도달':'Job budget reached',
+        '중단':'Job stopped',
+        '통합 보류':'Job merge on hold',
+        '인증 필요':'AI sign-in required',
+        '보완 필요':'Needs fixes',
+        '미검증':'Unverified',
+        '대체 성공':'Successful failover',
+        '일부 단계 실패':'Some steps failed',
         '승인 대기':'Awaiting approval',
         '실패':'Job failed',
         '한도 도달':'Usage limit reached',
@@ -204,10 +220,9 @@ export const notifyMessages={
         '다음 작업에 포함됨':'Included in the next job'
       }
     },
-    jobId:id=>'Job #'+id,
-    mode:mode=>'Mode '+mode,
-    elapsed:text=>'Took '+text,
-    duration:(sec,min)=>min?min+' min '+(sec%60)+' sec':sec+' sec',
+    jobId:id=>'#'+id,
+    elapsed:text=>'took '+text,
+    duration:(sec,min)=>min?min+'m '+(sec%60)+'s':sec+'s',
     defaultSession:'Default',
     approveHint:'Approve or reject this job on the job details screen.',
     serverTime:' (server time)',

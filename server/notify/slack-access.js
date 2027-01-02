@@ -20,7 +20,6 @@ const blockDuration=24*60*minute
 const ipKey=ip=>createHash('sha256').update(ip).digest('hex')
 const token=()=>randomBytes(24).toString('base64url')
 const match=(a,b)=>typeof a==='string'&&/^\d{8}$/.test(a)&&timingSafeEqual(Buffer.from(a),Buffer.from(b))
-const safeMode=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,20}$/.test(v)?v:''
 const shortId=v=>typeof v==='string'?v.replace(/[^A-Za-z0-9-]/g,'').slice(0,8):''
 const ALIAS_MAX=60
 const validAlias=value=>typeof value==='string'&&value.length<=ALIAS_MAX*2&&
@@ -205,8 +204,11 @@ export class SlackAccess{
     // Keep the saved language until delivery succeeds, like every other setting.
     const copy=messagesFor(normalizeLanguage(language)||this.#lang())
     const version=this.#version
-    if(!await this.send(hook,copy.testAuth,kind))return 422
-    if(other&&!await this.send(other,copy.testNotify,notifyKind))return 422
+    const isSave=action==='save'
+    const primaryMsg=isSave?(other?copy.connectedAuth:copy.connected):copy.testAuth
+    const notifyMsg=isSave?copy.connected:copy.testNotify
+    if(!await this.send(hook,primaryMsg,kind))return 422
+    if(other&&!await this.send(other,notifyMsg,notifyKind))return 422
     if(version!==this.#version)return 409
     const applied=this.#applyLanguage(language)
     if(action==='test'){
@@ -349,16 +351,13 @@ export class SlackAccess{
       if(project)parts.push(project)
       if(session)parts.push(session)
     }
-    if(id)parts.push(copy.jobId(id))
-    const mode=safeMode(job.mode)
-    if(mode)parts.push(copy.mode(mode))
     if(!pending){
       const elapsed=this.#formatDuration(job.started,job.finished)
       if(elapsed)parts.push(copy.elapsed(elapsed))
     }else{
       parts.push(copy.approveHint)
     }
-    parts.push(this.#stamp())
+    if(id)parts.push(copy.jobId(id))
     const ok=await this.#sendEvent(parts.join(' · '))
     if(!ok&&dedupKey)this.#notified.delete(dedupKey)
     return ok

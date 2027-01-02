@@ -37,6 +37,7 @@ If an Anthias server is already running on port 4317, the app connects to it. Ot
 | Menu item | What it does |
 |---|---|
 | **Open window** | Open the window |
+| **Open in browser** | Open Anthias signed in in this computer's default browser. Available only while the server is running |
 | **Check setup and sign-in again** | Repeat setup and sign-in checks |
 | **Turn on remote access** · **Turn off remote access** | Turn remote access on or off now |
 | **Turn on remote web access when Anthias starts** | [Turn remote access on at every start](#remote-access-at-every-start) |

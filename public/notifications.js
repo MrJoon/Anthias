@@ -76,6 +76,11 @@ export function renderHookGuide(target=globalThis.document,kind='discord'){
       '웹후크 URL 복사를 누르고 아래 칸에 붙여 넣습니다.',
       '휴대폰에 Discord 앱을 깔고 같은 계정으로 로그인해 알림을 허용합니다.'
     ])add(list,'li',t(step))
+    const tip=add(box,'p','','hook-guide-note'),setting=t('모든 메시지')
+    const [before,after]=t('휴대폰이 울리지 않으면 그 서버의 알림 설정을 모든 메시지로 바꾸세요.').split(setting)
+    tip.append(before)
+    add(tip,'strong',setting)
+    tip.append(after)
     add(box,'p',t('메뉴 이름은 Discord 버전에 따라 조금 다를 수 있어요.'),'hook-guide-note')
     addLink(DISCORD_HELP_URL,'Discord 공식 도움말 ↗')
     return

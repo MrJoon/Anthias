@@ -110,9 +110,8 @@ test('SlackAccess.notify sends minimal non-sensitive metadata for pending approv
   assert.equal(await slack.notify(sensitiveJob),false,'duplicate pending notification should be deduplicated')
   assert.equal(messages.length,1)
   const pendingMsg=messages[0]
-  assert.match(pendingMsg,/원격 승인 요청/)
-  assert.match(pendingMsg,/#a1b2c3d4/)
-  assert.match(pendingMsg,/Auto/)
+  assert.match(pendingMsg,/^휴대폰에서 보낸 작업이 승인을 기다려요 · 작업 상세 화면에서 승인하거나 거절하세요\. · #a1b2c3d4$/)
+  assert.doesNotMatch(pendingMsg,/방식|Auto|서버 시간/)
   for(const secret of ['TOP_SECRET_PROMPT','PREVIOUS_SECRET_TURN','/Users/alice','INTERNAL_NOTE_SECRET','private-session-name','SECRET_STACK_TRACE','SECRET_CODE_DIFF','SECRET_PART',HOOK]){
     assert.equal(pendingMsg.includes(secret),false,`must not leak ${secret}`)
   }
@@ -121,12 +120,11 @@ test('SlackAccess.notify sends minimal non-sensitive metadata for pending approv
   assert.equal(await slack.notify(doneJob),true)
   assert.equal(await slack.notify(doneJob),false,'duplicate completion should be deduplicated')
   assert.equal(messages.length,2)
-  assert.match(messages[1],/작업 완료/)
-  assert.match(messages[1],/1분 5초/)
+  assert.equal(messages[1],'작업이 끝났어요 · 1분 5초 걸렸어요 · #a1b2c3d4')
 
   assert.equal(await slack.notify({...doneJob,finished:1700000100000,status:'검증 실패'}),true)
   assert.equal(messages.length,3)
-  assert.match(messages[2],/작업 검증 실패/)
+  assert.match(messages[2],/^작업 검증에 실패했어요 · .* · #a1b2c3d4$/)
 
   setSendOk(false)
   assert.equal(await slack.notify({...doneJob,finished:1700000200000,status:'중단'}),false)
@@ -393,4 +391,56 @@ test('토의 알림 두 가지는 기본으로 켜져 있고 따로 끌 수 있�
   const english=['talk-round','talk-done'].map(key=>el('#notify-'+key).parentElement.textContent.trim())
   for(const text of english)assert.doesNotMatch(text,/[가-힣]/)
   assert.deepEqual(korean.map(translate),english)
+})
+
+test('Discord 안내에 휴대폰 알림이 울리지 않을 때 모든 메시지 설정 안내가 한·영으로 표시된다',async t=>{
+  const {document}=setupDom(t,async()=>({ok:true}))
+  const {renderHookGuide}=await import(`../public/notifications.js?case=${++seq}`)
+  const guide=document.querySelector('#hookGuide')
+  renderHookGuide(guide,'discord')
+  assert.match(guide.textContent,/휴대폰이 울리지 않으면 그 서버의 알림 설정을 모든 메시지로 바꾸세요\./)
+  assert.ok([...guide.querySelectorAll('strong')].some(el=>el.textContent==='모든 메시지'))
+  document.documentElement.lang='en'
+  renderHookGuide(guide,'discord')
+  assert.match(guide.textContent,/All Messages/)
+  assert.doesNotMatch(guide.textContent,/[가-힣]/)
+  assert.ok([...guide.querySelectorAll('strong')].some(el=>el.textContent==='All Messages'))
+})
+
+test('로컬 로그인 화면은 브라우저에서 열기를 안내하고 개발자용 안에 명령과 키 입력칸을 접어 두며 원격 화면은 유지한다',t=>{
+  const {document}=setupDom(t,async()=>({ok:true}))
+  const localLogin=document.querySelector('#localLogin')
+  const dev=document.querySelector('#localDevLogin')
+  const slot=document.querySelector('#localUnlockSlot')
+  const unlock=document.querySelector('#unlock')
+  const login=document.querySelector('#login')
+  const remoteHelp=document.querySelector('#remoteHelp')
+  const slackLogin=document.querySelector('#slackLogin')
+  const passkeyLogin=document.querySelector('#passkeyLogin')
+
+  assert.equal(localLogin.querySelector('h2').textContent,'처음 여는 브라우저예요')
+  assert.match(localLogin.textContent,/다른 프로그램이 몰래 작업을 시키지 못하게 한 번만 확인해요\. 다음부터는 묻지 않아요\./)
+  assert.match(localLogin.textContent,/Anthias 앱의 메뉴에서 브라우저에서 열기를 누르세요\./)
+  assert.equal(dev.open,false)
+  assert.equal(dev.querySelector('summary').textContent,'개발자용')
+  assert.match(dev.textContent,/node bridge\.mjs open/)
+
+  // Simulate app.js requireKey() behavior for local vs remote mode
+  const appSource=readFileSync('public/app.js','utf8')
+  assert.match(appSource,/if\(localMode\)slot\.append\(unlock\)\s*\n\s*else login\.append\(unlock\)/)
+
+  // Local mode: unlock moves into folded #localDevLogin
+  localLogin.hidden=false
+  remoteHelp.hidden=true
+  slot.append(unlock)
+  assert.equal(unlock.closest('#localDevLogin'),dev)
+  assert.equal(dev.open,false)
+
+  // Remote mode: unlock returns directly under #login alongside remote help, chat app login and passkey
+  localLogin.hidden=true
+  remoteHelp.hidden=false
+  login.append(unlock)
+  assert.equal(unlock.parentElement,login)
+  assert.equal(unlock.closest('#localDevLogin'),null)
+  assert.ok(remoteHelp&&slackLogin&&passkeyLogin)
 })

@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {pathToFileURL} from 'node:url'
 import {promisify} from 'node:util'
-import {checkTools,createInstallSession,installNotice,isConnectionError,isSetupSender,isWorkspaceSender,navigation,nextExternalTunnel,origin,permissionPolicy,probe,remoteOnce,request,requireServer,setupUrl,supervise,tunnelActive,turnOnRemote} from './controller.mjs'
+import {checkTools,createInstallSession,installNotice,isConnectionError,isSetupSender,isWorkspaceSender,navigation,nextExternalTunnel,openBrowserLink,origin,permissionPolicy,probe,remoteOnce,request,requireServer,setupUrl,supervise,tunnelActive,turnOnRemote} from './controller.mjs'
 import {explain,fault,isLanguage,languageSync,pickLanguage,strings,t} from './i18n.mjs'
 import {cleanUpdates,installedApp,installFailed,onlyAppFiles,replaceable,stagedUpdate,stageUpdate,swapPlan} from './installer.mjs'
 import {checkGit,hasGit,install,installPlan,login,recoverInstall,summarize,toolPath} from './tools.mjs'
@@ -28,7 +28,7 @@ function save(values){
   writeFileSync(preferences,JSON.stringify(settings),{mode:0o600})
 }
 let tray,window,setup,server,host,updateTimer
-let closing=false,finished=false,externalTunnel=false
+let closing=false,finished=false,externalTunnel=false,serverUp=false
 let translate
 const verifiedNoGit=new Set()
 const installSession=createInstallSession({
@@ -325,6 +325,14 @@ async function restart(){
   }
   if(!closing)throw fault('error.restart')
 }
+async function openInBrowser(){
+  const {localLink}=await load('server/remote/local-auth.js')
+  await openBrowserLink({
+    available:serverReady,
+    link:()=>localLink(origin),
+    openExternal:url=>shell.openExternal(url)
+  })
+}
 async function reconnect(){
   if(!window||closing)return
   const {localLink}=await load('server/remote/local-auth.js')
@@ -335,6 +343,7 @@ function menu(){
   const loginItem=process.env.PORTABLE_EXECUTABLE_FILE?{path:process.env.PORTABLE_EXECUTABLE_FILE}:{}
   return Menu.buildFromTemplate([
     {label:tr('menu.open'),click:run(open)},
+    {label:tr('menu.openBrowser'),enabled:serverUp,click:run(openInBrowser)},
     {label:tr('menu.setup'),click:openSetup},
     {type:'separator'},
     {label:tr('menu.remoteOn'),click:run(remoteOn)},
@@ -491,8 +500,14 @@ async function start(){
       return child
     },
     onReady:state=>{
+      serverUp=true
+      refreshMenus()
       void run(reconnect)()
       void run(remoteAtStart)(state)
+    },
+    onExit:()=>{
+      serverUp=false
+      refreshMenus()
     },onError:report
   })
   registerSetup()

@@ -5,7 +5,7 @@
 Use Anthias over HTTPS in a browser on your phone or another computer, and get alerts through a chat app. There is nothing to install on the device you connect from. The computer running Anthias must stay on.
 
 > [!WARNING]
-> The default port `4317` is for this computer only and has full rights. Connect only `4318`, which requires a key, to the outside.
+> The default port `4317` is for this computer only and has full rights. Connect only `4318`, which requires a key, to the outside. To open Anthias in a browser on this PC for the first time, choose **Open in browser** from the Anthias app menu (developers can also run `node bridge.mjs open` in a terminal). Once confirmed, you will not be asked again.
 
 ## Turn on remote access
 
@@ -81,7 +81,7 @@ The easiest way to get phone notifications when a task finishes is **Discord**. 
    1. Create a private Discord server for yourself (the `+` button on the left).
    2. Go to **Server Settings → Integrations → Webhooks** and choose **New Webhook**.
    3. Choose **Copy Webhook URL** and paste it into the address field in Anthias.
-   4. Install the Discord app on your phone, sign in with the same account, and allow notifications.
+   4. Install the Discord app on your phone, sign in with the same account, and allow notifications. If your phone does not buzz, change that server's notification setting to **All Messages**.
 3. Slack, Google Chat, Teams, Mattermost, Telegram and [custom HTTPS](#chat-app-addresses) are also supported. Slack takes more steps because you have to create an app and turn on Incoming Webhooks ([Slack official guide](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)), and Telegram requires building the address yourself with a bot token and chat ID.
 4. Press **Test and save** to send a test alert to your phone and save the settings. **Send test** sends only a check message without changing settings or sessions. Anyone with this address can post to the channel, so do not share it, and use a channel only you can see if you also receive sign-in codes. Addresses are kept in a file per project on the server; after deleting one, revoke it at its issuer too.
 5. If the channel is shared, choose **Separate job notifications** and enter another address. Sign-in codes and block alerts go only to the sign-in channel. Without a separate channel, both kinds arrive in the same place.
@@ -104,11 +104,11 @@ Chat app alerts are sent in Korean or English. The language is chosen in this or
 
 With several projects, a job number alone may not tell you which work an approval request is for. In the chat app job alert settings on the host, turn on **Show project and session names in Slack** to add names to completion, failure or review, approval and Talk alerts. It applies to every chat app type, not only Slack.
 
-| Setting | Start of an approval alert |
+| Setting | Example approval alert |
 |---|---|
-| Off (default) | `Remote approval requested · Job #1a2b3c4d` |
-| On | `Remote approval requested · my-shop · Checkout fixes · Job #1a2b3c4d` |
-| On, with the alias `Store` | `Remote approval requested · Store · Checkout fixes · Job #1a2b3c4d` |
+| Off (default) | `A task from your phone is waiting for approval · Approve or reject this job on the job details screen. · #1a2b3c4d` |
+| On | `A task from your phone is waiting for approval · my-shop · Checkout fixes · Approve or reject this job on the job details screen. · #1a2b3c4d` |
+| On, with the alias `Store` | `A task from your phone is waiting for approval · Store · Checkout fixes · Approve or reject this job on the job details screen. · #1a2b3c4d` |
 
 - **Off by default** — Turning it on sends project and session names to an outside service such as Slack, where everyone in the channel can see them. If a name contains a client name or anything confidential, change it first.
 - **Alias (optional)** — Sent instead of the folder name. It can be up to 60 characters and cannot contain an `http://` or `https://` address. If it is empty, only the project folder's name is sent, never the full path. An alias does not change the session name.

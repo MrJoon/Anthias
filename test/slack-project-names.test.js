@@ -55,7 +55,7 @@ test('기본값과 이 설정이 없던 기존 파일은 꺼짐이며 알림에 
   writeFileSync(item.file,JSON.stringify({url,alerts:false,mode:'request',notifications:true,language:'ko'}))
   assert.equal(item.load().showProjectSession,false)
   const text=await message(item)
-  assert.match(text,/^원격 승인 요청 · 작업 #a1b2c3d4 · 방식 Auto · /)
+  assert.equal(text,'휴대폰에서 보낸 작업이 승인을 기다려요 · 작업 상세 화면에서 승인하거나 거절하세요. · #a1b2c3d4')
   assert.doesNotMatch(text,/my-shop|Checkout/)
 })
 
@@ -74,18 +74,21 @@ test('켜짐은 true일 때만 인정하고 손상된 저장값은 꺼짐으로 
   }
 })
 
-for(const [language,title,done,id] of [['ko','원격 승인 요청','작업 완료','작업 #a1b2c3d4'],['en','Remote approval requested','Job completed','Job #a1b2c3d4']]){
+for(const [language,title,done,hint,elapsed] of [
+  ['ko','휴대폰에서 보낸 작업이 승인을 기다려요','작업이 끝났어요','작업 상세 화면에서 승인하거나 거절하세요.','1분 5초 걸렸어요'],
+  ['en','A task from your phone is waiting for approval','Your task is done','Approve or reject this job on the job details screen.','took 1m 5s']
+]){
   test('켜면 폴더명 · 세션명을, 별칭이 있으면 별칭 · 세션명을 붙인다: '+language,async t=>{
     const item=await ready(t,{language},{showProjectSession:true})
-    assert((await message(item)).startsWith(`${title} · my-shop · Checkout fixes · ${id} · `),item.sent.at(-1))
-    assert((await message(item,job({status:'완료'}))).startsWith(`${done} · my-shop · Checkout fixes · ${id} · `),item.sent.at(-1))
+    assert.equal(await message(item),`${title} · my-shop · Checkout fixes · ${hint} · #a1b2c3d4`)
+    assert.equal(await message(item,job({status:'완료'})),`${done} · my-shop · Checkout fixes · ${elapsed} · #a1b2c3d4`)
 
     assert.equal(await item.s.configure({action:'notifications',enabled:true,projectAlias:'  Store  '}),200)
-    assert((await message(item)).startsWith(`${title} · Store · Checkout fixes · ${id} · `),item.sent.at(-1))
+    assert.equal(await message(item),`${title} · Store · Checkout fixes · ${hint} · #a1b2c3d4`)
     assert(!item.sent.at(-1).includes('my-shop'))
 
     assert.equal(await item.s.configure({action:'notifications',enabled:true,projectAlias:'   '}),200)
-    assert((await message(item)).startsWith(`${title} · my-shop · Checkout fixes · `),'빈 별칭은 폴더명으로 돌아간다')
+    assert.equal(await message(item),`${title} · my-shop · Checkout fixes · ${hint} · #a1b2c3d4`,'빈 별칭은 폴더명으로 돌아간다')
   })
 
   test('켜도 이름 두 칸 외에는 꺼짐과 같고 요청 본문·경로·링크를 더하지 않는다: '+language,async t=>{
@@ -108,21 +111,21 @@ for(const [language,title,done,id] of [['ko','원격 승인 요청','작업 완�
     const item=await ready(t,{language},{showProjectSession:true})
     for(const session of ['기본','',undefined]){
       const text=await message(item,job({session}))
-      assert(text.startsWith(`${title} · my-shop · ${language==='ko'?'기본':'Default'} · ${id} · `),text)
+      assert.equal(text,`${title} · my-shop · ${language==='ko'?'기본':'Default'} · ${hint} · #a1b2c3d4`)
       if(language==='en')assert.doesNotMatch(text,hangul)
       else assert.match(text,/작업 상세 화면에서 승인하거나 거절하세요/)
     }
-    assert((await message(item,job({session:'결제 개선'}))).startsWith(`${title} · my-shop · 결제 개선 · ${id} · `))
+    assert.equal(await message(item,job({session:'결제 개선'})),`${title} · my-shop · 결제 개선 · ${hint} · #a1b2c3d4`)
     assert.equal(await item.s.configure({action:'notifications',enabled:true,projectAlias:'쇼핑몰'}),200)
-    assert((await message(item)).startsWith(`${title} · 쇼핑몰 · Checkout fixes · ${id} · `))
+    assert.equal(await message(item),`${title} · 쇼핑몰 · Checkout fixes · ${hint} · #a1b2c3d4`)
   })
 }
 
 test('알림 언어를 바꾸면 이름은 그대로 두고 문구만 바뀐다',async t=>{
   const item=await ready(t,{},{showProjectSession:true,projectAlias:'Store'})
-  assert.match(await message(item),/^원격 승인 요청 · Store · Checkout fixes · 작업 #/)
+  assert.equal(await message(item),'휴대폰에서 보낸 작업이 승인을 기다려요 · Store · Checkout fixes · 작업 상세 화면에서 승인하거나 거절하세요. · #a1b2c3d4')
   assert.equal(await item.s.configure({action:'language',language:'en'}),200)
-  assert.match(await message(item),/^Remote approval requested · Store · Checkout fixes · Job #/)
+  assert.equal(await message(item),'A task from your phone is waiting for approval · Store · Checkout fixes · Approve or reject this job on the job details screen. · #a1b2c3d4')
   assert.equal(item.saved().showProjectSession,true)
   assert.equal(item.saved().projectAlias,'Store')
 })
@@ -130,11 +133,11 @@ test('알림 언어를 바꾸면 이름은 그대로 두고 문구만 바뀐다'
 test('폴더는 마지막 이름만 보내고 알 수 없으면 세션 이름만 보낸다',async t=>{
   for(const [folder,expected] of [[ROOT+'/','my-shop'],['C:\\Users\\alice\\my-shop','my-shop'],['my-shop','my-shop']]){
     const text=await message(await ready(t,{folder:()=>folder},{showProjectSession:true}))
-    assert(text.startsWith(`원격 승인 요청 · ${expected} · Checkout fixes · `),text)
+    assert(text.startsWith(`휴대폰에서 보낸 작업이 승인을 기다려요 · ${expected} · Checkout fixes · `),text)
     assert(!text.includes('alice'))
   }
   for(const folder of [()=>'',()=>undefined,()=>{throw Error('lookup failed')}]){
-    assert.match(await message(await ready(t,{folder},{showProjectSession:true})),/^원격 승인 요청 · Checkout fixes · 작업 #/)
+    assert.equal(await message(await ready(t,{folder},{showProjectSession:true})),'휴대폰에서 보낸 작업이 승인을 기다려요 · Checkout fixes · 작업 상세 화면에서 승인하거나 거절하세요. · #a1b2c3d4')
   }
 })
 

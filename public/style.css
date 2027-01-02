@@ -80,6 +80,7 @@ details[open]>summary:has(.badge):after{content:'⌃'}
 :is(#jobs,#jobLog) code{display:block;padding:8px 0;font-size:12px}
 article div{font-size:13px}
 #login{max-width:520px;margin:10vh auto}
+#localDevLogin{margin-top:14px}
 @media(max-width:800px){
   .columns{display:block}
   #agents section{padding:12px;gap:8px}

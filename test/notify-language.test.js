@@ -130,16 +130,16 @@ test('알림 언어 값은 ko·en과 그 지역 태그만 받는다',()=>{
 
 const expected={
   ko:{
-    probe:/접속 설정 확인/,
-    done:[/^작업 완료 · /,/작업 #a1b2c3d4/,/방식 Auto/,/소요 1분 5초/,/ \(서버 시간\)$/],
+    probe:/^연결됐어요! 작업이 끝나면 여기로 알려 드릴게요\.$/,
+    done:[/^작업이 끝났어요 · 1분 5초 걸렸어요 · #a1b2c3d4$/],
     start:'서버 시작',stop:'서버 종료',
     low:'Codex · 구독 잔여 한도 10% 이하',
     week:'Claude · 사용 한도 도달 · 주간 초기화 ',five:'Codex · 사용 한도 도달 · 5시간 초기화 ',
     code:/요청 [0-9A-F]{6} · 일회용 코드 (\d{8}) /
   },
   en:{
-    probe:/Connection check/,
-    done:[/^Job completed · /,/Job #a1b2c3d4/,/Mode Auto/,/Took 1 min 5 sec/,/ \(server time\)$/],
+    probe:/^Connected! You'll hear from me here when a task finishes\.$/,
+    done:[/^Your task is done · took 1m 5s · #a1b2c3d4$/],
     start:'Server started',stop:'Server stopped',
     low:'Codex · Subscription quota at or below 10%',
     week:'Claude · Usage limit reached · weekly reset ',five:'Codex · Usage limit reached · 5-hour reset ',
@@ -242,11 +242,11 @@ test('저장·테스트·이벤트 저장 요청은 언어를 반영하고 잘�
   const {file,sent,saved,load}=access(t)
   const s=load()
   assert.equal(await s.configure(save()),200)
-  assert.match(sent.at(-1),/Connection check/)
+  assert.equal(sent.at(-1),"Connected! You'll hear from me here when a task finishes.")
   assert.equal('language' in saved(),false)
 
   assert.equal(await s.configure(save({language:'ko-KR'})),200)
-  assert.match(sent.at(-1),/접속 설정 확인/)
+  assert.equal(sent.at(-1),'연결됐어요! 작업이 끝나면 여기로 알려 드릴게요.')
   assert.equal(saved().language,'ko')
 
   assert.equal(await s.configure({action:'notifications',enabled:true,events,language:'en'}),200)
@@ -255,7 +255,7 @@ test('저장·테스트·이벤트 저장 요청은 언어를 반영하고 잘�
 
   const before=saved()
   assert.equal(await s.configure(save({action:'test',language:'ko'})),200)
-  assert.match(sent.at(-1),/접속 설정 확인/)
+  assert.equal(sent.at(-1),'시험 메시지예요. 잘 도착했어요.')
   assert.deepEqual(saved(),{...before,language:'ko'})
   assert.equal(await started(load(),sent),'서버 시작')
 
@@ -270,7 +270,7 @@ test('저장·테스트·이벤트 저장 요청은 언어를 반영하고 잘�
   assert.equal(await s.configure({action:'remove'}),200)
   assert.throws(()=>readFileSync(file))
   assert.equal(await s.configure(save()),200)
-  assert.match(sent.at(-1),/Connection check/)
+  assert.equal(sent.at(-1),"Connected! You'll hear from me here when a task finishes.")
 })
 
 test('전송에 실패한 저장·테스트 요청은 알림 언어를 바꾸지 않는다',async t=>{
@@ -482,4 +482,67 @@ test('토의 요약은 저장 언어 또는 최근 요청 언어를 따르고 �
     'Round 2 · Agree 1/Disagree 0 · User input included · Changed positions: Gemini(hiking→reading)',
     'Talk completed · Remaining disagreements: 1\nNo consensus recorded'
   ])
+})
+
+test('상태별 한·영 알림 문구는 모두 서로 다르고 실패·미완료 상태가 성공처럼 읽히지 않는다',()=>{
+  for(const language of ['ko','en']){
+    const copy=notifyMessages[language]
+    const terminalEntries=Object.entries(copy.terminal)
+    const terminalValues=terminalEntries.map(([,v])=>v)
+    assert.equal(new Set(terminalValues).size,terminalValues.length,language+' terminal titles must be unique')
+    const shownValues=Object.values(copy.shown)
+    assert.equal(new Set(shownValues).size,shownValues.length,language+' shown titles must be unique')
+    for(const [status,text] of terminalEntries){
+      if(status==='완료')continue
+      if(language==='ko')assert.doesNotMatch(text,/끝났어요/,status+': '+text)
+      else assert.doesNotMatch(text,/\bdone\b|\bcompleted\b/i,status+': '+text)
+    }
+    for(const status of ['보완 필요','일부 단계 실패']){
+      if(language==='ko')assert.doesNotMatch(copy.shown[status],/끝났어요/,status)
+      else assert.doesNotMatch(copy.shown[status],/\bdone\b|\bfinished\b/i,status)
+    }
+  }
+})
+
+test('저장과 테스트 전송 문구가 다르고, 인증번호·차단 경보·접속 경보 문구와 시각은 그대로 유지된다',async t=>{
+  for(const language of ['ko','en']){
+    const {sent,load}=access(t,{systemLanguage:language})
+    const s=load()
+    assert.equal(await s.configure(save({action:'test',language})),200)
+    const testMsg=sent.pop()
+    assert.equal(await s.configure(save({action:'save',language,alerts:true})),200)
+    const saveMsg=sent.pop()
+    assert.notEqual(testMsg,saveMsg)
+    if(language==='ko'){
+      assert.equal(testMsg,'시험 메시지예요. 잘 도착했어요.')
+      assert.equal(saveMsg,'연결됐어요! 작업이 끝나면 여기로 알려 드릴게요.')
+      assert.doesNotMatch(testMsg,/연결됐어요/)
+    }else{
+      assert.equal(testMsg,'This is a test message. It arrived safely.')
+      assert.equal(saveMsg,"Connected! You'll hear from me here when a task finishes.")
+      assert.doesNotMatch(testMsg,/Connected/i)
+    }
+
+    const [,{id,tag}]=await s.issue('192.0.2.55')
+    const otpMsg=sent.pop()
+    if(language==='ko'){
+      assert.match(otpMsg,new RegExp(`^외부 로그인 시도 · 요청 ${tag} · 일회용 코드 \\d{8} \\(5분 유효\\)\\. 본인이 요청하지 않았다면 코드를 공유하지 마세요\\.$`))
+    }else{
+      assert.match(otpMsg,new RegExp(`^External login attempt · Request ${tag} · One-time code \\d{8} \\(valid for 5 minutes\\)\\. If you did not request this, do not share the code\\.$`))
+    }
+
+    await s.alert('externalLoginPage')
+    const alertMsg=sent.pop()
+    assert.match(alertMsg,language==='ko'?/^외부 로그인 화면 접속 · .+ \(서버 시간\)$/: /^External login page visit · .+ \(server time\)$/)
+
+    for(let i=0;i<5;i++)s.verify({id,code:'bad'},'192.0.2.55')
+    await settle()
+    const blockedMsg=sent.find(m=>m.includes('192.0.2.55'))
+    assert.equal(
+      blockedMsg,
+      language==='ko'
+        ?'외부 인증번호 24시간 내 5회 실패 · IP 192.0.2.55 · 코드 요청 및 확인 24시간 차단'
+        :'External verification failed 5 times within 24 hours · IP 192.0.2.55 · Code requests and checks blocked for 24 hours'
+    )
+  }
 })

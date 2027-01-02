@@ -2290,6 +2290,13 @@ function requireKey(){
   localAccess.set('')
   $('#localLogin').hidden=!localMode
   $('#remoteHelp').hidden=localMode
+  const unlock=$('#unlock'),slot=$('#localUnlockSlot'),login=$('#login')
+  if(unlock&&slot&&login){
+    if(localMode)slot.append(unlock)
+    else login.append(unlock)
+  }
+  const dev=$('#localDevLogin')
+  if(dev)dev.open=false
   if(context?.device){window.location.reload();return}
   awaitingKey=true
   last=''

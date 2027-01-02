@@ -82,7 +82,7 @@ test('알림 본문에 원문 프롬프트를 넣지 않는다',async t=>{
   assert.equal(await s.notify({id:'fail-002',status:'검증 실패',prompt,output:prompt,command:prompt,started:1,finished:4000}),true)
   assert.equal(sent.length,1)
   assert.equal(sent[0].message.includes(prompt),false)
-  assert.match(sent[0].message,/검증 실패/)
+  assert.match(sent[0].message,/^작업 검증에 실패했어요 · .* · #fail-002$/)
 })
 
 test('잘못된 분리 채널·이벤트 설정은 거부하고 전송하지 않는다',async t=>{
@@ -130,6 +130,12 @@ test('7개 서비스의 알림 본문을 구분하고 HTTPS 리디렉션을 거�
       const body=JSON.parse(init.body)
       const text=kind==='discord'?body.content:kind==='teams'?body.attachments[0].content.body[0].text:body.text
       assert.equal(text,'Anthias · done')
+      if(kind==='discord'){
+        assert.equal(body.username,'Anthias')
+        assert.deepEqual(body.allowed_mentions,{parse:[]})
+      }else{
+        assert.equal('username' in body,false,kind)
+      }
       return new Response(kind==='telegram'?'{"ok":true}':'ok')
     }
     assert.equal(await deliver(url,'done',kind,fake),true,kind)
@@ -240,7 +246,7 @@ test('웹훅 언어는 저장한 언어, 최근 요청 언어, 시스템 언어 
   const start=async()=>{assert.equal(await s.notifyServer('start'),true);return sent.at(-1)}
   const {language,...unsaved}=settings
   assert.equal(await s.configure(unsaved),200)
-  assert.match(sent.at(-1),/접속 설정 확인/)
+  assert.equal(sent.at(-1),'연결됐어요! 작업이 끝나면 여기로 알려 드릴게요.')
   assert.equal(await s.configure({action:'notifications',enabled:true,events}),200)
   assert.equal(s.language,'')
 
@@ -263,7 +269,7 @@ test('최근 요청으로 판단할 수 없으면 고정한 시스템 언어를 
   const dir=mkdtempSync(tmpdir()+'/anthias-priority-')
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const {language,...unsaved}=settings
-  for(const [systemLanguage,expected] of [['ko',/접속 설정 확인/],['en',/Connection check/]]){
+  for(const [systemLanguage,expected] of [['ko',/^시험 메시지예요\. 잘 도착했어요\.$/],['en',/^This is a test message\. It arrived safely\.$/]]){
     for(const options of [{systemLanguage},{systemLanguage,recentPrompts:()=>['ok']}]){
       const sent=[]
       const s=new SlackAccess(dir+'/config.json',async(_,message)=>{sent.push(message);return true},undefined,undefined,undefined,options)
@@ -277,7 +283,7 @@ test('시스템 언어를 고정하지 않아도 최근 요청 언어가 PC 언�
   const dir=mkdtempSync(tmpdir()+'/anthias-priority-')
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const {language,...unsaved}=settings
-  for(const [prompts,expected] of [[korean,/접속 설정 확인/],[english,/Connection check/]]){
+  for(const [prompts,expected] of [[korean,/^시험 메시지예요\. 잘 도착했어요\.$/],[english,/^This is a test message\. It arrived safely\.$/]]){
     const sent=[]
     const s=new SlackAccess(dir+'/config.json',async(_,message)=>{sent.push(message);return true},undefined,undefined,undefined,{recentPrompts:()=>prompts})
     assert.equal(await s.configure({...unsaved,action:'test'}),200)
@@ -417,7 +423,7 @@ test('토의 종료는 작업 알림 대신 토의 알림으로 한 번만 가�
   sent.length=0
   const job={...talkJob(),id:'talk-001',remote:true,finished:5010}
   assert.equal(await s.notify({...job,status:'승인 대기',date:'day'}),true)
-  assert.match(sent.pop().message,/^원격 승인 요청/)
+  assert.match(sent.pop().message,/^휴대폰에서 보낸 작업이 승인을 기다려요 · .* · #talk-001$/)
 
   assert.equal(await s.notifyTalk(job,1),true)
   assert.equal(await s.notifyTalk(job,2),true)

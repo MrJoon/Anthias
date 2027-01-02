@@ -68,7 +68,7 @@ export function endpoint(kind,value){
 export async function deliver(url,message,kind='slack',send=fetch){
   if(!endpoint(kind,url))return false
   const text='Anthias · '+message
-  const body=kind==='discord'?{content:text,allowed_mentions:{parse:[]}}:
+  const body=kind==='discord'?{username:'Anthias',content:text,allowed_mentions:{parse:[]}}:
     kind==='teams'?{type:'message',attachments:[{contentType:'application/vnd.microsoft.card.adaptive',content:{
       type:'AdaptiveCard',version:'1.2',body:[{type:'TextBlock',text,wrap:true}]
     }}]}:kind==='slack'?{text,mrkdwn:false,unfurl_links:false,unfurl_media:false}:{text}

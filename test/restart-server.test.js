@@ -82,7 +82,7 @@ globalThis.fetch=async(url,{body})=>{
   // The external address answers through the tunnel.
   if(String(url).includes('.trycloudflare.com'))return new Response('ok')
   const {text}=JSON.parse(body)
-  if(text.includes('작업 #'))await new Promise(done=>later(done,1500))
+  if(/ #[0-9a-f]{8}$/.test(text))await new Promise(done=>later(done,1500))
   fs.appendFileSync(process.env.HOME+'/alerts',text+'\\n')
   return new Response('ok')
 }

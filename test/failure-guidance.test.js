@@ -123,8 +123,8 @@ test('Slack 실패 알림에 원인이 붙고 영어 알림에는 한글이, 어
     return sent[0]
   }
   const crash=job('중단',{finished:30,failure:failureInfo(Object.assign(Error('x'),{code:'ENOSPC'}))})
-  assert.match(await alert(crash,'ko'),/^작업 중단 · 원인: 디스크 공간이 부족합니다\. · 작업 #a1b2c3d4/)
-  assert.match(await alert(crash,'en'),/^Job stopped · Reason: The disk is full\. · Job #a1b2c3d4/)
+  assert.equal(await alert(crash,'ko'),'작업이 중간에 멈췄어요 · 원인: 디스크 공간이 부족합니다. · 0초 걸렸어요 · #a1b2c3d4')
+  assert.equal(await alert(crash,'en'),'Your task stopped midway · Reason: The disk is full. · took 0s · #a1b2c3d4')
   const limited=job('중단',{finished:30,steps:[step('한도 도달',{reason:'사용 한도 도달'})]})
   assert.match(await alert(limited,'ko'),/원인: Codex 사용 한도 도달/)
   assert.match(await alert(limited,'en'),/Reason: Codex usage limit reached/)

@@ -13,7 +13,8 @@ Tell the user that a task is done or needs attention, even when the screen is no
 Slack, Discord, Google Chat, Teams, Mattermost, Telegram and custom HTTPS webhooks, plus phone push. Job alerts can go to a different channel from sign-in codes.
 
 - On the host PC local screen, **Get alerts on your phone** under **Dashboard → Notifications** and a one-time inline suggestion below the first completed reply (when no chat app is connected) jump directly to `#slackPanel`. Neither appears on remote or device sessions.
-- Before connecting, the chat app picker defaults to `discord` (**Discord · Easiest**) while preserving the saved kind once connected. Numbered per-kind setup steps, official links for Discord and Slack, and a short warning not to share the address appear near the address field. Remote sign-in alerts, permissions and code notes stay folded under **Remote sign-in settings**, expanded only when connected with a mode other than `off`. Connecting for the first time also turns on **Enable job channel alerts**; saving an already connected chat app leaves that switch as it was. Saving reports that a test alert was sent to the phone, failures advise copying the address again, and the URL is never shown again on screen or in logs.
+- Before connecting, the chat app picker defaults to `discord` (**Discord · Easiest**) while preserving the saved kind once connected. Numbered per-kind setup steps (including the Discord tip to set server notifications to **All Messages**), official links for Discord and Slack, and a short warning not to share the address appear near the address field. Remote sign-in alerts, permissions and code notes stay folded under **Remote sign-in settings**, expanded only when connected with a mode other than `off`. Connecting for the first time also turns on **Enable job channel alerts**; saving an already connected chat app leaves that switch as it was. Saving reports that a test alert was sent to the phone, failures advise copying the address again, and the URL is never shown again on screen or in logs.
+- Discord webhook payloads include `username: 'Anthias'` alongside `allowed_mentions` so the sender appears as Anthias. Completion, failure, review and approval alerts use distinct plain sentences per status, omit the mode and server timestamp, and place `#<id>` at the end. **Test and save** sends a connected confirmation message while **Send test** sends a distinct test-only message. Sign-in codes, block and access alerts, server start/stop, and quota alerts keep their wording and timestamps.
 
 | Alert | Default |
 |---|---|
@@ -72,7 +73,7 @@ Off by default. When on, an alias of up to 60 characters can replace the folder 
 
 ## Not yet verified
 
-- Not verified with a real Discord account and a real phone
+- Confirmed that a connection test and a task completion alert arrived in a real Discord channel (using a mock AI task). Whether phone push notifications buzz and how the new alert wording looks in a real Discord channel are not yet verified
 - Receiving Korean and English alerts, limit alerts and Talk summaries in a real webhook channel
 - How alerts with names and aliases look in Slack
 - The push language on physical devices

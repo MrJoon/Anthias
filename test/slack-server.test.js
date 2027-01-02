@@ -125,15 +125,15 @@ test('서버는 시스템 언어로 시작하고 요청에 담긴 알림 언어�
   const body={action:'save',url,alerts:false,mode:'view'}
   await request(false,'/slack',body,200)
   // System language is Korean when the host Intl locale starts with ko.
-  assert.match(last(),/Connection check|접속 설정 확인/)
+  assert.match(last(),/Connected! You'll hear from me here when a task finishes\.|연결됐어요! 작업이 끝나면 여기로 알려 드릴게요\./)
   await request(false,'/slack',{...body,language:'en'},200)
-  assert.match(last(),/Connection check/)
+  assert.match(last(),/Connected! You'll hear from me here when a task finishes\./)
   await request(false,'/slack',{...body,language:'ko'},200)
-  assert.match(last(),/접속 설정 확인/)
+  assert.match(last(),/연결됐어요! 작업이 끝나면 여기로 알려 드릴게요\./)
   const events={complete:true,failed:true,approval:true,quota:false,server:false}
   await request(false,'/slack',{action:'notifications',enabled:true,events,language:'en'},200)
   await request(false,'/slack',{...body,language:'fr'},200)
-  assert.match(last(),/Connection check/)
+  assert.match(last(),/Connected! You'll hear from me here when a task finishes\./)
   const {id}=await request(true,'/auth/code',{},200)
   const code=last().match(/code (\d{8})/)[1]
   assert.doesNotMatch(last(),/[가-힣]/)
@@ -166,16 +166,16 @@ test('서버의 승인 요청 알림은 기본으로 이름을 빼고, 켜면 �
   assert.equal(webhooks.projectAlias,'')
   assert.equal(webhooks.projectFolder,folder)
   const off=await pending()
-  assert(off.text.includes(`원격 승인 요청 · 작업 ${off.id} · `),off.text)
+  assert.equal(off.text,`Anthias · 휴대폰에서 보낸 작업이 승인을 기다려요 · 작업 상세 화면에서 승인하거나 거절하세요. · ${off.id}`)
   assert(!off.text.includes(folder)&&!off.text.includes('Checkout fixes'))
 
   await configure({showProjectSession:true})
   const named=await pending()
-  assert(named.text.includes(`원격 승인 요청 · ${folder} · Checkout fixes · 작업 ${named.id} · `),named.text)
+  assert.equal(named.text,`Anthias · 휴대폰에서 보낸 작업이 승인을 기다려요 · ${folder} · Checkout fixes · 작업 상세 화면에서 승인하거나 거절하세요. · ${named.id}`)
 
   await configure({projectAlias:'Store',language:'en'})
   const alias=await pending()
-  assert(alias.text.includes(`Remote approval requested · Store · Checkout fixes · Job ${alias.id} · `),alias.text)
+  assert.equal(alias.text,`Anthias · A task from your phone is waiting for approval · Store · Checkout fixes · Approve or reject this job on the job details screen. · ${alias.id}`)
   assert(!alias.text.includes(folder))
 
   await configure({projectAlias:'https://example.org'},400)

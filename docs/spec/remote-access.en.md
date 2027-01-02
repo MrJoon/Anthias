@@ -12,6 +12,7 @@ Request and check work from a phone or another computer, with each device limite
 
 - `4317` is for the host computer only and needs a local key. It is never exposed.
 - `4318` accepts authenticated devices only. External addresses connect to this port.
+- To open Anthias in this computer's default browser for the first time, **Open in browser** in the desktop app menu (enabled only while the server is running) creates a 60-second one-time `localLink` and opens it directly without leaving the link or key on screen, in logs, or in the clipboard. The local sign-in screen (`#localLogin`) explains the one-time check in plain words and points to **Open in browser**, folding `node bridge.mjs open` and the local access key input under **For developers** while leaving the remote sign-in screen (access key, chat app code, passkey) unchanged.
 
 ### Installing cloudflared
 

@@ -379,7 +379,7 @@ test('토의는 학습·반응·일반 작업 알림·프로젝트 공통 기억
   await s.request('/slack',{action:'save',url:hook,alerts:false,mode:'view',language:'ko'})
   await s.request('/slack',{action:'notifications',projectId:'default',enabled:true,events:{complete:true,failed:true,approval:true,quota:false,server:false,'talk-round':false,'talk-done':false}})
   const dev=await s.work({mode:'Codex',prompt:'app.js 코드를 수정해 줘'})
-  await s.until(async()=>(await s.sent()).some(text=>text.includes('Codex')),'개발 알림 없음')
+  await s.until(async()=>(await s.sent()).some(text=>text.endsWith('#'+dev.id.slice(0,8))),'개발 알림 없음')
   const notices=(await s.sent()).length,before=JSON.stringify(learn(s.saved()))
   s.calls()
 
@@ -403,13 +403,13 @@ test('토의는 학습·반응·일반 작업 알림·프로젝트 공통 기억
   // A follow-up collects project memory from earlier tasks. In a session with only a Talk there is nothing.
   await s.work({session:'토의만'})
   s.calls()
-  await s.work({mode:'Grok',session:'토의만',prompt:'이어서 app.js 코드를 수정해 줘'})
+  const later=await s.work({mode:'Grok',session:'토의만',prompt:'이어서 app.js 코드를 수정해 줘'})
   const [{prompt}]=s.calls()
   assert.match(prompt,/토의 의견\(합의 아님\)/)
   assert.doesNotMatch(prompt,/규칙 확정/)
   assert.doesNotMatch(s.projectMemory(),/규칙 확정|SAYS/)
 
-  await s.until(async()=>(await s.sent()).some(text=>text.includes('Grok')),'이후 개발 알림 없음')
+  await s.until(async()=>(await s.sent()).some(text=>text.endsWith('#'+later.id.slice(0,8))),'이후 개발 알림 없음')
   assert.equal((await s.sent()).length,notices+1)
   assert.ok((await s.sent()).every(text=>!/Talk|SAYS/.test(text)))
   assert.equal((await s.find(dev.id)).status,'완료')
