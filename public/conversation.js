@@ -1,4 +1,4 @@
-import {canContinue,choices,requestKind,takesOptions} from './planner.js'
+import {canContinue,choices,explainOnly,requestKind,smallTalk,takesOptions} from './planner.js'
 import {statusLabel} from './allocation.js'
 import {authorized} from './auth.js'
 import {renderMeters} from './dashboard.js'
@@ -42,7 +42,7 @@ export function usageLine(job){
 }
 const labels={chat:'대화',dash:'현황',tools:'프로젝트',prefs:'설정',detail:'작업 상세'}
 let selectView,onRerunHeld,onGuidanceAction,onStartTalk,onTalkControl,onExtendTalk,onResult
-let data,screen='chat',thread,detail,asChat=false,taskDraft=false,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false,showClosed=false
+let data,screen='chat',thread,detail,asChat=false,previewFirst=false,taskDraft=false,scroll=0,renderKey,savingDefault=false,memoryKey='',savingMemory=false,attentionOnly=false,showClosed=false
 const session=j=>j.session||'기본'
 // Names of the chats of other tools that have no tab in Orca, while Orca has tabs of this project. A chat with a
 // task of Anthias itself is never one of them.
@@ -428,8 +428,11 @@ function lastKind(){
 function previewAllowed(){
   return Boolean(data&&canPreviewPatch(data)&&canSubmitJobs(data)&&!runningTalk()&&!talkSetting().on&&$('#mode')?.value!=='Discuss')
 }
-function previewFirstActive(){
-  return Boolean(previewAllowed()&&$('#previewFirstToggle')?.checked)
+function previewFirstActive(prompt=$('#compose textarea')?.value){
+  if(!previewAllowed()||!$('#previewFirstToggle')?.checked)return false
+  const text=String(prompt||'').trim()
+  if(!text)return true
+  return !(smallTalk(text)||explainOnly(text)||requestKind(text,lastKind())==='ask')
 }
 function paintPreview(){
   const host=$('#previewPatchHost')
@@ -468,7 +471,7 @@ function goesToChat(){
 // The send button follows the text while it is typed.
 function syncKind(){
   if(!data)return
-  if(goesToChat()!==asChat)updateMode()
+  if(goesToChat()!==asChat||previewFirstActive()!==previewFirst)updateMode()
   else paintPreview()
 }
 function updateMode(){
@@ -503,7 +506,7 @@ function updateMode(){
   const open=canChat()
   $('#compose textarea').placeholder=pendingApproval&&!compact()?'작업 요청 · 승인 필요':$('#queue')?.checked?'예약할 작업':open?'궁금한 점이나 할 일을 편하게 적어 주세요':'무엇을 만들거나 고칠까요? 편하게 적어 주세요'
   $('#compose textarea').setAttribute('aria-label',open?'메시지':'작업 요청')
-  const previewOn=previewFirstActive()
+  const previewOn=previewFirst=previewFirstActive()
   const previewBox=$('#previewFirstBox')
   if(previewBox)previewBox.hidden=!canPreviewPatch(data)||!canSubmitJobs(data)||toTalk
   btn.setAttribute('aria-label',previewOn?'미리보기 만들기':willQueue?'대기열에 추가':asChat?'질문 보내기':pendingApproval?'승인 요청 보내기':'작업 시작')
@@ -1621,7 +1624,7 @@ function setup(){
       event.stopImmediatePropagation()
       return
     }
-    if(previewFirstActive()){
+    if(previewFirstActive(ta.value)){
       event.preventDefault()
       event.stopImmediatePropagation()
       options(false)

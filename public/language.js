@@ -999,6 +999,7 @@ Object.assign(en,{
   '프로젝트 코드(npm run dev)를 실행하고, 지금 화면에 보이는 글과 요청을 AI에게 한 번 보내 미리보기를 만듭니다. AI 사용량이 차감될 수 있습니다. 계속할까요?':'Run project code (npm run dev) and send the text visible on the current screen and your request to an AI once to create a preview? This may use AI quota. Continue?',
   '화면을 닫아 미리보기를 취소함':'Preview cancelled because the screen closed',
   '미리보기가 만료되었거나 사라졌습니다.':'The preview expired or is no longer available.',
+  '미리보기가 만료되었습니다':'The preview has expired',
   '예상 화면 형식이 올바르지 않음':'Unexpected preview response format',
   '적용할 수 있는 변경 조각이 없음':'No applicable preview changes',
   '이미 진행했거나 만료된 미리보기입니다.':'This preview was already used or expired.',

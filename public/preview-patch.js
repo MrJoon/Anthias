@@ -55,17 +55,24 @@ export function revokePreviewBlobs(id){
   }
 }
 
-function openFull(url,title){
+function openFull(url,title,trigger){
   const box=add(document.body,'dialog','screen-full')
   const head=add(box,'div','screen-full-head')
   add(head,'strong','',title).translate=false
   const close=add(head,'button','light',tr('닫기'))
   close.type='button'
-  close.onclick=()=>typeof box.close==='function'?box.close():box.remove()
+  let closed=false
+  const finish=()=>{
+    if(closed)return
+    closed=true
+    box.remove()
+    if(trigger?.isConnected)trigger.focus?.()
+  }
+  close.onclick=()=>typeof box.close==='function'?box.close():finish()
   const image=add(add(box,'div','screen-full-body'),'img')
   image.src=url
   image.alt=title
-  box.onclose=()=>box.remove()
+  box.onclose=finish
   if(typeof box.showModal==='function')box.showModal()
   else box.open=true
 }
@@ -87,7 +94,7 @@ function shotView(parent,id,name,label,path,projectId){
     image.src=url
     image.alt=title
     button.disabled=false
-    button.onclick=()=>openFull(url,title)
+    button.onclick=()=>openFull(url,title,button)
   }
   const entry=fetchPreviewImage(id,name,projectId)
   if(entry.url)return show(entry.url)
@@ -106,15 +113,47 @@ export function previewUsageText(entry){
   return [entry?.agent,tokenText].filter(Boolean).join(' · ')
 }
 
-export function renderPreviewCard(host,entry,{onProceed,onAgain,onCancel,onProceedAnyway,onDevice}={}){
+const hostHandlers=new WeakMap()
+
+function previewRenderStamp(entry){
+  const shots=Array.isArray(entry.shots)?entry.shots.map(s=>[s.path,s.device,s.now,s.expected]):[]
+  return JSON.stringify([
+    english()?'en':'ko',
+    entry.id||'',
+    entry.projectId||'',
+    entry.session||'',
+    entry.state||'running',
+    entry.reason||'',
+    entry.possible??null,
+    entry.plan||'',
+    entry.device==='mobile'?'mobile':'desktop',
+    entry.agent||'',
+    entry.usage?.input??null,
+    entry.usage?.output??null,
+    Boolean(entry.proceeding),
+    Boolean(entry.proceeded),
+    Boolean(entry.cancelling),
+    shots
+  ])
+}
+
+export function renderPreviewCard(host,entry,handlers={}){
   if(!host)return
+  hostHandlers.set(host,handlers)
   if(!entry){
-    host.hidden=true
-    host.replaceChildren()
+    if(host.dataset.previewStamp||!host.hidden||host.childNodes.length){
+      host.hidden=true
+      host.replaceChildren()
+      delete host.dataset.previewStamp
+    }
     return
   }
+  const stamp=previewRenderStamp(entry)
+  if(!host.hidden&&host.dataset.previewStamp===stamp)return
+  host.dataset.previewStamp=stamp
   host.hidden=false
   host.replaceChildren()
+  const call=(name,...args)=>hostHandlers.get(host)?.[name]?.(...args)
   const card=add(host,'section','preview-card is-'+(entry.state||'running'))
   card.setAttribute('aria-label',tr('작업 전 미리보기'))
   if(entry.proceeding||entry.cancelling)card.setAttribute('aria-busy','true')
@@ -142,7 +181,7 @@ export function renderPreviewCard(host,entry,{onProceed,onAgain,onCancel,onProce
       const button=add(toggle,'button','',label)
       button.type='button'
       button.setAttribute('aria-pressed',String(id===device))
-      button.onclick=()=>onDevice?.(id)
+      button.onclick=()=>call('onDevice',id)
     }
   }
 
@@ -152,7 +191,7 @@ export function renderPreviewCard(host,entry,{onProceed,onAgain,onCancel,onProce
     const cancel=add(actions,'button','is-quiet',tr(entry.cancelling?'취소하는 중…':'취소'))
     cancel.type='button'
     cancel.disabled=Boolean(entry.cancelling)
-    cancel.onclick=()=>onCancel?.()
+    cancel.onclick=()=>call('onCancel')
     return
   }
 
@@ -168,15 +207,15 @@ export function renderPreviewCard(host,entry,{onProceed,onAgain,onCancel,onProce
     const proceed=add(actions,'button','is-primary',tr('그냥 진행'))
     proceed.type='button'
     proceed.disabled=busy
-    proceed.onclick=()=>onProceedAnyway?.()
+    proceed.onclick=()=>call('onProceedAnyway')
     const again=add(actions,'button','is-secondary',tr('다시'))
     again.type='button'
     again.disabled=busy
-    again.onclick=()=>onAgain?.()
+    again.onclick=()=>call('onAgain')
     const cancel=add(actions,'button','is-quiet',tr('취소'))
     cancel.type='button'
     cancel.disabled=busy
-    cancel.onclick=()=>onCancel?.()
+    cancel.onclick=()=>call('onCancel')
     return
   }
 
@@ -219,13 +258,13 @@ export function renderPreviewCard(host,entry,{onProceed,onAgain,onCancel,onProce
   const proceed=add(actions,'button','is-primary',tr('이대로 진행'))
   proceed.type='button'
   proceed.disabled=busy
-  proceed.onclick=()=>onProceed?.()
+  proceed.onclick=()=>call('onProceed')
   const again=add(actions,'button','is-secondary',tr('다시'))
   again.type='button'
   again.disabled=busy
-  again.onclick=()=>onAgain?.()
+  again.onclick=()=>call('onAgain')
   const cancel=add(actions,'button','is-quiet',tr('취소'))
   cancel.type='button'
   cancel.disabled=busy
-  cancel.onclick=()=>onCancel?.()
+  cancel.onclick=()=>call('onCancel')
 }

@@ -1171,6 +1171,7 @@ async function handlePreviewStart(realRoot, body, deps, limits) {
 
   const existing = previewRegistry.get(realRoot);
   if (existing && existing.running) {
+    if (!deps?.previewOwned) existing.usedByUser = true;
     throw createDevError(MESSAGES.previewAlreadyRunning, 'PREVIEW_ALREADY_RUNNING', 409, {
       url: existing.url,
     });
@@ -1225,6 +1226,7 @@ async function handlePreviewStart(realRoot, body, deps, limits) {
     pid: Number.isInteger(child?.pid) ? child.pid : null,
     startedAt,
     running: true,
+    usedByUser: !deps?.previewOwned,
     exitCode: null,
     getLogs: () => logBuffer,
     stop: async (stopTimeoutMs) => {
@@ -1325,7 +1327,7 @@ async function handlePreviewStart(realRoot, body, deps, limits) {
   };
 }
 
-async function handlePreviewStop(realRoot, limits) {
+async function handlePreviewStop(realRoot, deps, limits) {
   const entry = previewRegistry.get(realRoot);
   if (!entry) {
     return {
@@ -1335,6 +1337,16 @@ async function handlePreviewStop(realRoot, limits) {
       stopped: false,
       url: null,
       logs: '',
+    };
+  }
+  if (deps?.ifUnused && entry.running && entry.usedByUser) {
+    return {
+      ok: true,
+      action: 'preview.stop',
+      running: true,
+      stopped: false,
+      url: entry.url,
+      logs: entry.getLogs(),
     };
   }
 
@@ -1433,7 +1445,7 @@ export async function devAction(root, body, deps = {}) {
     case 'preview.start':
       return handlePreviewStart(realRoot, body, deps, limits);
     case 'preview.stop':
-      return handlePreviewStop(realRoot, limits);
+      return handlePreviewStop(realRoot, deps, limits);
     case 'preview.status':
       return handlePreviewStatus(realRoot);
     default:

@@ -811,7 +811,7 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
 .preview-reason{color:var(--bad-text)}
 .preview-actions{margin-top:2px}
 @media(max-width:760px){
- .preview-patch-host{width:calc(100% - 28px);max-height:44dvh}
+ .preview-patch-host{width:calc(100% - 28px);max-height:min(44dvh,calc(var(--view-h,100dvh)*.44))}
  .preview-card{padding:14px}
  .preview-actions button{flex:1 1 auto}
 }

@@ -625,7 +625,7 @@ export async function runPreviewPatch({root,path='/',prompt,exec=findBrowser(),o
   let starting,opening,usage,agent,model
   try{
     const now=await within(dev(root,{action:'preview.status'}))
-    if(!now.running)starting=dev(root,{action:'preview.start'},{...starter,limits:{previewStartTimeoutMs:Math.min(LIMITS.startMs,captureMs)}})
+    if(!now.running)starting=dev(root,{action:'preview.start'},{...starter,previewOwned:true,limits:{previewStartTimeoutMs:Math.min(LIMITS.startMs,captureMs)}})
     const {url:address}=starting?await within(starting):now
     if(!address)throw new PreviewFail(REASONS.PREVIEW_START_FAILED)
     const base=localPage(address,ports)
@@ -673,14 +673,27 @@ export async function runPreviewPatch({root,path='/',prompt,exec=findBrowser(),o
     // Single lightweight AI call with no tools and no file access.
     const aiLimit=new AbortController(),aiTimer=setTimeout(()=>aiLimit.abort(),aiMs)
     const aiSignal=AbortSignal.any([stop,aiLimit.signal])
+    const aiTimedOut=new Promise((_,reject)=>{
+      const end=()=>reject(new PreviewFail(TIMED_OUT))
+      if(aiLimit.signal.aborted)end()
+      else aiLimit.signal.addEventListener('abort',end,{once:true})
+    })
+    aiTimedOut.catch(()=>{})
     let aiResult
     try{
-      aiResult=await within(askAI({prompt:buildPrompt({prompt,html,path}),signal:aiSignal}))
+      aiResult=await Promise.race([within(askAI({prompt:buildPrompt({prompt,html,path}),signal:aiSignal})),aiTimedOut])
+    }catch(error){
+      for(const f of [nowDesktop,nowMobile].filter(Boolean))try{fs.rmSync(join(out,f),{force:true})}catch{}
+      throw error
     }finally{clearTimeout(aiTimer)}
     usage=aiResult?.usage
     agent=aiResult?.agent
     model=aiResult?.model
     if(stop.aborted)throw new PreviewFail(signal?.aborted?'취소됨':TIMED_OUT)
+    if(aiLimit.signal.aborted){
+      for(const f of [nowDesktop,nowMobile].filter(Boolean))try{fs.rmSync(join(out,f),{force:true})}catch{}
+      throw new PreviewFail(TIMED_OUT)
+    }
     if(!aiResult?.ok){
       for(const f of [nowDesktop,nowMobile].filter(Boolean))try{fs.rmSync(join(out,f),{force:true})}catch{}
       const reason=aiResult?.reason||aiResult?.text||FAILED
@@ -742,8 +755,8 @@ export async function runPreviewPatch({root,path='/',prompt,exec=findBrowser(),o
   }finally{
     clearTimeout(timer)
     await opening?.then(browser=>browser.close()).catch(()=>{})
-    if(starting&&stop.aborted)await dev(root,{action:'preview.stop'}).catch(()=>{})
-    await starting?.then(()=>dev(root,{action:'preview.stop'})).catch(()=>{})
+    if(starting&&stop.aborted)await dev(root,{action:'preview.stop'},{ifUnused:true}).catch(()=>{})
+    await starting?.then(()=>dev(root,{action:'preview.stop'},{ifUnused:true})).catch(()=>{})
   }
 }
 
@@ -841,8 +854,27 @@ export function createPreviewPatches({base,settings,ports=[],enqueue=fn=>fn(),as
 
   const viewerGone=entry=>clientGoneMs>0&&now()-entry.lastSeenAt>clientGoneMs
 
+  function cancel(id,projectId){
+    const entry=PREVIEW_ID.test(id)?entries.get(id):null
+    if(!entry||entry.projectId!==projectId)return false
+    controllers.get(id)?.abort()
+    controllers.delete(id)
+    entry.state='cancelled'
+    entry.files=[]
+    entry.shots=null
+    entry.patch=null
+    entry.updatedAt=now()
+    clear(folder(id))
+    return true
+  }
+
   function start({projectId,root:projectRoot,session='기본',prompt,agentInfo}){
     sweep()
+    for(const [existingId,existing] of [...entries]){
+      if(existing.projectId===projectId&&existing.session===session&&existing.state==='running'){
+        cancel(existingId,projectId)
+      }
+    }
     const id=randomUUID()
     const path=pagesOf(settings,projectId)[0]||'/'
     const createdAt=now()
@@ -949,19 +981,7 @@ export function createPreviewPatches({base,settings,ports=[],enqueue=fn=>fn(),as
       if(!entry||entry.projectId!==projectId||entry.state!=='done'||entry.proceeded||expired(entry)||!entry.files.includes(name))return null
       try{return fs.readFileSync(join(folder(id),name))}catch{return null}
     },
-    cancel(id,projectId){
-      const entry=PREVIEW_ID.test(id)?entries.get(id):null
-      if(!entry||entry.projectId!==projectId)return false
-      controllers.get(id)?.abort()
-      controllers.delete(id)
-      entry.state='cancelled'
-      entry.files=[]
-      entry.shots=null
-      entry.patch=null
-      entry.updatedAt=now()
-      clear(folder(id))
-      return true
-    },
+    cancel,
     // Guarantees one-time proceed and cleans up images once committed.
     claim(id,projectId){
       sweep()

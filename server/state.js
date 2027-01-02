@@ -1890,6 +1890,19 @@ async function start(job,controller,ticket){
     if(!shuttingDown)queue.pump()
   }
 }
+// Shared pause & quota-limit check for preview-patch selection and pre-call authorization.
+function previewLimitBlock(name,{source=quota,effective=allowance(source,jobs),now=Date.now(),paused=health.snapshot(now)}={}){
+  const limits=limitedAgents({providers,quota:source,effective,reserves:settings.reserve,paused,allowed:[name],now})
+  if(limits.length){
+    const refused=rejection({limits,agent:name,alternatives:[],reservable:false,now})
+    return {limits,refused,reason:refused?.message||'사용 한도 도달'}
+  }
+  if(paused[name]){
+    return {limits:[],paused:paused[name],reason:pauseMessage(paused[name],false,now)||'일시적으로 배정하지 않습니다.'}
+  }
+  return null
+}
+
 // Picks one AI and its lightest model + low effort for a before-work preview patch, strictly obeying reserves and limits.
 function pickPreviewAgent({mode='Auto',projectId=viewId(),prompt=''}={}){
   const project=config.items.find(p=>p.id===projectId)||current()
@@ -1910,13 +1923,11 @@ function pickPreviewAgent({mode='Auto',projectId=viewId(),prompt=''}={}){
   }
   if(named){
     const allowed=permitted(scope,false).includes(mode)
-    const limits=limitedAgents({providers,quota,effective,reserves:settings.reserve,paused,allowed:[mode],now})
-    if(!allowed||paused[mode]||limits.length||reserveBlocked(mode)){
-      if(limits.length){
-        const refused=rejection({limits,agent:mode,alternatives:[],reservable:false,now})
-        if(refused)return {ok:false,status:409,body:{...refused,reason:refused.message}}
-      }
+    const blocked=previewLimitBlock(mode,{source:quota,effective,paused,now})
+    if(!allowed||blocked||reserveBlocked(mode)){
+      if(blocked?.refused)return {ok:false,status:409,body:{...blocked.refused,reason:blocked.refused.message}}
       if(reserveBlocked(mode))return {ok:false,status:409,body:{error:'exhausted',reason:'보존 한도 때문에 요청을 시작하지 못했습니다.'}}
+      if(blocked?.paused)return {ok:false,status:409,body:{error:'unavailable',reason:blocked.reason}}
       return {ok:false,status:409,body:{error:'unavailable',reason:'사용 가능한 CLI를 확인하세요.'}}
     }
     return selectLight(mode)
@@ -1942,8 +1953,13 @@ async function askPreviewAI({prompt,signal,projectId,agentInfo}){
   const dir=fs.mkdtempSync(join(tmpdir(),'anthias-preview-ai-'))
   let claudeTask
   const authorize=async agentName=>{
-    if(!permitted({remote:false,projectId},!manual).includes(agentName))return {ok:false,policy:true,text:'배정 권한이 없습니다.'}
     if(signal?.aborted||shuttingDown)return {ok:false,policy:true,text:'취소됨'}
+    const policyAllowed=candidates(installedEnabled().map(p=>p.name),settings.routing,{remote:false,projectId},!manual).includes(agentName)
+    if(!policyAllowed)return {ok:false,policy:true,text:'배정 권한이 없습니다.'}
+    const now=Date.now(),paused=health.snapshot(now)
+    const blocked=previewLimitBlock(agentName,{source:quota,effective:allowance(quota,jobs),paused,now})
+    if(blocked)return {ok:false,policy:true,limited:Boolean(blocked.limits.length),text:blocked.reason,...(blocked.refused?{limitBlock:blocked.refused}:{})}
+    if(!permitted({remote:false,projectId},!manual).includes(agentName))return {ok:false,policy:true,text:'배정 권한이 없습니다.'}
     const reserve=settings.reserve[agentName]||0
     let measured=quota
     if(reserve>0){
@@ -1954,11 +1970,14 @@ async function askPreviewAI({prompt,signal,projectId,agentInfo}){
         const {reading,startedAt}=await readAgentQuota(agentName)
         measured=reading&&Object.keys(reading).length?{[agentName]:quotaState(reading,Date.now(),reading.checkedAt??startedAt).reading}:{}
       }
-      const eff=allowance(measured,jobs)[agentName],now=Date.now()
-      if(!reserveAllows(eff,reserve,now)||estimatedHold(jobs,agentName,eff,reserve,now)){
+      const nowAfter=Date.now(),eff=allowance(measured,jobs)
+      const afterBlocked=previewLimitBlock(agentName,{source:measured,effective:eff,paused:health.snapshot(nowAfter),now:nowAfter})
+      if(afterBlocked)return {ok:false,policy:true,limited:Boolean(afterBlocked.limits.length),text:afterBlocked.reason,...(afterBlocked.refused?{limitBlock:afterBlocked.refused}:{})}
+      if(!reserveAllows(eff[agentName],reserve,nowAfter)||estimatedHold(jobs,agentName,eff[agentName],reserve,nowAfter)){
         return {ok:false,policy:true,limited:true,text:'보존 한도 도달 또는 잔여량 미확인'}
       }
     }
+    if(signal?.aborted||shuttingDown)return {ok:false,policy:true,text:'취소됨'}
     const q=measured[agentName]
     const unmeasured=![q?.five,q?.week,q?.planRemaining].some(Number.isFinite)
     if(unmeasured&&!center.charge(projectId))return {ok:false,policy:true,limited:true,text:'오늘 미측정 AI 호출 상한 도달'}
@@ -1980,10 +1999,10 @@ async function askPreviewAI({prompt,signal,projectId,agentInfo}){
     if(!signal?.aborted)health.record(name,result)
     const finished=Date.now()
     const status=signal?.aborted?'중단':result.ok?'완료':result.limited?'한도 도달':result.auth?'인증 필요':'실패'
-    previews.recordUsage({projectId,name,model:result.model||selection.model,effort:selection.effort,started,finished,status,usage:result.usage})
+    if(!result.policy)previews.recordUsage({projectId,name,model:result.model||selection.model,effort:selection.effort,started,finished,status,usage:result.usage})
     const reason=result.ok?'':result.policy?result.text:result.auth?'인증 필요':result.limited?'사용 한도 도달':
       /시간 초과|timed? ?out/i.test(result.text||'')?'응답 시간 초과':'CLI 실행 실패'
-    return {ok:Boolean(result.ok),text:result.text,usage:result.usage,model:result.model||selection.model,agent:name,reason}
+    return {ok:Boolean(result.ok),text:result.text,usage:result.usage,model:result.model||selection.model,agent:name,reason,...(result.limitBlock?{limitBlock:result.limitBlock}:{})}
   }finally{
     fs.rmSync(dir,{recursive:true,force:true,maxRetries:2})
     if(claudeTask&&!shuttingDown){
@@ -2012,15 +2031,16 @@ function shutdown(scheduled=false){
   queue.close()
   screens.stop()
   previews.stop()
-  void closeScreens().catch(()=>{})
+  const closingScreens=closeScreens().catch(()=>{})
   // Keeps the external address for the next server. Only turning remote access off stops it.
   tunnel.close()
-  void stopAllPreviews(350).catch(()=>{})
+  const stoppingPreviews=stopAllPreviews(350).catch(()=>{})
+  const previewIdle=previews.idle().catch(()=>{})
   for(const controller of controllers.values())controller.abort()
   const notice=slack.notifyServer('stop',scheduled)
   // Nothing waited for below can hold up the exit longer than this.
   setTimeout(()=>process.exit(),6500)
-  setTimeout(()=>void Promise.allSettled([notice,alerts,readings]).finally(()=>process.exit()),500)
+  setTimeout(()=>void Promise.allSettled([notice,alerts,readings,closingScreens,stoppingPreviews,previewIdle]).finally(()=>process.exit()),500)
 }
 const CLIENT_LABEL=/^[\w .+-]*$/
 function localClient(body,remote,device){
@@ -2057,7 +2077,7 @@ export const state={
   set creationRequest(value){creationRequest=value},
   get shuttingDown(){return shuttingDown},
   view,health,base,accessList,RESOLVE_PROMPT,mobile,center,
-  settings,verified,testedAt,localUsage,screens,previews,pickPreviewAgent,visibleJobs,linkedChats,orcaTabs,claudeQuota,cliUpdates,cliUpdateBlock,
+  settings,verified,testedAt,localUsage,screens,previews,pickPreviewAgent,askPreviewAI,visibleJobs,linkedChats,orcaTabs,claudeQuota,cliUpdates,cliUpdateBlock,
   design,board,ready,jobs,sessionMemory,registry,config,
   controllers,porting,queue,queues,bootId,restart,restarting,
   sessionOwners,pending,AUTO_MODES,creationResults,

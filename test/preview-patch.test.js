@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {EventEmitter} from 'node:events'
 import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -20,6 +21,7 @@ import {
   createPreviewPatches
 } from '../server/projects/preview-patch.js'
 import {openBrowser} from '../server/projects/delivery.js'
+import {devAction,stopAllPreviews} from '../server/projects/devtools.js'
 import {createScreens} from '../server/projects/screens.js'
 import {looksLikeScreenChange,canPreviewPatch} from '../public/preview-patch.js'
 import claudeProvider from '../providers/claude.js'
@@ -683,4 +685,147 @@ test('runPreviewPatch: setScriptExecutionDisabled(true)가 실패하면 패치�
   assert.equal(r2.ok,true)
   assert.equal(r2.shots.find(s=>s.device==='desktop').expected,null)
   assert.equal(r2.shots.find(s=>s.device==='mobile').expected,'expected-mobile.jpg')
+})
+
+test('createPreviewPatches: 같은 프로젝트·대화에서 만드는 중인 미리보기가 있으면 이전 것을 취소하고 새것만 진행하며 끝난 미리보기는 유지한다',async t=>{
+  const base=folder(t),proj=folder(t)
+  fs.writeFileSync(join(proj,'package.json'),JSON.stringify({scripts:{dev:'vite'}}))
+  const screens=createScreens({base,jobs:[],settings:{},save(){},auto:true,shoot:async()=>[]})
+  let firstStartedResolve,firstAborted=false,aiCalls=0
+  const firstStarted=new Promise(resolve=>{firstStartedResolve=resolve})
+  const previews=createPreviewPatches({
+    base,settings:{},enqueue:fn=>screens.enqueue(fn),
+    askAI:async({prompt})=>{
+      aiCalls++
+      return {ok:true,possible:false,plan:'계획: '+prompt,shots:[],files:[]}
+    },
+    run:async({prompt,signal,askAI})=>{
+      if(prompt==='첫 번째'){
+        await new Promise(resolve=>{
+          firstStartedResolve()
+          signal.addEventListener('abort',()=>{firstAborted=true;resolve()},{once:true})
+        })
+        if(signal.aborted)return {ok:false,reason:'취소됨'}
+      }
+      return await askAI({prompt,signal})
+    }
+  })
+
+  const first=previews.start({projectId:'p',session:'s1',root:proj,prompt:'첫 번째'})
+  await firstStarted
+  const other=previews.start({projectId:'p',session:'s2',root:proj,prompt:'다른 대화'})
+  const second=previews.start({projectId:'p',session:'s1',root:proj,prompt:'두 번째'})
+  assert.equal(previews.get(first.id,'p').state,'cancelled')
+  assert.equal(previews.get(other.id,'p').state,'running')
+  await previews.idle()
+  assert.equal(firstAborted,true)
+  assert.equal(previews.get(other.id,'p').state,'done')
+  assert.equal(previews.get(second.id,'p').state,'done')
+  assert.equal(aiCalls,2)
+
+  // Finished preview stays intact when a new preview starts in the same session.
+  const third=previews.start({projectId:'p',session:'s1',root:proj,prompt:'세 번째'})
+  await previews.idle()
+  assert.equal(previews.get(second.id,'p').state,'done')
+  assert.equal(previews.get(third.id,'p').state,'done')
+  assert.equal(aiCalls,3)
+})
+
+test('devtools + runPreviewPatch: 미리보기가 켠 개발 서버를 사용자가 preview.start로 켜려 하면 미리보기가 끝나도 끄지 않는다',async t=>{
+  const root=folder(t),out=folder(t)
+  fs.writeFileSync(join(root,'package.json'),JSON.stringify({scripts:{dev:'vite'}}))
+  const execFile=async(_cmd,args)=>{
+    if(args.includes('--is-inside-work-tree'))return {stdout:'true\n',stderr:''}
+    if(args.includes('--show-toplevel'))return {stdout:root+'\n',stderr:''}
+    return {stdout:'',stderr:''}
+  }
+  const spawn=()=>{
+    const child=Object.assign(new EventEmitter(),{
+      stdout:new EventEmitter(),
+      stderr:new EventEmitter(),
+      pid:12345,
+      exitCode:null,
+      signalCode:null,
+      kill(){
+        if(child.exitCode!==null)return
+        child.exitCode=0
+        child.emit('exit',0)
+        child.emit('close',0)
+      }
+    })
+    queueMicrotask(()=>child.stdout.emit('data','Local: http://127.0.0.1:5998/\n'))
+    return child
+  }
+  t.after(()=>stopAllPreviews(50))
+
+  let aiEntered,resumeAi
+  const atAi=new Promise(resolve=>{aiEntered=resolve})
+  const fake=fakeDeps({url:'http://127.0.0.1:5998/'})
+  const dev=(dir,body,deps={})=>devAction(dir,body,{...deps,execFile,spawn})
+
+  const runPromise=runPreviewPatch({
+    root,path:'/',prompt:'버튼 색 변경',exec:'chrome',out,
+    askAI:async()=>{
+      aiEntered()
+      await new Promise(resolve=>{resumeAi=resolve})
+      return {ok:true,text:JSON.stringify({css:'.cta{color:red}',edits:[],plan:'색 변경',possible:true})}
+    },
+    deps:{dev,open:fake.deps.open}
+  })
+
+  await atAi
+  await assert.rejects(
+    devAction(root,{action:'preview.start'},{execFile,spawn}),
+    err=>err.code==='PREVIEW_ALREADY_RUNNING'&&err.status===409
+  )
+  resumeAi()
+  const res=await runPromise
+  assert.equal(res.ok,true)
+
+  // User attempted preview.start while preview was running -> dev server stays on.
+  const status=await devAction(root,{action:'preview.status'},{execFile})
+  assert.equal(status.running,true)
+  assert.equal(status.url,'http://127.0.0.1:5998/')
+
+  // Normal user preview.stop still stops it.
+  const stopped=await devAction(root,{action:'preview.stop'},{execFile})
+  assert.equal(stopped.stopped,true)
+  assert.equal(stopped.running,false)
+
+  // Without user preview.start, preview stops its own dev server when done.
+  const res2=await runPreviewPatch({
+    root,path:'/',prompt:'버튼 색 변경',exec:'chrome',out:folder(t),
+    askAI:async()=>({ok:true,text:JSON.stringify({css:'.cta{color:blue}',edits:[],plan:'색 변경',possible:true})}),
+    deps:{dev,open:fake.deps.open}
+  })
+  assert.equal(res2.ok,true)
+  assert.equal((await devAction(root,{action:'preview.status'},{execFile})).running,false)
+})
+
+test('runPreviewPatch: AI 응답이 aiMs를 넘기면 CLI 실행 실패가 아니라 제한 시간을 넘김을 반환한다',async t=>{
+  // Case 1: askAI aborts on signal and returns 'CLI 실행 실패' (like askPreviewAI)
+  const out1=folder(t)
+  const r1=await runPreviewPatch({
+    root:folder(t),path:'/',prompt:'버튼 색 변경',exec:'chrome',out:out1,
+    captureMs:5000,aiMs:25,
+    askAI:({signal})=>new Promise(resolve=>{
+      signal.addEventListener('abort',()=>resolve({ok:false,reason:'CLI 실행 실패'}),{once:true})
+    }),
+    deps:fakeDeps().deps
+  })
+  assert.equal(r1.ok,false)
+  assert.equal(r1.reason,'제한 시간을 넘김')
+  assert.deepEqual(fs.readdirSync(out1),[])
+
+  // Case 2: askAI ignores signal and hangs
+  const out2=folder(t)
+  const r2=await runPreviewPatch({
+    root:folder(t),path:'/',prompt:'버튼 색 변경',exec:'chrome',out:out2,
+    captureMs:5000,aiMs:25,
+    askAI:()=>new Promise(()=>{}),
+    deps:fakeDeps().deps
+  })
+  assert.equal(r2.ok,false)
+  assert.equal(r2.reason,'제한 시간을 넘김')
+  assert.deepEqual(fs.readdirSync(out2),[])
 })

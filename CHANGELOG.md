@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Installation and sign-in improvements.**
+  - Closing and reopening the setup window keeps an in-progress installation running and lets you cancel it.
+  - On Windows, the sign-in terminal now opens even when the user folder contains non-ASCII characters, spaces or `&`.
+  - On Mac, checking for Git no longer triggers Apple's command-line tools installation prompt.
+  - If the server restarts during a download, Anthias shows an appropriate notice.
+  - Remote access status updates immediately.
 - **Preview patch before starting a screen task.** Turn on **Preview first** in message options (**⋯**), or click the single **Preview first?** button that appears above the message box when your request looks like a screen change (detected locally with code rules only — zero tokens used before you click). Hidden when the project has no `dev` script, in chat projects and on non-owner remote sessions.
   - Confirms once before running `npm run dev` and sending text visible on the current screen plus your request to an AI once (owner devices enter their PIN). Captures the current page (PC and Mobile), caps and trims its HTML starting in the browser (scripts, styles, event attributes, `data:` URLs, input values and long attributes stripped) to a lightweight model at low effort with no tools or file access, and applies the allowlist-sanitized CSS/HTML snippets in the same headless browser (allowing child combinators `>` while restricting `img[src]` and CSS `url()` strictly to static assets already loaded by the current page and freezing network requests during overlay) without modifying project files.
   - Follows existing quota reserves, limits and usage tracking. Invalid JSON fails immediately with no retry.

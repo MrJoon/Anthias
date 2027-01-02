@@ -254,3 +254,90 @@ fi
   await request('/manage',{projectId:'default',action:'thread',thread:{action:'delete',session:'지울 대화'}})
   assert.equal(fs.existsSync(join(base,'preview-patches',toDelete.id)),false)
 })
+
+test('서버 state: askPreviewAI는 보존 한도가 0이어도 일시정지·한도 소진을 다시 확인해 AI 호출과 사용량 기록을 막는다',{skip:process.platform==='win32',timeout:30000},async t=>{
+  const home=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'anthias-preview-authz-')))
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true,maxRetries:5}))
+  const root=join(home,'source')
+  git(home,['init','-q','source'])
+  fs.writeFileSync(join(root,'package.json'),JSON.stringify({scripts:{dev:'vite'}}))
+  git(root,['add','-A'])
+  git(root,['-c','user.name=Test','-c','user.email=test@localhost','-c','commit.gpgsign=false','commit','-qm','fixture'])
+
+  const callLog=join(home,'ai-calls.log')
+  fs.writeFileSync(join(home,'codex'),`#!/bin/sh
+if [ "$1" = "login" ]; then echo "Logged in using ChatGPT"; exit 0; fi
+echo "$*" >> '${callLog}'
+exit 0
+`,{mode:0o700})
+  fs.writeFileSync(join(home,'orca'),`#!/bin/sh\necho '{"ok":true,"result":{"agents":[]}}'\n`,{mode:0o700})
+
+  const script=`
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+const {state}=await import(process.argv[1])
+await state.ready
+state.settings.reserve.Codex=0
+const picked=state.pickPreviewAgent({mode:'Codex',projectId:'default',prompt:'버튼 변경'})
+assert.equal(picked.ok,true)
+const beforeUsage=state.previews.usageRecords().length
+
+// Paused while waiting in queue (reserve = 0): must not spawn CLI or record usage.
+state.health.record('Codex',{ok:false,auth:true})
+const pausedRes=await state.askPreviewAI({prompt:'p',projectId:'default',agentInfo:picked})
+assert.equal(pausedRes.ok,false)
+assert.match(pausedRes.reason,/인증/)
+assert.equal(state.previews.usageRecords().length,beforeUsage)
+
+// Quota exhausted while waiting in queue (reserve = 0): must not spawn CLI or record usage.
+state.health.releaseAuth('Codex',Date.now()+1)
+state.quota.Codex={five:0,fiveResetAt:Date.now()+3600000}
+const limitRes=await state.askPreviewAI({prompt:'p',projectId:'default',agentInfo:picked})
+assert.equal(limitRes.ok,false)
+assert.match(limitRes.reason,/한도|소진/)
+assert.equal(state.previews.usageRecords().length,beforeUsage)
+
+// The server itself asks for the version and the quota as it starts. Only exec is a call to the AI.
+const calls=fs.existsSync(process.argv[2])?fs.readFileSync(process.argv[2],'utf8').split('\\n'):[]
+assert.deepEqual(calls.filter(line=>line.startsWith('exec')),[])
+process.exit(0)
+`
+  const child=spawn(process.execPath,['--input-type=module','-e',script,new URL('../server/state.js',import.meta.url).href,callLog],{
+    cwd:root,stdio:['ignore','ignore','inherit'],
+    env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',LANG:'ko_KR.UTF-8'}
+  })
+  const [code]=await once(child,'exit')
+  assert.equal(code,0)
+})
+
+test('서버 state: shutdown은 previews.idle() 등 미리보기 정리가 끝날 때까지 기다린 뒤 종료한다',{skip:process.platform==='win32',timeout:30000},async t=>{
+  const home=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'anthias-preview-shutdown-')))
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true,maxRetries:5}))
+  const root=join(home,'source')
+  git(home,['init','-q','source'])
+  fs.writeFileSync(join(root,'package.json'),JSON.stringify({scripts:{dev:'vite'}}))
+  git(root,['add','-A'])
+  git(root,['-c','user.name=Test','-c','user.email=test@localhost','-c','commit.gpgsign=false','commit','-qm','fixture'])
+
+  const marker=join(home,'cleanup-finished')
+  const script=`
+import fs from 'node:fs'
+const {state}=await import(process.argv[1])
+await state.ready
+let release
+state.screens.enqueue(()=>new Promise(resolve=>{release=resolve}))
+state.previews.start({projectId:'default',root:process.cwd(),session:'s',prompt:'p'})
+setTimeout(()=>{
+  fs.writeFileSync(process.argv[2],'done')
+  release()
+},650)
+state.shutdown(false)
+`
+  const child=spawn(process.execPath,['--input-type=module','-e',script,new URL('../server/state.js',import.meta.url).href,marker],{
+    cwd:root,stdio:['ignore','ignore','inherit'],
+    env:{HOME:home,TMPDIR:home,PATH:home+':/usr/bin:/bin',ANTHIAS_LOCAL_AUTH:'off',ANTHIAS_CLI_CHECK:'off',LANG:'ko_KR.UTF-8'}
+  })
+  const [code]=await once(child,'exit')
+  assert.equal(code,0)
+  assert.equal(fs.existsSync(marker),true)
+})

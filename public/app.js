@@ -1002,7 +1002,22 @@ function restorePromptToBox(projectId,sessionName,prompt,{dispatch=true}={}){
   if(dispatch)box.dispatchEvent(new window.Event('input',{bubbles:true}))
   return true
 }
-const previewEntries=new Map(),previewTimers=new Map()
+function clearPromptFromBox(projectId,sessionName,prompt){
+  const text=String(prompt||'').trim()
+  if(!text)return false
+  const box=$('#compose textarea')
+  const currentSession=$('#session')?.value?.trim()||'기본'
+  if(!box||box.value.trim()!==text)return false
+  if(context?.projectId&&projectId&&context.projectId!==projectId)return false
+  if(currentSession!==(sessionName||'기본'))return false
+  box.value=''
+  box.dispatchEvent(new window.Event('input',{bubbles:true}))
+  return true
+}
+const PREVIEW_POLL_BASE_MS=400
+const PREVIEW_POLL_MAX_MS=5000
+const PREVIEW_POLL_FAIL_LIMIT_MS=60000
+const previewEntries=new Map(),previewTimers=new Map(),previewStarting=new Set()
 let previewPatchPainter=null
 const previewKey=(projectId,sessionName)=>projectId+'\n'+(sessionName||'기본')
 function stopPreviewTimer(key){
@@ -1015,6 +1030,11 @@ function dropPreviewEntry(key,{notifyServer=false,keepalive=false}={}){
   const entry=previewEntries.get(key)
   if(!entry)return
   previewEntries.delete(key)
+  entry.controller?.abort()
+  if(notifyServer&&entry.id&&limitNotice?.body?.previewPatchId===entry.id){
+    const {previewPatchId:_,...rest}=limitNotice.body
+    limitNotice={...limitNotice,body:rest}
+  }
   if(entry.id){
     revokePreviewBlobs(entry.id)
     if(notifyServer){
@@ -1048,7 +1068,7 @@ function collectComposeDraft({chat=false}={}){
     queue,when,repair,picked,otherChats,continueFrom,saved,execution,designId,recover,tokens,usd
   }
 }
-async function submitComposeDraft(draft,{previewPatchId,attachments:presetAttachments,onError}={}){
+async function submitComposeDraft(draft,{previewPatchId,attachments:presetAttachments,onError,skipIntercept=false,onAccepted}={}){
   if(!draft||!context||context.requestsBlocked||preparing)return false
   const {targetContext,targetSession,targetProject,prompt,chat,queue,when,repair,picked,otherChats,continueFrom,saved,execution,designId,recover,tokens,usd}=draft
   if(context.projectId!==targetProject)return false
@@ -1060,7 +1080,7 @@ async function submitComposeDraft(draft,{previewPatchId,attachments:presetAttach
       attachments=await attachmentIds(targetSession)
       if(!attachments||context?.projectId!==targetProject)return false
     }
-    if(!previewPatchId&&!chat&&!attachments.length&&intercept(targetContext,prompt))return false
+    if(!skipIntercept&&!previewPatchId&&!chat&&!attachments.length&&intercept(targetContext,prompt))return false
     if(!prompt)return false
     latestContext=context?.projectId===targetProject?context:targetContext
     if(!await confirmDirtyBeforeSubmit({state:latestContext,targetProject,prompt,mode:picked.mode,chat}))return false
@@ -1095,6 +1115,7 @@ async function submitComposeDraft(draft,{previewPatchId,attachments:presetAttach
       if(designId&&attached(targetProject)===designId)detach()
       const EventCtor=window.CustomEvent||window.Event
       $('#compose').dispatchEvent(new EventCtor('anthias:submitted',{detail:{session:targetSession,projectId:targetProject,prompt,attachments}}))
+      onAccepted?.()
       preview()
     }
   })
@@ -1116,6 +1137,7 @@ function applyPreviewSnapshot(entry,payload){
 function pollPreview(key,entry){
   stopPreviewTimer(key)
   if(previewEntries.get(key)!==entry||!entry.id||entry.state!=='running')return
+  const delayMs=entry.pollDelay||PREVIEW_POLL_BASE_MS
   const timer=setTimeout(async()=>{
     previewTimers.delete(key)
     if(previewEntries.get(key)!==entry||!entry.id||entry.state!=='running')return
@@ -1130,6 +1152,8 @@ function pollPreview(key,entry){
         return
       }
       if(r.ok){
+        entry.pollDelay=PREVIEW_POLL_BASE_MS
+        entry.pollFailedAt=0
         const next=await r.json().catch(()=>null)
         if(previewEntries.get(key)!==entry)return
         applyPreviewSnapshot(entry,next)
@@ -1138,8 +1162,18 @@ function pollPreview(key,entry){
         return
       }
     }catch{}
-    if(previewEntries.get(key)===entry&&entry.state==='running')pollPreview(key,entry)
-  },400)
+    if(previewEntries.get(key)!==entry||entry.state!=='running')return
+    const now=Date.now()
+    if(!entry.pollFailedAt)entry.pollFailedAt=now
+    if(now-entry.pollFailedAt>=PREVIEW_POLL_FAIL_LIMIT_MS){
+      entry.state='failed'
+      entry.reason='서버 연결을 확인해 주세요.'
+      notifyPreview()
+      return
+    }
+    entry.pollDelay=Math.min(PREVIEW_POLL_MAX_MS,Math.round((entry.pollDelay||PREVIEW_POLL_BASE_MS)*2))
+    pollPreview(key,entry)
+  },delayMs)
   previewTimers.set(key,timer)
 }
 const previewPatchApi={
@@ -1155,28 +1189,38 @@ const previewPatchApi={
     if(!draft||!draft.prompt)return false
     const key=previewKey(draft.targetProject,draft.targetSession)
     const current=previewEntries.get(key)
-    if(current&&(current.state==='creating'||current.state==='running'))return false
-    if(!Array.isArray(draft.attachments)){
-      const attachments=await attachmentIds(draft.targetSession)
-      if(!attachments||context?.projectId!==draft.targetProject)return false
-      draft={...draft,attachments}
+    if(previewStarting.has(key)||(current&&(current.state==='creating'||current.state==='running')))return false
+    previewStarting.add(key)
+    let entry=null
+    try{
+      if(!Array.isArray(draft.attachments)){
+        const attachments=await attachmentIds(draft.targetSession)
+        if(!attachments||context?.projectId!==draft.targetProject)return false
+        draft={...draft,attachments}
+      }
+      if(!askConfirm(uiLabel('프로젝트 코드(npm run dev)를 실행하고, 지금 화면에 보이는 글과 요청을 AI에게 한 번 보내 미리보기를 만듭니다. AI 사용량이 차감될 수 있습니다. 계속할까요?')))return false
+      if(!context||context.projectId!==draft.targetProject)return false
+      if(current)dropPreviewEntry(key,{notifyServer:true})
+      savePreviewDraft(draft.targetProject,draft.targetSession,draft.prompt)
+      clearPromptFromBox(draft.targetProject,draft.targetSession,draft.prompt)
+      const controller=typeof AbortController==='function'?new AbortController():null
+      entry={
+        id:'',projectId:draft.targetProject,session:draft.targetSession,
+        state:'creating',reason:'',possible:null,plan:'',path:'/',shots:[],
+        agent:'',model:'',usage:null,draft,proceeding:false,proceeded:false,cancelling:false,device:'desktop',
+        controller,left:false,pollDelay:PREVIEW_POLL_BASE_MS,pollFailedAt:0
+      }
+      previewEntries.set(key,entry)
+      notifyPreview()
+    }finally{
+      previewStarting.delete(key)
     }
-    if(!askConfirm(uiLabel('프로젝트 코드(npm run dev)를 실행하고, 지금 화면에 보이는 글과 요청을 AI에게 한 번 보내 미리보기를 만듭니다. AI 사용량이 차감될 수 있습니다. 계속할까요?')))return false
-    if(!context||context.projectId!==draft.targetProject)return false
-    if(current)dropPreviewEntry(key,{notifyServer:true})
-    savePreviewDraft(draft.targetProject,draft.targetSession,draft.prompt)
-    const entry={
-      id:'',projectId:draft.targetProject,session:draft.targetSession,
-      state:'creating',reason:'',possible:null,plan:'',path:'/',shots:[],
-      agent:'',model:'',usage:null,draft,proceeding:false,proceeded:false,cancelling:false,device:'desktop'
-    }
-    previewEntries.set(key,entry)
-    notifyPreview()
     try{
       const r=await authorized('/preview-patch',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
         projectId:draft.targetProject,
+        ...(entry.controller?{signal:entry.controller.signal}:{}),
         body:JSON.stringify({
           action:'create',
           projectId:draft.targetProject,
@@ -1187,7 +1231,18 @@ const previewPatchApi={
           effort:draft.picked.effort
         })
       })
-      if(previewEntries.get(key)!==entry)return false
+      entry.controller=null
+      if(previewEntries.get(key)!==entry){
+        if(r.ok){
+          const created=await r.json().catch(()=>({}))
+          if(created?.id){
+            void authorized('/preview-patch',{method:'POST',headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({action:'cancel',id:created.id,projectId:entry.projectId}),
+              ...(entry.left?{keepalive:true}:{}),projectId:entry.projectId}).catch(()=>{})
+          }
+        }
+        return false
+      }
       if(r.status===401){requireKey();return false}
       if(r.status===428){
         dropPreviewEntry(key)
@@ -1212,7 +1267,8 @@ const previewPatchApi={
       if(previewEntries.get(key)!==entry){
         if(created?.id){
           void authorized('/preview-patch',{method:'POST',headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({action:'cancel',id:created.id,projectId:entry.projectId}),projectId:entry.projectId}).catch(()=>{})
+            body:JSON.stringify({action:'cancel',id:created.id,projectId:entry.projectId}),
+            ...(entry.left?{keepalive:true}:{}),projectId:entry.projectId}).catch(()=>{})
         }
         return false
       }
@@ -1221,6 +1277,7 @@ const previewPatchApi={
       if(entry.state==='running'&&entry.id)pollPreview(key,entry)
       return true
     }catch{
+      entry.controller=null
       if(previewEntries.get(key)!==entry)return false
       entry.state='failed'
       entry.reason='서버 연결을 확인해 주세요.'
@@ -1260,14 +1317,27 @@ const previewPatchApi={
       attachments:entry.draft.attachments,
       onError(answer){
         if(answer?.error==='preview_used')usedError=true
-        if(answer?.error!=='exhausted')showErrorToast(uiLabel(answer?.reason||'요청을 처리하지 못했습니다.'))
+        if(answer?.error!=='exhausted'&&answer?.error!=='preview_used')showErrorToast(uiLabel(answer?.reason||'요청을 처리하지 못했습니다.'))
+      },
+      onAccepted(){
+        entry.proceeded=true
+        if(previewEntries.get(key)===entry){
+          clearPreviewDraft(projectId,sessionName)
+          dropPreviewEntry(key)
+        }
       }
     })
-    if(ok||usedError){
-      entry.proceeded=true
-      clearPreviewDraft(projectId,sessionName)
-      if(previewEntries.get(key)===entry)dropPreviewEntry(key)
-      return ok
+    if(ok)return true
+    if(usedError){
+      if(entry.id){
+        revokePreviewBlobs(entry.id)
+        entry.id=''
+      }
+      entry.proceeding=false
+      entry.state='failed'
+      entry.reason='미리보기가 만료되었습니다'
+      notifyPreview()
+      return false
     }
     entry.proceeding=false
     notifyPreview()
@@ -1279,13 +1349,18 @@ const previewPatchApi={
     if(!entry||entry.state!=='failed'||entry.proceeding||entry.proceeded)return false
     entry.proceeding=true
     notifyPreview()
-    const ok=await submitComposeDraft(entry.draft,{attachments:entry.draft.attachments})
-    if(ok){
-      entry.proceeded=true
-      clearPreviewDraft(projectId,sessionName)
-      if(previewEntries.get(key)===entry)dropPreviewEntry(key,{notifyServer:Boolean(entry.id)})
-      return true
-    }
+    const ok=await submitComposeDraft(entry.draft,{
+      attachments:entry.draft.attachments,
+      skipIntercept:true,
+      onAccepted(){
+        entry.proceeded=true
+        if(previewEntries.get(key)===entry){
+          clearPreviewDraft(projectId,sessionName)
+          dropPreviewEntry(key,{notifyServer:Boolean(entry.id)})
+        }
+      }
+    })
+    if(ok)return true
     entry.proceeding=false
     notifyPreview()
     return false
@@ -1321,14 +1396,16 @@ const previewPatchApi={
     const map=readPreviewDrafts()
     const prompt=map[key]
     if(!prompt)return false
+    if(!restorePromptToBox(projectId,sessionName,prompt))return false
     delete map[key]
     writePreviewDrafts(map)
-    return restorePromptToBox(projectId,sessionName,prompt)
+    return true
   },
   leave(){
     for(const [key,entry] of [...previewEntries.entries()]){
       if(entry.draft?.prompt)savePreviewDraft(entry.projectId,entry.session,entry.draft.prompt)
-      if(entry.id&&!entry.proceeded){
+      if(!entry.proceeded&&(entry.id||entry.state==='creating')){
+        entry.left=true
         dropPreviewEntry(key,{notifyServer:true,keepalive:true})
       }
     }
@@ -1337,6 +1414,7 @@ const previewPatchApi={
     const currentProject=context?.projectId
     const currentSession=$('#session')?.value?.trim()||'기본'
     for(const entry of previewEntries.values()){
+      entry.controller?.abort()
       if(entry.draft?.prompt)savePreviewDraft(entry.projectId,entry.session,entry.draft.prompt)
     }
     const activeEntry=currentProject?previewEntries.get(previewKey(currentProject,currentSession)):null
@@ -1344,6 +1422,7 @@ const previewPatchApi={
       restorePromptToBox(currentProject,currentSession,activeEntry.draft.prompt,{dispatch:false})
     }
     for(const key of [...previewTimers.keys()])stopPreviewTimer(key)
+    previewStarting.clear()
     previewEntries.clear()
     revokePreviewBlobs()
     notifyPreview()
