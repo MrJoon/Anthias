@@ -74,7 +74,8 @@ function stripSecretsAndPaths(text){
   out=out.replace(TILDE_PATH,' ')
   out=out.replace(UNIX_ABS,' ')
   out=out.replace(REL_PATH,match=>{
-    if(DATE_LIKE.test(match))return match
+    // Dates and lists of names such as HTML/CSS/JS are words, not paths.
+    if(DATE_LIKE.test(match)||/^[A-Z0-9]+(?:\/[A-Z0-9]+)+$/.test(match))return match
     const cleaned=match.replace(/[:#][A-Za-z0-9:_-]+$/,'')
     const segments=cleaned.split(/[\\/]/).filter(Boolean)
     if(segments.length<2)return match

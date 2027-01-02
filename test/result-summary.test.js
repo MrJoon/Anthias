@@ -109,8 +109,13 @@ test('요약 함수: 한·영 140자 자르기와 이모지·한글 경계 보�
   }
 })
 
+test('요약 함수: HTML/CSS/JS처럼 빗금으로 나열한 이름은 그대로 둔다',()=>{
+  assert.equal(summarizeAnswer('HTML/CSS/JS 파일을 나눴습니다.'),'HTML/CSS/JS 파일을 나눴습니다.')
+  assert.equal(summarizeAnswer('src/ui/button.js 색을 바꿨습니다.'),'button.js 색을 바꿨습니다.')
+})
+
 test('요약 함수: 20만 자 긴 답변에서도 선형 시간으로 동작한다',()=>{
-  const huge='```txt\n'+'a'.repeat(5000)+'```\n'+('헤더 버튼을 고쳤습니다. '.repeat(20000))
+  const huge='```txt\n'+'a'.repeat(5000)+'\n```\n'+('헤더 버튼을 고쳤습니다. '.repeat(20000))
   assert(huge.length>200000)
   const t0=performance.now()
   const out=summarizeAnswer(huge)
