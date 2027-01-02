@@ -489,6 +489,7 @@ test('createPreviewPatches: 직렬 큐·취소·1회만 진행·세션/프로젝
 })
 
 test('createPreviewPatches: AI 호출 전 화면 조회가 끊기면 AI를 부르지 않고 취소하며, 조회가 이어지면 정상 실행한다',async t=>{
+  assert.equal(LIMITS.clientGoneMs,75000)
   const base=folder(t),proj=folder(t)
   fs.writeFileSync(join(proj,'package.json'),JSON.stringify({scripts:{dev:'vite'}}))
   let clock=1_700_000_000_000,aiCalls=0,runCalls=0
@@ -499,13 +500,13 @@ test('createPreviewPatches: AI 호출 전 화면 조회가 끊기면 AI를 부�
   const screens=createScreens({base,jobs:[],settings:{},save(){},auto:true,shoot:async()=>[]})
   const b1=screens.enqueue(async()=>{await new Promise(resolve=>{releaseBlocker=resolve;markBlocked()})})
   const queued=createPreviewPatches({
-    base,settings:{},enqueue:fn=>screens.enqueue(fn),now:()=>clock,clientGoneMs:5000,
+    base,settings:{},enqueue:fn=>screens.enqueue(fn),now:()=>clock,
     askAI:async()=>{aiCalls++;return {ok:true,text:'{}'}},
     run:async()=>{runCalls++;return {ok:true,possible:false,plan:'x',shots:[],files:[]}}
   })
   const qEntry=queued.start({projectId:'p',session:'s1',root:proj,prompt:'버튼 색 변경'})
   await blocked
-  clock+=6000
+  clock+=76000
   releaseBlocker()
   await Promise.all([b1,queued.idle()])
   assert.equal(runCalls,0)
@@ -516,7 +517,7 @@ test('createPreviewPatches: AI 호출 전 화면 조회가 끊기면 AI를 부�
   let captureStarted,resumeCapture
   const atCapture=new Promise(resolve=>{captureStarted=resolve})
   const beforeAi=createPreviewPatches({
-    base,settings:{},now:()=>clock,clientGoneMs:5000,
+    base,settings:{},now:()=>clock,
     askAI:async()=>{aiCalls++;return {ok:true,text:'{}'}},
     run:async({out,askAI})=>{
       fs.writeFileSync(join(out,'now-desktop.jpg'),'temp')
@@ -526,18 +527,18 @@ test('createPreviewPatches: AI 호출 전 화면 조회가 끊기면 AI를 부�
   })
   const cEntry=beforeAi.start({projectId:'p',session:'s2',root:proj,prompt:'헤더 변경'})
   await atCapture
-  clock+=6000
+  clock+=76000
   resumeCapture()
   await beforeAi.idle()
   assert.equal(aiCalls,0)
   assert.equal(beforeAi.get(cEntry.id,'p').state,'cancelled')
   assert.equal(fs.existsSync(join(base,'preview-patches',cEntry.id)),false)
 
-  // Case 3: viewer keeps polling get() while capture runs -> askAI runs normally.
+  // Case 3: viewer polls once a minute (throttled background tab) while capture runs -> askAI runs normally.
   let capture2Started,resumeCapture2
   const atCapture2=new Promise(resolve=>{capture2Started=resolve})
   const alive=createPreviewPatches({
-    base,settings:{},now:()=>clock,clientGoneMs:5000,
+    base,settings:{},now:()=>clock,
     askAI:async()=>{aiCalls++;return {ok:true,possible:false,plan:'계획',shots:[],files:[]}},
     run:async({askAI})=>{
       await new Promise(resolve=>{resumeCapture2=resolve;capture2Started()})
@@ -546,9 +547,9 @@ test('createPreviewPatches: AI 호출 전 화면 조회가 끊기면 AI를 부�
   })
   const aEntry=alive.start({projectId:'p',session:'s3',root:proj,prompt:'여백 조정'})
   await atCapture2
-  clock+=3000
+  clock+=60000
   assert.equal(alive.get(aEntry.id,'p').state,'running')
-  clock+=3000
+  clock+=60000
   resumeCapture2()
   await alive.idle()
   assert.equal(aiCalls,1)

@@ -27,7 +27,7 @@ export const LIMITS=Object.freeze({
   captureMs:60000,
   startMs:30000,
   aiMs:90000,
-  clientGoneMs:5000,
+  clientGoneMs:75000,
   ttlMs:24*3600*1000
 })
 

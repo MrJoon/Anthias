@@ -105,10 +105,11 @@ export function requestHistory(area,now=Date.now){
     restorable:row=>Boolean(row.body)&&!(row.body.deadline&&row.body.deadline<=now())
   }
 }
-export async function authorized(path,options={}){
+export async function authorized(path,{projectId,...options}={}){
   const headers={...options.headers,...getHeaders()}
-  if(current&&!current.remote&&current.projectId)headers['X-Anthias-View']=current.projectId
-  if(current?.device)headers['X-Anthias-Project']=current.projectId
+  const target=projectId||current?.projectId
+  if(current&&!current.remote&&target)headers['X-Anthias-View']=target
+  if(current?.device)headers['X-Anthias-Project']=projectId||current.projectId
   const run=()=>fetch(path,{...options,headers,redirect:'error'})
   let res=await run()
   if(res.status===428&&current?.device?.role==='owner'){

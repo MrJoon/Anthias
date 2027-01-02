@@ -1019,7 +1019,7 @@ function dropPreviewEntry(key,{notifyServer=false,keepalive=false}={}){
     revokePreviewBlobs(entry.id)
     if(notifyServer){
       void authorized('/preview-patch',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action:'cancel',id:entry.id,projectId:entry.projectId}),...(keepalive?{keepalive:true}:{})}).catch(()=>{})
+        body:JSON.stringify({action:'cancel',id:entry.id,projectId:entry.projectId}),...(keepalive?{keepalive:true}:{}),projectId:entry.projectId}).catch(()=>{})
     }
   }
   notifyPreview()
@@ -1120,7 +1120,7 @@ function pollPreview(key,entry){
     previewTimers.delete(key)
     if(previewEntries.get(key)!==entry||!entry.id||entry.state!=='running')return
     try{
-      const r=await authorized('/preview-patch/'+encodeURIComponent(entry.id),{cache:'no-store'})
+      const r=await authorized('/preview-patch/'+encodeURIComponent(entry.id),{cache:'no-store',projectId:entry.projectId})
       if(previewEntries.get(key)!==entry)return
       if(r.status===401){requireKey();return}
       if(r.status===404){
@@ -1176,6 +1176,7 @@ const previewPatchApi={
       const r=await authorized('/preview-patch',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
+        projectId:draft.targetProject,
         body:JSON.stringify({
           action:'create',
           projectId:draft.targetProject,
@@ -1211,7 +1212,7 @@ const previewPatchApi={
       if(previewEntries.get(key)!==entry){
         if(created?.id){
           void authorized('/preview-patch',{method:'POST',headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({action:'cancel',id:created.id})}).catch(()=>{})
+            body:JSON.stringify({action:'cancel',id:created.id,projectId:entry.projectId}),projectId:entry.projectId}).catch(()=>{})
         }
         return false
       }
@@ -2086,6 +2087,7 @@ async function controlTunnel(action){
   try{
     const r=await fetch('/tunnel',{method:'POST',headers:{'Content-Type':'application/json',...headers()},body:JSON.stringify({action})})
     const payload=await r.json().catch(()=>({}))
+    if(payload?.tunnel&&context)context.tunnel=payload.tunnel
     // Still downloading, or turned off meanwhile: the status line above follows it.
     if(action==='install'&&r.ok&&payload.tunnel?.state!=='running'){
       if(result?.textContent===uiLabel('cloudflared를 내려받아 설치하는 중…'))result.textContent=''

@@ -172,8 +172,9 @@ fi
   await request('/preview-patch',{action:'create',projectId:'default',session:'기본',prompt:'버튼 변경'},owner,428)
   await request('/preview-patch',{action:'create',projectId:'default',session:'기본',prompt:'버튼 변경'},owner,403,'wrong-pin')
 
+  // A real browser takes longer while the rest of the suite runs.
   const waitPreview=async id=>{
-    for(let i=0;i<500;i++){
+    for(const end=Date.now()+30000;Date.now()<end;){
       const p=await request('/preview-patch/'+id)
       if(p.state!=='running')return p
       await delay(10)
@@ -240,6 +241,13 @@ fi
   await request('/preview-patch/'+toCancel.id+'/screens/now-desktop.jpg',undefined,undefined,404)
 
   // Deleting a thread deletes its preview images too.
+  const delJobRes=await request('/jobs',{session:'지울 대화',mode:'Codex',prompt:'대화용 작업'},undefined,202)
+  assert.ok(delJobRes.id)
+  for(let i=0;i<500;i++){
+    const job=(await request('/state')).jobs.find(j=>j.id===delJobRes.id)
+    if(job&&!['실행 중','대기열'].includes(job.status))break
+    await delay(10)
+  }
   const toDelete=await request('/preview-patch',{action:'create',projectId:'default',session:'지울 대화',prompt:'버튼 색 변경',mode:'Codex'},undefined,202)
   await waitPreview(toDelete.id)
   assert.equal(fs.existsSync(join(base,'preview-patches',toDelete.id)),true)

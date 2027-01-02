@@ -31,12 +31,12 @@ function add(parent,tag,cls,text){
   return node
 }
 
-function fetchPreviewImage(id,name){
+function fetchPreviewImage(id,name,projectId){
   const key=id+' '+name
   let entry=blobs.get(key)
   if(!entry){
     entry={id,url:''}
-    entry.ready=authorized('/preview-patch/'+encodeURIComponent(id)+'/screens/'+encodeURIComponent(name)).then(async r=>{
+    entry.ready=authorized('/preview-patch/'+encodeURIComponent(id)+'/screens/'+encodeURIComponent(name),projectId?{projectId}:{}).then(async r=>{
       if(!r.ok)throw Error()
       entry.url=URL.createObjectURL(await r.blob())
     }).catch(()=>{
@@ -70,7 +70,7 @@ function openFull(url,title){
   else box.open=true
 }
 
-function shotView(parent,id,name,label,path){
+function shotView(parent,id,name,label,path,projectId){
   const figure=add(parent,'figure','screen-shot')
   add(figure,'figcaption','',label)
   if(!name){
@@ -89,7 +89,7 @@ function shotView(parent,id,name,label,path){
     button.disabled=false
     button.onclick=()=>openFull(url,title)
   }
-  const entry=fetchPreviewImage(id,name)
+  const entry=fetchPreviewImage(id,name,projectId)
   if(entry.url)return show(entry.url)
   void entry.ready.then(()=>{
     if(!button.isConnected)return
@@ -206,8 +206,8 @@ export function renderPreviewCard(host,entry,{onProceed,onAgain,onCancel,onProce
         const page=add(pages,'div','screen-page')
         add(page,'code','',path).translate=false
         const pair=add(page,'div','screen-pair is-'+device)
-        shotView(pair,entry.id,now,english()?'Now':'지금',path)
-        shotView(pair,entry.id,expected,english()?'Expected':'예상',path)
+        shotView(pair,entry.id,now,english()?'Now':'지금',path,entry.projectId)
+        shotView(pair,entry.id,expected,english()?'Expected':'예상',path,entry.projectId)
       }
     }
   }else if(entry.possible===false){

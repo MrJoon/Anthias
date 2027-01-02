@@ -8,7 +8,7 @@ const HTML=readFileSync('public/index.html','utf8'),HANGUL=/[가-힣]/
 const shots=['desktop','mobile'].map(device=>({path:'/',device,now:`now-${device}.jpg`,expected:`expected-${device}.jpg`}))
 let boots=0
 
-async function bootPage(t,{lang='ko',hasDevScript=true,remote=false,chatProject=false,agree=true,previewReply,pollReplies,pollStatus=200,jobStatus=202,jobDelayMs=0,seedSession={}}={}){
+async function bootPage(t,{lang='ko',hasDevScript=true,remote=false,chatProject=false,agree=true,previewReply,pollReplies,pollStatus=200,jobStatus=202,jobDelayMs=0,seedSession={},projects,previewOwnerProject,tunnel,tunnelReply,stateGate}={}){
   const {window}=new JSDOM(HTML,{url:'http://localhost:4317/'})
   window.localStorage.setItem('anthias.intro.v1','done')
   window.localStorage.setItem('anthias.language',lang)
@@ -16,14 +16,15 @@ async function bootPage(t,{lang='ko',hasDevScript=true,remote=false,chatProject=
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true}
   window.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
   const id='pv-'+(++boots)
+  const projectList=projects||[{id:'p',name:'demo',chat:chatProject,policy:{}}]
   const state={
-    remote,hasDevScript,chatProject,projectId:'p',project:'demo',
-    projects:[{id:'p',name:'demo',chat:chatProject,policy:{}}],
+    remote,hasDevScript,chatProject,projectId:projectList[0].id,project:projectList[0].name,
+    projects:projectList,
     preferred:{},stats:{},slack:{},available:['Codex'],order:['Codex'],quota:{},providers:[],
-    screenCheck:true,screenPages:[],jobs:[]
+    screenCheck:true,screenPages:[],jobs:[],...(tunnel?{tunnel}:{})
   }
-  const sent=[],polls=[],loaded=[],asked=[]
-  let pollIdx=0,urls=0
+  const sent=[],polls=[],pollHeaders=[],loaded=[],imageHeaders=[],asked=[]
+  let pollIdx=0,urls=0,stateCalls=0
   const bindings={
     window,document:window.document,Option:window.Option,Node:window.Node,
     localStorage:window.localStorage,sessionStorage:window.sessionStorage,
@@ -41,14 +42,22 @@ async function bootPage(t,{lang='ko',hasDevScript=true,remote=false,chatProject=
           if(jobDelayMs)await delay(jobDelayMs)
           return Response.json({id:'job-1'},{status:jobStatus})
         }
+        if(url==='/tunnel'&&tunnelReply){
+          const reply=typeof tunnelReply==='function'?await tunnelReply(body):tunnelReply
+          return Response.json(reply.body??reply,{status:reply.status??200})
+        }
         return Response.json({ok:true})
       }
       if(url.startsWith('/preview-patch/')&&url.includes('/screens/')){
         loaded.push(url)
+        imageHeaders.push({...init.headers})
+        if(previewOwnerProject&&init.headers?.['X-Anthias-View']!==previewOwnerProject)return Response.json({},{status:404})
         return new Response('jpeg',{headers:{'content-type':'image/jpeg'}})
       }
       if(url.startsWith('/preview-patch/')){
         polls.push(url)
+        pollHeaders.push({...init.headers})
+        if(previewOwnerProject&&init.headers?.['X-Anthias-View']!==previewOwnerProject)return Response.json({},{status:404})
         const status=typeof pollStatus==='function'?pollStatus(pollIdx):pollStatus
         if(status!==200)return Response.json({},{status})
         const next=Array.isArray(pollReplies)?pollReplies[Math.min(pollIdx++,pollReplies.length-1)]:pollReplies||{
@@ -56,7 +65,11 @@ async function bootPage(t,{lang='ko',hasDevScript=true,remote=false,chatProject=
         }
         return Response.json(next)
       }
-      return Response.json(state)
+      const call=++stateCalls
+      if(stateGate)await stateGate(call,init)
+      const view=init.headers?.['X-Anthias-View']
+      const picked=view&&projectList.find(p=>p.id===view)
+      return Response.json(picked?{...state,projectId:picked.id,project:picked.name,chatProject:Boolean(picked.chat)}:state)
     }
   }
   const old=Object.keys(bindings).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)])
@@ -71,7 +84,7 @@ async function bootPage(t,{lang='ko',hasDevScript=true,remote=false,chatProject=
   })
   await import('../public/app.js?preview-'+boots)
   const ui={
-    window,state,sent,polls,loaded,asked,id,
+    window,state,sent,polls,pollHeaders,loaded,imageHeaders,asked,id,
     el:s=>window.document.querySelector(s),
     all:s=>[...window.document.querySelectorAll(s)],
     type(text){
@@ -267,4 +280,76 @@ test('로그인이 풀리거나(requireKey) 새로고침(pagehide)해도 원래 
     await reloaded.until(()=>reloaded.el('#compose textarea').value==='카드 여백을 조금 늘려 줘')
     assert.equal(reloaded.el('#previewPatchHost').hidden,true)
   })
+})
+
+test('미리보기 만드는 중 다른 프로젝트로 옮겼다가 돌아와도 원래 프로젝트로 조회·그림·취소를 보내 카드가 이어진다',async t=>{
+  const ui=await bootPage(t,{
+    projects:[{id:'p',name:'demo',chat:false,policy:{}},{id:'p2',name:'other',chat:false,policy:{}}],
+    previewOwnerProject:'p',
+    previewReply:{id:'pv-switch',state:'running'},
+    pollReplies:[{id:'pv-switch',state:'done',possible:true,plan:'프로젝트 전환 후에도 유지',path:'/',shots,agent:'Codex',usage:{input:200,output:40}}]
+  })
+  ui.type('버튼을 파란색으로 바꿔 줘')
+  ui.el('#previewSuggest').click()
+  await ui.until(()=>ui.el('.preview-card.is-running'))
+
+  // Switch to another project while the preview is still running.
+  ui.el('#repo').value='p2'
+  ui.el('#changeRepo').click()
+  await ui.until(()=>ui.el('#project').textContent==='other'&&ui.el('#previewPatchHost').hidden)
+
+  // Poll completes in the background using the original project header, not p2.
+  await ui.until(()=>ui.polls.length>=1)
+  assert.equal(ui.pollHeaders[0]['X-Anthias-View'],'p')
+
+  // Return to the original project -> card continues with done state and loads images with project p.
+  ui.el('#repo').value='p'
+  ui.el('#changeRepo').click()
+  await ui.until(()=>ui.el('#project').textContent==='demo'&&ui.all('#previewPatchHost .screen-open img').length===2)
+  assert.equal(ui.el('.preview-plan-text').textContent,'프로젝트 전환 후에도 유지')
+  assert.equal(ui.imageHeaders.length,2)
+  assert.ok(ui.imageHeaders.every(h=>h['X-Anthias-View']==='p'))
+
+  // Leaving while viewing p2 still cancels against project p.
+  ui.el('#repo').value='p2'
+  ui.el('#changeRepo').click()
+  await ui.until(()=>ui.el('#project').textContent==='other')
+  ui.window.dispatchEvent(new ui.window.Event('pagehide'))
+  const cancelCall=ui.sent.find(([u,b])=>u==='/preview-patch'&&b.action==='cancel'&&b.id==='pv-switch')
+  assert.ok(cancelCall)
+  assert.equal(cancelCall[2]?.headers?.['X-Anthias-View'],'p')
+})
+
+test('controlTunnel: 응답의 payload.tunnel을 바로 반영하고, tunnel이 없으면 기존 상태를 유지한다',async t=>{
+  let releaseState
+  const heldState=new Promise(resolve=>{releaseState=resolve})
+  t.after(()=>releaseState())
+  const ui=await bootPage(t,{
+    tunnel:{installed:true,state:'stopped',url:''},
+    stateGate:call=>call>1?heldState:undefined,
+    tunnelReply:body=>{
+      if(body.action==='start')return {tunnel:{installed:true,state:'running',url:'https://demo-app.trycloudflare.com'}}
+      if(body.action==='stop')return {tunnel:{installed:true,state:'stopped',url:''}}
+      return {ok:true}
+    }
+  })
+
+  // Start tunnel: UI updates immediately without waiting for the next /state response.
+  ui.el('#startTunnel').click()
+  await ui.until(()=>ui.el('#tunnelUrl').textContent==='https://demo-app.trycloudflare.com')
+  assert.equal(ui.el('#tunnelActive').hidden,false)
+  assert.equal(ui.el('#startTunnel').hidden,true)
+  assert.equal(ui.el('#stopTunnel').hidden,false)
+
+  // Stop tunnel: UI updates immediately without waiting for /state.
+  ui.el('#stopTunnel').click()
+  await ui.until(()=>ui.el('#tunnelActive').hidden&&!ui.el('#startTunnel').hidden)
+  assert.equal(ui.el('#stopTunnel').hidden,true)
+
+  // Refresh without tunnel in payload keeps existing tunnel state as-is.
+  ui.el('#checkTunnel').click()
+  await ui.until(()=>ui.sent.some(([u,b])=>u==='/tunnel'&&b.action==='refresh'))
+  await delay(10)
+  assert.equal(ui.el('#tunnelActive').hidden,true)
+  assert.equal(ui.el('#startTunnel').hidden,false)
 })
