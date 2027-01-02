@@ -42,6 +42,14 @@ Talk has its own [condition for taking part](talk.en.md#estimated-use), where an
 
 A sign-in problem pauses the AI for 30 minutes and ends as soon as the sign-in is confirmed. A 0% reading whose reset has passed counts as **needs checking**, not as used up.
 
+### AI connection checks and transient timeouts
+
+- A non-zero exit or `ENOENT` from `which` or a sign-in status command counts as a definitive not-installed or signed-out result.
+- When a check gets no answer because of a timeout (9 seconds) or transient resource error (`EAGAIN`, `EMFILE`, etc.), the AI keeps its last confirmed row (installed state, status, and readiness). Without a prior confirmed row it becomes **needs checking**, and a disabled AI always stays **disabled**.
+- If the previous row was **used up**, `quotaState` is re-evaluated against the current time so an expired exhaustion is not held, and the kept usage reading retains its original measurement timestamp.
+- An inconclusive check is never used as proof of being signed in or signed out by `checkSignIns` or routing.
+- If any AI is inconclusive, Anthias retries after 30s, 60s, 120s, up to 5 minutes (single unreffed timer, cleared on shutdown and reset on success). After 10 consecutive minutes without an answer, the AI switches from its previous row to **needs checking**.
+
 ### Scheduled runs and the 5-minute retry
 
 When every AI is used up, the **When quota runs out** setting asks (default), schedules the request or only refuses it. A scheduled request is checked at the reset and then every 5 minutes until an AI can run it.
@@ -80,7 +88,7 @@ There is **no reason on record** for P75, the defaults (2 and 1 points), the rea
 - [public/routing.js](../../public/routing.js) — floor and exclusions
 - [usage-estimate.js](../../server/ai/usage-estimate.js) — estimated use
 - [exhaustion.js](../../server/ai/exhaustion.js), [queue.js](../../server/jobs/queue.js) — used-up quota and scheduling
-- [quota.js](../../server/ai/quota.js) — quota readings
+- [quota.js](../../server/ai/quota.js), [providers.js](../../server/ai/providers.js) — quota readings and connection checks
 - [runner.js](../../server/jobs/runner.js) — pauses and rechecks
 - [autonomy.js](../../server/jobs/autonomy.js) — minimum quota per task
 
@@ -89,7 +97,7 @@ There is **no reason on record** for P75, the defaults (2 and 1 points), the rea
 - [reserve-window.test.js](../../test/reserve-window.test.js), [reserve-server.test.js](../../test/reserve-server.test.js), [reserve-ui.test.js](../../test/reserve-ui.test.js), [reserve-bridge.test.js](../../test/reserve-bridge.test.js)
 - [usage-estimate.test.js](../../test/usage-estimate.test.js), [quota.test.js](../../test/quota.test.js), [grok-plan-sample.test.js](../../test/grok-plan-sample.test.js)
 - [exhaustion.test.js](../../test/exhaustion.test.js), [exhaustion-server.test.js](../../test/exhaustion-server.test.js)
-- [limit-pause.test.js](../../test/limit-pause.test.js), [limit-pause-server.test.js](../../test/limit-pause-server.test.js), [auth-release.test.js](../../test/auth-release.test.js)
+- [limit-pause.test.js](../../test/limit-pause.test.js), [limit-pause-server.test.js](../../test/limit-pause-server.test.js), [auth-release.test.js](../../test/auth-release.test.js), [provider-scan.test.js](../../test/provider-scan.test.js)
 
 ## Not yet verified
 

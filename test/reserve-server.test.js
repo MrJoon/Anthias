@@ -592,5 +592,5 @@ test('Slack과 푸시 알림에는 보존 한도 안내가 없다',async t=>{
     assert.equal(await slack.notify(job),true)
   }
   assert.equal(messages.length,2)
-  assert.equal(messages[0],messages[1])
+  assert.deepEqual(messages[0],messages[1])
 })

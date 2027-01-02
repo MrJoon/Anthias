@@ -28,7 +28,7 @@ import { homedir, tmpdir } from 'node:os'
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import {workflow,over} from './jobs/workflow.js'
 import {isSynced} from './ai/metrics.js'
-import {discover,providerStatus} from './ai/providers.js'
+import {createScanRetry,discover,providerStatus,reconcileScan} from './ai/providers.js'
 import {AUTH_PAUSED,AgentHealth,agents,run,exclusion,recentDialogue,sessionContext,sentChars,invoke as invokeAgent,stepLog} from './jobs/runner.js'
 import {LOCKED,canContinue,authorsOf,choices,efforts,pickable,pickedModels,plan,smallTalk,explainOnly,riskyPrompt,autoReview,nonEditJob,readOnlyRequest,workLevel} from '../public/planner.js'
 import {depthBehavior,maxFixPasses,normalizeEffort,resolveDepth,resolveJobEffort} from '../public/depth.js'
@@ -59,7 +59,8 @@ const view=new AsyncLocalStorage()
 const MAX_TIMEOUT_MS=2_147_483_647
 const health = new AgentHealth()
 const recordHealth=health.record.bind(health)
-const measuring=new Map(),lastMeasuredAt=new Map(),quotaMeasuredAt=new Map(),limitCheckAt=new Map()
+const measuring=new Map(),lastMeasuredAt=new Map(),quotaMeasuredAt=new Map(),limitCheckAt=new Map(),inconclusiveSince=new Map()
+const scanRetry=createScanRetry()
 let limitTimer=null
 health.record=(name,result,at=Date.now())=>{
   recordHealth(name,result,at)
@@ -417,8 +418,9 @@ function releaseAuth(name,checkedFrom){
    provider just answered, or a sign-in that was seen missing during the pause and is now back.
    Being tested once, a cached Claude reading or saved credentials alone do not show the sign-in works. */
 function checkSignIns(result,checkedFrom){
+  const inconclusive=new Set(result.inconclusive||[])
   for(const p of result.providers){
-    if(!p.installed||!p.enabled||!health.authPaused(p.name))continue
+    if(inconclusive.has(p.name)||!p.installed||!p.enabled||!health.authPaused(p.name))continue
     const status=p.name==='Claude'?result.claudeAccountStatus:p.status
     if(p.name!=='Claude'&&result.quota[p.name]||status==='사용 가능'&&health.wasSignedOut(p.name))releaseAuth(p.name,checkedFrom)
     else if(['로그인 필요','로그인 확인 필요'].includes(status))health.markSignedOut(p.name)
@@ -434,8 +436,9 @@ function scan(){
 function scanProviders(){
   const checkedFrom=Date.now()
   if(!scanning)scanning=discover(settings.enabled,verified,claudeQuota,{testedAt}).then(result=>{
-    const prevQuota=quota,prevProviders=providers
-    ;({available,providers,quota,quotaReasons,checkedAt,claudeAccountStatus}=result)
+    const prevQuota=quota,prevProviders=providers,prevQuotaReasons=quotaReasons,prevClaudeAccountStatus=claudeAccountStatus
+    const merged=reconcileScan(result,{providers:prevProviders,quota:prevQuota,quotaReasons:prevQuotaReasons,quotaMeasuredAt,claudeAccountStatus:prevClaudeAccountStatus},{enabled:settings.enabled,testedAt,inconclusiveSince})
+    ;({available,providers,quota,quotaReasons,checkedAt,claudeAccountStatus}=merged)
     checkSignIns(result,checkedFrom)
     // Keep a newer single-AI measurement taken while this scan was still in flight.
     for(const [name,measuredAt] of quotaMeasuredAt){
@@ -448,8 +451,10 @@ function scanProviders(){
       }
     }
     available=providers.filter(p=>p.ready).map(p=>p.name)
+    const inconclusiveSet=new Set(result.inconclusive||[])
     const {Claude:cachedClaude,...otherQuota}=quota
-    for(const [name,q] of Object.entries(otherQuota)){
+    const freshQuota=Object.fromEntries(Object.entries(otherQuota).filter(([name])=>!inconclusiveSet.has(name)))
+    for(const [name,q] of Object.entries(freshQuota)){
       if(q&&Object.keys(q).length&&(quotaMeasuredAt.get(name)??0)<=checkedFrom){
         const measuredAt=q.checkedAt??checkedFrom
         quotaMeasuredAt.set(name,measuredAt)
@@ -458,13 +463,14 @@ function scanProviders(){
       }
     }
     const cached=claudeQuota.cached()
-    if(cached.checkedAt!==undefined&&cached.checkedAt!==cachedClaude?.checkedAt)updateClaude(cached)
+    if(!inconclusiveSet.has('Claude')&&cached.checkedAt!==undefined&&cached.checkedAt!==cachedClaude?.checkedAt)updateClaude(cached)
     if(cached.checkedAt!==undefined)applyHealthLimit('Claude',cached,cached.checkedAt,checkedAt)
-    for(const [name,q] of Object.entries(quota||{})){
+    for(const [name,q] of Object.entries(result.quota||{})){
       if(q&&Object.keys(q).length)verified.add(name)
     }
-    saveReadings(otherQuota)
-    slack.observeQuota(otherQuota)
+    saveReadings(freshQuota)
+    slack.observeQuota(freshQuota)
+    if(!shuttingDown)scanRetry.schedule(inconclusiveSet.size>0,()=>void scan())
     void discoverCatalog([...available]).then(c=>{catalog=c;rememberModels(c.models)}).catch(()=>{})
   }).finally(()=>{
     scanning=null
@@ -2026,6 +2032,7 @@ function shutdown(scheduled=false){
   linkedChats.stop()
   orcaTabs.stop()
   cliUpdates.stop()
+  scanRetry.stop()
   clearTimeout(limitTimer)
   limitTimer=null
   queue.close()

@@ -42,6 +42,14 @@
 
 로그인 문제는 30분 쉬고, 로그인이 확인되면 바로 풉니다. 초기화 시각이 지난 0%는 소진이 아니라 **확인 필요**로 봅니다.
 
+### AI 연결 상태 확인과 일시적 응답 지연
+
+- `which`나 로그인 상태 확인 명령이 정상 종료(0이 아닌 코드)하거나 `ENOENT`로 실패하면 실제 미설치·로그아웃으로 판정합니다.
+- 시간 초과(9초)로 종료되거나 `EAGAIN`·`EMFILE` 같은 실행 자원 오류로 답을 받지 못한 AI는 직전에 확인된 상태·설치 여부·사용 가능 여부를 유지합니다. 직전 값이 없으면 **확인 필요**로 두며, 사용자가 설정에서 끈 AI는 **사용 안 함**이 우선합니다.
+- 직전 값이 **한도 소진**이었다면 `quotaState`로 현재 시각 기준 초기화 경과를 다시 계산해 지난 소진을 붙잡아 두지 않으며, 직전 사용량의 측정 시각은 새로 잰 것처럼 바꾸지 않습니다.
+- 답을 받지 못한 결과는 로그인 정지 해제(`checkSignIns`)나 배정의 로그인·로그아웃 증거로 쓰지 않습니다.
+- 답을 받지 못한 AI가 하나라도 있으면 5분 주기를 기다리지 않고 30초·60초·120초·최대 5분 간격으로 다시 확인하며, 성공하면 30초로 되돌리고 서버 종료 시 타이머를 지웁니다. 연속으로 10분 이상 답을 받지 못하면 직전 값 대신 **확인 필요**로 바꿉니다.
+
 ### 예약 실행과 5분 재시도
 
 모든 AI가 소진되면 **사용량 소진 시** 설정에 따라 묻거나(기본), 자동으로 예약하거나, 예약하지 않습니다. 예약한 요청은 초기화 시각에 확인하고, 아직 쓸 수 없으면 5분마다 다시 확인합니다.
@@ -80,7 +88,7 @@ P75와 기본값(2%p·1%p), 조회 간격(2·5·10·30분)과 200,000 토큰을 
 - [public/routing.js](../../public/routing.js) — 기준선과 제외 판정
 - [usage-estimate.js](../../server/ai/usage-estimate.js) — 예상 사용량
 - [exhaustion.js](../../server/ai/exhaustion.js), [queue.js](../../server/jobs/queue.js) — 소진 판단과 예약
-- [quota.js](../../server/ai/quota.js) — 한도 조회
+- [quota.js](../../server/ai/quota.js), [providers.js](../../server/ai/providers.js) — 한도 조회와 연결 상태 확인
 - [runner.js](../../server/jobs/runner.js) — 일시정지와 재확인
 - [autonomy.js](../../server/jobs/autonomy.js) — 작업별 최소 잔여 한도
 
@@ -89,7 +97,7 @@ P75와 기본값(2%p·1%p), 조회 간격(2·5·10·30분)과 200,000 토큰을 
 - [reserve-window.test.js](../../test/reserve-window.test.js), [reserve-server.test.js](../../test/reserve-server.test.js), [reserve-ui.test.js](../../test/reserve-ui.test.js), [reserve-bridge.test.js](../../test/reserve-bridge.test.js)
 - [usage-estimate.test.js](../../test/usage-estimate.test.js), [quota.test.js](../../test/quota.test.js), [grok-plan-sample.test.js](../../test/grok-plan-sample.test.js)
 - [exhaustion.test.js](../../test/exhaustion.test.js), [exhaustion-server.test.js](../../test/exhaustion-server.test.js)
-- [limit-pause.test.js](../../test/limit-pause.test.js), [limit-pause-server.test.js](../../test/limit-pause-server.test.js), [auth-release.test.js](../../test/auth-release.test.js)
+- [limit-pause.test.js](../../test/limit-pause.test.js), [limit-pause-server.test.js](../../test/limit-pause-server.test.js), [auth-release.test.js](../../test/auth-release.test.js), [provider-scan.test.js](../../test/provider-scan.test.js)
 
 ## 확인하지 못한 것
 
