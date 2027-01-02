@@ -25,6 +25,7 @@ Slack, Discord, Google Chat, Teams, Mattermost, Telegram, 사용자 지정 HTTPS
 - 한도 경고(10% 이하)와 도달은 AI마다 한 번씩 보내고, 회복하거나 초기화되면 다시 보냅니다.
 - 토의 요약은 라운드와 종료마다 한 번만 보냅니다. 전송이 실패해도 토의는 기다리지 않습니다.
 - 요청 본문은 보내지 않습니다. 토의 완료 알림에는 합의 문구가 최대 두 줄 들어갑니다. 푸시에는 상태만 담습니다.
+- **알림에 결과 요약 넣기**(`resultSummary`)는 기본 꺼짐이며, 프로젝트별로 저장하고 서버 PC에서만 바꿀 수 있습니다(처음 연결할 때도 주소 칸 아래 체크박스로 켤 수 있고, 연결 뒤에는 **작업 채널 알림 사용** 바로 아래 스위치로 바꿉니다). 켜면 `status`가 `완료`인 일반 작업(표시 상태가 `보완 필요`·`미검증` 등인 경우 포함)에만 기존 첫 줄 아래 줄바꿈으로 최종 답변 요약(최대 두 문장·140자, 머리말 없음)을 붙입니다. AI를 추가로 부르지 않으며, 비밀값·절대 경로·홈 폴더·파일/웹 URL·이메일·코드 블록·표·제목·내부 꼬리표·멘션/서식 문자를 빼고 상대 경로는 파일 이름만 남깁니다. 가린 뒤 의미 있는 글이 없으면 첫 줄만 보냅니다. 실패·중단·승인 요청·토의·서버·한도·인증번호·차단 경보와 휴대폰 푸시에는 붙이지 않습니다.
 - 웹훅 전송은 다른 주소로의 이동(리디렉션)을 따라가지 않습니다.
 
 ### 언어 결정 순서
@@ -47,12 +48,13 @@ Slack, Discord, Google Chat, Teams, Mattermost, Telegram, 사용자 지정 HTTPS
 | 2026-12-25 | 이름 표시는 기본으로 끈다 | 이름이 외부 서비스로 나간다 | `6c9aa89` |
 | 2026-12-27 | 토의 진행을 추가 AI 호출 없이 요약해 보낸다 | 근거 기록 없음 | `3b0a184` |
 | 2026-12-27 | 1라운드는 의견 수만 알리고, 이견은 맨 위 항목만 센다 | 실제 토의 4건에서 요약이 오해를 줬다. 결론이 만장일치인데도 이견 7개로 표시한 일이 있었다 | `0c5b48c` |
+| 2027-01-03 | 요청 본문은 보내지 않되, 완료 알림의 결과 요약 한두 줄(최대 140자)은 켠 경우에만 보낸다 | 여러 작업 중 무엇이 끝났는지 알림만 보고 알 수 있게. 답변 일부가 외부 서비스로 나가므로 기본은 꺼짐 | 사용자 합의 |
 
 ## 바꾸면 안 되는 것
 
 - 언어 결정 순서
 - 이름 표시의 기본값은 꺼짐
-- 요청 본문과 발언 전문을 보내지 않는 것
+- 요청 본문과 발언 전문을 보내지 않는 것 (결과 요약은 켠 경우에만 최대 140자)
 - 인증번호와 차단 경보는 인증 채널에만 보내는 것
 - 알림 실패가 작업이나 토의를 멈추지 않는 것
 - 문서와 기록에 실제 웹훅 주소를 적지 않는 것
@@ -61,19 +63,21 @@ Slack, Discord, Google Chat, Teams, Mattermost, Telegram, 사용자 지정 HTTPS
 
 - [server/notify/webhooks.js](../../server/notify/webhooks.js) — 채널별 전송
 - [server/notify/slack-access.js](../../server/notify/slack-access.js) — 웹훅 설정, 인증번호, 알림 종류
+- [server/notify/result-summary.js](../../server/notify/result-summary.js) — 완료 작업 결과 요약 추출·가림
 - [server/notify/notify-language.js](../../server/notify/notify-language.js) — 언어 결정
 - [server/notify/talk-notify.js](../../server/notify/talk-notify.js) — 토의 요약
 - [server/notify/phone.js](../../server/notify/phone.js) — 휴대폰 푸시
 
 ## 관련 테스트
 
-- [notifications.test.js](../../test/notifications.test.js), [webhook-events.test.js](../../test/webhook-events.test.js), [notify-language.test.js](../../test/notify-language.test.js)
+- [notifications.test.js](../../test/notifications.test.js), [webhook-events.test.js](../../test/webhook-events.test.js), [notify-language.test.js](../../test/notify-language.test.js), [result-summary.test.js](../../test/result-summary.test.js)
 - [slack-access.test.js](../../test/slack-access.test.js), [slack-server.test.js](../../test/slack-server.test.js), [slack-project-names.test.js](../../test/slack-project-names.test.js)
 - [talk-notify.test.js](../../test/talk-notify.test.js), [talk-webhook-server.test.js](../../test/talk-webhook-server.test.js)
 
 ## 확인하지 못한 것
 
 - 실제 Discord 채널로 연결 시험과 작업 완료 알림이 도착한 것은 확인함(가짜 AI 작업 사용). 휴대폰 푸시가 울리는지, 새 알림 문구를 실제 Discord에서 본 모습은 아직 확인하지 못함
+- 실제 AI 답변 여러 개로 만든 결과 요약의 품질과, 결과 요약이 붙은 알림이 실제 메신저(Discord·Slack 등)에서 보이는 모습
 - 실제 웹훅 채널에서 한국어·영어 알림, 한도 도달 알림, 토의 요약을 받는 과정
 - 이름과 별칭이 붙은 알림이 실제 Slack에서 보이는 모습
 - 물리 기기의 푸시 언어

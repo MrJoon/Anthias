@@ -87,7 +87,7 @@ export function handleGetState(reply,ctx){
   if(!remote){data.effectiveQuota=allowance(state.quota,state.jobs);data.deferred=deniedRecently(state.scoped(),'개발')}
   if(!external){
     data.devices=state.accessList.list()
-    data.webhooks={kind:state.slack.kind,notifyKind:state.slack.notifyKind,separate:state.slack.separate,events:state.slack.events,language:state.slack.language,showProjectSession:state.slack.showProjectSession,projectAlias:state.slack.projectAlias,projectFolder:state.projectFolderFor(state.config.selected)}
+    data.webhooks={kind:state.slack.kind,notifyKind:state.slack.notifyKind,separate:state.slack.separate,events:state.slack.events,language:state.slack.language,showProjectSession:state.slack.showProjectSession,resultSummary:state.slack.resultSummary,projectAlias:state.slack.projectAlias,projectFolder:state.projectFolderFor(state.config.selected)}
   }
   if(device)data.device=device
   if(trusted){

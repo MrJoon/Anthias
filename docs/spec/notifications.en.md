@@ -25,6 +25,7 @@ Slack, Discord, Google Chat, Teams, Mattermost, Telegram and custom HTTPS webhoo
 - The quota warning (10% or less) and the limit alert are each sent once per AI, and again only after a recovery or reset.
 - Talk summaries are sent once per round and ending. A failed delivery never holds up the Talk.
 - The request text is never sent. The alert for a completed Talk includes up to two lines of the consensus. Push messages carry only the status.
+- **Include a short result in alerts** (`resultSummary`) is off by default, saved per project, and changeable only on the host PC (available as a checkbox under the address field when connecting for the first time, and as a switch directly under **Enable job channel alerts** once connected). When on, completed ordinary tasks (`status === '완료'`, including display labels such as **Some things still need fixing** or **Task finished without automatic checks**) append a newline and up to two sentences (at most 140 characters, with no prefix) extracted from the last completed development/answer step without extra AI calls. Secrets, absolute paths, home folders, file/web URLs, email addresses, code blocks, tables, headings, internal tags, and chat mention/formatting syntax are stripped, and relative paths keep only the file name; if no meaningful text remains, only the first line is sent. Failed, stopped, approval, Talk, server, quota, sign-in code, block alerts and phone push never include it.
 - Webhook delivery does not follow redirects.
 
 ### How the language is chosen
@@ -47,12 +48,13 @@ Off by default. When on, an alias of up to 60 characters can replace the folder 
 | 2026-12-25 | Names are off by default | They leave this computer for an outside service | `6c9aa89` |
 | 2026-12-27 | Summarize Talk progress without extra AI calls | No reason on record | `3b0a184` |
 | 2026-12-27 | Round 1 reports only the number of opinions, and only top-level disagreements are counted | Summaries of four real Talks were misleading, including one that showed 7 disagreements when the conclusion was unanimous | `0c5b48c` |
+| 2027-01-03 | Keep request text private, and send a short result summary (up to 140 chars) in completion alerts only when opted in | Lets you tell which task finished from the alert alone; part of the answer leaves for an outside service, so it is off by default | User decision |
 
 ## What must not change
 
 - The order in which the language is chosen
 - Names are off by default
-- Request text and full statements are never sent
+- Request text and full statements are never sent (a short result summary is at most 140 characters and sent only when turned on)
 - Sign-in codes and block alerts go only to the sign-in channel
 - A failed alert never stops a task or Talk
 - Real webhook addresses are never written in documents or records
@@ -61,19 +63,21 @@ Off by default. When on, an alias of up to 60 characters can replace the folder 
 
 - [server/notify/webhooks.js](../../server/notify/webhooks.js) — delivery for each channel
 - [server/notify/slack-access.js](../../server/notify/slack-access.js) — webhook settings, sign-in codes and events
+- [server/notify/result-summary.js](../../server/notify/result-summary.js) — completion result summary extraction and redaction
 - [server/notify/notify-language.js](../../server/notify/notify-language.js) — language choice
 - [server/notify/talk-notify.js](../../server/notify/talk-notify.js) — Talk summaries
 - [server/notify/phone.js](../../server/notify/phone.js) — phone push
 
 ## Related tests
 
-- [notifications.test.js](../../test/notifications.test.js), [webhook-events.test.js](../../test/webhook-events.test.js), [notify-language.test.js](../../test/notify-language.test.js)
+- [notifications.test.js](../../test/notifications.test.js), [webhook-events.test.js](../../test/webhook-events.test.js), [notify-language.test.js](../../test/notify-language.test.js), [result-summary.test.js](../../test/result-summary.test.js)
 - [slack-access.test.js](../../test/slack-access.test.js), [slack-server.test.js](../../test/slack-server.test.js), [slack-project-names.test.js](../../test/slack-project-names.test.js)
 - [talk-notify.test.js](../../test/talk-notify.test.js), [talk-webhook-server.test.js](../../test/talk-webhook-server.test.js)
 
 ## Not yet verified
 
 - Confirmed that a connection test and a task completion alert arrived in a real Discord channel (using a mock AI task). Whether phone push notifications buzz and how the new alert wording looks in a real Discord channel are not yet verified
+- Summary quality across multiple real AI replies and how completion alerts with a result summary look in live chat apps (Discord, Slack, etc.)
 - Receiving Korean and English alerts, limit alerts and Talk summaries in a real webhook channel
 - How alerts with names and aliases look in Slack
 - The push language on physical devices

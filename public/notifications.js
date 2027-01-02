@@ -233,6 +233,22 @@ function ensure(panel){
     return input
   }
   const toggle=check(box,'slackJobNotify',text('작업 채널 알림 사용','Enable notifications'))
+  const summaryBox=doc.createElement('div')
+  summaryBox.id='slackResultSummaryBox'
+  summaryBox.className='hook-meta'
+  const summaryRow=doc.createElement('label')
+  summaryRow.className='hook-meta-toggle'
+  const summaryToggle=doc.createElement('input')
+  summaryToggle.type='checkbox'
+  summaryToggle.id='slackResultSummary'
+  summaryToggle.setAttribute('role','switch')
+  summaryToggle.setAttribute('aria-describedby','slackResultSummaryHint')
+  const summaryText=doc.createElement('span')
+  summaryRow.append(summaryToggle,summaryText)
+  const summaryHint=doc.createElement('p')
+  summaryHint.id='slackResultSummaryHint'
+  summaryHint.className='hook-meta-note'
+  summaryBox.append(summaryRow,summaryHint)
   const fields=doc.createElement('div')
   fields.className='hook-events'
   const options=Object.fromEntries(Object.entries(eventNames).map(([key,names])=>[key,check(fields,'notify-'+key,text(...names))]))
@@ -284,7 +300,7 @@ function ensure(panel){
   const status=doc.createElement('p')
   status.id='slackJobNotifyResult'
   status.setAttribute('role','status')
-  box.append(fields,meta,hint,status)
+  box.append(summaryBox,fields,meta,hint,status)
   panel.append(box)
   const ctrl={
     box,
@@ -293,6 +309,7 @@ function ensure(panel){
     enabled:false,
     events:defaults,
     showProjectSession:false,
+    resultSummary:false,
     projectAlias:'',
     projectFolder:'',
     aliasDirty:false,
@@ -300,6 +317,7 @@ function ensure(panel){
   }
   const lockControls=()=>{
     toggle.disabled=true
+    summaryToggle.disabled=true
     for(const input of Object.values(options))input.disabled=true
     showNames.disabled=true
     aliasInput.disabled=true
@@ -313,6 +331,13 @@ function ensure(panel){
     const enabled=ctrl.registered&&ctrl.enabled
     toggle.disabled=ctrl.busy||!ctrl.registered
     toggle.checked=enabled
+    summaryToggle.checked=ctrl.resultSummary
+    summaryToggle.disabled=ctrl.busy||!enabled
+    summaryText.textContent=text('알림에 결과 요약 넣기','Include a short result in alerts')
+    summaryHint.textContent=text(
+      '무엇을 했는지 한두 줄로 보여 줘요. 이 채널을 보는 사람은 모두 읽을 수 있으니 나만 보는 채널에서 켜세요.',
+      'Shows what was done in a line or two. Everyone who can see the channel can read it, so turn it on only for a channel just for you.'
+    )
     fields.hidden=!enabled
     meta.hidden=!enabled
     for(const [key,input] of Object.entries(options)){
@@ -340,7 +365,7 @@ function ensure(panel){
     aliasFolderCode.textContent=ctrl.projectFolder
     aliasFolderWrap.hidden=!ctrl.projectFolder
     hint.textContent=!ctrl.registered?text('메신저를 먼저 연결하세요.','Connect a chat app first.'):
-      text('선택 즉시 적용됩니다. 프롬프트, 코드, 파일 경로는 전송하지 않습니다.','Changes apply immediately. Prompts, code and file paths stay private.')
+      text('선택 즉시 적용됩니다. 요청 글, 코드, 파일 경로는 보내지 않으며, 결과 요약은 켠 경우에만 한두 줄로 보냅니다.','Changes apply immediately. Prompts, code and file paths are never sent; a short result summary is sent only when turned on.')
   }
   async function update(event){
     if(ctrl.busy||!ctrl.registered)return
@@ -362,6 +387,37 @@ function ensure(panel){
       if(!r.ok)throw Error()
       ctrl.enabled=enabled
       ctrl.events=events
+      status.textContent=text('알림 설정 저장 완료','Notification preferences saved')
+    }catch{
+      if(projectId===ctrl.projectId)status.textContent=text('설정을 저장하지 못했습니다. 메신저 연결 상태를 확인해 주세요.','Could not save. Check the chat app settings.')
+    }finally{
+      ctrl.busy=false
+      ctrl.render()
+    }
+  }
+  async function updateResultSummary(){
+    if(ctrl.busy||!ctrl.registered||!ctrl.enabled)return
+    const nextSummary=summaryToggle.checked
+    const projectId=ctrl.projectId
+    const body={
+      action:'notifications',
+      enabled:ctrl.enabled,
+      projectId,
+      language:doc.documentElement.lang,
+      resultSummary:nextSummary
+    }
+    ctrl.busy=true
+    lockControls()
+    status.textContent=text('저장 중…','Saving…')
+    try{
+      const r=await fetch('/slack',{
+        method:'POST',redirect:'error',
+        headers:{'Content-Type':'application/json',...sessionHeaders()},
+        body:JSON.stringify(body)
+      })
+      if(projectId!==ctrl.projectId)return
+      if(!r.ok)throw Error()
+      ctrl.resultSummary=nextSummary
       status.textContent=text('알림 설정 저장 완료','Notification preferences saved')
     }catch{
       if(projectId===ctrl.projectId)status.textContent=text('설정을 저장하지 못했습니다. 메신저 연결 상태를 확인해 주세요.','Could not save. Check the chat app settings.')
@@ -454,6 +510,7 @@ function ensure(panel){
     }
   }
   for(const input of [toggle,...Object.values(options)])input.addEventListener('change',update)
+  summaryToggle.addEventListener('change',updateResultSummary)
   showNames.addEventListener('change',updateShowNames)
   aliasInput.addEventListener('input',()=>{
     ctrl.aliasDirty=aliasInput.value!==ctrl.projectAlias
@@ -490,6 +547,7 @@ export function mountNotifications(state){
   ctrl.enabled=Boolean(state.notifications)
   ctrl.events={...defaults,...state.webhooks?.events}
   ctrl.showProjectSession=state.webhooks?.showProjectSession===true
+  ctrl.resultSummary=state.webhooks?.resultSummary===true
   ctrl.projectAlias=typeof state.webhooks?.projectAlias==='string'?state.webhooks.projectAlias:''
   ctrl.projectFolder=typeof state.webhooks?.projectFolder==='string'?state.webhooks.projectFolder:''
   if(!ctrl.busy)ctrl.render()

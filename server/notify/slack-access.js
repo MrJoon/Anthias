@@ -6,6 +6,7 @@ import {agents} from '../../providers/index.js'
 import {noticeReason} from '../jobs/failure-guidance.js'
 import {isTalk} from '../talk/talk.js'
 import {detectConversationLanguage,messagesFor,normalizeLanguage,resolveNotifyLanguage} from './notify-language.js'
+import {resultSummary} from './result-summary.js'
 
 const minute=60000
 function quotaWindow(reading,now){
@@ -45,6 +46,7 @@ export class SlackAccess{
   notifyKind='slack'
   events=defaults
   showProjectSession=false
+  resultSummary=false
   projectAlias=''
   #quotaAlerts
   #language=''
@@ -84,6 +86,7 @@ export class SlackAccess{
     this.alerts=false
     this.notifications=false
     this.showProjectSession=false
+    this.resultSummary=false
     this.projectAlias=''
     this.mode='off'
     if(fs.existsSync(file)){
@@ -102,6 +105,7 @@ export class SlackAccess{
         this.notifications=s.notifications===true&&(!s.notifyUrl||this.separate)
         this.events=webhookEvents(s.events)??defaults
         this.showProjectSession=s.showProjectSession===true
+        this.resultSummary=s.resultSummary===true
         if(validAlias(s.projectAlias))this.projectAlias=s.projectAlias.trim()
         this.mode=['view','request','away','direct'].includes(s.mode)?s.mode:'off'
       }
@@ -136,7 +140,7 @@ export class SlackAccess{
     return {
       url:this.#url,alerts:this.alerts,mode:this.mode,notifications:this.notifications,
       kind:this.kind,notifyKind:this.notifyKind,notifyUrl:this.#notifyUrl,events:this.events,
-      showProjectSession:this.showProjectSession,projectAlias:this.projectAlias
+      showProjectSession:this.showProjectSession,resultSummary:this.resultSummary,projectAlias:this.projectAlias
     }
   }
   get language(){return this.#language}
@@ -154,11 +158,11 @@ export class SlackAccess{
     const language=this.#language?{language:this.#language}:{}
     fs.writeFileSync(tmp,JSON.stringify({
       kind:this.kind,notifyKind:this.notifyKind,notifyUrl:this.#notifyUrl,events:this.events,
-      showProjectSession:this.showProjectSession,projectAlias:this.projectAlias,...language,...data
+      showProjectSession:this.showProjectSession,resultSummary:this.resultSummary,projectAlias:this.projectAlias,...language,...data
     }),{mode:0o600,flag:'wx'})
     fs.renameSync(tmp,this.file)
   }
-  async configure({action,url,alerts,mode,enabled,events=this.events,kind=this.kind,notifyKind=this.notifyKind,notifyUrl,separate=this.separate,language,showProjectSession=this.showProjectSession,projectAlias=this.projectAlias}={}){
+  async configure({action,url,alerts,mode,enabled,events=this.events,kind=this.kind,notifyKind=this.notifyKind,notifyUrl,separate=this.separate,language,showProjectSession=this.showProjectSession,resultSummary=this.resultSummary,projectAlias=this.projectAlias}={}){
     if(action==='revoke'){this.clear();return 200}
     if(action==='remove'){
       fs.rmSync(this.file,{force:true})
@@ -170,6 +174,7 @@ export class SlackAccess{
       this.notifications=false
       this.events=defaults
       this.showProjectSession=false
+      this.resultSummary=false
       this.projectAlias=''
       this.#quotaAlerts.clear()
       this.mode='off'
@@ -185,12 +190,13 @@ export class SlackAccess{
     }
     if(action==='notifications'){
       const chosen=webhookEvents(events,this.events)
-      if(typeof enabled!=='boolean'||!this.#url||!chosen||typeof showProjectSession!=='boolean'||!validAlias(projectAlias))return 400
+      if(typeof enabled!=='boolean'||!this.#url||!chosen||typeof showProjectSession!=='boolean'||typeof resultSummary!=='boolean'||!validAlias(projectAlias))return 400
       const alias=projectAlias.trim()
       this.#applyLanguage(language)
-      this.#persist({url:this.#url,alerts:this.alerts,mode:this.mode,notifications:enabled,events:chosen,showProjectSession,projectAlias:alias})
+      this.#persist({url:this.#url,alerts:this.alerts,mode:this.mode,notifications:enabled,events:chosen,showProjectSession,resultSummary,projectAlias:alias})
       this.events=chosen
       this.showProjectSession=showProjectSession
+      this.resultSummary=resultSummary
       this.projectAlias=alias
       if(!enabled||!chosen.quota)this.#quotaAlerts.clear()
       this.notifications=enabled
@@ -358,7 +364,12 @@ export class SlackAccess{
       parts.push(copy.approveHint)
     }
     if(id)parts.push(copy.jobId(id))
-    const ok=await this.#sendEvent(parts.join(' · '))
+    let message=parts.join(' · ')
+    if(this.resultSummary&&job.status==='완료'){
+      const summary=resultSummary(job)
+      if(summary)message+='\n'+summary
+    }
+    const ok=await this.#sendEvent(message)
     if(!ok&&dedupKey)this.#notified.delete(dedupKey)
     return ok
   }

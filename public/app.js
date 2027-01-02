@@ -2110,7 +2110,9 @@ function slackSettings(data){
     $('#slackMode').value=s.mode
     const loginSettings=$('#slackLoginSettings')
     if(loginSettings)loginSettings.open=Boolean(s.registered&&s.mode&&s.mode!=='off')
+    if(!s.registered&&$('#firstResultSummary'))$('#firstResultSummary').checked=false
   }
+  if($('#firstResultSummaryBox'))$('#firstResultSummaryBox').hidden=s.registered
   renderHookGuide(document,$('#hookKind').value)
   $('#removeSlack').hidden=$('#revokeSlack').hidden=!s.registered
 }
@@ -2206,6 +2208,7 @@ async function setupSlack(action){
     if(!['direct','off','away'].includes(body.mode)&&!confirm(uiLabel('이 채널을 읽을 수 있는 사람은 인증번호를 요청해 프로젝트 기록을 볼 수 있습니다. 이 채널에 허용할까요?')))return
   }else if(action==='remove'&&!confirm(uiLabel('메신저 연결을 삭제하고 메신저로 로그인한 기기 연결을 모두 종료할까요?')))return
   const firstConnect=action==='save'&&context?.slack?.registered===false
+  const firstSummary=firstConnect&&Boolean($('#firstResultSummary')?.checked)
   $('#slackResult').textContent='처리 중…'
   if(await post('/slack',body)){
     if(action==='test'){
@@ -2214,8 +2217,10 @@ async function setupSlack(action){
     }
     $('#hook').value=''
     $('#notifyUrl').value=''
+    if($('#firstResultSummary'))$('#firstResultSummary').checked=false
     // The server keeps job alerts off until asked, so connecting alone would only ever send the test.
-    const alertsOn=!firstConnect||await post('/slack',{action:'notifications',enabled:true,projectId:body.projectId,language:body.language})
+    const notifyBody={action:'notifications',enabled:true,projectId:body.projectId,language:body.language,...(firstSummary?{resultSummary:true}:{})}
+    const alertsOn=!firstConnect||await post('/slack',notifyBody)
     $('#slackResult').textContent=uiLabel(action!=='save'?'처리 완료':alertsOn?'휴대폰으로 시험 알림을 보냈어요. 도착했는지 확인하세요.':'연결했지만 작업 알림을 켜지 못했어요. 작업 채널 알림 사용을 켜 주세요.')
     settingsView=''
     last=''
