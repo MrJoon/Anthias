@@ -124,7 +124,7 @@ export const notifyMessages={
     },
     push:{body:'앱에서 작업 내용을 확인하세요.'},
     jobId:id=>'#'+id,
-    elapsed:text=>text+' 걸렸어요',
+    elapsed:text=>text,
     duration:(sec,min)=>min?min+'분 '+(sec%60)+'초':sec+'초',
     defaultSession:'기본',
     approveHint:'작업 상세 화면에서 승인하거나 거절하세요.',
@@ -221,7 +221,7 @@ export const notifyMessages={
       }
     },
     jobId:id=>'#'+id,
-    elapsed:text=>'took '+text,
+    elapsed:text=>text,
     duration:(sec,min)=>min?min+'m '+(sec%60)+'s':sec+'s',
     defaultSession:'Default',
     approveHint:'Approve or reject this job on the job details screen.',

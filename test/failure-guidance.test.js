@@ -123,17 +123,17 @@ test('Slack 실패 알림에 원인이 붙고 영어 알림에는 한글이, 어
     return sent[0]
   }
   const crash=job('중단',{finished:30,failure:failureInfo(Object.assign(Error('x'),{code:'ENOSPC'}))})
-  assert.equal(await alert(crash,'ko'),'작업이 중간에 멈췄어요 · 원인: 디스크 공간이 부족합니다. · 0초 걸렸어요 · #a1b2c3d4')
-  assert.equal(await alert(crash,'en'),'Your task stopped midway · Reason: The disk is full. · took 0s · #a1b2c3d4')
+  assert.deepEqual(await alert(crash,'ko'),{icon:'⛔',title:'작업이 중간에 멈췄어요',body:'원인: 디스크 공간이 부족합니다.',meta:'Anthias · 0초 · #a1b2c3d4'})
+  assert.deepEqual(await alert(crash,'en'),{icon:'⛔',title:'Your task stopped midway',body:'Reason: The disk is full.',meta:'Anthias · 0s · #a1b2c3d4'})
   const limited=job('중단',{finished:30,steps:[step('한도 도달',{reason:'사용 한도 도달'})]})
-  assert.match(await alert(limited,'ko'),/원인: Codex 사용 한도 도달/)
-  assert.match(await alert(limited,'en'),/Reason: Codex usage limit reached/)
+  assert.match((await alert(limited,'ko')).body,/원인: Codex 사용 한도 도달/)
+  assert.match((await alert(limited,'en')).body,/Reason: Codex usage limit reached/)
   // An in-house Korean message without a translation falls back to a general English sentence.
   const korean=await alert(job('중단',{finished:30,failure:{reason:'작업 폴더 없음',at:1}}),'en')
-  assert.match(korean,/Reason: The job hit an unexpected error/)
-  assert.doesNotMatch(korean,/[가-힣]/)
+  assert.match(korean.body,/Reason: The job hit an unexpected error/)
+  assert.doesNotMatch(JSON.stringify(korean),/[가-힣]/)
   for(const plain of [job('중단',{finished:30,note:'PRIVATE_NOTE 내용'}),job('예산 도달',{finished:30,tokens:5}),job('완료',{finished:30,failure:{reason:'남은 원인',at:1}}),{id:'old',status:'중단'}])
-    assert.doesNotMatch(await alert(plain,'ko'),/원인|PRIVATE/)
+    assert.doesNotMatch(JSON.stringify(await alert(plain,'ko')),/원인|PRIVATE/)
 })
 
 // A real server with mock CLIs. The files codex.fail and codex.slow change what Codex does.

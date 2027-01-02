@@ -110,21 +110,37 @@ test('SlackAccess.notify sends minimal non-sensitive metadata for pending approv
   assert.equal(await slack.notify(sensitiveJob),false,'duplicate pending notification should be deduplicated')
   assert.equal(messages.length,1)
   const pendingMsg=messages[0]
-  assert.match(pendingMsg,/^휴대폰에서 보낸 작업이 승인을 기다려요 · 작업 상세 화면에서 승인하거나 거절하세요\. · #a1b2c3d4$/)
-  assert.doesNotMatch(pendingMsg,/방식|Auto|서버 시간/)
+  assert.deepEqual(pendingMsg,{
+    icon:'🙋',
+    title:'휴대폰에서 보낸 작업이 승인을 기다려요',
+    body:'작업 상세 화면에서 승인하거나 거절하세요.',
+    meta:'Anthias · #a1b2c3d4'
+  })
+  const pendingText=JSON.stringify(pendingMsg)
+  assert.doesNotMatch(pendingText,/방식|Auto|서버 시간/)
   for(const secret of ['TOP_SECRET_PROMPT','PREVIOUS_SECRET_TURN','/Users/alice','INTERNAL_NOTE_SECRET','private-session-name','SECRET_STACK_TRACE','SECRET_CODE_DIFF','SECRET_PART',HOOK]){
-    assert.equal(pendingMsg.includes(secret),false,`must not leak ${secret}`)
+    assert.equal(pendingText.includes(secret),false,`must not leak ${secret}`)
   }
 
   const doneJob={...sensitiveJob,status:'완료'}
   assert.equal(await slack.notify(doneJob),true)
   assert.equal(await slack.notify(doneJob),false,'duplicate completion should be deduplicated')
   assert.equal(messages.length,2)
-  assert.equal(messages[1],'작업이 끝났어요 · 1분 5초 걸렸어요 · #a1b2c3d4')
+  assert.deepEqual(messages[1],{
+    icon:'✅',
+    title:'작업이 끝났어요',
+    body:'',
+    meta:'Anthias · 1분 5초 · #a1b2c3d4'
+  })
 
   assert.equal(await slack.notify({...doneJob,finished:1700000100000,status:'검증 실패'}),true)
   assert.equal(messages.length,3)
-  assert.match(messages[2],/^작업 검증에 실패했어요 · .* · #a1b2c3d4$/)
+  assert.deepEqual(messages[2],{
+    icon:'⛔',
+    title:'작업 검증에 실패했어요',
+    body:'',
+    meta:'Anthias · 1분 38초 · #a1b2c3d4'
+  })
 
   setSendOk(false)
   assert.equal(await slack.notify({...doneJob,finished:1700000200000,status:'중단'}),false)

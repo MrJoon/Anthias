@@ -38,6 +38,22 @@ const folderName=value=>{
   return safeLabel(base)
 }
 const shownStatuses=['보완 필요','미검증','대체 성공','일부 단계 실패']
+const statusIcons={
+  '완료':'✅',
+  '대체 성공':'✅',
+  '검토 필요':'⚠️',
+  '보완 필요':'⚠️',
+  '미검증':'⚠️',
+  '검토 미완료':'⚠️',
+  '일부 단계 실패':'⚠️',
+  '통합 보류':'⚠️',
+  '중단':'⛔',
+  '검증 실패':'⛔',
+  '시간 종료':'⛔',
+  '예산 도달':'⛔',
+  '인증 필요':'🔐',
+  '승인 대기':'🙋'
+}
 
 export class SlackAccess{
   #url=''
@@ -213,8 +229,8 @@ export class SlackAccess{
     const isSave=action==='save'
     const primaryMsg=isSave?(other?copy.connectedAuth:copy.connected):copy.testAuth
     const notifyMsg=isSave?copy.connected:copy.testNotify
-    if(!await this.send(hook,primaryMsg,kind))return 422
-    if(other&&!await this.send(other,notifyMsg,notifyKind))return 422
+    if(!await this.send(hook,{icon:'🔔',title:primaryMsg,body:'',meta:'Anthias'},kind))return 422
+    if(other&&!await this.send(other,{icon:'🔔',title:notifyMsg,body:'',meta:'Anthias'},notifyKind))return 422
     if(version!==this.#version)return 409
     const applied=this.#applyLanguage(language)
     if(action==='test'){
@@ -348,27 +364,33 @@ export class SlackAccess{
       this.#notified.add(dedupKey)
     }
     const shown=statusLabel(job)
-    const parts=[job.status==='완료'&&shownStatuses.includes(shown)?(copy.shown[shown]||shown):title]
-    const reason=noticeReason(job,this.#lang())
-    if(reason)parts.push(reason)
+    const effective=pending?'승인 대기':(job.status==='완료'&&shownStatuses.includes(shown)?shown:job.status)
+    const heading=job.status==='완료'&&shownStatuses.includes(shown)?(copy.shown[shown]||shown):title
+    const icon=statusIcons[effective]||'⚠️'
+    const bodyParts=[]
+    if(pending){
+      bodyParts.push(copy.approveHint)
+    }else{
+      const reason=noticeReason(job,this.#lang())
+      if(reason)bodyParts.push(reason)
+      if(this.resultSummary&&job.status==='완료'){
+        const summary=resultSummary(job)
+        if(summary)bodyParts.push(summary)
+      }
+    }
+    const metaParts=['Anthias']
     if(this.showProjectSession){
       const project=this.#projectLabel(job)
       const session=this.#sessionLabel(job,copy)
-      if(project)parts.push(project)
-      if(session)parts.push(session)
+      if(project)metaParts.push(project)
+      if(session)metaParts.push(session)
     }
     if(!pending){
       const elapsed=this.#formatDuration(job.started,job.finished)
-      if(elapsed)parts.push(copy.elapsed(elapsed))
-    }else{
-      parts.push(copy.approveHint)
+      if(elapsed)metaParts.push(elapsed)
     }
-    if(id)parts.push(copy.jobId(id))
-    let message=parts.join(' · ')
-    if(this.resultSummary&&job.status==='완료'){
-      const summary=resultSummary(job)
-      if(summary)message+='\n'+summary
-    }
+    if(id)metaParts.push(copy.jobId(id))
+    const message={icon,title:heading,body:bodyParts.join('\n'),meta:metaParts.join(' · ')}
     const ok=await this.#sendEvent(message)
     if(!ok&&dedupKey)this.#notified.delete(dedupKey)
     return ok

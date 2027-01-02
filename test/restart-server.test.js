@@ -81,9 +81,10 @@ if(minute)globalThis.setTimeout=(fn,ms,...rest)=>later(fn,ms===60000?minute:ms,.
 globalThis.fetch=async(url,{body})=>{
   // The external address answers through the tunnel.
   if(String(url).includes('.trycloudflare.com'))return new Response('ok')
-  const {text}=JSON.parse(body)
-  if(/ #[0-9a-f]{8}$/.test(text))await new Promise(done=>later(done,1500))
-  fs.appendFileSync(process.env.HOME+'/alerts',text+'\\n')
+  const parsed=JSON.parse(body)
+  const all=[parsed.text,...(parsed.blocks||[]).flatMap(b=>b.text?[b.text.text]:(b.elements||[]).map(e=>e.text))].filter(Boolean).join('\\n')
+  if(/#[0-9a-f]{8}\\b/.test(all))await new Promise(done=>later(done,1500))
+  fs.appendFileSync(process.env.HOME+'/alerts',all+'\\n')
   return new Response('ok')
 }
 const listen=http.Server.prototype.listen

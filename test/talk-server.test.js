@@ -24,7 +24,11 @@ const handlers=[],now=Date.now,sent=[]
 let skew=0
 Date.now=()=>now()+skew
 globalThis.fetch=async(url,{body})=>{
-  sent.push(JSON.parse(body).text)
+  const parsed=JSON.parse(body)
+  const all=parsed.blocks
+    ?parsed.blocks.flatMap(b=>b.text?[b.text.text]:(b.elements||[]).map(e=>e.text)).join('\\n')
+    :parsed.text
+  sent.push(all)
   return new Response('ok')
 }
 http.createServer=fn=>{

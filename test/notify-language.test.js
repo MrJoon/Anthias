@@ -130,16 +130,16 @@ test('알림 언어 값은 ko·en과 그 지역 태그만 받는다',()=>{
 
 const expected={
   ko:{
-    probe:/^연결됐어요! 작업이 끝나면 여기로 알려 드릴게요\.$/,
-    done:[/^작업이 끝났어요 · 1분 5초 걸렸어요 · #a1b2c3d4$/],
+    probe:{icon:'🔔',title:'연결됐어요! 작업이 끝나면 여기로 알려 드릴게요.',body:'',meta:'Anthias'},
+    done:{icon:'✅',title:'작업이 끝났어요',body:'',meta:'Anthias · 1분 5초 · #a1b2c3d4'},
     start:'서버 시작',stop:'서버 종료',
     low:'Codex · 구독 잔여 한도 10% 이하',
     week:'Claude · 사용 한도 도달 · 주간 초기화 ',five:'Codex · 사용 한도 도달 · 5시간 초기화 ',
     code:/요청 [0-9A-F]{6} · 일회용 코드 (\d{8}) /
   },
   en:{
-    probe:/^Connected! You'll hear from me here when a task finishes\.$/,
-    done:[/^Your task is done · took 1m 5s · #a1b2c3d4$/],
+    probe:{icon:'🔔',title:"Connected! You'll hear from me here when a task finishes.",body:'',meta:'Anthias'},
+    done:{icon:'✅',title:'Your task is done',body:'',meta:'Anthias · 1m 5s · #a1b2c3d4'},
     start:'Server started',stop:'Server stopped',
     low:'Codex · Subscription quota at or below 10%',
     week:'Claude · Usage limit reached · weekly reset ',five:'Codex · Usage limit reached · 5-hour reset ',
@@ -163,11 +163,11 @@ for(const language of ['ko','en']){
     const {sent,load}=access(t,{systemLanguage:other})
     const s=load()
     assert.equal(await s.configure(save({language})),200)
-    assert.match(sent.at(-1),want.probe)
+    assert.deepEqual(sent.at(-1),want.probe)
     assert.equal(await s.configure({action:'notifications',enabled:true,events}),200)
 
     assert.equal(await s.notify(job()),true)
-    for(const pattern of want.done)assert.match(sent.at(-1),pattern)
+    assert.deepEqual(sent.at(-1),want.done)
     assert.equal(await started(s,sent),want.start)
     assert.equal(await s.notifyServer('stop'),true)
     assert.equal(sent.at(-1),want.stop)
@@ -212,12 +212,13 @@ for(const language of ['ko','en']){
 
     // 2 probes, jobs, 2 outcomes, 2 server, 2 quota, 4 alerts, code, mismatch, block
     assert.equal(sent.length,2+statuses.length+2+2+2+4+3)
-    assert.equal(sent.filter(m=>m.includes('192.0.2.9')).length,1)
+    assert.equal(sent.filter(m=>typeof m==='string'&&m.includes('192.0.2.9')).length,1)
     for(const message of sent){
-      if(language==='en')assert.doesNotMatch(message,hangul)
-      else assert.match(message,hangul)
-      assert.doesNotMatch(message,/https?:/)
-      for(const secret of secrets)assert(!message.includes(secret),secret+' in '+message)
+      const raw=typeof message==='string'?message:JSON.stringify(message)
+      if(language==='en')assert.doesNotMatch(raw,hangul)
+      else assert.match(raw,hangul)
+      assert.doesNotMatch(raw,/https?:/)
+      for(const secret of secrets)assert(!raw.includes(secret),secret+' in '+raw)
     }
   })
 }
@@ -242,11 +243,11 @@ test('저장·테스트·이벤트 저장 요청은 언어를 반영하고 잘�
   const {file,sent,saved,load}=access(t)
   const s=load()
   assert.equal(await s.configure(save()),200)
-  assert.equal(sent.at(-1),"Connected! You'll hear from me here when a task finishes.")
+  assert.deepEqual(sent.at(-1),{icon:'🔔',title:"Connected! You'll hear from me here when a task finishes.",body:'',meta:'Anthias'})
   assert.equal('language' in saved(),false)
 
   assert.equal(await s.configure(save({language:'ko-KR'})),200)
-  assert.equal(sent.at(-1),'연결됐어요! 작업이 끝나면 여기로 알려 드릴게요.')
+  assert.deepEqual(sent.at(-1),{icon:'🔔',title:'연결됐어요! 작업이 끝나면 여기로 알려 드릴게요.',body:'',meta:'Anthias'})
   assert.equal(saved().language,'ko')
 
   assert.equal(await s.configure({action:'notifications',enabled:true,events,language:'en'}),200)
@@ -255,7 +256,7 @@ test('저장·테스트·이벤트 저장 요청은 언어를 반영하고 잘�
 
   const before=saved()
   assert.equal(await s.configure(save({action:'test',language:'ko'})),200)
-  assert.equal(sent.at(-1),'시험 메시지예요. 잘 도착했어요.')
+  assert.deepEqual(sent.at(-1),{icon:'🔔',title:'시험 메시지예요. 잘 도착했어요.',body:'',meta:'Anthias'})
   assert.deepEqual(saved(),{...before,language:'ko'})
   assert.equal(await started(load(),sent),'서버 시작')
 
@@ -270,7 +271,7 @@ test('저장·테스트·이벤트 저장 요청은 언어를 반영하고 잘�
   assert.equal(await s.configure({action:'remove'}),200)
   assert.throws(()=>readFileSync(file))
   assert.equal(await s.configure(save()),200)
-  assert.equal(sent.at(-1),"Connected! You'll hear from me here when a task finishes.")
+  assert.deepEqual(sent.at(-1),{icon:'🔔',title:"Connected! You'll hear from me here when a task finishes.",body:'',meta:'Anthias'})
 })
 
 test('전송에 실패한 저장·테스트 요청은 알림 언어를 바꾸지 않는다',async t=>{
@@ -475,12 +476,12 @@ test('토의 요약은 저장 언어 또는 최근 요청 언어를 따르고 �
     return sent
   }
   assert.deepEqual(await summaries('ko-KR'),[
-    '2라운드 · 동의 1/이견 0 · 사용자 의견 반영 · 입장을 바꾼 AI: Gemini(hiking→reading)',
-    '토의 완료 · 남은 이견 1개\n합의 내용 없음'
+    {icon:'💬',title:'2라운드 · 동의 1/이견 0 · 사용자 의견 반영 · 입장을 바꾼 AI: Gemini(hiking→reading)',body:'',meta:'Anthias'},
+    {icon:'💬',title:'토의 완료 · 남은 이견 1개',body:'합의 내용 없음',meta:'Anthias'}
   ])
   assert.deepEqual(await summaries(),[
-    'Round 2 · Agree 1/Disagree 0 · User input included · Changed positions: Gemini(hiking→reading)',
-    'Talk completed · Remaining disagreements: 1\nNo consensus recorded'
+    {icon:'💬',title:'Round 2 · Agree 1/Disagree 0 · User input included · Changed positions: Gemini(hiking→reading)',body:'',meta:'Anthias'},
+    {icon:'💬',title:'Talk completed · Remaining disagreements: 1',body:'No consensus recorded',meta:'Anthias'}
   ])
 })
 
@@ -512,15 +513,15 @@ test('저장과 테스트 전송 문구가 다르고, 인증번호·차단 경�
     const testMsg=sent.pop()
     assert.equal(await s.configure(save({action:'save',language,alerts:true})),200)
     const saveMsg=sent.pop()
-    assert.notEqual(testMsg,saveMsg)
+    assert.notDeepEqual(testMsg,saveMsg)
     if(language==='ko'){
-      assert.equal(testMsg,'시험 메시지예요. 잘 도착했어요.')
-      assert.equal(saveMsg,'연결됐어요! 작업이 끝나면 여기로 알려 드릴게요.')
-      assert.doesNotMatch(testMsg,/연결됐어요/)
+      assert.deepEqual(testMsg,{icon:'🔔',title:'시험 메시지예요. 잘 도착했어요.',body:'',meta:'Anthias'})
+      assert.deepEqual(saveMsg,{icon:'🔔',title:'연결됐어요! 작업이 끝나면 여기로 알려 드릴게요.',body:'',meta:'Anthias'})
+      assert.doesNotMatch(testMsg.title,/연결됐어요/)
     }else{
-      assert.equal(testMsg,'This is a test message. It arrived safely.')
-      assert.equal(saveMsg,"Connected! You'll hear from me here when a task finishes.")
-      assert.doesNotMatch(testMsg,/Connected/i)
+      assert.deepEqual(testMsg,{icon:'🔔',title:'This is a test message. It arrived safely.',body:'',meta:'Anthias'})
+      assert.deepEqual(saveMsg,{icon:'🔔',title:"Connected! You'll hear from me here when a task finishes.",body:'',meta:'Anthias'})
+      assert.doesNotMatch(testMsg.title,/Connected/i)
     }
 
     const [,{id,tag}]=await s.issue('192.0.2.55')

@@ -107,9 +107,9 @@ With several projects, a job number alone may not tell you which work an approva
 
 | Setting | Example approval alert |
 |---|---|
-| Off (default) | `A task from your phone is waiting for approval · Approve or reject this job on the job details screen. · #1a2b3c4d` |
-| On | `A task from your phone is waiting for approval · my-shop · Checkout fixes · Approve or reject this job on the job details screen. · #1a2b3c4d` |
-| On, with the alias `Store` | `A task from your phone is waiting for approval · Store · Checkout fixes · Approve or reject this job on the job details screen. · #1a2b3c4d` |
+| Off (default) | **🙋 A task from your phone is waiting for approval**<br>Approve or reject this job on the job details screen.<br>`Anthias · #1a2b3c4d` |
+| On | **🙋 A task from your phone is waiting for approval**<br>Approve or reject this job on the job details screen.<br>`Anthias · my-shop · Checkout fixes · #1a2b3c4d` |
+| On, with the alias `Store` | **🙋 A task from your phone is waiting for approval**<br>Approve or reject this job on the job details screen.<br>`Anthias · Store · Checkout fixes · #1a2b3c4d` |
 
 - **Off by default** — Turning it on sends project and session names to an outside service such as Slack, where everyone in the channel can see them. If a name contains a client name or anything confidential, change it first.
 - **Alias (optional)** — Sent instead of the folder name. It can be up to 60 characters and cannot contain an `http://` or `https://` address. If it is empty, only the project folder's name is sent, never the full path. An alias does not change the session name.

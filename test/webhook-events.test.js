@@ -42,7 +42,7 @@ test('테스트 전송은 지정 채널로만 가고 세션과 파일을 유지�
   assert.equal(s.status().sessions,1)
   assert.equal(sent.length,2)
   assert.deepEqual(sent.map(m=>m.target).sort(),[notify,probe].sort())
-  assert.ok(sent.every(m=>typeof m.message==='string'&&m.message.length>0&&!m.message.includes('hooks.slack.com')))
+  assert.ok(sent.every(m=>m.message&&typeof m.message==='object'&&m.message.icon==='🔔'&&m.message.title.length>0&&!JSON.stringify(m.message).includes('hooks.slack.com')))
 })
 
 test('이벤트 선택을 저장하고 작업 알림을 그 선택으로 거른다',async t=>{
@@ -81,8 +81,8 @@ test('알림 본문에 원문 프롬프트를 넣지 않는다',async t=>{
   sent.length=0
   assert.equal(await s.notify({id:'fail-002',status:'검증 실패',prompt,output:prompt,command:prompt,started:1,finished:4000}),true)
   assert.equal(sent.length,1)
-  assert.equal(sent[0].message.includes(prompt),false)
-  assert.match(sent[0].message,/^작업 검증에 실패했어요 · .* · #fail-002$/)
+  assert.equal(JSON.stringify(sent[0].message).includes(prompt),false)
+  assert.deepEqual(sent[0].message,{icon:'⛔',title:'작업 검증에 실패했어요',body:'',meta:'Anthias · 3초 · #fail-002'})
 })
 
 test('잘못된 분리 채널·이벤트 설정은 거부하고 전송하지 않는다',async t=>{
@@ -246,7 +246,7 @@ test('웹훅 언어는 저장한 언어, 최근 요청 언어, 시스템 언어 
   const start=async()=>{assert.equal(await s.notifyServer('start'),true);return sent.at(-1)}
   const {language,...unsaved}=settings
   assert.equal(await s.configure(unsaved),200)
-  assert.equal(sent.at(-1),'연결됐어요! 작업이 끝나면 여기로 알려 드릴게요.')
+  assert.deepEqual(sent.at(-1),{icon:'🔔',title:'연결됐어요! 작업이 끝나면 여기로 알려 드릴게요.',body:'',meta:'Anthias'})
   assert.equal(await s.configure({action:'notifications',enabled:true,events}),200)
   assert.equal(s.language,'')
 
@@ -269,12 +269,12 @@ test('최근 요청으로 판단할 수 없으면 고정한 시스템 언어를 
   const dir=mkdtempSync(tmpdir()+'/anthias-priority-')
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const {language,...unsaved}=settings
-  for(const [systemLanguage,expected] of [['ko',/^시험 메시지예요\. 잘 도착했어요\.$/],['en',/^This is a test message\. It arrived safely\.$/]]){
+  for(const [systemLanguage,expected] of [['ko','시험 메시지예요. 잘 도착했어요.'],['en','This is a test message. It arrived safely.']]){
     for(const options of [{systemLanguage},{systemLanguage,recentPrompts:()=>['ok']}]){
       const sent=[]
       const s=new SlackAccess(dir+'/config.json',async(_,message)=>{sent.push(message);return true},undefined,undefined,undefined,options)
       assert.equal(await s.configure({...unsaved,action:'test'}),200)
-      assert.match(sent.at(-1),expected)
+      assert.deepEqual(sent.at(-1),{icon:'🔔',title:expected,body:'',meta:'Anthias'})
     }
   }
 })
@@ -283,11 +283,11 @@ test('시스템 언어를 고정하지 않아도 최근 요청 언어가 PC 언�
   const dir=mkdtempSync(tmpdir()+'/anthias-priority-')
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const {language,...unsaved}=settings
-  for(const [prompts,expected] of [[korean,/^시험 메시지예요\. 잘 도착했어요\.$/],[english,/^This is a test message\. It arrived safely\.$/]]){
+  for(const [prompts,expected] of [[korean,'시험 메시지예요. 잘 도착했어요.'],[english,'This is a test message. It arrived safely.']]){
     const sent=[]
     const s=new SlackAccess(dir+'/config.json',async(_,message)=>{sent.push(message);return true},undefined,undefined,undefined,{recentPrompts:()=>prompts})
     assert.equal(await s.configure({...unsaved,action:'test'}),200)
-    assert.match(sent.at(-1),expected)
+    assert.deepEqual(sent.at(-1),{icon:'🔔',title:expected,body:'',meta:'Anthias'})
   }
 })
 
@@ -381,7 +381,10 @@ test('토의 라운드와 종료는 각각 끌 수 있고 전체 알림 설정�
   assert.equal(await notifyTalkWebhook(job,{...options,events:{...events,'talk-done':false}}),false)
   assert.equal(await notifyTalkWebhook(job,{...options,round:1,events:{...events,'talk-done':false}}),true)
   assert.equal(await notifyTalkWebhook(job,{...options,events:{...events,'talk-round':false}}),true)
-  assert.deepEqual(sent,['1라운드 · 각자 의견 1개','토의 완료 · 남은 이견 0개\n결정'])
+  assert.deepEqual(sent,[
+    {icon:'💬',title:'1라운드 · 각자 의견 1개',body:'',meta:'Anthias'},
+    {icon:'💬',title:'토의 완료 · 남은 이견 0개',body:'결정',meta:'Anthias'}
+  ])
 })
 
 test('프로젝트·세션 표시를 켠 경우에만 기존 경로의 표시 이름을 붙인다',async()=>{
@@ -392,9 +395,12 @@ test('프로젝트·세션 표시를 켠 경우에만 기존 경로의 표시 �
       labels:()=>{reads++;return ['Demo',job.session]},send:async message=>{sent.push(message);return true}}
     await notifyTalkWebhook(job,{...options,round:2})
     await notifyTalkWebhook(job,options)
-    const names=showProjectSession===true?' · Demo · Sample':''
+    const meta=showProjectSession===true?'Anthias · Demo · Sample':'Anthias'
     assert.equal(reads,showProjectSession===true?2:0)
-    assert.deepEqual(sent,['2라운드 · 동의 1/이견 0'+names,'토의 완료 · 남은 이견 0개'+names+'\n결정'])
+    assert.deepEqual(sent,[
+      {icon:'💬',title:'2라운드 · 동의 1/이견 0',body:'',meta},
+      {icon:'💬',title:'토의 완료 · 남은 이견 0개',body:'결정',meta}
+    ])
   }
 })
 
@@ -423,7 +429,12 @@ test('토의 종료는 작업 알림 대신 토의 알림으로 한 번만 가�
   sent.length=0
   const job={...talkJob(),id:'talk-001',remote:true,finished:5010}
   assert.equal(await s.notify({...job,status:'승인 대기',date:'day'}),true)
-  assert.match(sent.pop().message,/^휴대폰에서 보낸 작업이 승인을 기다려요 · .* · #talk-001$/)
+  assert.deepEqual(sent.pop().message,{
+    icon:'🙋',
+    title:'휴대폰에서 보낸 작업이 승인을 기다려요',
+    body:'작업 상세 화면에서 승인하거나 거절하세요.',
+    meta:'Anthias · #talk-001'
+  })
 
   assert.equal(await s.notifyTalk(job,1),true)
   assert.equal(await s.notifyTalk(job,2),true)
@@ -435,7 +446,11 @@ test('토의 종료는 작업 알림 대신 토의 알림으로 한 번만 가�
     assert.equal(await notifier.notifyTalk(job,2),false)
     assert.equal(await notifier.notify(job),false)
   }
-  assert.deepEqual(sent.map(m=>m.message),['1라운드 · 각자 의견 1개','2라운드 · 동의 1/이견 0','토의 완료 · 남은 이견 0개\n결정'])
+  assert.deepEqual(sent.map(m=>m.message),[
+    {icon:'💬',title:'1라운드 · 각자 의견 1개',body:'',meta:'Anthias'},
+    {icon:'💬',title:'2라운드 · 동의 1/이견 0',body:'',meta:'Anthias'},
+    {icon:'💬',title:'토의 완료 · 남은 이견 0개',body:'결정',meta:'Anthias'}
+  ])
   assert.ok(sent.every(m=>m.target===notify))
   assert.equal(await s.notify({id:'done-001',status:'완료',mode:'Codex'}),false)
 })
@@ -458,4 +473,263 @@ test('토의 이벤트 설정은 다시 읽어도 유지되고 예전 화면이 
   assert.equal(next.events['talk-round'],true)
   assert.equal(await next.notifyTalk(talkJob(),1),false)
   assert.equal(sent.length,1)
+})
+
+const allChannels={
+  slack:otp,
+  discord:'https://discord.com/api/webhooks/1234/mockToken',
+  teams:'https://contoso.webhook.office.com/webhookb2/mock',
+  google:'https://chat.googleapis.com/v1/spaces/demo/messages?token=mock',
+  mattermost:'https://example.org/hooks/demo',
+  telegram:'https://api.telegram.org/bot123:example/sendMessage?chat_id=42',
+  custom:'https://example.org/notify'
+}
+
+async function captureDeliver(kind,message){
+  const {deliver}=await import('../server/notify/webhooks.js')
+  let sent=null
+  const ok=await deliver(allChannels[kind],message,kind,async(_url,init)=>{
+    sent=JSON.parse(init.body)
+    return new Response(kind==='telegram'?'{"ok":true}':'ok')
+  })
+  assert.equal(ok,true,kind)
+  return sent
+}
+
+function assertNoBrokenSurrogates(text,label){
+  for(let i=0;i<text.length;i++){
+    const code=text.charCodeAt(i)
+    if(code>=0xD800&&code<=0xDBFF){
+      const next=text.charCodeAt(i+1)
+      assert.ok(next>=0xDC00&&next<=0xDFFF,label+': unmatched high surrogate')
+      i++
+    }else{
+      assert.ok(!(code>=0xDC00&&code<=0xDFFF),label+': orphan low surrogate')
+    }
+  }
+}
+
+test('구조화된 알림은 7개 메신저 종류별로 승인된 형식의 전체 본문을 만든다',async()=>{
+  const sample={
+    icon:'✅',
+    title:'작업이 끝났어요',
+    body:'시청 화면에 이전 화·다음 화 버튼을 넣었습니다.',
+    meta:'Anthias · 프로젝트 · 세션 · 6분 15초 · #2bfe0b19'
+  }
+  assert.deepEqual(await captureDeliver('slack',sample),{
+    text:'✅ 작업이 끝났어요\n시청 화면에 이전 화·다음 화 버튼을 넣었습니다.',
+    mrkdwn:false,
+    unfurl_links:false,
+    unfurl_media:false,
+    blocks:[
+      {type:'section',text:{type:'mrkdwn',text:'*✅ 작업이 끝났어요*'}},
+      {type:'section',text:{type:'plain_text',text:'시청 화면에 이전 화·다음 화 버튼을 넣었습니다.'}},
+      {type:'context',elements:[{type:'plain_text',text:'Anthias · 프로젝트 · 세션 · 6분 15초 · #2bfe0b19'}]}
+    ]
+  })
+  assert.deepEqual(await captureDeliver('discord',sample),{
+    username:'Anthias',
+    allowed_mentions:{parse:[]},
+    flags:4,
+    content:'**✅ 작업이 끝났어요**\n시청 화면에 이전 화·다음 화 버튼을 넣었습니다.\n-# Anthias · 프로젝트 · 세션 · 6분 15초 · #2bfe0b19'
+  })
+  assert.deepEqual(await captureDeliver('teams',sample),{
+    type:'message',
+    attachments:[{
+      contentType:'application/vnd.microsoft.card.adaptive',
+      content:{
+        type:'AdaptiveCard',
+        version:'1.2',
+        body:[
+          {type:'TextBlock',text:'✅ 작업이 끝났어요',weight:'Bolder',wrap:true},
+          {type:'TextBlock',text:'시청 화면에 이전 화·다음 화 버튼을 넣었습니다.',wrap:true},
+          {type:'TextBlock',text:'Anthias · 프로젝트 · 세션 · 6분 15초 · #2bfe0b19',isSubtle:true,size:'Small',wrap:true}
+        ]
+      }
+    }]
+  })
+  assert.deepEqual(await captureDeliver('google',sample),{
+    text:'*✅ 작업이 끝났어요*\n시청 화면에 이전 화·다음 화 버튼을 넣었습니다.\nAnthias · 프로젝트 · 세션 · 6분 15초 · #2bfe0b19'
+  })
+  assert.deepEqual(await captureDeliver('mattermost',sample),{
+    text:'**✅ 작업이 끝났어요**\n시청 화면에 이전 화·다음 화 버튼을 넣었습니다.\nAnthias · 프로젝트 · 세션 · 6분 15초 · #2bfe0b19'
+  })
+  assert.deepEqual(await captureDeliver('telegram',sample),{
+    text:'✅ 작업이 끝났어요\n시청 화면에 이전 화·다음 화 버튼을 넣었습니다.\nAnthias · 프로젝트 · 세션 · 6분 15초 · #2bfe0b19'
+  })
+  assert.deepEqual(await captureDeliver('custom',sample),{
+    text:'✅ 작업이 끝났어요\n시청 화면에 이전 화·다음 화 버튼을 넣었습니다.\nAnthias · 프로젝트 · 세션 · 6분 15초 · #2bfe0b19'
+  })
+})
+
+test('문자열 전송 본문은 예전과 글자까지 같고 blocks나 flags를 추가하지 않는다',async()=>{
+  assert.deepEqual(await captureDeliver('slack','서버 시작'),{
+    text:'Anthias · 서버 시작',mrkdwn:false,unfurl_links:false,unfurl_media:false
+  })
+  assert.deepEqual(await captureDeliver('discord','서버 시작'),{
+    username:'Anthias',content:'Anthias · 서버 시작',allowed_mentions:{parse:[]}
+  })
+  assert.deepEqual(await captureDeliver('teams','서버 시작'),{
+    type:'message',attachments:[{contentType:'application/vnd.microsoft.card.adaptive',content:{
+      type:'AdaptiveCard',version:'1.2',body:[{type:'TextBlock',text:'Anthias · 서버 시작',wrap:true}]
+    }}]
+  })
+  for(const kind of ['google','mattermost','telegram','custom']){
+    assert.deepEqual(await captureDeliver(kind,'서버 시작'),{text:'Anthias · 서버 시작'},kind)
+  }
+})
+
+test('빈 본문이나 작은 글씨로는 빈 블록이나 빈 줄을 만들지 않는다',async()=>{
+  const noBody={icon:'🔔',title:'연결됐어요!',body:'',meta:'Anthias'}
+  const titleOnly={icon:'✅',title:'작업이 끝났어요',body:'',meta:''}
+
+  const slackNoBody=await captureDeliver('slack',noBody)
+  assert.equal(slackNoBody.text,'🔔 연결됐어요!')
+  assert.deepEqual(slackNoBody.blocks,[
+    {type:'section',text:{type:'mrkdwn',text:'*🔔 연결됐어요!*'}},
+    {type:'context',elements:[{type:'plain_text',text:'Anthias'}]}
+  ])
+  const slackTitleOnly=await captureDeliver('slack',titleOnly)
+  assert.deepEqual(slackTitleOnly.blocks,[
+    {type:'section',text:{type:'mrkdwn',text:'*✅ 작업이 끝났어요*'}}
+  ])
+
+  const discordNoBody=await captureDeliver('discord',noBody)
+  assert.equal(discordNoBody.content,'**🔔 연결됐어요!**\n-# Anthias')
+  assert.equal((await captureDeliver('discord',titleOnly)).content,'**✅ 작업이 끝났어요**')
+
+  const teamsNoBody=await captureDeliver('teams',noBody)
+  assert.equal(teamsNoBody.attachments[0].content.body.length,2)
+  const teamsTitleOnly=await captureDeliver('teams',titleOnly)
+  assert.equal(teamsTitleOnly.attachments[0].content.body.length,1)
+
+  for(const kind of ['google','mattermost','telegram','custom']){
+    const text=(await captureDeliver(kind,noBody)).text
+    assert.equal(text.includes('\n\n'),false,kind)
+    assert.equal(text.split('\n').length,2,kind)
+    assert.equal((await captureDeliver(kind,titleOnly)).text.split('\n').length,1,kind)
+  }
+})
+
+test('상태별 아이콘이 정확하고 실패·경고·중단·승인·로그인 상태는 ✅로 표시하지 않는다',async t=>{
+  const {s,sent}=await setup(t)
+  assert.equal(await s.configure({action:'notifications',enabled:true,events:{complete:true,failed:true,approval:true,quota:false,server:false,'talk-round':true,'talk-done':true}}),200)
+  sent.length=0
+
+  const base=(id,extra={})=>({id,status:'완료',remote:true,date:1,started:1000,finished:7000,mode:'Auto',...extra})
+  const cases=[
+    ['완료',base('c01'),'✅'],
+    ['대체 성공',base('c02',{outcome:'대체 성공'}),'✅'],
+    ['검토 필요',base('c03',{status:'검토 필요'}),'⚠️'],
+    ['보완 필요',base('c04',{quality:{evidence:{verdicts:[{item:'x',status:'미충족'}]}}}),'⚠️'],
+    ['미검증',base('c05',{validation:{ok:true,unverified:true}}),'⚠️'],
+    ['검토 미완료',base('c06',{status:'검토 미완료'}),'⚠️'],
+    ['일부 단계 실패',base('c07',{outcome:'일부 단계 실패'}),'⚠️'],
+    ['통합 보류',base('c08',{status:'통합 보류'}),'⚠️'],
+    ['중단',base('c09',{status:'중단'}),'⛔'],
+    ['검증 실패',base('c10',{status:'검증 실패'}),'⛔'],
+    ['시간 종료',base('c11',{status:'시간 종료'}),'⛔'],
+    ['예산 도달',base('c12',{status:'예산 도달'}),'⛔'],
+    ['인증 필요',base('c13',{status:'인증 필요'}),'🔐'],
+    ['승인 대기',base('c14',{status:'승인 대기'}),'🙋']
+  ]
+  for(const [label,job,icon] of cases){
+    assert.equal(await s.notify(job),true,label)
+    const msg=sent.pop().message
+    assert.equal(msg.icon,icon,label)
+    if(icon!=='✅')assert.notEqual(msg.icon,'✅',label+' must not use ✅')
+  }
+
+  // Talk icons: round 💬, done 💬, needs review ⚠️, stopped ⛔
+  assert.equal(await s.notifyTalk(talkJob(),1),true)
+  assert.equal(sent.pop().message.icon,'💬')
+  assert.equal(await s.notify(talkJob()),true)
+  assert.equal(sent.pop().message.icon,'💬')
+  const stoppedTalk={...talkJob(),started:20,status:'중단',stoppedByUser:true}
+  assert.equal(await s.notify(stoppedTalk),true)
+  assert.deepEqual(sent.pop().message,{icon:'⛔',title:'토의 중단',body:'사용자가 중단했습니다.',meta:'Anthias'})
+  const reviewTalk={...talkJob(),started:30,status:'검토 필요',note:'합의 정리에 실패'}
+  assert.equal(await s.notify(reviewTalk),true)
+  assert.deepEqual(sent.pop().message,{icon:'⚠️',title:'토의 검토 필요',body:'합의 정리에 실패했습니다.',meta:'Anthias'})
+})
+
+test('바깥 글에 서식·멘션·줄바꿈을 넣어도 어떤 메신저에서도 서식·멘션이 되지 않는다',async()=>{
+  const hostile='<!channel> *굵게* [링크](https://example.com) @everyone\n# 제목\n-# 작은글씨\n- 항목\n> 인용'
+  const hostileMeta='Anthias · *프로젝트* · <!channel> @everyone · #a1b2c3d4'
+  const msg={icon:'✅',title:'A & B <C> > D',body:hostile,meta:hostileMeta}
+
+  const slack=await captureDeliver('slack',msg)
+  assert.equal(slack.mrkdwn,false)
+  assert.equal(slack.unfurl_links,false)
+  assert.equal(slack.unfurl_media,false)
+  assert.equal(slack.blocks[0].text.type,'mrkdwn')
+  assert.equal(slack.blocks[0].text.text,'*✅ A &amp; B &lt;C&gt; &gt; D*')
+  assert.equal(slack.blocks[1].text.type,'plain_text')
+  assert.equal(slack.blocks[1].text.text,hostile)
+  assert.equal(slack.blocks[2].elements[0].type,'plain_text')
+  assert.equal(slack.blocks[2].elements[0].text,hostileMeta)
+
+  const discord=await captureDeliver('discord',msg)
+  assert.equal(discord.flags,4)
+  assert.deepEqual(discord.allowed_mentions,{parse:[]})
+  const [, ...discordLines]=discord.content.split('\n')
+  const discordBodyAndMeta=discordLines.join('\n')
+  assert.ok(discordBodyAndMeta.includes('\\<!channel\\>'))
+  assert.ok(discordBodyAndMeta.includes('\\*굵게\\*'))
+  assert.ok(discordBodyAndMeta.includes('\\[링크\\]\\(https://example.com\\)'))
+  assert.ok(discordBodyAndMeta.includes('@\u200Beveryone'))
+  assert.ok(discordBodyAndMeta.includes('\n\\# 제목\n'))
+  assert.ok(discordBodyAndMeta.includes('\n\\-# 작은글씨\n'))
+  assert.ok(discordBodyAndMeta.includes('\n\\- 항목\n'))
+  assert.ok(discordBodyAndMeta.includes('\n\\> 인용\n'))
+  assert.equal(discordBodyAndMeta.includes('@everyone'),false)
+
+  const teams=await captureDeliver('teams',msg)
+  const teamsBody=teams.attachments[0].content.body[1].text
+  const teamsMeta=teams.attachments[0].content.body[2].text
+  assert.ok(teamsBody.includes('\\<!channel\\>')&&teamsBody.includes('\\*굵게\\*')&&teamsBody.includes('\\[링크\\]\\(https://example.com\\)'))
+  assert.ok(teamsBody.includes('\n\\# 제목\n')&&teamsBody.includes('@\u200Beveryone'))
+  assert.equal(teamsBody.includes('@everyone'),false)
+  assert.equal(teamsMeta.includes('@everyone'),false)
+
+  const google=await captureDeliver('google',msg)
+  const [, ...googleRest]=google.text.split('\n')
+  const googleBodyAndMeta=googleRest.join('\n')
+  assert.equal(googleBodyAndMeta.includes('<!channel>'),false)
+  assert.equal(googleBodyAndMeta.includes('*굵게*'),false)
+  assert.equal(googleBodyAndMeta.includes('@everyone'),false)
+
+  const mm=await captureDeliver('mattermost',msg)
+  const [, ...mmRest]=mm.text.split('\n')
+  const mmBodyAndMeta=mmRest.join('\n')
+  assert.ok(mmBodyAndMeta.includes('\\<!channel\\>')&&mmBodyAndMeta.includes('\\*굵게\\*')&&mmBodyAndMeta.includes('\\[링크\\]\\(https://example.com\\)'))
+  assert.ok(mmBodyAndMeta.includes('\n\\# 제목\n')&&mmBodyAndMeta.includes('@\u200Beveryone'))
+  assert.equal(mmBodyAndMeta.includes('@everyone'),false)
+})
+
+test('Slack과 Discord 글자 수 한도를 그래핌 단위로 지키고 이모지나 이스케이프를 깨지 않는다',async()=>{
+  const longBody=('작업 결과 요약 👨‍👩‍👧‍👦🇰🇷 *강조* ').repeat(200)
+  const longMeta='Anthias · '+('프로젝트명👨‍👩‍👧‍👦').repeat(300)+' · #2bfe0b19'
+  const msg={icon:'✅',title:'작업이 끝났어요',body:longBody,meta:longMeta}
+
+  const slack=await captureDeliver('slack',msg)
+  assert.ok(slack.text.length<=3000)
+  assert.ok(slack.blocks[1].text.text.length<=3000)
+  assert.ok(slack.blocks[1].text.text.endsWith('…'))
+  assert.ok(slack.blocks[2].elements[0].text.length<=2000)
+  assert.ok(slack.blocks[2].elements[0].text.endsWith('…'))
+  assertNoBrokenSurrogates(slack.blocks[1].text.text,'slack body')
+  assertNoBrokenSurrogates(slack.blocks[2].elements[0].text,'slack meta')
+
+  const discord=await captureDeliver('discord',{icon:'✅',title:'작업이 끝났어요',body:longBody,meta:'Anthias · 6분 15초 · #2bfe0b19'})
+  assert.ok(discord.content.length<=2000)
+  assert.ok(discord.content.startsWith('**✅ 작업이 끝났어요**\n'))
+  assert.ok(discord.content.endsWith('\n-# Anthias · 6분 15초 · #2bfe0b19'))
+  assertNoBrokenSurrogates(discord.content,'discord content')
+  const discordBody=discord.content.split('\n')[1]
+  assert.ok(discordBody.endsWith('…'))
+  const beforeEllipsis=discordBody.slice(0,-1)
+  let trailingSlashes=0
+  for(let i=beforeEllipsis.length-1;i>=0&&beforeEllipsis[i]==='\\';i--)trailingSlashes++
+  assert.equal(trailingSlashes%2,0,'must not leave an unpaired trailing backslash')
 })

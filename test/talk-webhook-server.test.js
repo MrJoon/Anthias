@@ -16,7 +16,7 @@ import {Readable} from 'node:stream'
 const handlers=[],sent=[]
 let mode='ok'
 globalThis.fetch=async(url,{body})=>{
-  sent.push(JSON.parse(body).text)
+  sent.push(JSON.parse(body))
   if(mode==='down')throw Error('offline')
   if(mode==='hang')return new Promise(()=>{})
   return new Response(mode,{status:mode==='ok'?200:500})
@@ -150,12 +150,19 @@ esac
       await delay(150)
       const messages=await read()
       seen+=messages.length
-      return messages.map(text=>text.replace(/^Anthias · /,''))
+      return messages.map(payload=>({
+        text:payload.text,
+        meta:payload.blocks?.find(b=>b.type==='context')?.elements?.[0]?.text??''
+      }))
     }
   }
 }
-const ROUNDS=['1라운드 · 각자 의견 2개','2라운드 · 동의 1/이견 1 · 입장을 바꾼 AI: Grok(등산→독서)','3라운드 · 동의 2/이견 0 · 입장을 바꾼 AI: Codex(등산→독서)']
-const DONE='토의 완료 · 남은 이견 1개\n이번 주말에는 독서를 한다.'
+const ROUNDS=[
+  {text:'💬 1라운드 · 각자 의견 2개',meta:'Anthias'},
+  {text:'💬 2라운드 · 동의 1/이견 1 · 입장을 바꾼 AI: Grok(등산→독서)',meta:'Anthias'},
+  {text:'💬 3라운드 · 동의 2/이견 0 · 입장을 바꾼 AI: Codex(등산→독서)',meta:'Anthias'}
+]
+const DONE={text:'💬 토의 완료 · 남은 이견 1개\n이번 주말에는 독서를 한다.',meta:'Anthias'}
 
 test('라운드마다 요약을, 끝나면 합의를 한 번씩 보내고 일반 작업 알림은 그대로 둔다',unix,async t=>{
   const s=await server(t)
@@ -163,7 +170,7 @@ test('라운드마다 요약을, 끝나면 합의를 한 번씩 보내고 일반
   assert.equal((await s.work()).status,'완료')
   const korean=await s.sent(4)
   assert.deepEqual(korean,[...ROUNDS,DONE])
-  assert.doesNotMatch(korean.join(),/PRIVATE/)
+  assert.doesNotMatch(JSON.stringify(korean),/PRIVATE/)
 
   // Language, names and the user's own words. The words themselves are never sent.
   await s.notify({language:'en',showProjectSession:true,projectAlias:'Demo'})
@@ -173,10 +180,10 @@ test('라운드마다 요약을, 끝나면 합의를 한 번씩 보내고 일반
   s.clear('codex.r1.hold')
   assert.equal((await s.settle(id)).status,'완료')
   assert.deepEqual(await s.sent(4),[
-    'Round 1 · 2 independent opinions · Demo · 주말',
-    'Round 2 · Agree 1/Disagree 1 · User input included · Changed positions: Grok(등산→독서) · Demo · 주말',
-    'Round 3 · Agree 2/Disagree 0 · Changed positions: Codex(등산→독서) · Demo · 주말',
-    'Talk completed · Remaining disagreements: 1 · Demo · 주말\n이번 주말에는 독서를 한다.'
+    {text:'💬 Round 1 · 2 independent opinions',meta:'Anthias · Demo · 주말'},
+    {text:'💬 Round 2 · Agree 1/Disagree 1 · User input included · Changed positions: Grok(등산→독서)',meta:'Anthias · Demo · 주말'},
+    {text:'💬 Round 3 · Agree 2/Disagree 0 · Changed positions: Codex(등산→독서)',meta:'Anthias · Demo · 주말'},
+    {text:'💬 Talk completed · Remaining disagreements: 1\n이번 주말에는 독서를 한다.',meta:'Anthias · Demo · 주말'}
   ])
 
   // Each kind has its own switch, and none of them is the one of ordinary tasks.
@@ -191,7 +198,8 @@ test('라운드마다 요약을, 끝나면 합의를 한 번씩 보내고 일반
   assert.equal((await s.work({mode:'Codex',prompt:'app.js 코드를 수정해 줘'})).status,'완료')
   const [task,...rest]=await s.sent(1)
   assert.deepEqual(rest,[])
-  assert.match(task,/^작업이 끝났어요 .*#[0-9a-f]{8}$/)
+  assert.equal(task.text,'✅ 작업이 끝났어요')
+  assert.match(task.meta,/^Anthias · .*#[0-9a-f]{8}$/)
   await s.request('/slack',{action:'notifications',enabled:false})
   await s.work()
   assert.deepEqual(await s.sent(0),[])
@@ -205,19 +213,19 @@ test('중단·검토 필요·적대적 검토는 상태와 이유만 한 번 보
   await s.began('codex.r2')
   await s.request('/control',{id,action:'stop'})
   assert.equal((await s.settle(id)).status,'중단')
-  assert.deepEqual(await s.sent(2),[ROUNDS[0],'토의 중단 · 사용자가 중단했습니다.'])
+  assert.deepEqual(await s.sent(2),[ROUNDS[0],{text:'⛔ 토의 중단\n사용자가 중단했습니다.',meta:'Anthias'}])
   s.clear('codex.r2.hold')
 
   s.touch('grok.fail')
   assert.equal((await s.work()).status,'검토 필요')
-  assert.deepEqual(await s.sent(2),['1라운드 · 각자 의견 1개','토의 검토 필요 · 토의에 참여할 수 있는 AI가 2개 미만입니다.'])
+  assert.deepEqual(await s.sent(2),[{text:'💬 1라운드 · 각자 의견 1개',meta:'Anthias'},{text:'⚠️ 토의 검토 필요\n토의에 참여할 수 있는 AI가 2개 미만입니다.',meta:'Anthias'}])
   s.clear('grok.fail')
 
   await s.request('/main-chat',{name:'Codex',model:'',effort:'auto'})
   await s.work({chat:true,mode:'Codex',prompt:'주말에 뭐 하지'})
   await s.sent(1)
   assert.equal((await s.work({talkStyle:'critique',prompt:'비판해 줘'})).status,'완료')
-  assert.deepEqual(await s.sent(1),['토의 완료'])
+  assert.deepEqual(await s.sent(1),[{text:'💬 토의 완료',meta:'Anthias'}])
 })
 
 test('웹훅이 실패하거나 응답하지 않아도 토의는 기다리지 않고 같은 결과로 끝난다',unix,async t=>{
@@ -249,6 +257,6 @@ test('마지막 발언에 이견이 남으면 완료 웹훅에 연장 안내를 
     const job=await s.work({session:language})
     assert.equal(job.extendable,true)
     const [message]=await s.sent(1)
-    assert.equal(message.split('\n').at(-1),line)
+    assert.equal(message.text.split('\n').at(-1),line)
   }
 })

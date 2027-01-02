@@ -14,7 +14,7 @@ async function fixture(t,lang='ko_KR.UTF-8'){
   writeFileSync(cwd+'/mock.mjs',`
     import fs from 'node:fs'
     globalThis.fetch=async(url,opts)=>{
-      fs.appendFileSync('out',JSON.parse(opts.body).text+'\\n')
+      fs.appendFileSync('out',JSON.stringify(JSON.parse(opts.body))+'\\n')
       return new Response('ok')
     }
   `)
@@ -121,7 +121,7 @@ test('웹훅 테스트, 설정 및 이벤트 전송은 PC와 현재 프로젝트
 
 test('서버는 시스템 언어로 시작하고 요청에 담긴 알림 언어를 이후 전송에 쓴다',async t=>{
   const {request,url,cwd}=await fixture(t,'en_US.UTF-8')
-  const last=()=>readFileSync(cwd+'/out','utf8').trim().split('\n').at(-1)
+  const last=()=>JSON.parse(readFileSync(cwd+'/out','utf8').trim().split('\n').at(-1)).text
   const body={action:'save',url,alerts:false,mode:'view'}
   await request(false,'/slack',body,200)
   // System language is Korean when the host Intl locale starts with ko.
@@ -142,21 +142,22 @@ test('서버는 시스템 언어로 시작하고 요청에 담긴 알림 언어�
 
 test('서버의 승인 요청 알림은 기본으로 이름을 빼고, 켜면 폴더명이나 별칭과 세션 이름만 더한다',async t=>{
   const {request,url,cwd}=await fixture(t)
-  const lines=()=>readFileSync(cwd+'/out','utf8').trim().split('\n')
+  const payloads=()=>readFileSync(cwd+'/out','utf8').trim().split('\n').map(line=>JSON.parse(line))
   await request(false,'/slack',{action:'save',url,alerts:false,mode:'request',language:'ko'},200)
   const login=await request(true,'/auth/code',{},200)
-  const {secret}=await request(true,'/auth/verify',{id:login.id,code:lines().at(-1).match(/코드 (\d{8})/)[1]},200)
+  const {secret}=await request(true,'/auth/verify',{id:login.id,code:payloads().at(-1).text.match(/코드 (\d{8})/)[1]},200)
   const configure=(extra,status=200)=>request(false,'/slack',{action:'notifications',enabled:true,...extra},status)
   async function pending(){
-    const count=lines().length
+    const count=payloads().length
     const job=await request(true,'/jobs',{prompt:'PROMPT_SECRET',mode:'Auto',session:'Checkout fixes'},202,secret)
     assert.equal(job.status,'승인 대기')
-    for(let i=0;i<100&&lines().length===count;i++)await wait(20)
-    const added=lines().slice(count)
+    for(let i=0;i<100&&payloads().length===count;i++)await wait(20)
+    const added=payloads().slice(count)
     assert.equal(added.length,1)
-    assert.doesNotMatch(added[0],/PROMPT_SECRET|https?:/)
-    assert(!added[0].includes(cwd))
-    return {text:added[0],id:'#'+job.id.slice(0,8)}
+    const raw=JSON.stringify(added[0])
+    assert.doesNotMatch(raw,/PROMPT_SECRET|https?:/)
+    assert(!raw.includes(cwd))
+    return {payload:added[0],id:'#'+job.id.slice(0,8)}
   }
   const folder=cwd.split('/').at(-1)
 
@@ -166,17 +167,33 @@ test('서버의 승인 요청 알림은 기본으로 이름을 빼고, 켜면 �
   assert.equal(webhooks.projectAlias,'')
   assert.equal(webhooks.projectFolder,folder)
   const off=await pending()
-  assert.equal(off.text,`Anthias · 휴대폰에서 보낸 작업이 승인을 기다려요 · 작업 상세 화면에서 승인하거나 거절하세요. · ${off.id}`)
-  assert(!off.text.includes(folder)&&!off.text.includes('Checkout fixes'))
+  assert.deepEqual(off.payload,{
+    text:'🙋 휴대폰에서 보낸 작업이 승인을 기다려요\n작업 상세 화면에서 승인하거나 거절하세요.',
+    mrkdwn:false,unfurl_links:false,unfurl_media:false,
+    blocks:[
+      {type:'section',text:{type:'mrkdwn',text:'*🙋 휴대폰에서 보낸 작업이 승인을 기다려요*'}},
+      {type:'section',text:{type:'plain_text',text:'작업 상세 화면에서 승인하거나 거절하세요.'}},
+      {type:'context',elements:[{type:'plain_text',text:`Anthias · ${off.id}`}]}
+    ]
+  })
+  assert(!JSON.stringify(off.payload).includes(folder)&&!JSON.stringify(off.payload).includes('Checkout fixes'))
 
   await configure({showProjectSession:true})
   const named=await pending()
-  assert.equal(named.text,`Anthias · 휴대폰에서 보낸 작업이 승인을 기다려요 · ${folder} · Checkout fixes · 작업 상세 화면에서 승인하거나 거절하세요. · ${named.id}`)
+  assert.equal(named.payload.blocks[2].elements[0].text,`Anthias · ${folder} · Checkout fixes · ${named.id}`)
 
   await configure({projectAlias:'Store',language:'en'})
   const alias=await pending()
-  assert.equal(alias.text,`Anthias · A task from your phone is waiting for approval · Store · Checkout fixes · Approve or reject this job on the job details screen. · ${alias.id}`)
-  assert(!alias.text.includes(folder))
+  assert.deepEqual(alias.payload,{
+    text:'🙋 A task from your phone is waiting for approval\nApprove or reject this job on the job details screen.',
+    mrkdwn:false,unfurl_links:false,unfurl_media:false,
+    blocks:[
+      {type:'section',text:{type:'mrkdwn',text:'*🙋 A task from your phone is waiting for approval*'}},
+      {type:'section',text:{type:'plain_text',text:'Approve or reject this job on the job details screen.'}},
+      {type:'context',elements:[{type:'plain_text',text:`Anthias · Store · Checkout fixes · ${alias.id}`}]}
+    ]
+  })
+  assert(!JSON.stringify(alias.payload).includes(folder))
 
   await configure({projectAlias:'https://example.org'},400)
   assert.equal((await request(false,'/state',null,200)).webhooks.projectAlias,'Store')

@@ -46,7 +46,7 @@ test('실패 5회, 5분 만료, 회수와 중복 경고 제한',async t=>{
   assert.equal(s.verify({id,code})[0],429)
   tick(86400000)
   assert.equal(s.verify({id,code})[0],401)
-  assert.equal(messages.filter(m=>m.includes('실패')).length,1)
+  assert.equal(messages.filter(m=>typeof m==='string'&&m.includes('실패')).length,1)
   tick(61000)
   const [,second]=await s.issue()
   const next=messages.at(-1).match(/\d{8}/)[0]
@@ -81,7 +81,7 @@ test('같은 IP는 재발급 후에도 누적, 성공 시 초기화, 다른 IP�
   tick(61000)
   assert.equal((await s.issue(a))[0],429)
   assert.equal(s.verify(await issue(b),b)[0],200)
-  assert.equal(messages.filter(m=>m.includes(a)&&m.includes('차단')).length,1)
+  assert.equal(messages.filter(m=>typeof m==='string'&&m.includes(a)&&m.includes('차단')).length,1)
   tick(86400000-61000)
   assert.equal(s.verify(await issue(a),a)[0],200)
 })

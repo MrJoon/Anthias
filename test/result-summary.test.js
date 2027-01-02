@@ -215,33 +215,53 @@ test('SlackAccess: 기본 꺼짐이면 기존 문구와 글자까지 같고, 켜
     steps:[{name:'Claude',role:'개발',status:'완료',text:'헤더 버튼 색을 파란색으로 바꾸고 모바일 화면도 맞췄습니다.'}]
   }
 
-  // 기본 꺼짐: 기존 문구와 1글자도 다르지 않음
+  // 기본 꺼짐: 본문 비어 있음
   assert.equal(await item.load().notify(baseJob),true)
-  assert.equal(item.sent.at(-1),'작업이 끝났어요 · 4초 걸렸어요 · #aafc3b23')
+  assert.deepEqual(item.sent.at(-1),{
+    icon:'✅',
+    title:'작업이 끝났어요',
+    body:'',
+    meta:'Anthias · 4초 · #aafc3b23'
+  })
 
-  // 켬: 완료 일반 작업에 줄바꿈 뒤 요약만 붙음(머리말 없음, 요청 글 없음)
+  // 켬: 완료 일반 작업에 본문으로 요약만 붙음(머리말 없음, 요청 글 없음)
   assert.equal(await s.configure({action:'notifications',enabled:true,resultSummary:true}),200)
   assert.equal(await item.load().notify(baseJob),true)
-  assert.equal(item.sent.at(-1),'작업이 끝났어요 · 4초 걸렸어요 · #aafc3b23\n헤더 버튼 색을 파란색으로 바꾸고 모바일 화면도 맞췄습니다.')
-  assert(!item.sent.at(-1).includes('SECRET_PROMPT_NEVER_SEND'))
-  assert(!item.sent.at(-1).includes('결과:'))
+  assert.deepEqual(item.sent.at(-1),{
+    icon:'✅',
+    title:'작업이 끝났어요',
+    body:'헤더 버튼 색을 파란색으로 바꾸고 모바일 화면도 맞췄습니다.',
+    meta:'Anthias · 4초 · #aafc3b23'
+  })
+  assert(!JSON.stringify(item.sent.at(-1)).includes('SECRET_PROMPT_NEVER_SEND'))
+  assert(!item.sent.at(-1).body.includes('결과:'))
 
   // '보완 필요' 표시 상태(status==='완료')에도 붙는다
   const needsFixJob={...baseJob,quality:{evidence:{verdicts:[{item:'x',status:'미충족',reason:'r'}]}}}
   assert.equal(await item.load().notify(needsFixJob),true)
-  assert.equal(item.sent.at(-1),'고칠 곳이 남았어요 · 4초 걸렸어요 · #aafc3b23\n헤더 버튼 색을 파란색으로 바꾸고 모바일 화면도 맞췄습니다.')
+  assert.deepEqual(item.sent.at(-1),{
+    icon:'⚠️',
+    title:'고칠 곳이 남았어요',
+    body:'헤더 버튼 색을 파란색으로 바꾸고 모바일 화면도 맞췄습니다.',
+    meta:'Anthias · 4초 · #aafc3b23'
+  })
 
-  // 답변이 비어 있으면 요청 글 없이 첫 줄만 보낸다
+  // 답변이 비어 있으면 요청 글 없이 본문을 비운다
   const emptyAnswerJob={...baseJob,steps:[{name:'Claude',role:'개발',status:'완료',text:'```js\n1+1\n```'}]}
   assert.equal(await item.load().notify(emptyAnswerJob),true)
-  assert.equal(item.sent.at(-1),'작업이 끝났어요 · 4초 걸렸어요 · #aafc3b23')
-  assert(!item.sent.at(-1).includes('SECRET_PROMPT_NEVER_SEND'))
+  assert.deepEqual(item.sent.at(-1),{
+    icon:'✅',
+    title:'작업이 끝났어요',
+    body:'',
+    meta:'Anthias · 4초 · #aafc3b23'
+  })
+  assert(!JSON.stringify(item.sent.at(-1)).includes('SECRET_PROMPT_NEVER_SEND'))
 
   // 실패·중단·승인 대기·토의·서버·한도·인증번호·차단 경보에는 붙이지 않는다
   for(const status of ['검증 실패','중단','시간 종료','예산 도달','승인 대기']){
     assert.equal(await item.load().notify({...baseJob,status}),true,status)
-    assert(!item.sent.at(-1).includes('헤더 버튼 색'),status)
-    assert(!item.sent.at(-1).includes('\n'),status)
+    assert(!JSON.stringify(item.sent.at(-1)).includes('헤더 버튼 색'),status)
+    assert(!item.sent.at(-1).body.includes('\n'),status)
   }
   const talkJob={
     ...baseJob,mode:'Talk',
@@ -251,13 +271,21 @@ test('SlackAccess: 기본 꺼짐이면 기존 문구와 글자까지 같고, 켜
     ]
   }
   assert.equal(await item.load().notify(talkJob),true)
-  assert.equal(item.sent.at(-1),'토의 완료 · 남은 이견 0개\n파란색 채택')
+  assert.deepEqual(item.sent.at(-1),{
+    icon:'💬',
+    title:'토의 완료 · 남은 이견 0개',
+    body:'파란색 채택',
+    meta:'Anthias'
+  })
 
   assert.equal(await s.notifyServer('start'),true)
+  assert.equal(typeof item.sent.at(-1),'string')
   assert(!item.sent.at(-1).includes('\n'))
   assert.equal(await s.notifyQuota('Codex'),true)
+  assert.equal(typeof item.sent.at(-1),'string')
   assert(!item.sent.at(-1).includes('\n'))
   assert.equal((await s.issue())[0],200)
+  assert.equal(typeof item.sent.at(-1),'string')
   assert(!item.sent.at(-1).includes('헤더 버튼 색'))
 
   // 휴대폰 푸시에는 상태만 담고 결과 요약을 넣지 않는다
