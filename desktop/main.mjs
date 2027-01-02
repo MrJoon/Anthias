@@ -7,10 +7,10 @@ import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {pathToFileURL} from 'node:url'
 import {promisify} from 'node:util'
-import {isSetupSender,isWorkspaceSender,navigation,origin,permissionPolicy,probe,remoteOnce,request,setupUrl,supervise,turnOnRemote} from './controller.mjs'
+import {checkTools,createInstallSession,installNotice,isConnectionError,isSetupSender,isWorkspaceSender,navigation,nextExternalTunnel,origin,permissionPolicy,probe,remoteOnce,request,requireServer,setupUrl,supervise,tunnelActive,turnOnRemote} from './controller.mjs'
 import {explain,fault,isLanguage,languageSync,pickLanguage,strings,t} from './i18n.mjs'
 import {cleanUpdates,installedApp,installFailed,onlyAppFiles,replaceable,stagedUpdate,stageUpdate,swapPlan} from './installer.mjs'
-import {hasGit,install,installPlan,login,summarize,toolPath} from './tools.mjs'
+import {checkGit,hasGit,install,installPlan,login,recoverInstall,summarize,toolPath} from './tools.mjs'
 import {tunnelHost} from './tunnel.mjs'
 import {availableUpdate,download,releasePage,UpdateRejected} from './updates.mjs'
 
@@ -27,9 +27,24 @@ function save(values){
   Object.assign(settings,values)
   writeFileSync(preferences,JSON.stringify(settings),{mode:0o600})
 }
-let tray,window,setup,server,host,installation,installStop,updateTimer
+let tray,window,setup,server,host,updateTimer
 let closing=false,finished=false,externalTunnel=false
 let translate
+const verifiedNoGit=new Set()
+const installSession=createInstallSession({
+  onChange:state=>{
+    if(setup&&!setup.webContents.isDestroyed())setup.webContents.send('installChanged',state)
+  },
+  onLog:chunk=>{
+    if(setup&&!setup.webContents.isDestroyed())setup.webContents.send('log',chunk)
+  },
+  onDone:outcome=>{
+    if(setup&&!setup.webContents.isDestroyed()){
+      const payload=outcome.error?{name:outcome.name,error:explain(outcome.faultKey?fault(outcome.faultKey):Error(outcome.error),language(),translate)}:outcome
+      setup.webContents.send('installDone',payload)
+    }
+  }
+})
 const language=()=>pickLanguage(settings.language,app.getPreferredSystemLanguages())
 const tr=(key,values)=>t(language(),key,values)
 const report=error=>dialog.showErrorBox('Anthias',explain(error,language(),translate))
@@ -140,22 +155,29 @@ async function api(path,body){
   return request(readLocalKey(),path,body)
 }
 async function check(action='refresh',name){
-  const git=hasGit()
-  if(!git){
-    const {discover}=await load('server/ai/providers.js')
-    return summarize((await discover({},new Set())).providers,false)
-  }
-  await server.start()
-  try{await api('/providers',{action,name})}
-  catch(error){
-    if(action==='test'||error.message!=='Anthias HTTP 409')throw error
-  }
-  return summarize((await api('/state')).providers,true)
+  const result=await checkTools({
+    action,name,
+    gitState:checkGit,
+    summarize,
+    discover:async(enabled,verified)=>{
+      const {discover}=await load('server/ai/providers.js')
+      return discover(enabled,verified)
+    },
+    verify:async tool=>{
+      const {verify}=await load('server/ai/providers.js')
+      return verify(tool)
+    },
+    verified:verifiedNoGit,
+    startServer:()=>server.start(),
+    api,
+    knownTool:tool=>tool!=='Git'&&Boolean(installPlan(tool))
+  })
+  installSession.rememberCheck(result)
+  return result
 }
 
 // Nothing is downloaded or installed unless the user agrees in this dialog.
-async function installTool(name,plan,signal){
-  const sender=setup.webContents
+async function installTool(name,plan,{signal,markStarted,append}){
   if(!plan.source){
     await shell.openExternal(plan.guide)
     return {notice:'setup.finishInstall'}
@@ -166,20 +188,25 @@ async function installTool(name,plan,signal){
     buttons:[tr('setup.install'),tr('setup.cancel')],defaultId:0,cancelId:1
   })
   if(response!==0||closing)return {canceled:true}
+  markStarted()
   const npm=join(app.isPackaged?process.resourcesPath:join(import.meta.dirname,'node_modules'),'npm','bin','npm-cli.js')
+  let output=''
   try{
     await install(plan,{npm,signal,log:text=>{
-      if(!sender.isDestroyed())sender.send('log',text)
+      output=(output+text).slice(-8000)
+      append(text)
     }})
   }catch(error){
-    if(!plan.openGuide||closing)throw error
-    await shell.openExternal(plan.guide)
-    return {failed:true,notice:error.key==='error.installStart'?'setup.noWinget':'setup.openedGuide'}
+    if(signal.aborted){
+      if(closing)throw error
+      return {canceled:true,notice:'setup.installCanceled'}
+    }
+    if(closing)throw error
+    return recoverInstall({plan,error,output,openGuide:url=>shell.openExternal(url),recheck:()=>check()})
   }
   if(plan.notice)return {notice:plan.notice}
   const result=await check()
-  const found=name==='Git'?result.git:result.rows.some(row=>row.name===name&&row.installed)
-  return {...result,notice:found?'setup.installed':'setup.notFound'}
+  return {...result,notice:installNotice(name,result)}
 }
 
 function setupAction(channel,handler){
@@ -210,14 +237,12 @@ function registerSetup(){
     await login(name)
     return {notice:'setup.finishLogin'}
   })
+  setupAction('installState',()=>installSession.snapshot())
+  setupAction('cancelInstall',()=>installSession.cancel())
   setupAction('install',async name=>{
     const plan=installPlan(name)
     if(!plan)throw fault('error.tool')
-    if(installation)throw fault('error.busy')
-    installStop=new AbortController()
-    installation=installTool(name,plan,installStop.signal)
-    try{return await installation}
-    finally{installation=null}
+    return installSession.begin(name,controls=>installTool(name,plan,controls))
   })
   setupAction('guide',async name=>{
     const plan=installPlan(name)
@@ -239,6 +264,11 @@ async function open(){
   await server.start()
   await openMain()
 }
+async function serverReady(){
+  if(server.owned)return true
+  const {readLocalKey}=await load('server/remote/local-auth.js')
+  return Boolean(await probe(readLocalKey))
+}
 async function tunnel(action){
   // Quitting during a download must stop it on a server this app did not start, too.
   const before=externalTunnel
@@ -247,29 +277,41 @@ async function tunnel(action){
     externalTunnel=before
     throw error
   })
-  if(!server.owned&&action!=='refresh')externalTunnel=action!=='stop'
+  externalTunnel=nextExternalTunnel(externalTunnel,{owned:server.owned,action,tunnel:result.tunnel})
   return result.tunnel
 }
 let askingRemote
 function remoteOn(){
-  return askingRemote??=turnOnRemote({
+  return askingRemote??=requireServer(serverReady,()=>turnOnRemote({
     tunnel,stopped:()=>closing,
-    status:async()=>(await api('/state')).tunnel,
+    status:async()=>{
+      const next=(await api('/state')).tunnel
+      if(!server.owned&&externalTunnel)externalTunnel=tunnelActive(next)
+      return next
+    },
     confirm:async()=>{
       const {response}=await dialog.showMessageBox({
-    title:'Anthias',
+        title:'Anthias',
         message:tr('remote.message'),detail:tr('remote.detail',{folder:join(homedir(),'.anthias')}),
         buttons:[tr('remote.install'),tr('setup.cancel')],defaultId:0,cancelId:1
       })
       return response===0
     },
     onInstalled:()=>void dialog.showMessageBox({title:'Anthias',message:tr('remote.ready'),detail:tr('remote.readyDetail')}).catch(report)
-  }).finally(()=>{askingRemote=null})
+  }).catch(error=>{
+    if(!server.owned&&externalTunnel&&!isConnectionError(error))externalTunnel=false
+    throw error
+  })).finally(()=>{askingRemote=null})
+}
+async function remoteOff(){
+  return requireServer(serverReady,()=>tunnel('stop'))
 }
 async function copyAddress(){
-  const {url}=(await api('/state')).tunnel
-  if(!url)throw fault('error.noAddress')
-  clipboard.writeText(url)
+  return requireServer(serverReady,async()=>{
+    const {url}=(await api('/state')).tunnel
+    if(!url)throw fault('error.noAddress')
+    clipboard.writeText(url)
+  })
 }
 async function restart(){
   const {bootId}=await api('/state')
@@ -296,7 +338,7 @@ function menu(){
     {label:tr('menu.setup'),click:openSetup},
     {type:'separator'},
     {label:tr('menu.remoteOn'),click:run(remoteOn)},
-    {label:tr('menu.remoteOff'),click:run(()=>tunnel('stop'))},
+    {label:tr('menu.remoteOff'),click:run(remoteOff)},
     {label:tr('menu.remoteOnStart'),type:'checkbox',checked:settings.remoteOnStart===true,
       click:run(item=>setRemoteOnStart(item.checked))},
     {label:tr('menu.copy'),click:run(copyAddress)},
@@ -479,13 +521,13 @@ else{
     if(closing)return
     closing=true
     clearInterval(updateTimer)
-    installStop?.abort()
+    installSession.abort()
     host?.close()
     updateStop?.abort()
     const cleanup=externalTunnel?tunnel('stop'):server?.stop()
     const install=installOnQuit?startInstaller():null
     // Long enough for a stopped installer to end and its temporary files to go.
-    const stopped=installation&&Promise.race([installation.catch(()=>{}),delay(3000)])
+    const stopped=installSession.running&&Promise.race([installSession.running.catch(()=>{}),delay(3000)])
     void Promise.allSettled([cleanup,install,stopped]).then(()=>{
       finished=true
       app.quit()

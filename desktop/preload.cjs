@@ -2,6 +2,8 @@ const {contextBridge,ipcRenderer}=require('electron')
 contextBridge.exposeInMainWorld('setup',{
   check:()=>ipcRenderer.invoke('check'),
   install:name=>ipcRenderer.invoke('install',name),
+  installState:()=>ipcRenderer.invoke('installState'),
+  cancelInstall:()=>ipcRenderer.invoke('cancelInstall'),
   guide:name=>ipcRenderer.invoke('guide',name),
   login:name=>ipcRenderer.invoke('login',name),
   test:name=>ipcRenderer.invoke('test',name),
@@ -11,5 +13,7 @@ contextBridge.exposeInMainWorld('setup',{
   remoteOnStart:()=>ipcRenderer.invoke('remoteOnStart'),
   setRemoteOnStart:on=>ipcRenderer.invoke('setRemoteOnStart',on),
   changed:listener=>ipcRenderer.on('changed',()=>listener()),
+  installChanged:listener=>ipcRenderer.on('installChanged',(_,state)=>listener(state)),
+  installDone:listener=>ipcRenderer.on('installDone',(_,result)=>listener(result)),
   log:listener=>ipcRenderer.on('log',(_,text)=>listener(text))
 })

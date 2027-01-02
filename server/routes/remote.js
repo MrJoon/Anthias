@@ -36,7 +36,7 @@ export function handleDevices(reply,body){
 }
 
 export async function handleRemoteRoutes(req,reply,ctx,body){
-  const {device,trusted,remote}=ctx
+  const {device,trusted,remote,external}=ctx
   if(trusted&&(req.url==='/enroll'||req.url==='/push')){
     try{
       if(req.url==='/push')return reply(200,await state.mobile.push(device.id,body))
@@ -55,7 +55,8 @@ export async function handleRemoteRoutes(req,reply,ctx,body){
     }
     catch{return reply(500)}
   }
-  if(!remote&&req.url==='/tunnel'){
+  if(req.url==='/tunnel'){
+    if(external||remote)return reply(403)
     const {action}=body
     if(action==='start'){
       try{

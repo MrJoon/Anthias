@@ -1,7 +1,7 @@
 import {spawn, execFileSync} from 'node:child_process'
 import {closeSync, existsSync, openSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs'
 import {homedir} from 'node:os'
-import {join} from 'node:path'
+import {join, win32} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {cliEnv, processCommand} from '../platform/platform.js'
 import {tunnelClient} from '../../desktop/tunnel.mjs'
@@ -24,12 +24,23 @@ function alive(pid) {
   }
 }
 
+function envValue(env, name) {
+  if (!env) return ''
+  if (Object.hasOwn(env, name)) return env[name] || ''
+  const target = name.toLowerCase()
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toLowerCase() === target) return value || ''
+  }
+  return ''
+}
+
 export function findCloudflared({
   binary,
   existsSyncImpl = existsSync,
   execFileSyncImpl = execFileSync,
   home = homedir(),
   platform = process.platform,
+  env = process.env,
 } = {}) {
   if (binary) return existsSyncImpl(binary) ? binary : null
   const bundled = join(home, '.anthias', installedName(platform))
@@ -39,11 +50,21 @@ export function findCloudflared({
       env: cliEnv(),
       encoding: 'utf8',
       timeout: 3000,
+      windowsHide: true,
     }).trim()
-    return found.split(/\r?\n/)[0] || null
-  } catch {
-    return null
+    if (found) return found.split(/\r?\n/)[0] || null
+  } catch {}
+  if (platform === 'win32') {
+    const roots = [...new Set([
+      envValue(env, 'ProgramFiles') || 'C:\\Program Files',
+      envValue(env, 'ProgramFiles(x86)') || 'C:\\Program Files (x86)',
+    ])]
+    for (const root of roots) {
+      const candidate = win32.join(root, 'cloudflared', 'cloudflared.exe')
+      if (existsSyncImpl(candidate)) return candidate
+    }
   }
+  return null
 }
 
 export function createTunnel({
@@ -64,11 +85,12 @@ export function createTunnel({
   pollMs = 2000,
   platform = process.platform,
   arch = process.arch,
+  env = process.env,
   installImpl = installCloudflared,
 } = {}) {
   const target = 'http://127.0.0.1:' + Number(remotePort)
   if(process.env.ANTHIAS_DESKTOP==='1'&&process.send)return tunnelClient(process,target)
-  const find = () => findCloudflared({binary, existsSyncImpl, execFileSyncImpl, home, platform})
+  const find = () => findCloudflared({binary, existsSyncImpl, execFileSyncImpl, home, platform, env})
   const installable = !binary && Boolean(cloudflaredFile(platform, arch))
   const guide = manualGuide(platform)
   let binPath = find()
@@ -77,6 +99,7 @@ export function createTunnel({
   let url = ''
   let startedAt = 0
   let error = ''
+  let errorKind = ''
   let starting = null
   // The installation in progress and what stops it.
   let installing = null
@@ -138,7 +161,11 @@ export function createTunnel({
 
   function refresh() {
     binPath = find()
-    if (!binPath && state === 'error') error = ''
+    if (state === 'error' && (!binPath || errorKind !== 'runtime')) {
+      state = 'stopped'
+      error = ''
+      errorKind = ''
+    }
     return status()
   }
 
@@ -161,6 +188,7 @@ export function createTunnel({
     url = ''
     startedAt = 0
     error = nextError
+    errorKind = nextState === 'error' ? 'runtime' : ''
     state = nextState
     if (proc) {
       try {
@@ -187,10 +215,12 @@ export function createTunnel({
     // The exit code of an adopted process is unknown.
     if (adopted || state === 'starting' || (code && code !== 0)) {
       state = 'error'
+      errorKind = 'runtime'
       error = '터널이 종료되었습니다.' + (code ? ` (코드 ${code})` : '')
     } else {
       state = 'stopped'
       error = ''
+      errorKind = ''
     }
     onChange(status())
   }
@@ -234,6 +264,7 @@ export function createTunnel({
     startedAt = since
     state = 'running'
     error = ''
+    errorKind = ''
     starting = null
     const watch = setInterval(() => {
       if (alive(pid)) return
@@ -300,6 +331,7 @@ export function createTunnel({
     binPath = find()
     if (!binPath) {
       state = 'error'
+      errorKind = 'missing'
       url = ''
       error = 'cloudflared가 설치되어 있지 않습니다. ' + guide
       return status()
@@ -308,6 +340,7 @@ export function createTunnel({
     state = 'starting'
     url = ''
     error = ''
+    errorKind = ''
     startedAt = 0
 
     const args = [...ARGS, target]
@@ -320,14 +353,16 @@ export function createTunnel({
       }
       proc = spawnImpl(binPath, args, {
         env: cliEnv(),
+        windowsHide: true,
         ...(dataDir
-          ? {cwd: dataDir, detached: true, windowsHide: true, stdio: ['ignore', log, log]}
+          ? {cwd: dataDir, detached: true, stdio: ['ignore', log, log]}
           : {stdio: ['ignore', 'pipe', 'pipe']}),
       })
     } catch (err) {
       // Synchronous spawn failures (EACCES, ENOENT, ...) must not become unhandled rejections.
       child = null
       state = 'error'
+      errorKind = 'runtime'
       url = ''
       startedAt = 0
       error = err?.message || 'cloudflared 실행에 실패했습니다.'
@@ -383,6 +418,7 @@ export function createTunnel({
         if (child === proc) {
           child = null
           state = 'error'
+          errorKind = 'runtime'
           url = ''
           startedAt = 0
           error = err?.message || 'cloudflared 실행에 실패했습니다.'
@@ -411,6 +447,7 @@ export function createTunnel({
     const stopper = installStop = new AbortController()
     state = 'stopped'
     error = ''
+    errorKind = ''
     const current = installing = (async () => {
       try {
         await installImpl({home, platform, arch, signal: stopper.signal})
@@ -419,6 +456,7 @@ export function createTunnel({
         if (installStop === stopper) {
           stopInstall()
           state = 'error'
+          errorKind = 'install'
           error = err.message + ' ' + guide
           onChange(status())
         }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {command} from '../server/platform/platform.js'
+import {cliEnv,command} from '../server/platform/platform.js'
 import {practice} from '../start.mjs'
 import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -21,6 +21,11 @@ test('Windows npm CLI는 공백이 있는 경로와 특수 문자를 셸 해석 
   assert.deepEqual(installed('grok',{grok:'bin/grok'}),[process.execPath,[path+'\\node_modules\\@xai-official\\grok\\bin\\grok',...args]])
   assert.deepEqual(installed('grok',{grok:'../../other.js'}),['grok',args])
   assert.deepEqual(installed('grok',{}),['grok',args])
+})
+test('cliEnv는 Electron 메인 프로세스에서도 ANTHIAS_DESKTOP 없이 ELECTRON_RUN_AS_NODE를 켠다',()=>{
+  assert.equal(cliEnv({PATH:'C:\\bin'},{electron:'42.0.0'},'win32').ELECTRON_RUN_AS_NODE,'1')
+  assert.equal(cliEnv({PATH:'C:\\bin',ANTHIAS_DESKTOP:'1'},{},'win32').ELECTRON_RUN_AS_NODE,'1')
+  assert.equal(cliEnv({PATH:'C:\\bin'},{},'win32').ELECTRON_RUN_AS_NODE,undefined)
 })
 test('연습 프로젝트는 최초 1회만 만들고 사용자 변경을 보존한다',async t=>{
   const home=mkdtempSync(join(tmpdir(),'Anthias Test '))

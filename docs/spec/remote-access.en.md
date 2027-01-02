@@ -20,7 +20,7 @@ Request and check work from a phone or another computer, with each device limite
 - The file is extracted or run only after it matches the SHA-256 in the release. Without a SHA-256, nothing is installed. The checked file moves to `~/.anthias/cloudflared` (`.exe` on Windows) in a single rename. After a failure the temporary files are deleted and an existing file stays as it was.
 - Remote access turns on when the installation is done. Requests made at the same time share one installation. Turning remote access off, or stopping the server or app, stops the download and leaves the tunnel off.
 - If it takes longer than 20 seconds, the server answers `202` and the screen shows the progress from `installing` in `/state`.
-- Where automatic installation is not supported, and after a failure, the screen tells how to install it by hand on that system.
+- Where automatic installation is not supported, and after a failure, the screen tells how to install it by hand on that system. On Windows, detection also checks `Program Files\cloudflared` and `Program Files (x86)\cloudflared` where `winget` installs it, and hides the console window (`windowsHide`) for both `where` and `cloudflared`. When `refresh` confirms installation, previous missing or install errors are cleared while actual runtime errors are kept.
 
 ### External address of a standalone server
 
@@ -50,7 +50,7 @@ Device keys last 1, 7 or 30 days and can be revoked at any time.
 
 ### Host-only actions
 
-Even an owner device cannot issue or revoke device keys, configure webhooks or the tunnel, install `cloudflared`, record outside grades (`grade`) or test AI connections.
+Even an owner device cannot issue or revoke device keys, configure webhooks or the tunnel (the `/tunnel` route itself also rejects external requests with `403`), install `cloudflared`, record outside grades (`grade`) or test AI connections.
 
 ## Agreed decisions and reasons
 

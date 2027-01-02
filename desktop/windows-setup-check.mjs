@@ -221,7 +221,9 @@ async function signIn({row,id,command,hosts}){
     await delay(1000)
     const list=processes()
     // Not the hidden command that starts it.
-    terminal=list.find(p=>/^cmd\.exe$/i.test(p.Name)&&p.CommandLine.includes('/k '+command)&&!/\bstart\b/.test(p.CommandLine))??terminal
+    const loginArgs=command.slice(command.indexOf(' '))
+    terminal=list.find(p=>/^cmd\.exe$/i.test(p.Name)&&!/\bstart\b/.test(p.CommandLine)&&
+      (p.CommandLine.includes('/k '+command)||p.CommandLine.includes('ANTHIAS_LOGIN_BIN')&&p.CommandLine.includes(loginArgs)))??terminal
     opened=list.filter(p=>browsers.test(p.Name)).flatMap(p=>urls(p.CommandLine)).find(u=>hosts.test(u.host))
     if(terminal&&help('console',terminal.ProcessId)){
       text=read()
@@ -249,6 +251,17 @@ for(const name of ['git','codex','claude','agy','grok','winget']){
 const system=process.env.SystemRoot
 const bare=[join(system,'System32'),system,join(system,'System32','Wbem'),join(system,'System32','WindowsPowerShell','v1.0'),join(process.env.LOCALAPPDATA,'Microsoft','WindowsApps')].join(';')
 const env={...Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^(path|psmodulepath|node_.*|npm_.*)$/i.test(k))),Path:bare}
+// A user folder with the characters that break unquoted commands. Many Korean computers have a Korean one.
+const home=join(process.env.RUNNER_TEMP,'홍 길동 & (테스트)')
+// Windows makes these with every account, and Electron cannot start without them.
+for(const [key,name] of [['APPDATA','Roaming'],['LOCALAPPDATA','Local']]){
+  const data=join(home,'AppData',name)
+  mkdirSync(data,{recursive:true})
+  for(const old of Object.keys(env))if(old.toUpperCase()===key)delete env[old]
+  env[key]=data
+}
+for(const old of Object.keys(env))if(old.toUpperCase()==='USERPROFILE')delete env[old]
+env.USERPROFILE=home
 note('This computer has no Node.js or Git for the app',['node','git'].every(name=>spawnSync(join(system,'System32','where.exe'),[name],{env}).status!==0))
 // A new Edge covers the page with its welcome screen.
 spawnSync('reg',['add','HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge','/v','HideFirstRunExperience','/t','REG_DWORD','/d','1','/f'],{stdio:'ignore'})
@@ -260,8 +273,12 @@ try{
   await pageShot('0-setup')
   shot('0-desktop')
   note('Setup window opens',first.rows.length===5,first.rows.map(r=>r.name+': '+r.status).join(', '))
-  await install('Git','git',420)
+  // Codex goes first, as on a computer where Git is installed last.
+  const git=()=>install('Git','git',420)
+  if(tool.id!=='codex')await git()
   await install(tool.row,tool.id,300)
+  if(tool.id==='codex')await git()
+  note('Tools went to the unusual user folder',tool.id==='gemini'||existsSync(join(home,'.anthias','tools')),home)
   await signIn(tool)
   await page(`document.getElementById('check').click()`)
   const last=await idle(90)

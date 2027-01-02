@@ -52,9 +52,31 @@ export async function request(key,path,body,fetchImpl=fetch){
     method:body?'POST':'GET',body:JSON.stringify(body),
     headers:{authorization:'Bearer '+key,origin,'content-type':'application/json'}
   })
-  const data=await response.json()
-  if(!response.ok)throw Error(data.tunnel?.error||'Anthias HTTP '+response.status)
+  const data=await response.json().catch(()=>null)
+  if(!response.ok)throw Object.assign(Error(data?.tunnel?.error||'Anthias HTTP '+response.status),{status:response.status})
+  if(!data)throw Object.assign(Error('Anthias HTTP '+response.status),{status:503})
   return data
+}
+
+const CONNECTION_CODES=new Set(['ECONNREFUSED','ECONNRESET','EPIPE','ECONNABORTED','UND_ERR_SOCKET','UND_ERR_CLOSED','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT'])
+export function isConnectionError(error){
+  if(!error)return false
+  if(error.status===503||error.message==='Anthias HTTP 503')return true
+  if(error.name==='TypeError'||error.name==='TimeoutError'||error.name==='AbortError'||error instanceof SyntaxError)return true
+  return CONNECTION_CODES.has(error.code)||CONNECTION_CODES.has(error.cause?.code)
+}
+
+export const tunnelActive=tunnel=>Boolean(tunnel?.installing||tunnel?.state==='starting'||tunnel?.state==='running')
+
+export function nextExternalTunnel(current,{owned,action,tunnel}){
+  if(owned)return false
+  if(action==='refresh')return current
+  return tunnelActive(tunnel)
+}
+
+export async function requireServer(available,action){
+  if(!await available())throw fault('error.finishSetup')
+  return action()
 }
 
 // Check the anonymous challenge before sending the local key. A foreign
@@ -91,21 +113,143 @@ export function remoteOnce(enabled,start){
 
 // Turns remote access on. Without cloudflared it asks first, and only a yes installs it.
 // A long installation goes on after the first answer, so `status` is asked until it ends.
-export async function turnOnRemote({tunnel,confirm,status,onInstalled=()=>{},stopped=()=>false,wait=delay}){
+export async function turnOnRemote({tunnel,confirm,status,onInstalled=()=>{},stopped=()=>false,wait=delay,retries=15}){
   let next=await tunnel('refresh')
+  let disconnected=false
   if(!next.installing){
     if(next.installed||!next.installable)return tunnel('start')
     if(!await confirm()||stopped())return null
+    try{
+      next=await tunnel('install')
+    }catch(error){
+      if(stopped())return null
+      if(!isConnectionError(error))throw error
+      disconnected=true
+      next={installing:true,state:'stopped'}
+    }
   }
-  next=await tunnel('install')
+  let missed=0
   while((next.installing||next.state==='starting')&&!stopped()){
     await wait(1000)
-    if(!stopped())next=await status()
+    if(stopped())break
+    try{
+      next=await status()
+      missed=0
+      if(next.installing||next.state==='starting')disconnected=false
+    }catch(error){
+      if(stopped())break
+      if(!isConnectionError(error))throw error
+      disconnected=true
+      if(++missed>retries)throw fault('error.remoteInterrupted')
+    }
   }
   if(stopped())return next
   if(next.state==='error')throw Error(next.error)
-  if(next.state==='running')onInstalled()
+  if(next.state==='running'){
+    onInstalled()
+    return next
+  }
+  if(disconnected)throw fault('error.remoteInterrupted')
   return next
+}
+
+// Checks Git and AI tools, running direct verification when Git is not installed yet.
+export async function checkTools({
+  action='refresh',name,gitState,summarize,discover,verify,verified,startServer,api,knownTool
+}){
+  const git=gitState()
+  if(!git.installed){
+    if(action==='test'){
+      if(!knownTool(name))throw fault('error.tool')
+      if(!await verify(name))throw fault('error.testFailed')
+      verified.add(name)
+    }
+    const summary=summarize((await discover({},verified)).providers,false)
+    return git.license?{...summary,notice:'setup.xcodeLicense'}:summary
+  }
+  await startServer()
+  let busy=false
+  try{await api('/providers',{action,name})}
+  catch(error){
+    if(action==='test'){
+      if(error.status===409||error.message==='Anthias HTTP 409')throw fault('error.testBusy')
+      if(error.status===422||error.message==='Anthias HTTP 422')throw fault('error.testFailed')
+      throw error
+    }
+    if(error.status!==409&&error.message!=='Anthias HTTP 409')throw error
+    busy=true
+  }
+  const summary=summarize((await api('/state')).providers,true)
+  return busy?{...summary,busy:true,notice:'setup.checkBusy'}:summary
+}
+
+export function installNotice(name,result){
+  const found=name==='Git'?result.git:result.rows.some(row=>row.name===name&&row.installed)
+  if(found)return 'setup.installed'
+  if(result.busy)return 'setup.installedWait'
+  return result.notice||'setup.notFound'
+}
+
+const MAX_INSTALL_LOG=12000
+
+// Tracks an in-progress setup installation across window closes and reopens.
+export function createInstallSession({onChange=()=>{},onLog=()=>{},onDone=()=>{}}={}){
+  let active=false,name=null,canceling=false,log='',controller=null,promise=null,lastCheck=null
+  const snapshot=()=>({active,name,canceling,log,lastCheck})
+  return {
+    get active(){return active},
+    get running(){return promise},
+    snapshot,
+    rememberCheck(result){
+      if(result?.rows)lastCheck=result
+    },
+    begin(toolName,run){
+      if(promise)throw fault('error.busy')
+      controller=new AbortController()
+      name=toolName
+      canceling=false
+      log=''
+      const markStarted=()=>{
+        active=true
+        onChange(snapshot())
+      }
+      const append=chunk=>{
+        log=(log+chunk).slice(-MAX_INSTALL_LOG)
+        onLog(chunk)
+      }
+      promise=(async()=>{
+        try{
+          const outcome=await run({signal:controller.signal,markStarted,append})
+          if(outcome?.rows)lastCheck=outcome
+          const finished=active
+          active=false
+          canceling=false
+          if(finished)onDone({...outcome,name:toolName})
+          return outcome
+        }catch(error){
+          const finished=active
+          active=false
+          canceling=false
+          if(finished)onDone({error:error.message,faultKey:error.key,name:toolName})
+          throw error
+        }finally{
+          controller=null
+          promise=null
+        }
+      })()
+      return promise
+    },
+    cancel(){
+      if(!active||!controller||canceling)return false
+      canceling=true
+      onChange(snapshot())
+      controller.abort()
+      return true
+    },
+    abort(){
+      controller?.abort()
+    }
+  }
 }
 
 export function supervise({detect,launch,onReady,onError,wait=delay}){

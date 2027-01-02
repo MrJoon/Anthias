@@ -2,10 +2,10 @@ import {execFile} from 'node:child_process'
 import {existsSync,readFileSync} from 'node:fs'
 import {win32} from 'node:path'
 
-export function cliEnv(){
-  const env=Object.fromEntries(['HOME','PATH','LANG','USER','TMPDIR','SHELL',...(process.platform==='win32'?['USERPROFILE','APPDATA','LOCALAPPDATA','SystemRoot','TEMP','TMP','ComSpec','PATHEXT','USERNAME']:[])].map(k => [k,process.env[k]]))
+export function cliEnv(source=process.env,versions=process.versions,platform=process.platform){
+  const env=Object.fromEntries(['HOME','PATH','LANG','USER','TMPDIR','SHELL',...(platform==='win32'?['USERPROFILE','APPDATA','LOCALAPPDATA','SystemRoot','TEMP','TMP','ComSpec','PATHEXT','USERNAME']:[])].map(k => [k,source[k]]))
   // Windows npm shims are executed directly with process.execPath by platform.js.
-  if(process.env.ANTHIAS_DESKTOP==='1')env.ELECTRON_RUN_AS_NODE='1'
+  if(source.ANTHIAS_DESKTOP==='1'||versions?.electron)env.ELECTRON_RUN_AS_NODE='1'
   return env
 }
 
