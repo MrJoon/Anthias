@@ -253,7 +253,14 @@ const bare=[join(system,'System32'),system,join(system,'System32','Wbem'),join(s
 const env={...Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^(path|psmodulepath|node_.*|npm_.*)$/i.test(k))),Path:bare}
 // A user folder with the characters that break unquoted commands. Many Korean computers have a Korean one.
 const home=join(process.env.RUNNER_TEMP,'홍 길동 & (테스트)')
-mkdirSync(home,{recursive:true})
+// Windows makes these with every account, and Electron cannot start without them.
+for(const [key,name] of [['APPDATA','Roaming'],['LOCALAPPDATA','Local']]){
+  const data=join(home,'AppData',name)
+  mkdirSync(data,{recursive:true})
+  for(const old of Object.keys(env))if(old.toUpperCase()===key)delete env[old]
+  env[key]=data
+}
+for(const old of Object.keys(env))if(old.toUpperCase()==='USERPROFILE')delete env[old]
 env.USERPROFILE=home
 note('This computer has no Node.js or Git for the app',['node','git'].every(name=>spawnSync(join(system,'System32','where.exe'),[name],{env}).status!==0))
 // A new Edge covers the page with its welcome screen.
