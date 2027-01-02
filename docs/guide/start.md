@@ -12,7 +12,7 @@ Install Anthias on one computer, then reach it from any browser. The first goal 
 ## On your computer: the desktop app
 
 1. Get the Mac DMG or Windows x64 ZIP from the [latest release](https://github.com/MrJoon/Anthias/releases/latest). Follow the steps in [Desktop app](desktop-app.md#install).
-2. In the setup window, prepare Git and at least one AI tool, and sign in to it.
+2. In the setup window, prepare Git and at least one AI tool, and sign in to it. **Install** adds what is missing [without a terminal](desktop-app.md#install-missing-programs).
 3. Select **시작하기** (Start). Anthias opens in its own window, already signed in.
 
 ## Get your first reply
@@ -26,7 +26,7 @@ Try asking “Add a one-line greeting to the README.” Anthias works in a copy.
 
 ## On your phone or another computer: a browser
 
-The computer running Anthias must stay on. Remote access uses Cloudflare's `cloudflared`, which the app does not include, so install it on that computer first.
+The computer running Anthias must stay on. Remote access uses `cloudflared`, Cloudflare's free connection program. If it is missing, Anthias [asks whether to install it](remote.md#install-cloudflared).
 
 1. Turn on remote access from the app menu with **Turn on remote access**, or in **Settings → Phone access & alerts** with **Start remote access**. Copy the HTTPS address.
 2. In **Settings → Advanced → Advanced · Device access and passkeys**, choose **Register device or issue key** and issue an **Owner** key for your own device.

@@ -206,7 +206,7 @@ test('설정의 언어 선택은 자동·영어·한국어를 저장하고 EN/KO
 })
 
 test('데스크톱 앱에도 표시되는 터널 오류가 모두 영어로 바뀐다',()=>{
-  const messages=['../server/remote/tunnel.js','../server/routes/remote.js'].flatMap(name=>{
+  const messages=['../server/remote/tunnel.js','../server/remote/cloudflared.js','../server/routes/remote.js'].flatMap(name=>{
     const text=fs.readFileSync(new URL(name,import.meta.url),'utf8')
     return [...text.matchAll(/'([^'\n]*(?:cloudflared|임시 주소|터널)[^'\n]*[.])'/g)].map(match=>match[1])
   }).filter(text=>/[가-힣]/.test(text))

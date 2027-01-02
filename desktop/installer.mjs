@@ -134,9 +134,9 @@ export function onlyAppFiles(installed,staged){
   return installed.every(name=>known.has(name.toLowerCase()))
 }
 
-const powershell=env=>win32.join(env.SystemRoot||env.SYSTEMROOT||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe')
+export const powershell=env=>win32.join(env.SystemRoot||env.SYSTEMROOT||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe')
 // A module path inherited from PowerShell 7 stops Windows PowerShell from loading its own modules.
-const windowsEnv=(env,values)=>({
+export const windowsEnv=(env,values)=>({
   ...Object.fromEntries(Object.entries(env).filter(([name])=>name.toLowerCase()!=='psmodulepath')),...values
 })
 

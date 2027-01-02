@@ -1,5 +1,5 @@
 import {execFile} from 'node:child_process'
-import {existsSync} from 'node:fs'
+import {existsSync,readFileSync} from 'node:fs'
 import {win32} from 'node:path'
 
 export function cliEnv(){
@@ -9,8 +9,18 @@ export function cliEnv(){
   return env
 }
 
+const packages={codex:'@openai/codex',claude:'@anthropic-ai/claude-code',grok:'@xai-official/grok'}
+// The program an installed npm package names for a command, or null. Newer packages ship an .exe there.
+function packageBin(folder,cmd,read){
+  try{
+    const {bin}=JSON.parse(read(win32.join(folder,'package.json'),'utf8'))
+    const file=win32.join(folder,typeof bin==='string'?bin:bin[cmd])
+    return file.startsWith(folder+'\\')?file:null
+  }catch{return null}
+}
+
 // Run known npm entry points directly. Never interpolate prompts into cmd.exe.
-export function command(cmd,args,platform=process.platform,path=process.env.PATH,exists=existsSync){
+export function command(cmd,args,platform=process.platform,path=process.env.PATH,exists=existsSync,read=readFileSync){
   if(platform!=='win32'||!['codex','claude','grok','agy','npm','stitch'].includes(cmd))return [cmd,args]
   const entry={stitch:'@google/stitch/dist/stitch.js',codex:'@openai/codex/bin/codex.js',claude:'@anthropic-ai/claude-code/cli.js',npm:'npm/bin/npm-cli.js'}[cmd]
   for(const segment of (path||'').split(';')){
@@ -18,9 +28,11 @@ export function command(cmd,args,platform=process.platform,path=process.env.PATH
     if(!win32.isAbsolute(dir))continue
     const exe=win32.join(dir,cmd+'.exe')
     if(exists(exe))return [exe,args]
-    if(entry&&exists(win32.join(dir,cmd+'.cmd'))){
-      const script=win32.join(dir,'node_modules',entry)
-      if(exists(script))return [process.execPath,[script,...args]]
+    if((entry||packages[cmd])&&exists(win32.join(dir,cmd+'.cmd'))){
+      const script=entry&&win32.join(dir,'node_modules',entry)
+      if(script&&exists(script))return [process.execPath,[script,...args]]
+      const file=packages[cmd]&&packageBin(win32.join(dir,'node_modules',packages[cmd]),cmd,read)
+      if(file&&exists(file))return /\.exe$/i.test(file)?[file,args]:[process.execPath,[file,...args]]
     }
   }
   return [cmd,args]

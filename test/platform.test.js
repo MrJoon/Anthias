@@ -15,6 +15,12 @@ test('Windows npm CLI는 공백이 있는 경로와 특수 문자를 셸 해석 
   assert.deepEqual(params,[path+'\\node_modules\\@openai\\codex\\bin\\codex.js',...args])
   assert.equal(command('agy',[],'win32',path,()=>true)[0],path+'\\agy.exe')
   assert.deepEqual(command('codex',args,'darwin'),['codex',args])
+  // Packages without the old entry file name their program in package.json.
+  const installed=(name,bin)=>command(name,args,'win32',path,file=>!file.endsWith(name+'.exe')&&!file.endsWith('cli.js')||file.endsWith('bin\\'+name+'.exe'),()=>JSON.stringify({bin}))
+  assert.deepEqual(installed('claude',{claude:'bin/claude.exe'}),[path+'\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe',args])
+  assert.deepEqual(installed('grok',{grok:'bin/grok'}),[process.execPath,[path+'\\node_modules\\@xai-official\\grok\\bin\\grok',...args]])
+  assert.deepEqual(installed('grok',{grok:'../../other.js'}),['grok',args])
+  assert.deepEqual(installed('grok',{}),['grok',args])
 })
 test('연습 프로젝트는 최초 1회만 만들고 사용자 변경을 보존한다',async t=>{
   const home=mkdtempSync(join(tmpdir(),'Anthias Test '))

@@ -9,9 +9,9 @@ Use Anthias over HTTPS in a browser on your phone or another computer, and get a
 
 ## Turn on remote access
 
-Remote access is off by default. The desktop app can [turn it on at every start](desktop-app.md#remote-access-at-every-start). It uses Cloudflare's `cloudflared`, which the app does not include, so install it first on the computer running Anthias.
+Remote access is off by default. The desktop app can [turn it on at every start](desktop-app.md#remote-access-at-every-start). It uses `cloudflared`, Cloudflare's free connection program. If it is missing, Anthias [asks whether to install it](#install-cloudflared).
 
-1. Choose **Turn on remote access** in the desktop app menu. Or open **Settings → Phone access & alerts → Remote access** on the host, check that `cloudflared` is installed and press **Start remote access**. This connects the sign-in-only port (`4318`) to a temporary HTTPS address.
+1. Choose **Turn on remote access** in the desktop app menu. Or open **Settings → Phone access & alerts → Remote access** on the host and press **Start remote access**. If `cloudflared` is missing, the button says **Install and start**. This connects the sign-in-only port (`4318`) to a temporary HTTPS address.
 2. Copy the address with **Copy address** in the app menu or from Settings, and open it in the browser of the other device.
 3. Sign in with an [owner key for your own device](#work-from-your-own-phone), a [key for someone else](#temporary-access-keys) or a [webhook code](#webhook-alerts-and-sign-in).
 
@@ -29,6 +29,18 @@ If you run the server from source, you can also connect it from a terminal. If y
 ```sh
 cloudflared tunnel --url http://127.0.0.1:4318
 ```
+
+### Install cloudflared
+
+**Install and start**, or turning it on from the desktop app menu, first shows what will be installed, from where and to which folder. If you agree, Anthias downloads the file for this computer from Cloudflare's official GitHub, checks its checksum, puts it in `~/.anthias` and turns remote access on. If the check fails, nothing is installed. Turning remote access off or quitting Anthias stops the download. Only the computer running Anthias can install it.
+
+If you installed it yourself, press **Check installation**.
+
+| System | How to install it yourself |
+|---|---|
+| Mac | `brew install cloudflared` |
+| Windows | `winget install --id Cloudflare.cloudflared` |
+| Linux | [Cloudflare's official instructions](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/). Automatic installation is not supported |
 
 ## Work from your own phone
 

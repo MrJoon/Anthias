@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {pathToFileURL} from 'node:url'
 import {promisify} from 'node:util'
-import {isSetupSender,isWorkspaceSender,navigation,origin,permissionPolicy,probe,remoteOnce,request,setupUrl,supervise} from './controller.mjs'
+import {isSetupSender,isWorkspaceSender,navigation,origin,permissionPolicy,probe,remoteOnce,request,setupUrl,supervise,turnOnRemote} from './controller.mjs'
 import {explain,fault,isLanguage,languageSync,pickLanguage,strings,t} from './i18n.mjs'
 import {cleanUpdates,installedApp,installFailed,onlyAppFiles,replaceable,stagedUpdate,stageUpdate,swapPlan} from './installer.mjs'
 import {hasGit,install,installPlan,login,summarize,toolPath} from './tools.mjs'
@@ -27,7 +27,7 @@ function save(values){
   Object.assign(settings,values)
   writeFileSync(preferences,JSON.stringify(settings),{mode:0o600})
 }
-let tray,window,setup,server,host,installation,updateTimer
+let tray,window,setup,server,host,installation,installStop,updateTimer
 let closing=false,finished=false,externalTunnel=false
 let translate
 const language=()=>pickLanguage(settings.language,app.getPreferredSystemLanguages())
@@ -153,6 +153,35 @@ async function check(action='refresh',name){
   return summarize((await api('/state')).providers,true)
 }
 
+// Nothing is downloaded or installed unless the user agrees in this dialog.
+async function installTool(name,plan,signal){
+  const sender=setup.webContents
+  if(!plan.source){
+    await shell.openExternal(plan.guide)
+    return {notice:'setup.finishInstall'}
+  }
+  const {response}=await dialog.showMessageBox(setup,{
+    title:'Anthias',
+    message:tr('setup.installMessage',{name:plan.label}),detail:tr('setup.installDetail',plan),
+    buttons:[tr('setup.install'),tr('setup.cancel')],defaultId:0,cancelId:1
+  })
+  if(response!==0||closing)return {canceled:true}
+  const npm=join(app.isPackaged?process.resourcesPath:join(import.meta.dirname,'node_modules'),'npm','bin','npm-cli.js')
+  try{
+    await install(plan,{npm,signal,log:text=>{
+      if(!sender.isDestroyed())sender.send('log',text)
+    }})
+  }catch(error){
+    if(!plan.openGuide||closing)throw error
+    await shell.openExternal(plan.guide)
+    return {failed:true,notice:error.key==='error.installStart'?'setup.noWinget':'setup.openedGuide'}
+  }
+  if(plan.notice)return {notice:plan.notice}
+  const result=await check()
+  const found=name==='Git'?result.git:result.rows.some(row=>row.name===name&&row.installed)
+  return {...result,notice:found?'setup.installed':'setup.notFound'}
+}
+
 function setupAction(channel,handler){
   ipcMain.handle(channel,async(event,name)=>{
     try{
@@ -182,22 +211,19 @@ function registerSetup(){
     return {notice:'setup.finishLogin'}
   })
   setupAction('install',async name=>{
-    const plan=installPlan(name,name==='Git'?'https://git-scm.com/downloads':null)
-    if(plan.guide){
-      await shell.openExternal(plan.guide)
-      return {notice:'setup.finishInstall'}
-    }
-    if(!plan.package||installation)throw fault('error.tool')
-    const npm=join(app.isPackaged?process.resourcesPath:join(import.meta.dirname,'node_modules'),'npm','bin','npm-cli.js')
-    const sender=setup.webContents
-    await new Promise((resolve,reject)=>{
-      installation=install(plan.package,npm,text=>{
-        if(!sender.isDestroyed())sender.send('log',text)
-      })
-      installation.once('error',reject)
-      installation.once('close',code=>code===0?resolve():reject(fault('error.install')))
-    }).finally(()=>{installation=null})
-    return check()
+    const plan=installPlan(name)
+    if(!plan)throw fault('error.tool')
+    if(installation)throw fault('error.busy')
+    installStop=new AbortController()
+    installation=installTool(name,plan,installStop.signal)
+    try{return await installation}
+    finally{installation=null}
+  })
+  setupAction('guide',async name=>{
+    const plan=installPlan(name)
+    if(!plan)throw fault('error.tool')
+    await shell.openExternal(plan.guide)
+    return {notice:'setup.finishInstall'}
   })
   setupAction('start',async()=>{
     const result=await check()
@@ -214,9 +240,31 @@ async function open(){
   await openMain()
 }
 async function tunnel(action){
-  const result=await api('/tunnel',{action})
-  if(!server.owned)externalTunnel=action==='start'
+  // Quitting during a download must stop it on a server this app did not start, too.
+  const before=externalTunnel
+  if(!server.owned&&action==='install')externalTunnel=true
+  const result=await api('/tunnel',{action}).catch(error=>{
+    externalTunnel=before
+    throw error
+  })
+  if(!server.owned&&action!=='refresh')externalTunnel=action!=='stop'
   return result.tunnel
+}
+let askingRemote
+function remoteOn(){
+  return askingRemote??=turnOnRemote({
+    tunnel,stopped:()=>closing,
+    status:async()=>(await api('/state')).tunnel,
+    confirm:async()=>{
+      const {response}=await dialog.showMessageBox({
+    title:'Anthias',
+        message:tr('remote.message'),detail:tr('remote.detail',{folder:join(homedir(),'.anthias')}),
+        buttons:[tr('remote.install'),tr('setup.cancel')],defaultId:0,cancelId:1
+      })
+      return response===0
+    },
+    onInstalled:()=>void dialog.showMessageBox({title:'Anthias',message:tr('remote.ready'),detail:tr('remote.readyDetail')}).catch(report)
+  }).finally(()=>{askingRemote=null})
 }
 async function copyAddress(){
   const {url}=(await api('/state')).tunnel
@@ -247,7 +295,7 @@ function menu(){
     {label:tr('menu.open'),click:run(open)},
     {label:tr('menu.setup'),click:openSetup},
     {type:'separator'},
-    {label:tr('menu.remoteOn'),click:run(()=>tunnel('start'))},
+    {label:tr('menu.remoteOn'),click:run(remoteOn)},
     {label:tr('menu.remoteOff'),click:run(()=>tunnel('stop'))},
     {label:tr('menu.remoteOnStart'),type:'checkbox',checked:settings.remoteOnStart===true,
       click:run(item=>setRemoteOnStart(item.checked))},
@@ -346,6 +394,7 @@ async function installNow(){
 }
 async function offerDownload(version){
   const {response}=await dialog.showMessageBox({
+    title:'Anthias',
     message:tr('update.message',{version}),detail:tr('update.manual'),
     buttons:[tr('update.download'),tr('update.later')],cancelId:1
   })
@@ -365,6 +414,7 @@ async function checkUpdate(){
     refreshMenus()
     if(!staged)return await offerDownload(update.version)
     const {response}=await dialog.showMessageBox({
+    title:'Anthias',
       message:tr('update.ready',{version:update.version}),detail:tr('update.readyDetail'),
       buttons:[tr('update.restart'),tr('update.later')],cancelId:1
     })
@@ -386,7 +436,7 @@ async function start(){
   const {createTunnel}=await load('server/remote/tunnel.js')
   translate=(await load('public/language.js')).translate
   host=tunnelHost(createTunnel({remotePort:4318,onChange:()=>host.publish()}))
-  const remoteAtStart=remoteOnce(()=>settings.remoteOnStart===true&&!closing,()=>tunnel('start'))
+  const remoteAtStart=remoteOnce(()=>settings.remoteOnStart===true&&!closing,remoteOn)
   server=supervise({
     detect:()=>probe(readLocalKey),
     launch:async()=>{
@@ -429,12 +479,14 @@ else{
     if(closing)return
     closing=true
     clearInterval(updateTimer)
-    installation?.kill()
+    installStop?.abort()
     host?.close()
     updateStop?.abort()
     const cleanup=externalTunnel?tunnel('stop'):server?.stop()
     const install=installOnQuit?startInstaller():null
-    void Promise.allSettled([cleanup,install]).then(()=>{
+    // Long enough for a stopped installer to end and its temporary files to go.
+    const stopped=installation&&Promise.race([installation.catch(()=>{}),delay(3000)])
+    void Promise.allSettled([cleanup,install,stopped]).then(()=>{
       finished=true
       app.quit()
     })

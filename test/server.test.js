@@ -171,7 +171,7 @@ test('원격 요청 권한, 승인, 사전 승인 한도와 회수', async t=>{
   assert.deepEqual((await state()).jobs[0].turns,['test'])
   assert.equal((await state()).jobs[0].session,'demo')
   await request('/main-chat',key,{name:'Codex'},403)
-  await request('/tunnel',key,{action:'start'},403)
+  for(const action of ['start','install'])await request('/tunnel',key,{action},403)
   assert.equal((await request('/state',key)).tunnel,undefined)
   assert.equal((await state()).tunnel.state,'stopped')
   assert.equal((await state()).tunnel.target,'http://127.0.0.1:'+(port+1))

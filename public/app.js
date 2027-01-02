@@ -1646,8 +1646,12 @@ function tunnelSettings(data){
   const running=t.state==='running'
   const starting=t.state==='starting'
   const safeUrl=validTunnelUrl(t.url)?t.url:''
-  $('#tunnelStatus').textContent=!t.installed
-    ?'cloudflared를 설치한 뒤 다시 확인하세요.'
+  // Anthias can download cloudflared itself, but only after the question in turnOnTunnel.
+  const installs=!t.installed&&!!t.installable
+  $('#tunnelStatus').textContent=t.installing
+    ?'cloudflared를 내려받아 설치하는 중…'
+    :!t.installed
+    ?(t.error?'오류 · '+t.error:installs?'외부 접속에는 Cloudflare의 무료 연결 프로그램 cloudflared가 필요합니다.':t.guide||'cloudflared를 설치한 뒤 다시 확인하세요.')
     :running?'임시 HTTPS 주소 사용 중'
     :starting?'임시 주소 발급 중…'
     :t.error?'오류 · '+t.error
@@ -1656,26 +1660,44 @@ function tunnelSettings(data){
   $('#tunnelUrl').textContent=safeUrl
   if(safeUrl)$('#openTunnel').href=safeUrl
   else $('#openTunnel').removeAttribute('href')
+  const working=starting||!!t.installing||tunnelPending>0
   $('#startTunnel').hidden=running
-  $('#startTunnel').disabled=!t.installed||starting||tunnelPending>0
-  $('#stopTunnel').hidden=!running&&!starting&&tunnelPending===0
-  $('#checkTunnel').hidden=running||starting||tunnelPending>0
+  $('#startTunnel').textContent=installs?'설치하고 켜기':'외부 접속 켜기'
+  $('#startTunnel').disabled=!t.installed&&!installs||working
+  $('#stopTunnel').hidden=!running&&!working
+  $('#checkTunnel').hidden=running||working
+}
+// Nothing is downloaded without a yes here.
+function turnOnTunnel(){
+  const t=context?.tunnel
+  if(!t||t.installed||!t.installable)return controlTunnel('start')
+  const question=[
+    '외부 접속에 필요한 프로그램을 설치할까요?','',
+    '무엇을: cloudflared (Cloudflare의 무료 연결 프로그램)',
+    '어디서: Cloudflare 공식 GitHub (github.com/cloudflare/cloudflared)',
+    '어디에: 이 컴퓨터의 홈 폴더 안 .anthias 폴더 (~/.anthias)','',
+    '설치가 끝나면 외부 접속을 켭니다.'
+  ].map(uiLabel).join('\n')
+  if(confirm(question))return controlTunnel('install')
 }
 async function controlTunnel(action){
   if(tunnelPending>0&&action!=='stop')return
   const result=$('#tunnelResult')
   if(action!=='refresh')tunnelPending++
-  if(action==='start'){
+  if(action==='start'||action==='install'){
     if($('#startTunnel'))$('#startTunnel').disabled=true
     if($('#stopTunnel'))$('#stopTunnel').hidden=false
   }
-  if(result)result.textContent=action==='start'?'임시 터널을 시작하는 중…':action==='stop'?'터널을 중지하는 중…':'설치 상태를 확인하는 중…'
+  if(result)result.textContent=action==='start'?'임시 터널을 시작하는 중…':action==='install'?'cloudflared를 내려받아 설치하는 중…':action==='stop'?'터널을 중지하는 중…':'설치 상태를 확인하는 중…'
   try{
     const r=await fetch('/tunnel',{method:'POST',headers:{'Content-Type':'application/json',...headers()},body:JSON.stringify({action})})
     const payload=await r.json().catch(()=>({}))
-    if(result){
+    // Still downloading, or turned off meanwhile: the status line above follows it.
+    if(action==='install'&&r.ok&&payload.tunnel?.state!=='running'){
+      if(result?.textContent===uiLabel('cloudflared를 내려받아 설치하는 중…'))result.textContent=''
+    }else if(result){
       result.textContent=r.ok
-        ?(action==='start'?'임시 터널이 시작되었습니다.':action==='stop'?'임시 터널을 중지했습니다.':'설치 상태를 확인했습니다.')
+        ?(action==='install'?'cloudflared를 설치하고 외부 접속을 켰습니다.':action==='start'?'임시 터널이 시작되었습니다.':action==='stop'?'임시 터널을 중지했습니다.':'설치 상태를 확인했습니다.')
         :(payload?.tunnel?.error||'임시 터널 요청을 처리하지 못했습니다. cloudflared 설치와 네트워크 상태를 확인하세요.')
     }
     if(r.ok){last='';refresh()}
@@ -2151,7 +2173,7 @@ function init(){
   }
   $('#removeSlack').onclick=()=>setupSlack('remove')
   $('#revokeSlack').onclick=()=>setupSlack('revoke')
-  $('#startTunnel')?.addEventListener('click',()=>void controlTunnel('start'))
+  $('#startTunnel')?.addEventListener('click',()=>void turnOnTunnel())
   $('#stopTunnel')?.addEventListener('click',()=>void controlTunnel('stop'))
   $('#checkTunnel')?.addEventListener('click',()=>void controlTunnel('refresh'))
   const copyTunnel=$('#copyTunnel')
