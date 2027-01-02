@@ -32,7 +32,7 @@ The computer running Anthias must stay on. Remote access uses `cloudflared`, Clo
 2. In **Settings → Advanced → Advanced · Device access and passkeys**, choose **Register device or issue key** and issue an **Owner** key for your own device.
 3. Open the HTTPS address in the browser on your phone or other computer and enter the key.
 
-Never expose port 4317. [Remote access and webhooks](remote.md) covers keys for other people, fixed addresses, alerts and passkeys.
+Never expose port 4317. [Remote access and chat app alerts](remote.md) covers keys for other people, fixed addresses, alerts and passkeys.
 
 ## Next steps
 

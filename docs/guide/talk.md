@@ -91,9 +91,9 @@ While an open discussion runs, the message box of that conversation reads **Add 
 
 To send a request directly, post `{"action": "steer", "id": "<task ID>", "text": "…"}` to `POST /control`. It returns 202 when accepted, 409 with the reason when the Talk cannot take a message now, and 400 with the reason when the text is empty or longer than 1,500 characters. To stop, send `{"action": "stop", "id": "<task ID>"}`. `bridge.mjs` has no command for either; `status` and the results of `ask` and `wait` show your messages as `사용자` (you).
 
-## Progress alerts by webhook
+## Progress alerts in your chat app
 
-With [job alerts](remote.md#webhook-alerts-and-sign-in) on, Slack and other webhooks get short updates on a Talk. They need no extra AI calls.
+With [job alerts](remote.md#chat-app-alerts-and-sign-in) on, Slack and other chat apps get short updates on a Talk. They need no extra AI calls.
 
 | When | Example |
 |---|---|
@@ -110,9 +110,9 @@ A changed position is either a short first-sentence pick that changed (shown in 
 - **Changed positions are a rough guide** — Fixed rules compare the first sentence each AI wrote in this round with the one it wrote in the round before. A change appears only when both state a clear choice, such as “I recommend reading”, so changes can be missed or wrong. Read the conversation for what was actually said.
 - **Final summary** — Sends up to two lines from the `## 합의` section and the number of remaining disagreements, or “No consensus recorded” if there is none. An adversarial review has no rounds, so it sends only its status, once, when it ends.
 - **What leaves your computer** — Full statements, your request and the text of messages you added are not sent. The two consensus lines and the changed choices are taken from what the AIs wrote, so turn these alerts off if people in the channel should not see them.
-- **Turning them off** — **Summary of each Talk round** (`talk-round`) and **Talk completed or stopped (with a short consensus summary)** (`talk-done`) have separate switches in the webhook job alert settings. Both are on by default, also if you already used job alerts. When a Talk ends, this alert replaces the ordinary completion or failure alert.
-- **Language and names** — They follow the [notification language](remote.md#webhook-alerts-and-sign-in); the consensus lines are not translated. Names are added to the first line only if you turned on [project and session names](remote.md#project-and-session-names-in-alerts).
-- **Failed delivery** — Each round and each ending is sent once. The Talk does not wait for a slow or failing webhook, and a failed alert is not sent again.
+- **Turning them off** — **Summary of each Talk round** (`talk-round`) and **Talk completed or stopped (with a short consensus summary)** (`talk-done`) have separate switches in the chat app job alert settings. Both are on by default, also if you already used job alerts. When a Talk ends, this alert replaces the ordinary completion or failure alert.
+- **Language and names** — They follow the [notification language](remote.md#chat-app-alerts-and-sign-in); the consensus lines are not translated. Names are added to the first line only if you turned on [project and session names](remote.md#project-and-session-names-in-alerts).
+- **Failed delivery** — Each round and each ending is sent once. The Talk does not wait for a slow or failing chat app alert, and a failed alert is not sent again.
 
 ## Mid-Talk quota dropouts and Needs review
 
@@ -234,6 +234,6 @@ node bridge.mjs status <task ID>
 
 - **Quota reserves** — An AI held back by its [quota reserve](quota.md#quota-reserves) is left out, as in any other task. Open discussions also need [enough quota to take part](#quota-needed-to-take-part).
 - **Session memory** — When an open-discussion Talk finishes as **Done** with real content under `## 합의`, Anthias records 1–2 lines from that section (`합의: …`) into session memory and decisions (remaining disagreements and individual positions are never saved as decisions, and secret-like patterns are masked). When `## 합의` is empty or `없음`, or for an adversarial review, only a single non-decision summary line starting with “토의 의견(합의 아님)” or “적대적 검토(합의 아님)” is saved. Talks that end as **Stopped**, **Needs review**, **Budget reached** or **Failed** record nothing.
-- **Where it is left out** — Routing records, [reaction reading](reactions.md#reading-reactions-from-conversation) and shared project memory. Webhooks get [Talk progress alerts](#progress-alerts-by-webhook) instead of the ordinary completion alert. Phone push, which carries only the status, remote approval requests and alerts that an AI reached its limit work as for other tasks.
+- **Where it is left out** — Routing records, [reaction reading](reactions.md#reading-reactions-from-conversation) and shared project memory. Chat apps get [Talk progress alerts](#progress-alerts-in-your-chat-app) instead of the ordinary completion alert. Phone push, which carries only the status, remote approval requests and alerts that an AI reached its limit work as for other tasks.
 - **What it cannot be combined with** — It takes no uploaded files (`@uploads`) or designs. It does take [attached files](#attaching-material-to-a-talk). You cannot continue from an earlier result or apply anything from it. You can [add to a running open discussion](#adding-to-a-running-talk-and-stopping-it), but not switch its AIs or effort as with a follow-up to a development task.
 - **Remote permissions** — The same as for other tasks. Owner devices work like the host computer, collaborators can add to their own Talk once it is approved and running, and guests and view-only keys can only read. See [Talk on remote devices](remote.md#talk-on-remote-devices).

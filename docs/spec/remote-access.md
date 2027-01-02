@@ -1,6 +1,6 @@
 # 원격 접속과 기기 권한
 
-[위키 목차](README.md) · [English](remote-access.en.md) · 사용 방법: [외부 접속과 웹훅](../guide/remote.ko.md)
+[위키 목차](README.md) · [English](remote-access.en.md) · 사용 방법: [외부 접속과 메신저 알림](../guide/remote.ko.md)
 
 ## 목적
 

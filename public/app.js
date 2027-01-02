@@ -1891,7 +1891,7 @@ function draw(data){
     :data.device?data.device.name+' · '+deviceRoleLabel(data.device.role)+' · '+new Date(data.device.expires).toLocaleString('ko')+' 만료':!data.remote?'현재 커밋을 별도 폴더에 복사합니다. 원본에는 자동 반영되지 않습니다.'
     :data.requestsBlocked?'프로젝트 설정에서 외부 작업 요청이 꺼져 있습니다.':!grant?'조회 전용 · 요청 키로 다시 연결하면 작업을 맡길 수 있습니다.'
     :policy+(pending?' · 관리자 승인 후 실행됩니다.':' · 요청 즉시 실행됩니다.')
-  if(data.sessionExpires)$('#hint').textContent+=inEnglish()?' · Webhook session expires '+new Date(data.sessionExpires).toLocaleString('en'):' · 웹훅 인증 연결 만료 '+new Date(data.sessionExpires).toLocaleString('ko')
+  if(data.sessionExpires)$('#hint').textContent+=inEnglish()?' · Chat app session expires '+new Date(data.sessionExpires).toLocaleString('en'):' · 메신저 로그인 연결 만료 '+new Date(data.sessionExpires).toLocaleString('ko')
   const list=$('#jobs')
   // The log of the open task stands outside its card.
   const keep=rememberOpen($('#detailPage'))
@@ -2087,7 +2087,7 @@ function slackSettings(data){
     languageSynced=lang
     void post('/slack',{action:'language',language:lang,projectId:data.defaultProjectId||data.projectId})
   }
-  $('#slackStatus').textContent=s.registered?'웹훅 등록됨 · 웹훅 인증 연결 '+s.sessions+'개':'등록된 웹훅 없음'
+  $('#slackStatus').textContent=s.registered?'메신저 연결됨 · 메신저로 로그인한 기기 '+s.sessions+'개':'연결된 메신저 없음'
   const snapshot=JSON.stringify([data.defaultProjectId,s.registered,s.mode,s.alerts,data.webhooks?.kind,data.webhooks?.notifyKind,data.webhooks?.separate])
   if(snapshot!==settingsView){
     settingsView=snapshot
@@ -2103,7 +2103,7 @@ function slackSettings(data){
     $('#splitHook').onchange()
     $('#notifyUrl').value=''
     $('#hook').value=''
-    $('#hook').placeholder=uiLabel(s.registered?'기존 주소 유지 · 교체할 때만 입력':'웹훅 HTTPS 주소')
+    $('#hook').placeholder=uiLabel(s.registered?'기존 주소 유지 · 교체할 때만 입력':'메신저 연결 주소 (웹훅 URL)')
     $('#slackAlerts').checked=s.alerts
     $('#slackMode').value=s.mode
   }
@@ -2197,9 +2197,9 @@ async function setupSlack(action){
   }
   if(action==='save'){
     if(body.mode==='away'&&!confirm(uiLabel('이 채널에 접근 가능한 모든 사람이 사전 승인 키의 남은 횟수로 서버에서 즉시 코드를 실행할 수 있습니다. 허용할까요?')))return
-    if(body.mode==='direct'&&!confirm(uiLabel('웹훅 코드로 인증하면 24시간 동안 별도 승인 없이 서버에서 작업을 실행할 수 있습니다. 이 채널에 허용할까요?')))return
-    if(!['direct','off','away'].includes(body.mode)&&!confirm(uiLabel('이 채널을 읽을 수 있는 사람은 코드를 요청해 프로젝트 기록을 볼 수 있습니다. 이 채널에 허용할까요?')))return
-  }else if(action==='remove'&&!confirm(uiLabel('접속 웹훅을 삭제하고 웹훅 인증 연결을 모두 종료할까요?')))return
+    if(body.mode==='direct'&&!confirm(uiLabel('메신저로 받은 인증번호로 로그인하면 24시간 동안 별도 승인 없이 서버에서 작업을 실행할 수 있습니다. 이 채널에 허용할까요?')))return
+    if(!['direct','off','away'].includes(body.mode)&&!confirm(uiLabel('이 채널을 읽을 수 있는 사람은 인증번호를 요청해 프로젝트 기록을 볼 수 있습니다. 이 채널에 허용할까요?')))return
+  }else if(action==='remove'&&!confirm(uiLabel('메신저 연결을 삭제하고 메신저로 로그인한 기기 연결을 모두 종료할까요?')))return
   $('#slackResult').textContent='처리 중…'
   if(await post('/slack',body)){
     if(action==='test'){
@@ -2212,7 +2212,7 @@ async function setupSlack(action){
     settingsView=''
     last=''
     refresh()
-  }else $('#slackResult').textContent='설정을 확인해 주세요. 웹훅 주소나 전송 상태를 확인하세요.'
+  }else $('#slackResult').textContent='설정을 확인해 주세요. 메신저 연결 주소나 전송 상태를 확인하세요.'
 }
 async function slackLogin(action){
   const button=action==='code'?$('#sendCode'):$('#verifyCode')
@@ -2225,16 +2225,16 @@ async function slackLogin(action){
       if(r.status===429&&r.headers.get('Retry-After')){
         const minutes=Math.ceil(Number(r.headers.get('Retry-After'))/60)
         const left=(minutes>=60?Math.floor(minutes/60)+'시간 ':'')+(minutes%60?minutes%60+'분':'')
-        $('#error').textContent=inEnglish()?'Five failed attempts blocked this IP for 24 hours. Request another code in about '+minutes+' minutes.':'인증번호 5회 실패로 현재 IP가 24시간 차단되었습니다. 약 '+left.trim()+' 후 새 코드를 요청하세요.'
+        $('#error').textContent=inEnglish()?'Five failed attempts blocked this IP for 24 hours. Request another code in about '+minutes+' minutes.':'인증번호 5회 실패로 현재 IP가 24시간 차단되었습니다. 약 '+left.trim()+' 후 새 인증번호를 요청하세요.'
         return
       }
-      $('#error').textContent=({401:'코드가 틀렸거나 만료됐습니다.',403:'서버 설정에서 웹훅 인증을 활성화해 주세요.',429:'코드는 1분에 1회, 시간당 10회까지 요청할 수 있습니다.'})[r.status]||'웹훅 인증 요청에 실패했습니다.'
+      $('#error').textContent=({401:'인증번호가 틀렸거나 만료됐습니다.',403:'서버 설정에서 메신저 로그인을 활성화해 주세요.',429:'인증번호는 1분에 1회, 시간당 10회까지 요청할 수 있습니다.'})[r.status]||'메신저 인증 요청에 실패했습니다.'
       return
     }
     const data=await r.json()
     if(action==='code'){
       challenge=data.id
-      $('#codeTag').textContent=inEnglish()?'Request '+data.tag+' · Enter the matching code from your private channel. It expires in 5 minutes.':'요청 '+data.tag+' · 인증 채널에서 같은 번호의 코드를 확인하세요. 5분간 유효합니다.'
+      $('#codeTag').textContent=inEnglish()?'Request '+data.tag+' · Enter the matching code from your private channel. It expires in 5 minutes.':'요청 '+data.tag+' · 인증 채널에서 같은 번호의 인증번호를 확인하세요. 5분간 유효합니다.'
       $('#codeForm').hidden=false
       $('#otp').value=''
       $('#otp').focus()
@@ -2521,7 +2521,7 @@ async function post(path,body,onError,resend=false,{accepted,lost}={}){
         const error=await r.json().catch(()=>({}))
         if(error.reason){showErrorToast(uiLabel(error.reason));return false}
       }
-      showErrorToast(uiLabel(path==='/slack'?'웹훅 종류와 주소, 선택한 프로젝트를 확인하세요.':({428:'소유자 확인을 취소했습니다.',403:'권한 또는 확인 암호를 확인하세요.',422:'연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.',409:'작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.',429:'승인 대기 요청은 최대 5건입니다.',401:'키가 만료되었습니다.'})[r.status]||'요청을 처리하지 못했습니다.'))
+      showErrorToast(uiLabel(path==='/slack'?'메신저 종류와 연결 주소, 선택한 프로젝트를 확인하세요.':({428:'소유자 확인을 취소했습니다.',403:'권한 또는 확인 암호를 확인하세요.',422:'연결 검사에 실패했습니다. CLI 로그인 및 요금제를 확인해 주세요.',409:'작업 상태와 원본의 미커밋 변경을 확인해 주세요. 비교 후 원본이 바뀌면 적용할 수 없습니다.',429:'승인 대기 요청은 최대 5건입니다.',401:'키가 만료되었습니다.'})[r.status]||'요청을 처리하지 못했습니다.'))
       return false
     }
     if(path==='/jobs')pendingSubmission.reset()

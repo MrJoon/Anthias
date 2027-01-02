@@ -181,7 +181,7 @@ On Dashboard, Projects and Settings, features that are not used often are folded
        - It is hidden while an update runs, on the sign-in screen, during the start guide and while the first-run cards are shown. It never takes the focus, and unchanged words are left alone so that a screen reader does not repeat them.
        - The public demo keeps it closed so that it does not cover the README screenshots. `?toast=1` in the address shows it.
   2. **How AI works** — **How careful should the AIs be?** has **Fast** / **Medium** / **Careful** as buttons. The same name and the description of the chosen one stand on one line below. **Work depth** in the task details uses these names too. **Keep quota in reserve** is only on or off (`#reserveToggle`). The time-scaled reserve formula in `public/routing.js` is unchanged, and the per-AI `%` is under **Advanced → Routing & review details**. **Use other chats** (`#otherChatsToggle`) is on or off as well, and read-only on owner devices. **Before and after screenshots** (`#screenCheckToggle`) works the same way. The design tools are a folded row.
-  3. **Phone access & alerts** — **Remote access** (with Cloudflare HTTPS in small text) and webhook sign-in/notifications. **Check installation** is next to the status line.
+  3. **Phone access & alerts** — **Remote access** (with Cloudflare HTTPS in small text) and chat app sign-in/notifications. **Check installation** is next to the status line.
   4. **Display & language** — theme, language picker, access permissions and **Quick start**.
   5. **Advanced** — the row **Detailed settings** holds access keys (`#access`), device permissions and passkeys (`#advancedDevices`), routing & review details (`#routingAdvanced`, `#reserveAdvanced`), other PCs (`#pcPanel`), remote creation and backup. The backup area (`#settingsBackup`) has the two buttons of **Back up AI settings** and, below them under **Move chat history**, **Export chat history** and **Import chat history**, and the two switches of **Chats from other tools**. Owner devices and remote screens do not show this area.
      - Both buttons handle only finished chats of the project being viewed. The AI settings backup contains no chats.
@@ -210,6 +210,7 @@ On Dashboard, Projects and Settings, features that are not used often are folded
 | **소유자** / **협업자** / **게스트** | **Owner** / **Collaborator** / **Guest** | Device role labels in the device list and permission summary |
 
 - This also covers the windows under **Advanced → Work management and deployment tools** on Projects, developer tool messages, remote blocked-request notices, unavailable step costs (**Cost unavailable**), and dashboard failover step statuses (**Failed** / **Stopped**). Sentences that rarely appear, such as errors, are read from the interface code and checked for an English version.
+- User-facing text uses **메신저** / **chat app** instead of webhook, keeping webhook only in parentheses on address fields (for example, **메신저 연결 주소 (웹훅 URL)** / **Chat app address (webhook URL)**).
 - Raw output from a check or an AI and terminal messages are outside this rule.
 
 ## Agreed decisions and reasons

@@ -40,11 +40,11 @@ Claude's five-hour and weekly balances and reset times are read with Claude Code
 
 The dashboard shows the last successful reading and its time. Dark mode uses lighter tones of the same bar colors. Claude's estimated quota use (≈) appears only when a fresh reading succeeds right after the task.
 
-Turn on **Low quota (10% or less) and limit reached** in the [webhook settings](remote.md#webhook-alerts-and-sign-in) to get separate alerts for a balance of 10% or less and for a limit that is used up or hit during a task. Each alert goes out once per AI until every measured balance exceeds 10% or the reset time passes. Known reset times are shown in the server's local time.
+Turn on **Low quota (10% or less) and limit reached** in the [chat app settings](remote.md#chat-app-alerts-and-sign-in) to get separate alerts for a balance of 10% or less and for a limit that is used up or hit during a task. Each alert goes out once per AI until every measured balance exceeds 10% or the reset time passes. Known reset times are shown in the server's local time.
 
-Webhook alerts are sent in Korean or English. [How the language is chosen](remote.md#webhook-alerts-and-sign-in)
+Chat app alerts are sent in Korean or English. [How the language is chosen](remote.md#chat-app-alerts-and-sign-in)
 
-To add project and session names to webhook job alerts, turn on **Show project and session names in Slack**. It is off by default because the names go to an outside service. See [Project and session names in alerts](remote.md#project-and-session-names-in-alerts).
+To add project and session names to chat app job alerts, turn on **Show project and session names in Slack**. It is off by default because the names go to an outside service. See [Project and session names in alerts](remote.md#project-and-session-names-in-alerts).
 
 ### When a reset has passed but usage was not read
 
@@ -120,7 +120,7 @@ An AI held back by a reserve with an unknown balance appears as `Codex · Quota 
 - **Uncommitted changes are confirmed first** — If the original repository has uncommitted changes, the same [confirmation](terminal.md#uncommitted-changes-in-the-original-repository) opens as for any other request.
 - **When the button is disabled** — The task is still running or waiting, or a new task cannot start right now.
 
-The notice appears only with task results (below the chat answer and in task details) and in `node bridge.mjs status`, never in Slack or other webhook messages or in phone push notifications. See [Rerun without the reserve remotely](remote.md#rerun-without-the-reserve-remotely) for who can use the button remotely, and [Use it from a terminal](terminal.md#use-it-from-a-terminal) for the command.
+The notice appears only with task results (below the chat answer and in task details) and in `node bridge.mjs status`, never in Slack or other chat app messages or in phone push notifications. See [Rerun without the reserve remotely](remote.md#rerun-without-the-reserve-remotely) for who can use the button remotely, and [Use it from a terminal](terminal.md#use-it-from-a-terminal) for the command.
 
 ### Reasons an AI was skipped
 

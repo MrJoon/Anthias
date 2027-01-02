@@ -127,8 +127,8 @@ function ensure(panel){
     }
     showNamesText.textContent=text('Slack에 프로젝트·세션 이름 표시','Show project and session names in Slack')
     showNamesHint.textContent=text(
-      '켜면 프로젝트 별칭(없으면 폴더명)과 세션 이름이 외부 웹훅 서비스로 전송됩니다. 요청 본문은 전송하지 않습니다.',
-      'When enabled, the project alias (or folder name) and session name are sent to the external webhook service. Request text is never sent.'
+      '켜면 프로젝트 별칭(없으면 폴더명)과 세션 이름이 연결한 메신저 서비스로 전송됩니다. 요청 본문은 전송하지 않습니다.',
+      'When enabled, the project alias (or folder name) and session name are sent to the connected chat app. Request text is never sent.'
     )
     aliasLabel.textContent=text('프로젝트 별칭 (선택)','Project alias (optional)')
     aliasInput.placeholder=text('비워 두면 폴더명 사용','Uses folder name if blank')
@@ -137,7 +137,7 @@ function ensure(panel){
     aliasHintText.textContent=text('비워 두면 폴더명을 표시합니다. 최대 60자 · URL 제외','Uses the folder name when blank. Up to 60 chars · No URLs')
     aliasFolderCode.textContent=ctrl.projectFolder
     aliasFolderWrap.hidden=!ctrl.projectFolder
-    hint.textContent=!ctrl.registered?text('웹훅을 먼저 저장하세요.','Save your webhook first.'):
+    hint.textContent=!ctrl.registered?text('메신저를 먼저 연결하세요.','Connect a chat app first.'):
       text('선택 즉시 적용됩니다. 프롬프트, 코드, 파일 경로는 전송하지 않습니다.','Changes apply immediately. Prompts, code and file paths stay private.')
   }
   async function update(event){
@@ -162,7 +162,7 @@ function ensure(panel){
       ctrl.events=events
       status.textContent=text('알림 설정 저장 완료','Notification preferences saved')
     }catch{
-      if(projectId===ctrl.projectId)status.textContent=text('설정을 저장하지 못했습니다. 웹훅 등록 상태를 확인해 주세요.','Could not save. Check the webhook settings.')
+      if(projectId===ctrl.projectId)status.textContent=text('설정을 저장하지 못했습니다. 메신저 연결 상태를 확인해 주세요.','Could not save. Check the chat app settings.')
     }finally{
       ctrl.busy=false
       ctrl.render()
@@ -207,7 +207,7 @@ function ensure(panel){
       }
       status.textContent=text('알림 설정 저장 완료','Notification preferences saved')
     }catch{
-      if(projectId===ctrl.projectId)status.textContent=text('설정을 저장하지 못했습니다. 웹훅 등록 상태를 확인해 주세요.','Could not save. Check the webhook settings.')
+      if(projectId===ctrl.projectId)status.textContent=text('설정을 저장하지 못했습니다. 메신저 연결 상태를 확인해 주세요.','Could not save. Check the chat app settings.')
     }finally{
       ctrl.busy=false
       ctrl.render()
@@ -245,7 +245,7 @@ function ensure(panel){
       ctrl.forceAliasSync=true
       status.textContent=text('알림 설정 저장 완료','Notification preferences saved')
     }catch{
-      if(projectId===ctrl.projectId)status.textContent=text('설정을 저장하지 못했습니다. 웹훅 등록 상태를 확인해 주세요.','Could not save. Check the webhook settings.')
+      if(projectId===ctrl.projectId)status.textContent=text('설정을 저장하지 못했습니다. 메신저 연결 상태를 확인해 주세요.','Could not save. Check the chat app settings.')
     }finally{
       ctrl.busy=false
       ctrl.render()

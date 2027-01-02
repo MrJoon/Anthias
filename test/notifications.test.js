@@ -362,7 +362,7 @@ test('이름 표시 설정 문구는 화면 언어를 따르고 영어 번역 �
   mountNotifications(state())
   const korean=copy()
   assert.equal(korean[0],'Slack에 프로젝트·세션 이름 표시')
-  assert.match(korean[1],/외부 웹훅 서비스로 전송/)
+  assert.match(korean[1],/연결한 메신저 서비스로 전송/)
   document.documentElement.lang='en'
   mountNotifications(state())
   const english=copy()

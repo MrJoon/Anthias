@@ -60,7 +60,7 @@ It also works the other way: **EN / KO** or **Settings â†’ Display & language â†
 
 **Turn on remote web access when Anthias starts** is off by default. Select it in the setup window or the menu to turn on remote access each time the app starts, beginning with the next start. If [`cloudflared`](remote.md#turn-on-remote-access) is missing, the app asks at start whether to install it. If you cancel, remote access stays off.
 
-The address changes each time the app starts. Use **Copy address** in the menu, open the address on the other device and [sign in](remote.md#turn-on-remote-access) with an access key or webhook code.
+The address changes each time the app starts. Use **Copy address** in the menu, open the address on the other device and [sign in](remote.md#turn-on-remote-access) with an access key or a chat app code.
 
 If you turn remote access off while the app is running, it stays off until the next start, even if the server restarts.
 

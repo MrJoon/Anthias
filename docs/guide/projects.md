@@ -6,7 +6,7 @@ Managing projects and conversations, attaching and uploading files, the task boa
 
 ## Managing projects and conversations
 
-At the top of **Projects**, **Add existing folder** (primary) and **Create project** stand first. The card marked **In use now** shows the name, path, branch, number of unsaved changes and running tasks. Other projects appear as cards with **Switch to this project**. You can also switch with the project picker behind the magnifier in the conversation list while tasks run. Two folded rows follow: **Work copies for AIs** cleans up temporary work copies; **Advanced** has file upload, project settings, renaming or removing projects, GitHub import, remote access default, remote creation policy and environment check. The file explorer and developer tools are inside **Advanced**, under **Work management and deployment tools**. People who connect with a temporary key or a webhook see the project marked **Use for remote access**. Changing that one expires all current remote access keys.
+At the top of **Projects**, **Add existing folder** (primary) and **Create project** stand first. The card marked **In use now** shows the name, path, branch, number of unsaved changes and running tasks. Other projects appear as cards with **Switch to this project**. You can also switch with the project picker behind the magnifier in the conversation list while tasks run. Two folded rows follow: **Work copies for AIs** cleans up temporary work copies; **Advanced** has file upload, project settings, renaming or removing projects, GitHub import, remote access default, remote creation policy and environment check. The file explorer and developer tools are inside **Advanced**, under **Work management and deployment tools**. People who connect with a temporary key or a chat app see the project marked **Use for remote access**. Changing that one expires all current remote access keys.
 
 - **Projects → Add existing folder** takes the absolute path of a repository with at least one commit. **Create project** needs only a name and creates main with an empty commit in the default folder. You can also choose the parent folder.
 - **Import from GitHub** (under **Advanced**) uses the local gh sign-in. List up to 100 of your own repositories or enter an owner/repository name you can access. The clone target must not overlap an existing folder.
@@ -43,7 +43,7 @@ Chats are stored only on the computer that runs Anthias, separately for each fol
 3. When no task is running, choose the file under **Settings → Advanced → Detailed settings → Import chat history**. It goes into the project you are viewing.
 
 - **What moves** — Requests, answers, review results and step logs of finished tasks, and local session memory. Attachments keep only their names. Running and waiting tasks are left out.
-- **What stays behind** — Settings, access keys, devices, webhook settings, work folders and code changes. The home folder is replaced by `~`, and text that looks like an access key or webhook address is masked. The rest of the chat text is included as it is, so keep the file private.
+- **What stays behind** — Settings, access keys, devices, chat app settings, work folders and code changes. The home folder is replaced by `~`, and text that looks like an access key or webhook address is masked. The rest of the chat text is included as it is, so keep the file private.
 - **Imported chats** — They appear in the chat list as finished chats. You cannot continue their tasks or apply their changes. If a chat with the same name exists, it stays and the import is added as **name (가져옴)**. Tasks that were already imported are skipped, so you can import a newer export later.
 - **Size** — Up to 20 MB and 5,000 tasks. A larger export first leaves out step logs, then the oldest tasks, and tells you how many.
 
@@ -68,7 +68,7 @@ You can attach 10 files of up to 10 MiB each, with any AI or automatic selection
 
 Upload material to the project if you will use it in several requests.
 
-New projects are created under `~/Anthias-Projects/<name>` on the host by default. In **Projects → Advanced → Upload files**, choose the files and press **Upload**. The host, owners and webhook sessions that run right away can upload to the current project. If you created a project with an ordinary request key, the button that uploads to that project works from the same connection even before the switch, for the last project you created.
+New projects are created under `~/Anthias-Projects/<name>` on the host by default. In **Projects → Advanced → Upload files**, choose the files and press **Upload**. The host, owners and chat app sessions that run right away can upload to the current project. If you created a project with an ordinary request key, the button that uploads to that project works from the same connection even before the switch, for the last project you created.
 
 Files are kept in the project's `anthias-uploads/` folder, which is left out of Git changes. Limits are 10 MiB per file, and 100 MiB and 100 files per project. Existing files are never overwritten, and files can be deleted on the host. From the host, an owner device or a session that runs right away, a request such as `@uploads Create an intro page from the attached material` copies every file in that folder into the AI's work folder. Do not upload sensitive material.
 
@@ -107,4 +107,4 @@ Open **Settings → How AI works → Design** on the host or an owner device. Th
 3. Choose a tool and press **Save default**. Check the connection again after a server restart.
 4. In **Projects → Advanced → Design draft**, enter the screen size and request. Drafts run in a separate temporary folder and can use quota of the selected service. Stitch creates a new project. Drafts are saved on this computer per project. Nothing changes your code or goes to another tool until you pick a draft and attach it.
 
-Ordinary request keys and webhook sessions do not see design settings. On an owner device, requesting a draft and testing the Claude connection need the confirmation password.
+Ordinary request keys and chat app sessions do not see design settings. On an owner device, requesting a draft and testing the Claude connection need the confirmation password.

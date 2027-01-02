@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Plain chat app wording instead of "webhook".** User-facing screens, desktop setup text, notification messages and guides now say **chat app** (**메신저**) instead of **webhook** (**웹훅**), keeping **(webhook URL)** / **(웹훅 URL)** only on the address fields.
 - **Installation and sign-in improvements.**
   - Closing and reopening the setup window keeps an in-progress installation running and lets you cancel it.
   - On Windows, the sign-in terminal now opens even when the user folder contains non-ASCII characters, spaces or `&`.

@@ -72,7 +72,7 @@ export function detectSystemLanguage(options){
 
 export const notifyMessages={
   ko:{
-    testAuth:'접속 설정 확인 · 웹훅 연결 테스트입니다. 인증 정보는 포함되지 않습니다.',
+    testAuth:'접속 설정 확인 · 메신저 연결 테스트입니다. 인증 정보는 포함되지 않습니다.',
     testNotify:'작업 알림 전송 확인',
     serverStart:'서버 시작',
     serverStop:'서버 종료',
@@ -133,19 +133,19 @@ export const notifyMessages={
     blocked:ip=>'외부 인증번호 24시간 내 5회 실패 · IP '+ip+' · 코드 요청 및 확인 24시간 차단',
     alerts:{
       otpMismatch:'외부 인증번호 불일치',
-      webhookAuthOk:'웹훅 인증 성공',
+      webhookAuthOk:'메신저 인증 성공',
       externalKeyFailed:'외부 접속 키 인증 실패',
       externalLoginPage:'외부 로그인 화면 접속',
       externalKeyOk:'외부 키 인증 성공',
       '외부 인증번호 불일치':'외부 인증번호 불일치',
-      '웹훅 인증 성공':'웹훅 인증 성공',
+      '웹훅 인증 성공':'메신저 인증 성공',
       '외부 접속 키 인증 실패':'외부 접속 키 인증 실패',
       '외부 로그인 화면 접속':'외부 로그인 화면 접속',
       '외부 키 인증 성공':'외부 키 인증 성공'
     }
   },
   en:{
-    testAuth:'Connection check · This is a webhook test. No credentials are included.',
+    testAuth:'Connection check · This is a chat app connection test. No credentials are included.',
     testNotify:'Job notification delivery check',
     serverStart:'Server started',
     serverStop:'Server stopped',
@@ -216,12 +216,12 @@ export const notifyMessages={
     blocked:ip=>'External verification failed 5 times within 24 hours · IP '+ip+' · Code requests and checks blocked for 24 hours',
     alerts:{
       otpMismatch:'External verification code mismatch',
-      webhookAuthOk:'Webhook authentication succeeded',
+      webhookAuthOk:'Chat app sign-in succeeded',
       externalKeyFailed:'External access key authentication failed',
       externalLoginPage:'External login page visit',
       externalKeyOk:'External key authentication succeeded',
       '외부 인증번호 불일치':'External verification code mismatch',
-      '웹훅 인증 성공':'Webhook authentication succeeded',
+      '웹훅 인증 성공':'Chat app sign-in succeeded',
       '외부 접속 키 인증 실패':'External access key authentication failed',
       '외부 로그인 화면 접속':'External login page visit',
       '외부 키 인증 성공':'External key authentication succeeded'

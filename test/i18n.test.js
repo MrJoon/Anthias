@@ -213,3 +213,59 @@ test('데스크톱 앱에도 표시되는 터널 오류가 모두 영어로 바�
   assert.ok(messages.length>=5)
   for(const text of [...messages,'터널이 종료되었습니다. (코드 1)'])assert.doesNotMatch(translate(text),/[가-힣]/,text)
 })
+
+test('index.html에서 웹훅은 (웹훅 URL) 형태로만 나오고 메신저 문구마다 한글 없는 영어 번역이 있다',t=>{
+  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8')
+  const dom=new JSDOM(html,{url:'http://localhost/'})
+  t.after(()=>dom.window.close())
+  const {document,NodeFilter}=dom.window
+  const bad=[]
+  const check=(where,value)=>{
+    if(!value||!value.includes('웹훅'))return
+    if(value.replaceAll('(웹훅 URL)','').includes('웹훅'))bad.push(`${where}: ${value}`)
+  }
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT)
+  let node
+  while((node=walker.nextNode())){
+    if(node.parentElement?.closest('script,style'))continue
+    check(`text(${node.parentElement?.id||node.parentElement?.tagName})`,node.nodeValue.trim())
+  }
+  for(const el of document.querySelectorAll('[aria-label],[placeholder]')){
+    check(`aria-label(${el.id||el.tagName})`,el.getAttribute('aria-label'))
+    check(`placeholder(${el.id||el.tagName})`,el.getAttribute('placeholder'))
+  }
+  assert.deepEqual(bad,[])
+
+  const phrases=[
+    '메신저로 인증번호 받기',
+    '메신저 인증번호',
+    '메신저로 로그인해 바로 실행할 수 있는 기기 모두에 현재 프로젝트의 시안 조회·생성·교체 허용',
+    '메신저 · 접속 인증과 작업 알림',
+    '메신저 연결 주소 (웹훅 URL)',
+    '작업 알림용 연결 주소 (웹훅 URL)',
+    '메신저로 인증한 기기의 권한',
+    '인증번호 발급 안 함',
+    '인증번호는 5분, 연결은 24시간 유효합니다. 바로 실행을 선택하면 인증번호를 받은 사용자는 연결이 만료될 때까지 횟수 제한 없이 작업을 실행할 수 있습니다. 한도 공유 시 채널 멤버도 발급된 사전 승인 잔여 횟수만큼 작업을 실행할 수 있습니다. 인증 설정을 저장하면 기존 메신저 로그인 연결이 종료됩니다.',
+    '메신저 연결 삭제',
+    '연결된 메신저 없음',
+    '메신저 연결됨 · 메신저로 로그인한 기기 1개',
+    '메신저 연결됨 · 메신저로 로그인한 기기 3개',
+    '메신저를 먼저 연결하세요.',
+    '설정을 저장하지 못했습니다. 메신저 연결 상태를 확인해 주세요.',
+    '켜면 프로젝트 별칭(없으면 폴더명)과 세션 이름이 연결한 메신저 서비스로 전송됩니다. 요청 본문은 전송하지 않습니다.',
+    '메신저로 받은 인증번호로 로그인하면 24시간 동안 별도 승인 없이 서버에서 작업을 실행할 수 있습니다. 이 채널에 허용할까요?',
+    '이 채널을 읽을 수 있는 사람은 인증번호를 요청해 프로젝트 기록을 볼 수 있습니다. 이 채널에 허용할까요?',
+    '메신저 연결을 삭제하고 메신저로 로그인한 기기 연결을 모두 종료할까요?',
+    '설정을 확인해 주세요. 메신저 연결 주소나 전송 상태를 확인하세요.',
+    '메신저 인증 요청에 실패했습니다.',
+    '인증번호가 틀렸거나 만료됐습니다.',
+    '서버 설정에서 메신저 로그인을 활성화해 주세요.',
+    '인증번호는 1분에 1회, 시간당 10회까지 요청할 수 있습니다.',
+    '메신저 종류와 연결 주소, 선택한 프로젝트를 확인하세요.'
+  ]
+  for(const ko of phrases){
+    const out=translate(ko)
+    assert.notEqual(out,ko,ko)
+    assert.doesNotMatch(out,/[가-힣]/,`${ko} -> ${out}`)
+  }
+})

@@ -1,6 +1,6 @@
 # 알림
 
-[위키 목차](README.md) · [English](notifications.en.md) · 사용 방법: [외부 접속과 웹훅](../guide/remote.ko.md#웹훅-접속-알림과-인증), [토의 알림](../guide/talk.ko.md#웹훅으로-진행-요약-받기)
+[위키 목차](README.md) · [English](notifications.en.md) · 사용 방법: [외부 접속과 메신저 알림](../guide/remote.ko.md#메신저-접속-알림과-인증), [토의 알림](../guide/talk.ko.md#메신저로-진행-요약-받기)
 
 ## 목적
 

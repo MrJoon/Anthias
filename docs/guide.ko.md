@@ -8,7 +8,7 @@
 |---|---|
 | [시작하기](guide/start.ko.md) | 평소에 쓰는 두 가지 방법과 첫 답변 |
 | [데스크톱 앱](guide/desktop-app.ko.md) | Mac·Windows 설치, 메뉴와 업데이트 |
-| [외부 접속과 웹훅](guide/remote.ko.md) | HTTPS 브라우저로 접속, 다른 사람에게 줄 키, 알림, 패스키 |
+| [외부 접속과 메신저 알림](guide/remote.ko.md) | HTTPS 브라우저로 접속, 다른 사람에게 줄 키, 알림, 패스키 |
 
 ## 평소 사용
 

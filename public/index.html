@@ -20,9 +20,9 @@
 <img src="/icon.svg" alt="" width="76" height="76"><h1>Anthias에 연결</h1>
 <p id="requestLogin" role="status" hidden>보낸 요청의 접수 여부를 확인할 수 없음 · 다시 연결하면 확인합니다.</p>
 <section id="slackLogin" hidden>
-<button id="sendCode">웹훅으로 인증 코드 받기</button>
+<button id="sendCode">메신저로 인증번호 받기</button>
 <form id="codeForm" hidden><p id="codeTag"></p>
-<input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required placeholder="숫자 8자리" aria-label="Slack 인증 코드">
+<input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required placeholder="숫자 8자리" aria-label="메신저 인증번호">
 <button id="verifyCode">인증하고 연결</button></form>
 <p>또는 접속 키로 연결하세요.</p></section>
 <section id="localLogin" hidden><p>이 PC에서 처음 여는 브라우저입니다. Anthias 폴더에서 아래 명령을 실행하면 자동으로 연결됩니다.</p><p><code>node bridge.mjs open</code></p></section>
@@ -173,7 +173,7 @@
 <label>디자인 작업<select id="designMode"><option value="manual">기존 디자인 유지 · 직접 요청</option><option value="suggest">필요한 경우 시안 제안</option><option value="first">개발 전 시안 먼저 제안</option><option value="off">사용 안 함</option></select></label>
 <label>시안 생성 개수<select id="designCount"><option>1</option><option>2</option><option>3</option></select></label>
 <label><input type="checkbox" id="designStart"> 시안 선택 후 개발 시작</label>
-<label id="designRemoteLabel"><input type="checkbox" id="designRemote"> 웹훅 즉시 실행 세션 모두에 현재 프로젝트의 시안 조회·생성·교체 허용</label>
+<label id="designRemoteLabel"><input type="checkbox" id="designRemote"> 메신저로 로그인해 바로 실행할 수 있는 기기 모두에 현재 프로젝트의 시안 조회·생성·교체 허용</label>
 <div class="design-pick"><select id="designDefault" aria-label="기본 디자인 도구">
 <option value="">사용 안 함</option><option value="claude">Claude</option><option value="stitch">Google Stitch</option>
 </select><button type="button" id="designSave">기본값 저장</button></div>
@@ -192,26 +192,26 @@
 <p role="status" id="tunnelResult"></p>
 <p id="remoteHint">주소를 휴대폰에서 열고 아래 방법 중 하나로 로그인하세요. 터널을 끄면 이 주소가 만료됩니다.</p>
 <div class="actions" id="remoteChoices">
-<button type="button" class="light" data-access="slackPanel">웹훅 인증번호</button>
+<button type="button" class="light" data-access="slackPanel">메신저로 인증번호 받기</button>
 <button type="button" class="light" data-access="access">접속 키</button>
 <button type="button" class="light" data-access="advancedDevices">기기 등록</button>
 </div>
 </section>
-<details id="slackPanel" class="panel" hidden><summary>웹훅 · 접속 인증과 작업 알림</summary>
+<details id="slackPanel" class="panel" hidden><summary>메신저 · 접속 인증과 작업 알림</summary>
 <p id="slackStatus"></p>
 <p>인증번호와 차단 경보를 받을 비공개 채널을 지정하세요.</p>
 <label>인증 채널<select id="hookKind"></select></label>
-<input type="password" id="hook" aria-label="인증 웹훅 주소" autocomplete="off" spellcheck="false">
+<input type="password" id="hook" aria-label="메신저 연결 주소 (웹훅 URL)" autocomplete="off" spellcheck="false">
 <label><input id="splitHook" type="checkbox"> 작업 알림은 다른 채널로 보내기</label>
 <div id="notifyFields" hidden><label>작업 채널<select id="notifyKind"></select></label>
-<input type="password" id="notifyUrl" aria-label="작업 알림 웹훅 주소" autocomplete="off" placeholder="작업 알림 웹훅 URL"></div>
+<input type="password" id="notifyUrl" aria-label="작업 알림용 연결 주소 (웹훅 URL)" autocomplete="off" placeholder="작업 알림용 연결 주소 (웹훅 URL)"></div>
 <label><input type="checkbox" id="slackAlerts"> 외부 접속 시도와 인증 결과 알림</label>
-<label>웹훅으로 인증한 기기의 권한<select id="slackMode">
-<option value="off">코드 발급 안 함</option><option value="view">조회 전용</option><option value="direct">인증 후 바로 실행 (24시간)</option><option value="request">요청마다 승인</option><option value="away">기존 사전 승인 한도 공유</option>
+<label>메신저로 인증한 기기의 권한<select id="slackMode">
+<option value="off">인증번호 발급 안 함</option><option value="view">조회 전용</option><option value="direct">인증 후 바로 실행 (24시간)</option><option value="request">요청마다 승인</option><option value="away">기존 사전 승인 한도 공유</option>
 </select></label>
-<p>코드는 5분, 연결은 24시간 유효합니다. 바로 실행을 선택하면 인증 코드를 받은 사용자는 연결이 만료될 때까지 횟수 제한 없이 작업을 실행할 수 있습니다. 한도 공유 시 채널 멤버도 발급된 사전 승인 잔여 횟수만큼 작업을 실행할 수 있습니다. 인증 설정을 저장하면 기존 웹훅 인증 세션이 종료됩니다.</p>
+<p>인증번호는 5분, 연결은 24시간 유효합니다. 바로 실행을 선택하면 인증번호를 받은 사용자는 연결이 만료될 때까지 횟수 제한 없이 작업을 실행할 수 있습니다. 한도 공유 시 채널 멤버도 발급된 사전 승인 잔여 횟수만큼 작업을 실행할 수 있습니다. 인증 설정을 저장하면 기존 메신저 로그인 연결이 종료됩니다.</p>
 <p>알림은 화면 언어로 전송됩니다. 화면 언어를 바꾸면 바로 반영됩니다.</p>
-<div class="actions"><button id="testSlack" type="button" class="light">테스트 전송</button><button id="saveSlack">테스트 후 저장</button><button class="light" id="revokeSlack">연결 회수</button><button class="light" id="removeSlack">웹훅 삭제</button></div>
+<div class="actions"><button id="testSlack" type="button" class="light">테스트 전송</button><button id="saveSlack">테스트 후 저장</button><button class="light" id="revokeSlack">연결 회수</button><button class="light" id="removeSlack">메신저 연결 삭제</button></div>
 <p role="status" id="slackResult"></p></details>
 </section>
 <section class="prefs-group" id="prefsGroupDisplay" data-prefs-panel="display">

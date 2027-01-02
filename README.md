@@ -69,7 +69,7 @@ In a second terminal, run `node bridge.mjs open` to connect your browser. [Run f
 - **Parallel work** — Large tasks are split across AIs, and each part is reviewed by a different AI. Several conversations can run at once.
 - **Talk** — Several AIs discuss a topic and summarize where they agree. It ends right away if first opinions match, and runs up to five rounds, plus an extension, if they don't.
 - **Quota management** — See each tool's remaining quota and reset time and the tokens each model used, keep a reserve, and schedule work for after a reset.
-- **Phone and notifications** — Ask, approve and check from your phone. The address stays the same when the server restarts. Completion and quota alerts go to Slack or other webhooks.
+- **Phone and notifications** — Ask, approve and check from your phone. The address stays the same when the server restarts. Completion and quota alerts go to Slack or other chat apps.
 - **Attachments** — Send images, PDFs, Office and HWPX documents to any AI.
 - **Terminal** — Other AI coding tools can use the same tasks and history through `node bridge.mjs`.
 
@@ -119,7 +119,7 @@ Check that you are signed in to it on the computer running the server, then sele
 | Document | Contents |
 | --- | --- |
 | [Guide](docs/guide.md) | Assignment, review and apply, Talk, quota, projects |
-| [Remote access and webhooks](docs/guide/remote.md) | Phone access, alerts, passkeys |
+| [Remote access and chat app alerts](docs/guide/remote.md) | Phone access, alerts, passkeys |
 | [Run from source](docs/guide/source.md) · [Terminal](docs/guide/terminal.md) | For developers and automation |
 | [Feature specs](docs/spec/README.en.md) | The agreed decisions and reasons for each feature |
 | [Architecture](docs/ARCHITECTURE.en.md) | Server folder layout, dependency rules and entrypoints |

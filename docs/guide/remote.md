@@ -1,8 +1,8 @@
-# Remote access and webhooks
+# Remote access and chat app alerts
 
 [Guide contents](../guide.md) · [한국어](remote.ko.md) · Design and decisions: [Remote access and device rights](../spec/remote-access.en.md), [Notifications](../spec/notifications.en.md)
 
-Use Anthias over HTTPS in a browser on your phone or another computer, and get alerts through a webhook. There is nothing to install on the device you connect from. The computer running Anthias must stay on.
+Use Anthias over HTTPS in a browser on your phone or another computer, and get alerts through a chat app. There is nothing to install on the device you connect from. The computer running Anthias must stay on.
 
 > [!WARNING]
 > The default port `4317` is for this computer only and has full rights. Connect only `4318`, which requires a key, to the outside.
@@ -13,7 +13,7 @@ Remote access is off by default. The desktop app can [turn it on at every start]
 
 1. Choose **Turn on remote access** in the desktop app menu. Or open **Settings → Phone access & alerts → Remote access** on the host and press **Start remote access**. If `cloudflared` is missing, the button says **Install and start**. This connects the sign-in-only port (`4318`) to a temporary HTTPS address.
 2. Copy the address with **Copy address** in the app menu or from Settings, and open it in the browser of the other device.
-3. Sign in with an [owner key for your own device](#work-from-your-own-phone), a [key for someone else](#temporary-access-keys) or a [webhook code](#webhook-alerts-and-sign-in).
+3. Sign in with an [owner key for your own device](#work-from-your-own-phone), a [key for someone else](#temporary-access-keys) or a [chat app code](#chat-app-alerts-and-sign-in).
 
 The address stays the same when the server restarts. Restarting the computer, or turning the tunnel off and on, gives you a new address. So does restarting the desktop app. A fixed address requires a Cloudflare account.
 
@@ -56,7 +56,7 @@ The [push conditions](work.md#review-checks-and-pushing) are the same when you p
 
 An owner key can run AI tools with the rights of the PC in every project. Some edits, applying, pushing and deploying also ask for the confirmation password. The key is not tied to the device's hardware and survives restarts. If it leaks, press **Revoke** in Settings on the PC at once. Stop tasks that have already started separately.
 
-For teammates, issue **Collaborator** (runs after approval) or **Guest** (view only). Both can connect only while the project they were issued for is marked **Use for remote access**. Issuing and revoking device keys, the tunnel and webhook sign-in are managed on the PC.
+For teammates, issue **Collaborator** (runs after approval) or **Guest** (view only). Both can connect only while the project they were issued for is marked **Use for remote access**. Issuing and revoking device keys, the tunnel and chat app sign-in are managed on the PC.
 
 ## Temporary access keys
 
@@ -72,28 +72,30 @@ A request key includes viewing. Up to five requests can wait for approval, and o
 
 Whoever holds a key has its rights. A preapproved key can run code on the server, so use it only on your own devices. Issuing or revoking a request key stops new requests with the earlier one; existing tasks remain. **Disconnect** in the browser clears the key in that tab and the [list of sent requests](work.md#whether-a-request-was-received) kept in this browser. Temporary keys expire when the server restarts. Revoke registered device keys separately in Settings on the PC. A temporary tunnel gets a new address when it starts again.
 
-## Webhook alerts and sign-in
+## Chat app alerts and sign-in
 
-1. In **Settings → Phone access & alerts → Webhook code** on the PC, choose a channel only you can read. Slack, Discord, Google Chat, Teams, Mattermost, Telegram and [custom HTTPS](#webhook-addresses) are supported.
-2. Enter the address of the sign-in channel. **Send test** only sends a check message and changes neither settings nor sessions. **Test and save** saves the address and rights once the message goes through, and ends existing webhook sessions. Addresses are kept in a file per project on the server. After deleting one, revoke it at its issuer too.
-3. If the channel is shared, choose **Separate job notifications** and enter another URL. Sign-in codes and block alerts go only to the sign-in channel. Without a separate channel, both kinds arrive in the same place.
-4. With **Enable job channel alerts** on, you can choose each alert: completion, failure or review needed, remote approval requests, low quota (10% or less) and limit reached, server start and shutdown, a summary of each Talk round, and Talk completed or stopped. The two [Talk alerts](talk.md#progress-alerts-by-webhook) are on by default. Quota and server alerts are off by default. For each AI, Claude included, the low-quota and limit-reached alerts (quota used up, or a limit error during a run) are sent once each until recovery or reset. If the server does not shut down normally, the shutdown alert may not be sent. Alert choices are saved right away and do not affect sign-ins.
+A chat app address is issued under the name "webhook URL" in services such as Slack.
 
-Webhook alerts are sent in Korean or English. The language is chosen in this order: the language saved from the web screen, the main language of your recent requests (about 20), then the server computer's system language. Saving a webhook, or opening the web screen on this computer once one is registered, saves the screen language for the project, and changing the screen language applies right away. If no language is saved, mostly Korean requests get Korean alerts even when the system is in English. Code blocks, file paths and URLs in requests are not counted, and the system language is used when there is too little text to tell. Phone push follows the same order, using the screen language stored for each device when push was turned on as the saved language.
+1. In **Settings → Phone access & alerts → Get a code in your chat app** on the PC, choose a channel only you can read. Slack, Discord, Google Chat, Teams, Mattermost, Telegram and [custom HTTPS](#chat-app-addresses) are supported.
+2. Enter the address of the sign-in channel. **Send test** only sends a check message and changes neither settings nor sessions. **Test and save** saves the address and rights once the message goes through, and ends existing chat app sessions. Addresses are kept in a file per project on the server. After deleting one, revoke it at its issuer too.
+3. If the channel is shared, choose **Separate job notifications** and enter another address. Sign-in codes and block alerts go only to the sign-in channel. Without a separate channel, both kinds arrive in the same place.
+4. With **Enable job channel alerts** on, you can choose each alert: completion, failure or review needed, remote approval requests, low quota (10% or less) and limit reached, server start and shutdown, a summary of each Talk round, and Talk completed or stopped. The two [Talk alerts](talk.md#progress-alerts-in-your-chat-app) are on by default. Quota and server alerts are off by default. For each AI, Claude included, the low-quota and limit-reached alerts (quota used up, or a limit error during a run) are sent once each until recovery or reset. If the server does not shut down normally, the shutdown alert may not be sent. Alert choices are saved right away and do not affect sign-ins.
+
+Chat app alerts are sent in Korean or English. The language is chosen in this order: the language saved from the web screen, the main language of your recent requests (about 20), then the server computer's system language. Connecting a chat app, or opening the web screen on this computer once one is connected, saves the screen language for the project, and changing the screen language applies right away. If no language is saved, mostly Korean requests get Korean alerts even when the system is in English. Code blocks, file paths and URLs in requests are not counted, and the system language is used when there is too little text to tell. Phone push follows the same order, using the screen language stored for each device when push was turned on as the saved language.
 
 - You can be told about visits to the remote sign-in screen and about successful and failed sign-ins. Alerts of the same kind are sent at most once a minute. Visits can include automatic previews and reloads.
-- With codes turned on, press **Get a code via webhook** on the device you connect from. In the same tab, enter the eight-digit number from the message whose request number matches. Codes can be issued once a minute and 10 times an hour, and expire after five minutes or five failures.
-- If one IP enters a valid code wrong five times within 24 hours, code issuance and verification are blocked for that IP for 24 hours. The IP and the block are reported once to the sign-in webhook even if ordinary alerts are off. Reissuing a code keeps the count, and a successful sign-in resets it. Devices sharing the same public IP are affected too. A hash of the IP, the failure times and the end of the block are stored on the PC, so the block survives server restarts and project switches. The default Cloudflare tunnel uses CF-Connecting-IP. Any other proxy must overwrite this header with the real client IP.
+- With codes turned on, press **Get a code in your chat app** on the device you connect from. In the same tab, enter the eight-digit number from the message whose request number matches. Codes can be issued once a minute and 10 times an hour, and expire after five minutes or five failures.
+- If one IP enters a valid code wrong five times within 24 hours, code issuance and verification are blocked for that IP for 24 hours. The IP and the block are reported once to the sign-in channel even if ordinary alerts are off. Reissuing a code keeps the count, and a successful sign-in resets it. Devices sharing the same public IP are affected too. A hash of the IP, the failure times and the end of the block are stored on the PC, so the block survives server restarts and project switches. The default Cloudflare tunnel uses CF-Connecting-IP. Any other proxy must overwrite this header with the real client IP.
 - Anyone who can read the channel can sign in. Choose one of these rights in Settings.
   - **Read only** shows results.
   - **Run immediately for 24 hours** runs new tasks without approval or a limit on their number for 24 hours after sign-in. Anyone who reads the channel can get this right, so use a channel that only has people you allow to run code. Requests already waiting are not run automatically.
-  - **Approve each request** has you approve each request in the local task details. **Run and trust session** lets that one webhook session run right away for the rest of its sign-in time.
+  - **Approve each request** has you approve each request in the local task details. **Run and trust session** lets that one chat app session run right away for the rest of its sign-in time.
   - **Share existing allowance** only draws on the runs left on the current preapproved key and is not renewed by signing in. Without an allowance, requests wait for approval.
-- A session lasts up to 24 hours. Saving or deleting the settings, changing the project used for remote access, restarting the server or pressing **Revoke sessions** ends webhook sessions and unused codes. Ordinary and preapproved keys are managed separately.
+- A session lasts up to 24 hours. Saving or deleting the settings, changing the project used for remote access, restarting the server or pressing **Revoke sessions** ends chat app sessions and unused codes. Ordinary and preapproved keys are managed separately.
 
 ### Project and session names in alerts
 
-With several projects, a job number alone may not tell you which work an approval request is for. In the webhook job alert settings on the host, turn on **Show project and session names in Slack** to add names to completion, failure or review, approval and Talk alerts. It applies to every webhook type, not only Slack.
+With several projects, a job number alone may not tell you which work an approval request is for. In the chat app job alert settings on the host, turn on **Show project and session names in Slack** to add names to completion, failure or review, approval and Talk alerts. It applies to every chat app type, not only Slack.
 
 | Setting | Start of an approval alert |
 |---|---|
@@ -104,10 +106,10 @@ With several projects, a job number alone may not tell you which work an approva
 - **Off by default** — Turning it on sends project and session names to an outside service such as Slack, where everyone in the channel can see them. If a name contains a client name or anything confidential, change it first.
 - **Alias (optional)** — Sent instead of the folder name. It can be up to 60 characters and cannot contain an `http://` or `https://` address. If it is empty, only the project folder's name is sent, never the full path. An alias does not change the session name.
 - **Session name** — A conversation you have not named appears as `새 대화 · <number>`, even in English alerts. Its sidebar title comes from your request, so that title is not sent. Rename the conversation to make it easy to recognize. The default session appears as `Default` or `기본`, depending on the alert language, and names you choose are not translated.
-- **Saved for each project** — Each project keeps its own setting and alias. You edit those of the project marked **Use for remote access**. Removing the webhook turns names off and clears the alias.
+- **Saved for each project** — Each project keeps its own setting and alias. You edit those of the project marked **Use for remote access**. Disconnecting the chat app turns names off and clears the alias.
 - **What stays the same** — Request text, code and file paths are still not sent. Approval alerts get no added link to the remote approval screen, so approve from **Task details** in Anthias. Quota, server and sign-in alerts and phone push notifications do not include names.
 
-### Webhook addresses
+### Chat app addresses
 
 Slack, Discord, Google Chat, Teams, Mattermost, Telegram and custom HTTPS endpoints are supported. Custom endpoints receive a JSON POST with a `text` field. Telegram uses `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<ID>`. Redirects are rejected. Treat these addresses as passwords and keep them out of issues and screenshots.
 
@@ -119,7 +121,7 @@ Each task requested remotely is saved with an ID that tells requesters apart. De
 |---|---|
 | Registered device (collaborator) | The same device key, also after a server restart. Another device with the same name is a different owner. |
 | Temporary request key | The same key. People who share it are not told apart, and a new key is a new owner. |
-| Webhook sign-in | That one sign-in. After signing in again, you cannot continue the tasks you requested before. |
+| Chat app sign-in | That one sign-in. After signing in again, you cannot continue the tasks you requested before. |
 
 - **When you cannot continue** — The server refuses a request that continues someone else's task. Choose **Start fresh** above the message box, then send it.
 - **Remote tasks from before the update** — A task without an owner ID cannot be continued remotely, even by the person who requested it. Its record stays, so continue it on the host computer or an owner device. A follow-up that was already waiting for approval stops after you approve it if the earlier task has no owner ID.
@@ -134,8 +136,8 @@ A remote device sees a [reaction](reactions.md#check-and-correct-a-reaction) and
 | Access | Reactions it can correct |
 |---|---|
 | Host computer and owner devices | Every task in the project |
-| Collaborator devices, request and pre-approved keys, webhook sign-ins allowed to request tasks | Only between tasks they requested themselves |
-| View-only keys, guests, view-only webhook sign-ins | None |
+| Collaborator devices, request and pre-approved keys, chat app sign-ins allowed to request tasks | Only between tasks they requested themselves |
+| View-only keys, guests, view-only chat app sign-ins | None |
 
 - **Someone else's tasks** — Reactions are not sent to other devices, and the server refuses a correction sent directly.
 - **Shared temporary keys** — Reactions belong to the browser that sent the request, so another person using the same key cannot correct them.
@@ -149,9 +151,9 @@ A [Talk](talk.md#talk) follows the same device permissions as any other task. Th
 | Access | Start and pre-start preview | Add to a running Talk | Stop | Read what was said |
 |---|---|---|---|---|
 | Host computer, owner devices | Yes | Any open discussion | Yes | Yes |
-| Collaborator devices, request keys, webhook sign-ins that need approval for each request | After approval | Only their own, once approved and running | No | Yes |
-| Pre-approved keys with runs left, webhook sign-ins that run right away | Right away | Only their own, while running | No | Yes |
-| Guests, view-only keys, view-only webhook sign-ins | No | No | No | Yes |
+| Collaborator devices, request keys, chat app sign-ins that need approval for each request | After approval | Only their own, once approved and running | No | Yes |
+| Pre-approved keys with runs left, chat app sign-ins that run right away | Right away | Only their own, while running | No | Yes |
+| Guests, view-only keys, view-only chat app sign-ins | No | No | No | Yes |
 
 - **Starting** — Devices that can request tasks see the **Debate mode** switch and can use `/토의`, `/검토` and `ask --mode Talk` in a terminal. If approval is needed, the start button reads **Send approval request**, and who can take part is checked again after the approval. As with other tasks, only devices whose requests run right away can attach files. AIs excluded from remote work stay out of remote Talks too. View-only devices have no switch, and a direct request is refused with a 403.
 - **Extend Talk** — Devices that can start a Talk can request an extension under the same approval rules. Read-only devices receive 403.
@@ -178,8 +180,8 @@ The session memory screen is separate from this. Owner devices see the same memo
 
 The [notice about skipped AIs](quota.md#quota-reserves) — both quota reserves and other exclusion reasons such as expired sign-in, exhausted quota, pauses, permission denials, being turned off or routing policy exclusions — also appears on remote screens. **Rerun ignoring reserve** is shown only when an AI was skipped because of a reserve and the device can request tasks, and the server applies the same permission check as for any new task.
 
-- **Can use it** — Owners, collaborators, request and pre-approved keys, and webhook sessions allowed to request tasks. Requests that normally need approval still wait for it, and pre-approved runs still count toward the limit.
-- **Notice only** — View-only keys, guests, view-only webhook sessions, and every device except an owner's while remote requests are turned off for the project. The server also refuses requests sent directly.
+- **Can use it** — Owners, collaborators, request and pre-approved keys, and chat app sessions allowed to request tasks. Requests that normally need approval still wait for it, and pre-approved runs still count toward the limit.
+- **Notice only** — View-only keys, guests, view-only chat app sessions, and every device except an owner's while remote requests are turned off for the project. The server also refuses requests sent directly.
 
 It applies to that one task and changes no settings, so permission to change settings is not needed. AIs excluded from remote work stay excluded. With uncommitted changes in the original repository, this button also opens the [confirmation](#uncommitted-changes-on-remote-devices) first.
 
@@ -205,7 +207,7 @@ Remote screens also show the [reason a task stopped](work.md#when-a-task-stops),
 - **Devices that can request tasks** — Only **Retry** and **Try another AI**. A request that needs approval waits for it as usual.
 - **View-only devices** — The reason only.
 
-With the completion and failure alerts on, webhook alerts for a stopped task add the reason, such as `Reason: Codex usage limit reached`. It is left out when the status already says everything, as with a reached budget. Free text from task notes, file paths and secrets are not sent. Phone push notifications do not include the reason.
+With the completion and failure alerts on, chat app alerts for a stopped task add the reason, such as `Reason: Codex usage limit reached`. It is left out when the status already says everything, as with a reached budget. Free text from task notes, file paths and secrets are not sent. Phone push notifications do not include the reason.
 
 ## Uncommitted changes on remote devices
 
@@ -233,11 +235,11 @@ The [scheduled restart](terminal.md#restart-the-server-safely) banner also appea
 |---|---|---|---|
 | Host computer | Yes | Yes | Queued, then started after the restart |
 | Owner device | Yes | Needs the owner confirmation password | Queued, then started after the restart |
-| Other remote sessions (collaborators, guests, temporary keys, webhook sign-in) | No. The server answers 403, and the banner has no cancel button | No | Refused with 503 and the reason. Send them again after the restart |
+| Other remote sessions (collaborators, guests, temporary keys, chat app sign-in) | No. The server answers 403, and the banner has no cancel button | No | Refused with 503 and the reason. Send them again after the restart |
 
 Restarting right away stops running tasks, so a remote owner device has to confirm it with the password set when the device was registered. Without the right password, the server does not restart. Remote screens have no button for it and `bridge.mjs` cannot send the password, so run `restart --now` on the host computer. From a remote device, use `restart`, which waits for the tasks to finish.
 
-To use `restart` from another computer, set `ANTHIAS_URL` to the HTTPS address and `ANTHIAS_KEY` to an owner key. The address stays the same after the restart, so the command waits until the server is back. If the address does change, the command cannot see the server come back and ends with exit code 3. In that case, check on the host computer. Temporary keys and webhook sign-ins expire on restart, while registered device keys keep working.
+To use `restart` from another computer, set `ANTHIAS_URL` to the HTTPS address and `ANTHIAS_KEY` to an owner key. The address stays the same after the restart, so the command waits until the server is back. If the address does change, the command cannot see the server come back and ends with exit code 3. In that case, check on the host computer. Temporary keys and chat app sign-ins expire on restart, while registered device keys keep working.
 
 If you turned on the server start and shutdown alert, the shutdown message for a scheduled restart reads **Server stopped · Scheduled restart**.
 
@@ -246,8 +248,8 @@ If you turned on the server start and shutdown alert, the shutdown message for a
 Opening the page again or reconnecting reads the state again, and a [banner](work.md#whether-a-request-was-received) shows whether the requests sent from this device were received. This also works in a new tab or after signing in again. If a request is **Not received**, choose **Send again**; it goes out with the same request ID, so no duplicate task is created.
 
 - **Only your own requests** — A remote device can check requests sent from the same browser or with the same registered device key. For another device's request it always gets **Not received**, whether or not that request exists. The host computer can check every request in the project.
-- **Changing keys** — Signing in on the same browser with another key, a webhook code or a passkey keeps the status of earlier requests. The server sets a cookie for up to 30 days to recognize the browser. It cannot be used to sign in and only identifies the browser.
-- **When a received request can look like Not received** — If cookies are blocked or have been deleted, and you used a temporary key or webhook sign-in, the server cannot recognize the browser after you sign in again. Check recent tasks before choosing **Send again** in that case. Registered device keys work without the cookie.
+- **Changing keys** — Signing in on the same browser with another key, a chat app code or a passkey keeps the status of earlier requests. The server sets a cookie for up to 30 days to recognize the browser. It cannot be used to sign in and only identifies the browser.
+- **When a received request can look like Not received** — If cookies are blocked or have been deleted, and you used a temporary key or chat app sign-in, the server cannot recognize the browser after you sign in again. Check recent tasks before choosing **Send again** in that case. Registered device keys work without the cookie.
 - **When the address changes** — Browsers keep storage and cookies per address, so a temporary tunnel with a new address does not show requests sent from the old one. Check recent tasks.
 
 Resubmitting the same request unchanged within ten minutes in the same tab and sign-in also reuses its request ID. After a reload, this requires browser session storage and Web Crypto.

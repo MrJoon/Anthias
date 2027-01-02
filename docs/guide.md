@@ -8,7 +8,7 @@
 |---|---|
 | [Getting started](guide/start.md) | The two everyday paths and your first reply |
 | [Desktop app](guide/desktop-app.md) | Installing on Mac or Windows, menu and updates |
-| [Remote access and webhooks](guide/remote.md) | Using a browser over HTTPS, keys for other people, alerts, passkeys |
+| [Remote access and chat app alerts](guide/remote.md) | Using a browser over HTTPS, keys for other people, alerts, passkeys |
 
 ## Everyday use
 
