@@ -16,6 +16,7 @@ import {blocked} from '../jobs/slots.js'
 import {over} from '../jobs/workflow.js'
 import {undo} from '../projects/delivery.js'
 import * as manage from '../projects/management.js'
+import {hasDevScript} from '../projects/screens.js'
 import {lanePatch,holdReport,changes,comparison,apply,commit,publish,port as portChanges,destination,sourceState,appliedSourceDirty,clearDirtyCache,WorkspaceError} from '../projects/workspace.js'
 import {evaluateQuality} from '../review/verify.js'
 import {critiqueTarget,isTalk,isTalkOpinions,talkBlock,talkOptions} from '../talk/talk.js'
@@ -58,6 +59,20 @@ export function handleScreen(req,reply,ctx){
   return image?reply.jpeg(image):reply(404)
 }
 
+export function handlePreviewPatchGet(req,reply,ctx){
+  if(ctx.remote)return reply(404)
+  const id=req.url.slice('/preview-patch/'.length)
+  const entry=state.previews.get(id,state.viewId())
+  return entry?reply(200,entry):reply(404)
+}
+
+export function handlePreviewPatchScreen(req,reply,ctx){
+  if(ctx.remote)return reply(404)
+  const [,id,name]=/^\/preview-patch\/([\w-]{1,80})\/screens\/((?:now|expected)-(?:desktop|mobile)\.jpg)$/.exec(req.url)||[]
+  const image=id&&state.previews.read(id,state.viewId(),name)
+  return image?reply.jpeg(image):reply(404)
+}
+
 // Runs without waiting, except to read Talk attachments. It then starts over with what was `read`, so the
 // access, duplicate, quota and queue checks and the new job all see the state at that moment.
 export async function submitJob(reply,context,body,read,extendOf){
@@ -77,6 +92,14 @@ export async function submitJob(reply,context,body,read,extendOf){
     const existing=state.previousRequest(body,identity,external?secret:'local')
     if(existing)return reply(202,{id:existing.id,status:existing.status})
   }
+  let previewClaim=null,previewCommitted=false
+  if(body.previewPatchId!==undefined){
+    if(remote)return reply(403)
+    if(typeof body.previewPatchId!=='string'||!body.previewPatchId||body.chat===true||['Discuss','Talk'].includes(body.mode))return reply(400)
+    previewClaim=state.previews.claim(body.previewPatchId,state.viewId())
+    if(!previewClaim)return reply(409,{error:'preview_used',reason:'이미 진행했거나 만료된 미리보기입니다.'})
+  }
+  try{
   if(body.resolve!==undefined&&typeof body.resolve!=='boolean')return reply(400,state.invalidParent)
   if(body.continueFrom!==undefined||body.resolve){
     if(typeof body.continueFrom!=='string'||!body.continueFrom||body.chat===true||['Discuss','Talk'].includes(body.mode))return reply(400,state.invalidParent)
@@ -140,7 +163,7 @@ export async function submitJob(reply,context,body,read,extendOf){
   const expected=state.parseExpected(body.expected)
   const others=readChoice(body.otherChats)
   if(!others.ok)return reply(400)
-  const job={chat,recover:!remote&&!talking&&body.recover===true,repair:!remote&&!talking&&body.repair===true,id:randomUUID(),projectId:state.viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...defaultPicks({defaultLlm,defaultModel,defaultEffort,model,effort}),...pickedModels({mode,model,defaultLlm,defaultModel}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),...(others.choice?{otherChats:others.choice}:{}),...talkRequest.fields,remote,owner:identity.owner,date:Date.now(),steps:[],status:state.pending}
+  const job={chat,recover:!remote&&!talking&&body.recover===true,repair:!remote&&!talking&&body.repair===true,id:randomUUID(),projectId:state.viewId(),tokens,usd,session:session.trim(),prompt:prompt.trim(),mode,effort,model,...(defaultLlm?{defaultLlm}:{}),...defaultPicks({defaultLlm,defaultModel,defaultEffort,model,effort}),...pickedModels({mode,model,defaultLlm,defaultModel}),...(ignoreReserve.length?{ignoreReserve}:{}),...(expected?{expected}:{}),...(others.choice?{otherChats:others.choice}:{}),...(previewClaim?.reference?{previewPatch:previewClaim.reference}:{}),...talkRequest.fields,remote,owner:identity.owner,date:Date.now(),steps:[],status:state.pending}
   if(extendOf){
     const source=state.scoped().find(j=>j.id===extendOf)
     job.extendOf=extendOf
@@ -245,6 +268,7 @@ export async function submitJob(reply,context,body,read,extendOf){
   if(extendOf&&!state.extensionSource(extendOf))return reply(409,{error:'talk_extend',reason:'연장할 수 없는 토의입니다.'})
   if(refusal){
     if(!state.queue.reserve(job,awaited,when))return reply(400)
+    if(previewClaim){previewClaim.commit();previewCommitted=true}
     job.waitingText=waitText(job.limitWait)
     state.recordLimit(job,'reserved',job.waitingText)
     state.save()
@@ -253,10 +277,12 @@ export async function submitJob(reply,context,body,read,extendOf){
   }
   if(queued){
     if(!state.queue.enqueue(job,when))return reply(400)
+    if(previewClaim){previewClaim.commit();previewCommitted=true}
     if(device)state.center.log(job.projectId,device.name,'request',job.id)
     return reply(202,{id:job.id,status:job.status})
   }
   if(talkInitialExcluded.length)state.addExcluded(job,talkInitialExcluded)
+  if(previewClaim){previewClaim.commit();previewCommitted=true}
   state.jobs.unshift(job)
   if(device)state.center.log(job.projectId,device.name,'request',job.id)
   if(wait && slackSession?.request && !slackSession.away)state.sessionOwners.set(job,slackSession)
@@ -271,6 +297,9 @@ export async function submitJob(reply,context,body,read,extendOf){
     state.launch(job)
   }
   return reply(202,{id:job.id,status:job.status})
+  }finally{
+    if(previewClaim&&!previewCommitted)previewClaim.release()
+  }
 }
 
 export async function handleJobRoutes(req,reply,ctx,body){
@@ -465,6 +494,28 @@ export async function handleJobRoutes(req,reply,ctx,body){
     }else return reply(400)
     state.center.log(state.viewId(),device?.name||'PC',body.action,job.id)
     return reply(200)
+  }
+  if(req.url==='/preview-patch'){
+    if(remote)return reply(403)
+    const action=body.action??'create'
+    if(action==='cancel'){
+      if(typeof body.id!=='string'||!body.id)return reply(400)
+      if(body.projectId&&body.projectId!==state.viewId())return reply(409)
+      return state.previews.cancel(body.id,state.viewId())?reply(200,{ok:true}):reply(404)
+    }
+    if(action!=='create')return reply(400)
+    if(body.projectId&&body.projectId!==state.viewId())return reply(409)
+    if(state.shuttingDown||state.restart.draining)return reply(503,state.restarting)
+    if(state.locked())return reply(409,state.integrationBusy)
+    const project=state.current()
+    if(!project||project.chat||!hasDevScript(project.root))return reply(409,{error:'no_dev_script',reason:'package.json에 dev 스크립트가 없음'})
+    const {prompt,session='기본',mode='Auto'}=body
+    if(typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||typeof session!=='string'||!session.trim()||session.length>60)return reply(400)
+    if(typeof mode!=='string'||(!Object.hasOwn(agents,mode)&&!['Auto','Review','Parallel','Discuss'].includes(mode)))return reply(400)
+    const picked=state.pickPreviewAgent({mode,projectId:project.id,prompt:prompt.trim()})
+    if(!picked.ok)return reply(picked.status,picked.body)
+    const entry=state.previews.start({projectId:project.id,root:project.root,session:session.trim(),prompt:prompt.trim(),agentInfo:picked})
+    return reply(202,entry)
   }
   if(req.url==='/jobs'){
     const submission={id,external,device,localOrOwner,remote,validDevice,secret,slackSession,remoteDesign,access,identity}

@@ -7,7 +7,7 @@ import {HISTORY_BYTES} from './projects/history.js'
 import * as manage from './projects/management.js'
 import {state} from './state.js'
 import {handleDesignRoutes} from './routes/design.js'
-import {handleDiff,handleJobProject,handleJobRoutes,handleScreen} from './routes/jobs.js'
+import {handleDiff,handleJobProject,handleJobRoutes,handlePreviewPatchGet,handlePreviewPatchScreen,handleScreen} from './routes/jobs.js'
 import {handleFiles,handleProjectRoutes} from './routes/projects.js'
 import {handleCancelRestart,handleDevices,handleRemoteRoutes,handleRestart} from './routes/remote.js'
 import {handleSettingsRoutes} from './routes/settings.js'
@@ -16,7 +16,7 @@ import {handleTalkRoutes} from './routes/talk.js'
 import {handleUploadRoutes} from './routes/uploads.js'
 
 const assets={
-  ...Object.fromEntries(['language.js','ask-text.js','design-ui.js','design-flow.js','hub-ui.js','auth.js','station.js','manage.js','conversation.js','conversation.css','prose.js','detail.js','depth.js','studio.js','conductor.js','devui.js','attach.js','notifications.js','cli-updates.js','commands.js','screens.js','sw.js','studio.css','conductor.css','devui.css'].map(p=>['/'+p,['/'+p,p.endsWith('.css')?'text/css':'text/javascript']])),
+  ...Object.fromEntries(['language.js','ask-text.js','design-ui.js','design-flow.js','hub-ui.js','auth.js','station.js','manage.js','conversation.js','conversation.css','prose.js','detail.js','depth.js','studio.js','conductor.js','devui.js','attach.js','notifications.js','cli-updates.js','commands.js','screens.js','preview-patch.js','sw.js','studio.css','conductor.css','devui.css'].map(p=>['/'+p,['/'+p,p.endsWith('.css')?'text/css':'text/javascript']])),
   '/manifest.webmanifest':['/manifest.webmanifest','application/manifest+json'],
   ...Object.fromEntries([180,192,512].map(size=>['/icon-'+size+'.png',['/icon-'+size+'.png','image/png']])),
   '/icon.svg':['/icon.svg','image/svg+xml'],
@@ -153,6 +153,8 @@ function handler(external){
     if(req.method==='GET' && req.url==='/state')return handleGetState(reply,ctx)
     if(req.method==='GET'&&(req.url==='/sessions/memory'||req.url.startsWith('/sessions/memory?')))return handleGetMemory(req,reply,ctx)
     if(req.method==='GET'&&/^\/jobs\/[^/]+\/screens\//.test(req.url))return handleScreen(req,reply,ctx)
+    if(req.method==='GET'&&/^\/preview-patch\/[\w-]{1,80}$/.test(req.url))return handlePreviewPatchGet(req,reply,ctx)
+    if(req.method==='GET'&&/^\/preview-patch\/[^/]+\/screens\//.test(req.url))return handlePreviewPatchScreen(req,reply,ctx)
     if(!external&&req.headers.origin!=='http://'+req.headers.host)return reply(403)
     if(req.url==='/restart'&&req.method==='DELETE')return handleCancelRestart(reply,ctx)
     if(req.method!=='POST'||req.headers['content-type']!=='application/json') return reply(403)

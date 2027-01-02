@@ -7,6 +7,7 @@ import {afterRegister} from './manage.js'
 import {renderReply} from './prose.js'
 import {canSubmitJobs,copyButton,finalStep,hasReserveExclusion,isRerunBlocked,modeLabel,normalizeGuidance,peopleLine,renderActions,renderChecks,renderFailureGuidance,renderHeld,renderPeople,renderTalk,renderTracker,requestedFrom,resultActions,resultView,talkRefusal,unverifiedReason} from './detail.js'
 import {renderScreens} from './screens.js'
+import {canPreviewPatch,looksLikeScreenChange,renderPreviewCard} from './preview-patch.js'
 import {mountGraph} from './studio.js'
 import {commandAgent,localCommand,mountCommandMenu} from './commands.js'
 import {attached} from './design-flow.js'
@@ -423,11 +424,41 @@ function lastKind(){
   return job&&(job.chat||job.linked||['Talk','Discuss','Chat'].includes(job.mode)?'chat':'work')
 }
 // With Debate mode off, each message decides whether the default LLM answers it (true) or it becomes a task.
-// A schedule, a design and a draft prepared by Anthias are always tasks.
+// A schedule, a design, a preview-first toggle and a draft prepared by Anthias are always tasks.
+function previewAllowed(){
+  return Boolean(data&&canPreviewPatch(data)&&canSubmitJobs(data)&&!runningTalk()&&!talkSetting().on&&$('#mode')?.value!=='Discuss')
+}
+function previewFirstActive(){
+  return Boolean(previewAllowed()&&$('#previewFirstToggle')?.checked)
+}
+function paintPreview(){
+  const host=$('#previewPatchHost')
+  const preview=onResult?.preview
+  const active=data&&preview?.active?.(data.projectId,thread||'기본')||null
+  if(host){
+    renderPreviewCard(host,screen==='chat'?active:null,{
+      onProceed:()=>void preview?.proceed?.(data.projectId,thread||'기본'),
+      onProceedAnyway:()=>void preview?.proceedAnyway?.(data.projectId,thread||'기본'),
+      onAgain:()=>void preview?.again?.(data.projectId,thread||'기본'),
+      onCancel:()=>void preview?.cancel?.(data.projectId,thread||'기본'),
+      onDevice:device=>{preview?.setDevice?.(data.projectId,thread||'기본',device);paintPreview()}
+    })
+  }
+  const suggest=$('#previewSuggest')
+  if(suggest){
+    const showSuggest=Boolean(
+      previewAllowed()&&
+      !$('#previewFirstToggle')?.checked&&
+      !active&&
+      looksLikeScreenChange($('#compose textarea')?.value)
+    )
+    suggest.hidden=!showSuggest
+  }
+}
 function goesToChat(){
   const text=$('#compose textarea').value,mode=$('#mode').value
   if(!text.trim())taskDraft=false
-  if(!canChat()||taskDraft||$('#queue')?.checked||attached(data.projectId))return false
+  if(!canChat()||taskDraft||previewFirstActive()||$('#queue')?.checked||attached(data.projectId))return false
   const command=commandAgent(text,data.commands,mode),picked=mode==='Auto'?command:mode
   const kind=requestKind(command?text.replace(/^\s*\S+/,''):text,lastKind())
   if(!picked)return kind!=='work'
@@ -436,7 +467,9 @@ function goesToChat(){
 }
 // The send button follows the text while it is typed.
 function syncKind(){
-  if(data&&goesToChat()!==asChat)updateMode()
+  if(!data)return
+  if(goesToChat()!==asChat)updateMode()
+  else paintPreview()
 }
 function updateMode(){
   const chat=$('#cd-chat-submit')
@@ -470,7 +503,10 @@ function updateMode(){
   const open=canChat()
   $('#compose textarea').placeholder=pendingApproval&&!compact()?'작업 요청 · 승인 필요':$('#queue')?.checked?'예약할 작업':open?'궁금한 점이나 할 일을 편하게 적어 주세요':'무엇을 만들거나 고칠까요? 편하게 적어 주세요'
   $('#compose textarea').setAttribute('aria-label',open?'메시지':'작업 요청')
-  btn.setAttribute('aria-label',willQueue?'대기열에 추가':asChat?'질문 보내기':pendingApproval?'승인 요청 보내기':'작업 시작')
+  const previewOn=previewFirstActive()
+  const previewBox=$('#previewFirstBox')
+  if(previewBox)previewBox.hidden=!canPreviewPatch(data)||!canSubmitJobs(data)||toTalk
+  btn.setAttribute('aria-label',previewOn?'미리보기 만들기':willQueue?'대기열에 추가':asChat?'질문 보내기':pendingApproval?'승인 요청 보내기':'작업 시작')
   btn.title=btn.getAttribute('aria-label')||btn.textContent
   const hint=$('#composeQueueHint')
   if(hint){
@@ -532,6 +568,7 @@ function updateMode(){
   }else if(talkSending===place)btn.disabled=true
   paintTalk()
   paintOtherChats()
+  paintPreview()
   commandMenu?.refresh()
   if(!savingDefault)syncQuickDefault()
 }
@@ -1584,6 +1621,13 @@ function setup(){
       event.stopImmediatePropagation()
       return
     }
+    if(previewFirstActive()){
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      options(false)
+      if(ta.value.trim())void onResult?.preview?.start?.()
+      return
+    }
     syncKind()
     if(asChat&&!$('#cd-chat-submit').hidden&&$('#chatIntent').value!=='yes'){
       event.preventDefault()
@@ -1630,13 +1674,20 @@ function setup(){
     const {on,level}=talkSetting(talkPlace(from))
     saveTalk({on:false,level:'auto'},talkPlace(from))
     if(to&&on)saveTalk({on,level},talkPlace(to))
+    if(data)onResult?.preview?.onThreadChanged?.(data.projectId,from,to)
     updateMode()
   })
+  const previewSuggestBtn=$('#previewSuggest')
+  if(previewSuggestBtn){
+    previewSuggestBtn.onclick=()=>{
+      if(ta.value.trim())void onResult?.preview?.start?.()
+    }
+  }
   // Text that another screen put in the box as a task stays one until the box is empty.
   window.addEventListener('anthias:task-draft',()=>{taskDraft=true;syncKind()})
   for(const id of ['mode','model','effort'])$('#'+id).addEventListener('change',updateMode)
   $('#queue')?.addEventListener('change',updateMode)
-  $('#session').addEventListener('change',()=>{thread=$('#session').value.trim()||'기본';resetOtherChats();openNotice();renderKey=null;memoryKey='';paint();syncSessionMemory()})
+  $('#session').addEventListener('change',()=>{thread=$('#session').value.trim()||'기본';resetOtherChats();openNotice();renderKey=null;memoryKey='';if(data)onResult?.preview?.restore?.(data.projectId,thread);paint();syncSessionMemory()})
   ta.addEventListener('keydown',e=>{
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229&&!window.matchMedia?.('(pointer: coarse)').matches){
       e.preventDefault()
@@ -1678,6 +1729,20 @@ function setup(){
   const panel=$('#quickOptions')
   panel.append($('.x-compose-tools'))
   const box=add(panel,'div','work-options')
+  const previewFirstBox=add(box,'section','preview-first-box')
+  previewFirstBox.id='previewFirstBox'
+  previewFirstBox.hidden=true
+  const previewFirstLabel=add(previewFirstBox,'label','preview-first-row')
+  const previewFirstText=add(previewFirstLabel,'span','preview-first-text')
+  add(previewFirstText,'strong','','먼저 미리보기')
+  add(previewFirstText,'small','','보내기 전에 예상 화면을 먼저 확인해요.')
+  const previewFirstToggle=document.createElement('input')
+  previewFirstToggle.type='checkbox'
+  previewFirstToggle.id='previewFirstToggle'
+  previewFirstToggle.setAttribute('role','switch')
+  previewFirstToggle.checked=false
+  previewFirstToggle.onchange=()=>updateMode()
+  previewFirstLabel.append(previewFirstToggle)
   for(const item of [...$('#compose').children]){
     if(item.matches('textarea,footer,input[type=hidden],#designChip,#commandMenu,#commandNote'))continue
     for(const el of item.querySelectorAll('input,select'))el.setAttribute('form','compose')
@@ -2063,11 +2128,13 @@ export function mountConversation(state,changeView,rerun,guidanceAction,startTal
   onTalkControl=talkControl??onTalkControl
   onExtendTalk=extendTalk??onExtendTalk
   onResult=result??onResult
+  onResult?.preview?.onUpdate?.(paintPreview)
   const switched=data?.projectId!==state.projectId||!$('#messages').children.length
   data=state
   $("#dock").classList.toggle("remote",state.remote)
   if(!$('#quickOptions').children.length)setup()
   if(switched){
+    if($('#previewFirstToggle'))$('#previewFirstToggle').checked=false
     drawer(false)
     expanded.clear()
     showClosed=false
@@ -2086,6 +2153,7 @@ export function mountConversation(state,changeView,rerun,guidanceAction,startTal
   $('[data-screen=tools]').hidden=false
   if($('#devTools'))chooseTool($('#devTools'))
   if($('#devTools')&&$('#devTools').parentNode!==$('#projectToolsDetails'))$('#projectToolsDetails').append($('#devTools'))
+  onResult?.preview?.restore?.(state.projectId,thread||'기본')
   paint()
   renderFirstRunGuide($('#firstRunGuide'),state)
   syncSessionMemory()

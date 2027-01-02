@@ -50,7 +50,7 @@ export function devices(file){
 const SCREENS=/^\/jobs\/[^/]+\/screens$/
 export function ownerAction(path,action){
   if(SCREENS.test(path))return true
-  if(['/routing','/design','/upload','/hub','/enroll','/push','/jobs','/talk/preview','/talk/extend','/rating','/reaction','/queue/cancel','/main-chat','/project','/decision','/control','/capture','/deploy','/sessions/memory'].includes(path))return true
+  if(['/routing','/design','/upload','/hub','/enroll','/push','/jobs','/preview-patch','/talk/preview','/talk/extend','/rating','/reaction','/queue/cancel','/main-chat','/project','/decision','/control','/capture','/deploy','/sessions/memory'].includes(path))return true
   if(path==='/dev')return ['read','edit','branch.create','branch.switch','git.commit','git.push','git.check','git.pr','preview.start','preview.stop','preview.status'].includes(action)
   return path==='/manage'&&['thread','create','repos','clone','environment','install','favorite','rename','dismiss','creationDecision','storage','logs','clean','remove'].includes(action)
 }
@@ -58,6 +58,7 @@ export function needsPin(path,body){
   if(path==='/routing')return true
   // Taking pictures runs code of the project, like starting its preview.
   if(SCREENS.test(path))return true
+  if(path==='/preview-patch')return body.action!=='cancel'
   // Waiting for the tasks to finish loses nothing. Restarting at once stops them.
   if(path==='/restart')return body.now===true
   if(path==='/design')return ['generate','save','clear'].includes(body.action)||body.action==='check'&&body.name==='claude'

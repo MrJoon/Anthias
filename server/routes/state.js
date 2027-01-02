@@ -10,6 +10,7 @@ import {projection} from '../jobs/autonomy.js'
 import {limits} from '../jobs/slots.js'
 import {agentLabel} from '../memory/session-memory.js'
 import * as manage from '../projects/management.js'
+import {hasDevScript} from '../projects/screens.js'
 import {state} from '../state.js'
 
 export function handleGetState(reply,ctx){
@@ -46,6 +47,7 @@ export function handleGetState(reply,ctx){
   if(!remote){
     data.defaultProjectId=state.config.selected
     data.screenPages=state.settings.screenPages?.[state.viewId()]||[]
+    data.hasDevScript=!state.current().chat&&hasDevScript(state.current().root)
     data.limits=limits
     data.switchRequest=state.switchRequest
     data.creationFolder=state.current().creation?.root||homedir()+'/Anthias-Projects'
@@ -55,7 +57,7 @@ export function handleGetState(reply,ctx){
     data.linkedProblems=state.linkedChats.problems()
     // Which linked chats are open in Orca. Without tabs of this project there, nothing is sent and all are shown.
     data.orcaTabs=state.orcaTabs.get(state.viewId())
-    data.localUsage=state.localUsage.summary(state.jobs.filter(j=>!j.imported))
+    data.localUsage=state.localUsage.summary([...state.jobs.filter(j=>!j.imported),...state.previews.usageRecords()])
     data.allMetrics=metrics(state.jobs.filter(j=>state.config.items.some(p=>p.id===j.projectId)))
     data.projectSummary=state.config.items.map(p=>{
       const rows=state.jobs.filter(j=>j.projectId===p.id)

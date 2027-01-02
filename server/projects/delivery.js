@@ -34,17 +34,19 @@ export function findBrowser({env=process.env,exists=fs.existsSync,...where}={}){
   if(chosen)return chosen!=='off'&&exists(chosen)?chosen:null
   return browserPaths({env,...where}).find(file=>exists(file))||null
 }
+const STATIC_ASSET_TYPES=new Set(['Image','Stylesheet','Font','Media'])
 /* Starts a browser without a window and with an empty temporary profile, and opens one blank page in it.
    The page may only load from `origin`. Without one, nothing is loaded at all. */
 export async function openBrowser({exec,origin,args=[]}){
   const folder=fs.mkdtempSync(join(tmpdir(),'anthias-shot-'))
-  const logs=[],pending=new Map(),entry={close}
-  let browser,seq=0,buffer='',sessionId,loaded=false,gone=false
+  const logs=[],pending=new Map(),loadedAssets=new Set(),entry={close}
+  let browser,seq=0,buffer='',sessionId,loaded=false,onLoaded=null,gone=false,frozenUrls=null
   async function close(){
     browsers.delete(entry)
-    if(browser?.pid&&browser.exitCode===null){
+    if(browser?.pid&&browser.exitCode===null&&!browser.signalCode){
+      const exited=new Promise(resolve=>browser.once('exit',resolve))
       browser.kill()
-      for(let i=0;i<10&&browser.exitCode===null&&!browser.signalCode;i++)await delay(50)
+      await Promise.race([exited,delay(500)])
       if(browser.exitCode===null&&!browser.signalCode)browser.kill('SIGKILL')
     }
     fs.rmSync(folder,{recursive:true,force:true,maxRetries:2})
@@ -56,6 +58,7 @@ export async function openBrowser({exec,origin,args=[]}){
       {stdio:['ignore','ignore','ignore','pipe','pipe'],windowsHide:true})
     const fail=()=>{
       gone=true
+      onLoaded?.();onLoaded=null
       for(const cb of [...pending.values()])cb({error:true})
     }
     browser.on('error',fail)
@@ -72,11 +75,18 @@ export async function openBrowser({exec,origin,args=[]}){
         pending.get(msg.id)?.(msg)
         if(msg.sessionId!==sessionId)continue
         if(msg.method==='Fetch.requestPaused'){
-          const {requestId,request}=msg.params
-          const allowed=Boolean(origin)&&URL.canParse(request.url)&&new URL(request.url).origin===origin
+          const {requestId,request,resourceType}=msg.params
+          const parsed=Boolean(origin)&&URL.canParse(request.url)?new URL(request.url):null
+          const sameOrigin=Boolean(parsed&&parsed.origin===origin)
+          const normalized=sameOrigin?parsed.origin+parsed.pathname+parsed.search:''
+          const method=(request.method||'GET').toUpperCase()
+          const allowed=sameOrigin&&(!frozenUrls||(method==='GET'&&frozenUrls.has(normalized)))
+          if(allowed&&!frozenUrls&&method==='GET'&&(!resourceType||STATIC_ASSET_TYPES.has(resourceType))){
+            loadedAssets.add(normalized)
+          }
           call(allowed?'Fetch.continueRequest':'Fetch.failRequest',allowed?{requestId}:{requestId,errorReason:'BlockedByClient'}).catch(()=>{})
         }
-        if(msg.method==='Page.loadEventFired')loaded=true
+        if(msg.method==='Page.loadEventFired'){loaded=true;onLoaded?.();onLoaded=null}
         if(logs.length>30)logs.shift()
         if(msg.method==='Runtime.exceptionThrown')logs.push(msg.params.exceptionDetails.exception?.description||msg.params.exceptionDetails.text)
         if(msg.method==='Runtime.consoleAPICalled'&&msg.params.type==='error')logs.push(msg.params.args.map(x=>x.value||x.description).join(' '))
@@ -97,25 +107,33 @@ export async function openBrowser({exec,origin,args=[]}){
       })
     }
     // Runs `start`, which opens something, and waits until that has loaded or the time is up.
-    async function load(start,waitMs=5000){
+    async function load(start,waitMs=5000,settleMs=500){
       loaded=false
+      const done=new Promise(resolve=>{onLoaded=resolve})
       await start()
-      for(let waited=0;waited<waitMs&&!loaded;waited+=100)await delay(100)
-      await delay(500)
+      if(!loaded&&!gone)await Promise.race([done,delay(waitMs)])
+      onLoaded=null
+      if(settleMs>0&&!gone)await delay(settleMs)
     }
-    const go=(url,{answerMs,waitMs}={})=>load(async()=>{
+    const go=(url,{answerMs,waitMs,settleMs}={})=>load(async()=>{
       const nav=await call('Page.navigate',{url},answerMs)
       if(nav.errorText)throw Error('미리보기 연결 실패')
-    },waitMs)
+    },waitMs,settleMs)
     const size=(width,height,mobile)=>call('Emulation.setDeviceMetricsOverride',{width,height,mobile,deviceScaleFactor:1})
     const address=async()=>(await call('Page.getFrameTree')).frameTree.frame.url
+    const freezeNetwork=allow=>{
+      if(!allow)frozenUrls=null
+      else if(allow===true)frozenUrls=new Set(loadedAssets)
+      else frozenUrls=new Set(allow)
+    }
+    const loadedUrls=()=>[...loadedAssets]
     const {targetId}=await call('Target.createTarget',{url:'about:blank'})
     sessionId=(await call('Target.attachToTarget',{targetId,flatten:true})).sessionId
     await call('Page.enable')
     await call('Fetch.enable',{patterns:[{urlPattern:'*'}]})
     await call('Browser.setDownloadBehavior',{behavior:'deny'})
     await call('Runtime.enable')
-    return {call,load,go,size,address,logs,close}
+    return {call,load,go,size,address,logs,loadedUrls,freezeNetwork,close}
   }catch(error){await close();throw error}
 }
 export async function capture(root,device,ports,body={},owner='local',offlineDocument=null){

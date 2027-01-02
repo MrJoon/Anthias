@@ -25,7 +25,9 @@ export function commandNames(event){
 
 export default {
   cmd:'claude',
-  args:readOnly=>readOnly
+  args:(readOnly,options={})=>options?.noTools
+    ?['--no-session-persistence','--permission-mode','acceptEdits','--tools','','--max-turns','1','-p']
+    :readOnly
     ?['--no-session-persistence','--permission-mode','acceptEdits','--tools','Read,Glob,Grep','-p']
     :['--no-session-persistence','--permission-mode','acceptEdits','--tools','Read,Edit,Write,Glob,Grep,Bash','--settings',SANDBOX,'-p'],
   flags:({model,effort})=>['--output-format','stream-json','--effort',effort,'--verbose',...(model?['--model',model]:[])],

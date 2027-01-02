@@ -35,6 +35,7 @@ const CALL_LIMIT=1830000
 // runs in a folder of its own, where the whole request can wait in a file instead.
 export const REQUEST_FILE='anthias-request.md'
 export function fitArgument(prompt,cwd,options={},platform=process.platform){
+  if(options.noTools)return prompt
   const room=argumentRoom(platform)
   const fits=room.chars?prompt.length<=room.chars:Buffer.byteLength(prompt)<=room.bytes
   if(fits||!options.outsideRepo||!cwd)return prompt

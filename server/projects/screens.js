@@ -54,7 +54,7 @@ export function pagesOf(settings,projectId){
   return saved?.length?saved:['/']
 }
 
-function hasDevScript(dir){
+export function hasDevScript(dir){
   try{
     const dev=JSON.parse(fs.readFileSync(join(dir,'package.json'),'utf8'))?.scripts?.dev
     return typeof dev==='string'&&Boolean(dev.trim())
@@ -231,6 +231,12 @@ export function createScreens({base,jobs,settings,save,ports=[],shoot=shootPages
     stop(){
       closed=true
       for(const id of [...running.keys()])abort(id)
+    },
+    // Shares the single-file dev server queue with before-work preview patches so dev servers never overlap.
+    enqueue(work){
+      const next=tail.then(()=>work(),()=>work())
+      tail=next.catch(()=>{})
+      return next
     },
     idle:()=>tail
   }

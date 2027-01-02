@@ -8,6 +8,7 @@ import {previewAssignment,renderAssignmentMismatch} from './assignment.js'
 import {REQUESTS_KEY,connectSession,authorized,pendingRequest,requestHistory} from './auth.js'
 import {deviceRoleLabel,mountStation,stationControls,executionOptions,setupExecution,approvalImpact} from './station.js'
 import {mountConversation,continuationId,openCliTools,openProvidersPanel,otherChatsChoice,prepareAgentSwitch,renderFirstRunGuide,usageLine} from './conversation.js'
+import {canPreviewPatch,revokePreviewBlobs} from './preview-patch.js'
 import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,fillFiles,renderFiles,renderTimeline,renderTop,resultActions,resultView,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderLaneReviews,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction,isFinalAnswer,isUserTurn,modeLabel,specification,stepTitle,talkRefusal} from './detail.js'
 import {addModels,mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart,waitReasonText,exhaustedAgents,limitRefusal,limitReservation,limitRetryBody} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
@@ -954,6 +955,399 @@ async function takeScreens(job){
   if(!askConfirm(uiLabel('프로젝트 코드(npm run dev)를 실행해 화면을 찍습니다. 계속할까요?')))return false
   return post('/jobs/'+job.id+'/screens',{action:'take'},error=>showErrorToast(uiLabel(error.reason||'요청을 처리하지 못했습니다.')))
 }
+const PREVIEW_DRAFT_KEY='anthias.preview.draft.v1'
+let previewDraftMemory={}
+function readPreviewDrafts(){
+  try{
+    const raw=window.sessionStorage.getItem(PREVIEW_DRAFT_KEY)
+    const parsed=raw?JSON.parse(raw):null
+    if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)){
+      previewDraftMemory={...parsed}
+      return {...parsed}
+    }
+  }catch{}
+  return {...previewDraftMemory}
+}
+function writePreviewDrafts(map){
+  previewDraftMemory={...map}
+  try{
+    if(Object.keys(map).length)window.sessionStorage.setItem(PREVIEW_DRAFT_KEY,JSON.stringify(map))
+    else window.sessionStorage.removeItem(PREVIEW_DRAFT_KEY)
+  }catch{}
+}
+function savePreviewDraft(projectId,sessionName,prompt){
+  const text=String(prompt||'').trim()
+  if(!projectId||!text)return
+  const map=readPreviewDrafts()
+  map[previewKey(projectId,sessionName)]=text
+  writePreviewDrafts(map)
+}
+function clearPreviewDraft(projectId,sessionName){
+  if(!projectId)return
+  const key=previewKey(projectId,sessionName)
+  const map=readPreviewDrafts()
+  if(!Object.hasOwn(map,key))return
+  delete map[key]
+  writePreviewDrafts(map)
+}
+function restorePromptToBox(projectId,sessionName,prompt,{dispatch=true}={}){
+  const text=String(prompt||'').trim()
+  if(!text)return false
+  const box=$('#compose textarea')
+  const currentSession=$('#session')?.value?.trim()||'기본'
+  if(!box||box.value.trim())return false
+  if(context?.projectId&&projectId&&context.projectId!==projectId)return false
+  if(currentSession!==(sessionName||'기본'))return false
+  box.value=text
+  if(dispatch)box.dispatchEvent(new window.Event('input',{bubbles:true}))
+  return true
+}
+const previewEntries=new Map(),previewTimers=new Map()
+let previewPatchPainter=null
+const previewKey=(projectId,sessionName)=>projectId+'\n'+(sessionName||'기본')
+function stopPreviewTimer(key){
+  const timer=previewTimers.get(key)
+  if(timer){clearTimeout(timer);previewTimers.delete(key)}
+}
+function notifyPreview(){previewPatchPainter?.()}
+function dropPreviewEntry(key,{notifyServer=false,keepalive=false}={}){
+  stopPreviewTimer(key)
+  const entry=previewEntries.get(key)
+  if(!entry)return
+  previewEntries.delete(key)
+  if(entry.id){
+    revokePreviewBlobs(entry.id)
+    if(notifyServer){
+      void authorized('/preview-patch',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'cancel',id:entry.id,projectId:entry.projectId}),...(keepalive?{keepalive:true}:{})}).catch(()=>{})
+    }
+  }
+  notifyPreview()
+}
+function collectComposeDraft({chat=false}={}){
+  if(!context||context.requestsBlocked)return null
+  const targetContext=context
+  const targetSession=$('#session').value.trim()||'기본'
+  const targetProject=targetContext.projectId
+  const prompt=$('#compose textarea').value.trim()
+  const queue=!targetContext.remote&&!!$('#queue')?.checked
+  const whenValue=!targetContext.remote&&$('#when')?.value?Date.parse($('#when').value):0
+  const when=Number.isFinite(whenValue)?whenValue:0
+  const repair=!targetContext.remote&&!!$('#repair')?.checked
+  const picked=selection(),otherChats=otherChatsChoice()
+  const continueFrom=$('#useResult').getAttribute('aria-pressed')==='true'&&continuationId(targetContext,targetSession,picked.mode,chat)
+  const saved=remoteDefault(targetContext)
+  const execution=chat||targetContext.remote?{}:executionOptions()
+  if(!execution)return null
+  const designId=chat?undefined:attached(targetProject)
+  const recover=chat?false:$('#recover').checked
+  const tokens=chat?0:Number($('#tokens').value)
+  const usd=chat?0:Number($('#usd').value)
+  return {
+    targetContext,targetSession,targetProject,prompt,chat,
+    queue,when,repair,picked,otherChats,continueFrom,saved,execution,designId,recover,tokens,usd
+  }
+}
+async function submitComposeDraft(draft,{previewPatchId,attachments:presetAttachments,onError}={}){
+  if(!draft||!context||context.requestsBlocked||preparing)return false
+  const {targetContext,targetSession,targetProject,prompt,chat,queue,when,repair,picked,otherChats,continueFrom,saved,execution,designId,recover,tokens,usd}=draft
+  if(context.projectId!==targetProject)return false
+  preparing=true
+  let attachments,latestContext
+  try{
+    if(Array.isArray(presetAttachments))attachments=presetAttachments
+    else{
+      attachments=await attachmentIds(targetSession)
+      if(!attachments||context?.projectId!==targetProject)return false
+    }
+    if(!previewPatchId&&!chat&&!attachments.length&&intercept(targetContext,prompt))return false
+    if(!prompt)return false
+    latestContext=context?.projectId===targetProject?context:targetContext
+    if(!await confirmDirtyBeforeSubmit({state:latestContext,targetProject,prompt,mode:picked.mode,chat}))return false
+  }finally{preparing=false}
+  const submitContext=context?.projectId===targetProject?context:latestContext||targetContext
+  const expected=!chat?previewAssignment(submitContext,{
+    ...picked,
+    prompt,
+    strategy:!submitContext.remote?execution.strategy:undefined,
+    floor:!submitContext.remote?execution.floor:0,
+    when:queue?when:undefined,
+    ...saved
+  }).expected:null
+  let acceptedFlag=false
+  const sent=await post('/jobs',{
+    ...execution,chat,
+    ...(continueFrom?{continueFrom}:{}),
+    ...(attachments.length?{attachments}:{}),
+    ...(previewPatchId?{previewPatchId}:{}),
+    prompt,designId,...picked,...saved,...otherChats,
+    ...(expected?{expected}:{}),
+    projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair
+  },onError,false,{
+    accepted(){
+      acceptedFlag=true
+      const currentSession=$('#session').value.trim()||'기본'
+      if(currentSession===targetSession&&context?.projectId===targetProject){
+        // Keep anything typed while the server was answering.
+        if($('#compose textarea').value.trim()===prompt)$('#compose textarea').value=''
+        if($('#when'))$('#when').value=''
+      }
+      if(designId&&attached(targetProject)===designId)detach()
+      const EventCtor=window.CustomEvent||window.Event
+      $('#compose').dispatchEvent(new EventCtor('anthias:submitted',{detail:{session:targetSession,projectId:targetProject,prompt,attachments}}))
+      preview()
+    }
+  })
+  return Boolean(sent&&acceptedFlag)
+}
+function applyPreviewSnapshot(entry,payload){
+  if(!payload||typeof payload!=='object')return
+  if(payload.id)entry.id=payload.id
+  if(payload.state)entry.state=payload.state
+  entry.reason=payload.reason||''
+  entry.possible=payload.possible
+  entry.plan=payload.plan||''
+  entry.path=payload.path||'/'
+  entry.shots=Array.isArray(payload.shots)?payload.shots:[]
+  entry.agent=payload.agent||entry.agent||''
+  entry.model=payload.model||entry.model||''
+  if(payload.usage!==undefined)entry.usage=payload.usage
+}
+function pollPreview(key,entry){
+  stopPreviewTimer(key)
+  if(previewEntries.get(key)!==entry||!entry.id||entry.state!=='running')return
+  const timer=setTimeout(async()=>{
+    previewTimers.delete(key)
+    if(previewEntries.get(key)!==entry||!entry.id||entry.state!=='running')return
+    try{
+      const r=await authorized('/preview-patch/'+encodeURIComponent(entry.id),{cache:'no-store'})
+      if(previewEntries.get(key)!==entry)return
+      if(r.status===401){requireKey();return}
+      if(r.status===404){
+        entry.state='failed'
+        entry.reason='미리보기가 만료되었거나 사라졌습니다.'
+        notifyPreview()
+        return
+      }
+      if(r.ok){
+        const next=await r.json().catch(()=>null)
+        if(previewEntries.get(key)!==entry)return
+        applyPreviewSnapshot(entry,next)
+        notifyPreview()
+        if(entry.state==='running')pollPreview(key,entry)
+        return
+      }
+    }catch{}
+    if(previewEntries.get(key)===entry&&entry.state==='running')pollPreview(key,entry)
+  },400)
+  previewTimers.set(key,timer)
+}
+const previewPatchApi={
+  onUpdate(fn){previewPatchPainter=fn},
+  active(projectId,sessionName){return previewEntries.get(previewKey(projectId,sessionName))||null},
+  setDevice(projectId,sessionName,device){
+    const entry=previewEntries.get(previewKey(projectId,sessionName))
+    if(entry)entry.device=device==='mobile'?'mobile':'desktop'
+  },
+  async start(draftOverride){
+    if(!context||!canPreviewPatch(context)||!canSubmitJobs(context))return false
+    let draft=draftOverride?{...draftOverride,targetContext:context}:collectComposeDraft({chat:false})
+    if(!draft||!draft.prompt)return false
+    const key=previewKey(draft.targetProject,draft.targetSession)
+    const current=previewEntries.get(key)
+    if(current&&(current.state==='creating'||current.state==='running'))return false
+    if(!Array.isArray(draft.attachments)){
+      const attachments=await attachmentIds(draft.targetSession)
+      if(!attachments||context?.projectId!==draft.targetProject)return false
+      draft={...draft,attachments}
+    }
+    if(!askConfirm(uiLabel('프로젝트 코드(npm run dev)를 실행하고, 지금 화면에 보이는 글과 요청을 AI에게 한 번 보내 미리보기를 만듭니다. AI 사용량이 차감될 수 있습니다. 계속할까요?')))return false
+    if(!context||context.projectId!==draft.targetProject)return false
+    if(current)dropPreviewEntry(key,{notifyServer:true})
+    savePreviewDraft(draft.targetProject,draft.targetSession,draft.prompt)
+    const entry={
+      id:'',projectId:draft.targetProject,session:draft.targetSession,
+      state:'creating',reason:'',possible:null,plan:'',path:'/',shots:[],
+      agent:'',model:'',usage:null,draft,proceeding:false,proceeded:false,cancelling:false,device:'desktop'
+    }
+    previewEntries.set(key,entry)
+    notifyPreview()
+    try{
+      const r=await authorized('/preview-patch',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          action:'create',
+          projectId:draft.targetProject,
+          session:draft.targetSession,
+          prompt:draft.prompt,
+          mode:draft.picked.mode,
+          model:draft.picked.model,
+          effort:draft.picked.effort
+        })
+      })
+      if(previewEntries.get(key)!==entry)return false
+      if(r.status===401){requireKey();return false}
+      if(r.status===428){
+        dropPreviewEntry(key)
+        clearPreviewDraft(draft.targetProject,draft.targetSession)
+        restorePromptToBox(draft.targetProject,draft.targetSession,draft.prompt)
+        showErrorToast(uiLabel('소유자 확인을 취소했습니다.'))
+        return false
+      }
+      if(!r.ok){
+        const answer=await r.json().catch(()=>({}))
+        let reason=answer.reason||({403:'권한 또는 확인 암호를 확인하세요.',409:'미리보기를 만들지 못했습니다.'})[r.status]||'미리보기를 만들지 못했습니다.'
+        if(r.status===409&&answer.error==='exhausted'){
+          const refusal=limitRefusal(answer)
+          reason=[refusal.title,...refusal.lines].filter(Boolean).join(' · ')
+        }
+        entry.state='failed'
+        entry.reason=reason
+        notifyPreview()
+        return false
+      }
+      const created=await r.json().catch(()=>({}))
+      if(previewEntries.get(key)!==entry){
+        if(created?.id){
+          void authorized('/preview-patch',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({action:'cancel',id:created.id})}).catch(()=>{})
+        }
+        return false
+      }
+      applyPreviewSnapshot(entry,{state:'running',...created})
+      notifyPreview()
+      if(entry.state==='running'&&entry.id)pollPreview(key,entry)
+      return true
+    }catch{
+      if(previewEntries.get(key)!==entry)return false
+      entry.state='failed'
+      entry.reason='서버 연결을 확인해 주세요.'
+      notifyPreview()
+      return false
+    }
+  },
+  cancel(projectId,sessionName){
+    const key=previewKey(projectId,sessionName)
+    const entry=previewEntries.get(key)
+    dropPreviewEntry(key,{notifyServer:true})
+    clearPreviewDraft(projectId,sessionName)
+    if(entry?.draft?.prompt)restorePromptToBox(projectId,sessionName,entry.draft.prompt)
+  },
+  async again(projectId,sessionName){
+    const key=previewKey(projectId,sessionName)
+    const entry=previewEntries.get(key)
+    if(!entry||entry.proceeding||entry.proceeded)return false
+    const draft=entry.draft
+    dropPreviewEntry(key,{notifyServer:true})
+    const started=await previewPatchApi.start(draft)
+    if(!started&&!previewEntries.has(key)){
+      clearPreviewDraft(projectId,sessionName)
+      if(draft?.prompt)restorePromptToBox(projectId,sessionName,draft.prompt)
+    }
+    return started
+  },
+  async proceed(projectId,sessionName){
+    const key=previewKey(projectId,sessionName)
+    const entry=previewEntries.get(key)
+    if(!entry||entry.state!=='done'||!entry.id||entry.proceeding||entry.proceeded)return false
+    entry.proceeding=true
+    notifyPreview()
+    let usedError=false
+    const ok=await submitComposeDraft(entry.draft,{
+      previewPatchId:entry.id,
+      attachments:entry.draft.attachments,
+      onError(answer){
+        if(answer?.error==='preview_used')usedError=true
+        if(answer?.error!=='exhausted')showErrorToast(uiLabel(answer?.reason||'요청을 처리하지 못했습니다.'))
+      }
+    })
+    if(ok||usedError){
+      entry.proceeded=true
+      clearPreviewDraft(projectId,sessionName)
+      if(previewEntries.get(key)===entry)dropPreviewEntry(key)
+      return ok
+    }
+    entry.proceeding=false
+    notifyPreview()
+    return false
+  },
+  async proceedAnyway(projectId,sessionName){
+    const key=previewKey(projectId,sessionName)
+    const entry=previewEntries.get(key)
+    if(!entry||entry.state!=='failed'||entry.proceeding||entry.proceeded)return false
+    entry.proceeding=true
+    notifyPreview()
+    const ok=await submitComposeDraft(entry.draft,{attachments:entry.draft.attachments})
+    if(ok){
+      entry.proceeded=true
+      clearPreviewDraft(projectId,sessionName)
+      if(previewEntries.get(key)===entry)dropPreviewEntry(key,{notifyServer:Boolean(entry.id)})
+      return true
+    }
+    entry.proceeding=false
+    notifyPreview()
+    return false
+  },
+  onThreadChanged(projectId,from,to){
+    const fromKey=previewKey(projectId,from)
+    const entry=previewEntries.get(fromKey)
+    const saved=readPreviewDrafts()
+    if(Object.hasOwn(saved,fromKey)){
+      const prompt=saved[fromKey]
+      delete saved[fromKey]
+      if(to)saved[previewKey(projectId,to)]=prompt
+      writePreviewDrafts(saved)
+    }
+    if(!entry)return
+    if(!to){
+      dropPreviewEntry(fromKey,{notifyServer:true})
+      return
+    }
+    const toKey=previewKey(projectId,to)
+    stopPreviewTimer(fromKey)
+    previewEntries.delete(fromKey)
+    entry.session=to
+    entry.draft={...entry.draft,targetSession:to}
+    previewEntries.set(toKey,entry)
+    if(entry.state==='running'&&entry.id)pollPreview(toKey,entry)
+    notifyPreview()
+  },
+  restore(projectId,sessionName){
+    if(!projectId)return false
+    const key=previewKey(projectId,sessionName)
+    if(previewEntries.has(key))return false
+    const map=readPreviewDrafts()
+    const prompt=map[key]
+    if(!prompt)return false
+    delete map[key]
+    writePreviewDrafts(map)
+    return restorePromptToBox(projectId,sessionName,prompt)
+  },
+  leave(){
+    for(const [key,entry] of [...previewEntries.entries()]){
+      if(entry.draft?.prompt)savePreviewDraft(entry.projectId,entry.session,entry.draft.prompt)
+      if(entry.id&&!entry.proceeded){
+        dropPreviewEntry(key,{notifyServer:true,keepalive:true})
+      }
+    }
+  },
+  reset(){
+    const currentProject=context?.projectId
+    const currentSession=$('#session')?.value?.trim()||'기본'
+    for(const entry of previewEntries.values()){
+      if(entry.draft?.prompt)savePreviewDraft(entry.projectId,entry.session,entry.draft.prompt)
+    }
+    const activeEntry=currentProject?previewEntries.get(previewKey(currentProject,currentSession)):null
+    if(activeEntry?.draft?.prompt){
+      restorePromptToBox(currentProject,currentSession,activeEntry.draft.prompt,{dispatch:false})
+    }
+    for(const key of [...previewTimers.keys()])stopPreviewTimer(key)
+    previewEntries.clear()
+    revokePreviewBlobs()
+    notifyPreview()
+  }
+}
 const handleResult=(action,job)=>action==='redo'?resumeJob(job):compareChanges(job,{focusApply:action==='apply'})
 
 // A council is read-only, so there is no diff to compare.
@@ -1797,6 +2191,7 @@ function showConnection(text,ok=false){
 }
 function requireKey(){
   closeDirtyConfirm?.()
+  previewPatchApi.reset()
   pendingSubmission.reset()
   detach()
   $('#slackLogin').hidden=!slackEnabled
@@ -1927,7 +2322,7 @@ async function refreshState(){
       for(const mount of [mountConductor,mountAttachments,mountNotifications,mountDevUI]){
         try{mount(data)}catch(error){console.error(error)}
       }
-      try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction,startTalk,controlTalk,extendTalk,{act:handleResult,opened:loadFiles,shoot:takeScreens})}catch(error){console.error(error)}
+      try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction,startTalk,controlTalk,extendTalk,{act:handleResult,opened:loadFiles,shoot:takeScreens,preview:previewPatchApi})}catch(error){console.error(error)}
       mountCliToast(data,openCliTools)
       mountManagement(data,headers,refresh,post,selectView)
       mountStation(data,post,refresh)
@@ -2220,57 +2615,12 @@ function init(){
   $('#compose').onsubmit=async e=>{
     e.preventDefault()
     if(!context||context.requestsBlocked||preparing)return
-    const targetContext=context
-    const targetSession=$('#session').value.trim()||'기본'
-    const targetProject=targetContext.projectId
-    const prompt=$('#compose textarea').value.trim()
-    const queue=!targetContext.remote&&!!$('#queue')?.checked
-    const whenValue=!targetContext.remote&&$('#when')?.value?Date.parse($('#when').value):0
-    const when=Number.isFinite(whenValue)?whenValue:0
-    const repair=!targetContext.remote&&!!$('#repair')?.checked
     const intent=$('#chatIntent')
     const chat=intent?.value==='yes'
     if(intent)intent.value=''
-    const picked=selection(),otherChats=otherChatsChoice()
-    const continueFrom=$('#useResult').getAttribute('aria-pressed')==='true'&&continuationId(targetContext,targetSession,picked.mode,chat)
-    const saved=remoteDefault(targetContext)
-    const execution=chat||targetContext.remote?{}:executionOptions()
-    if(!execution)return
-    const designId=chat?undefined:attached(targetProject)
-    const recover=chat?false:$('#recover').checked
-    const tokens=chat?0:Number($('#tokens').value)
-    const usd=chat?0:Number($('#usd').value)
-    preparing=true
-    let attachments,latestContext
-    try{
-      attachments=await attachmentIds(targetSession)
-      if(!attachments||context?.projectId!==targetProject)return
-      if(!chat&&!attachments.length&&intercept(targetContext,prompt))return
-      if(!prompt)return
-      latestContext=context?.projectId===targetProject?context:targetContext
-      if(!await confirmDirtyBeforeSubmit({state:latestContext,targetProject,prompt,mode:picked.mode,chat}))return
-    }finally{preparing=false}
-    const submitContext=context?.projectId===targetProject?context:latestContext||targetContext
-    const expected=!chat?previewAssignment(submitContext,{
-      ...picked,
-      prompt,
-      strategy:!submitContext.remote?execution.strategy:undefined,
-      floor:!submitContext.remote?execution.floor:0,
-      when:queue?when:undefined,
-      ...saved
-    }).expected:null
-    await post('/jobs',{...execution,chat,...(continueFrom?{continueFrom}:{}),...(attachments.length?{attachments}:{}),prompt,designId,...picked,...saved,...otherChats,...(expected?{expected}:{}),projectId:targetProject,session:targetSession,recover,tokens,usd,queue,when,repair},undefined,false,{accepted(){
-      const currentSession=$('#session').value.trim()||'기본'
-      if(currentSession===targetSession&&context?.projectId===targetProject){
-        // Keep anything typed while the server was answering.
-        if($('#compose textarea').value.trim()===prompt)$('#compose textarea').value=''
-        if($('#when'))$('#when').value=''
-      }
-      if(designId&&attached(targetProject)===designId)detach()
-      const EventCtor=window.CustomEvent||window.Event
-      $('#compose').dispatchEvent(new EventCtor('anthias:submitted',{detail:{session:targetSession,projectId:targetProject,prompt,attachments}}))
-      preview()
-    }})
+    const draft=collectComposeDraft({chat})
+    if(!draft)return
+    await submitComposeDraft(draft)
   }
   $('#limitSwitch').onclick=()=>sendLimitChoice({agent:$('#limitAlternative').value})
   $('#limitReserve').onclick=()=>sendLimitChoice({reserve:true})
@@ -2324,6 +2674,7 @@ function init(){
   if(window.location.hash.startsWith('#local='))void redeemLocal().then(refresh)
   else refresh()
   $('#clearRequests').onclick=()=>closeRequests(projectRequests().filter(row=>REQUEST_ENDED.includes(requestState(row))).map(row=>row.id))
+  window.addEventListener('pagehide',()=>previewPatchApi.leave())
   window.addEventListener('storage',event=>{if(event.key===REQUESTS_KEY||event.key===null)renderRequests()})
   window.addEventListener('online',()=>{recheckRequests=true;refresh()})
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})

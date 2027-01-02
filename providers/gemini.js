@@ -6,6 +6,7 @@ export default {
   flags:({model,effort})=>['--output-format','stream-json','--effort',effort,...(model?['--model',model+'-'+effort]:[])],
   testArgs:['--sandbox','--mode','plan','--print-timeout','8s','-p'],
   prompt(prompt,cwd,options){
+    if(options.noTools)return prompt
     // Plan mode refuses terminal commands and then ends the turn without an answer, so point it at its file tools.
     return options.chat&&!options.explain?PLAN_READS+prompt:
       '작업 루트는 현재 디렉터리입니다. 파일 도구에는 상대 경로를 사용하고 절대 경로가 필요하면 다음 루트를 정확히 복사하세요. '+cwd+'\n'+prompt

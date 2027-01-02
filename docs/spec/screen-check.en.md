@@ -8,7 +8,7 @@ Let people check work that changes a screen by looking at it instead of reading 
 
 ## Current behavior
 
-**After work: before and after** is built. **Before work: preview patch** is not built yet, and its section below is the agreed design.
+Both **After work: before and after** and **Before work: preview patch** are built.
 
 ### Shared: taking screenshots (built)
 
@@ -34,13 +34,16 @@ Let people check work that changes a screen by looking at it instead of reading 
 - `GET /jobs/:id/screens/:name` accepts only names that the task kept, and answers only screens that can see the task in their list.
 - **Settings → How AI works → Before and after screenshots** (`settings.screenCheck`) turns it off (on by default). Only the **Take screenshots** button is left then. Only this PC changes the setting.
 
-### Before work: preview patch (not built)
+### Before work: preview patch (built)
 
-- **When** — Only when **Preview first** is on in the message options (⋯). For a request that looks like a screen change, a single **See a preview first?** button appears above the message box; no tokens are used until it is pressed.
-- **How** — Take the current page, send a trimmed copy of its HTML and the request to a light model at low effort, and get back only CSS and HTML snippets to lay over the page, in a fixed JSON shape, with an output cap. No files change. Scripts and event attributes are stripped before the snippets are applied and the page is taken again.
-- Quota reserves and limits apply as for any task. The tokens used are shown on the preview card.
-- **Result** — **Now / Expected** side by side with **Go ahead · Again · Cancel**. Go ahead starts the task with the snippets attached as "aim for this look".
-- If the model says it cannot make snippets (new features, behavior changes), show a one-line plan instead of an expected screen, with the same buttons.
+- **When** — Turning on **Preview first** in message options (⋯, off by default) creates a preview instead of starting the task right away. While it is off, if a request looks like a screen change (decided strictly by pure code rules, with no AI calls), a single **Preview first?** button appears above the message box; no tokens are used until it is pressed. Both are hidden when the project has no `dev` script, in chat projects, and on non-owner remote sessions.
+- **Confirmation and access** — Confirms once before running `npm run dev`, noting that text visible on the current screen and the request are sent to an AI once and may use AI quota. Only this PC and owner devices can create previews, and owner devices use the same confirmation PIN as **Take screenshots**.
+- **How** — Captures the first configured page (default `/`, PC and mobile) via `openBrowser`, strips scripts, styles, input values and long attributes inside the browser while capping raw HTML at 120,000 chars, then trims linearly on the server (14,000-char cap) before sending it with the request once to a lightweight model at low effort with no tools or file access. Accepts only the fixed JSON shape (`{css, edits, plan, possible}`) within size/count limits; invalid output fails immediately without retrying.
+- **Sanitization and overlay** — Snippets are cleaned with an allowlist using existing `sanitize-html` and `postcss` (stripping scripts, event attributes, `javascript:` and external URLs, `iframe`/`object`/`embed`/`form` submission/`meta`/`base`, CSS `@import` and external `url()`, while allowing CSS child combinators `>` and blocking `<`, `@`, braces and semicolons), then applied in the same headless browser with scripts disabled to capture the expected screenshots. `img[src]` and CSS `url()` are restricted strictly to same-origin static asset URLs already loaded by the current page (any new relative URL is stripped), and the browser network interceptor is frozen to those already-loaded asset GETs while applying the patch so stateful GET endpoints cannot be triggered. Project files are never modified.
+- **Limits and usage** — Reuses existing model selection, quota reserve baselines, limits and usage tracking, and displays the tokens used on the preview card.
+- **Result** — Shows **Now / Expected** side by side (stacked on narrow screens), tap to enlarge, a one-line plan, tokens used, an **Expected view only — the actual result may differ** disclaimer, and **Proceed as shown · Try again · Cancel**. When `possible=false`, the expected screen is omitted and only the plan and same buttons appear. Proceeding starts the task once with the original request, attachments, mode and options intact, attaching the sanitized snippet as an "aim for this look" reference. Running previews can be cancelled, and failures show the reason and **Proceed anyway**.
+- **Reload, sign-out and tab close** — Preview cards live in the current tab, so reloading or losing sign-in (`requireKey`) clears the card (attachments and options are not restored across a reload, matching other unsent requests), while the original request text is saved in tab storage (`sessionStorage`) and restored into the message box. On page close or reload (`pagehide`), the browser sends a `keepalive` cancel request to stop the server immediately. Even if that cancel never arrives (network drop, expired sign-in, etc.), the server checks the client's polling heartbeat (`GET /preview-patch/:id`) when starting from the queue and right before calling the AI; if no poll arrived for 5 seconds, it cancels without calling the AI and cleans up temporary files. An AI call already in flight when a cancel fails to arrive cannot be undone, and any leftover images are cleaned up on the next sweep (or after 24 hours / restart).
+- **Storage, cleanup and serialization** — Preview images enforce the same permissions as before/after screenshots (`GET /preview-patch/:id/screens/:name`), share the single-file queue with before/after capture so dev servers never overlap, and are deleted on proceed, cancel, record/thread deletion, after 24 hours and on server restart.
 
 ## Agreed decisions and reasons
 
@@ -62,16 +65,18 @@ Let people check work that changes a screen by looking at it instead of reading 
 
 ## Related code
 
-- [screens.js](../../server/projects/screens.js) — what counts as a screen change, taking pictures, states and storage
+- [screens.js](../../server/projects/screens.js) — what counts as a screen change, taking pictures, serialized queue, states and storage
+- [preview-patch.js](../../server/projects/preview-patch.js) — before-work preview patch HTML trimming, prompt, JSON validation, allowlist sanitization, browser overlay and lifecycle/cleanup
 - [delivery.js](../../server/projects/delivery.js) — finding the browser and running it without a window
 - [devtools.js](../../server/projects/devtools.js) — dev server preview
 - [workspace.js](../../server/projects/workspace.js) — temporary worktree of the starting commit (`baseCopy`)
-- [jobs.js](../../server/routes/jobs.js), [settings.js](../../server/routes/settings.js) — pictures, the request to take them, settings
-- [screens.js](../../public/screens.js) — the result card
+- [jobs.js](../../server/routes/jobs.js), [settings.js](../../server/routes/settings.js), [state.js](../../server/routes/state.js) — pictures, screenshot and preview-patch routes, proceed wiring, settings
+- [screens.js](../../public/screens.js), [preview-patch.js](../../public/preview-patch.js) — result card screenshots and before-work preview UI
 
 ## Related tests
 
 - [screens.test.js](../../test/screens.test.js), [screens-server.test.js](../../test/screens-server.test.js), [screens-ui.test.js](../../test/screens-ui.test.js) — with a fake browser and dev server, so no real Chrome starts
+- [preview-patch.test.js](../../test/preview-patch.test.js), [preview-patch-server.test.js](../../test/preview-patch-server.test.js), [preview-patch-ui.test.js](../../test/preview-patch-ui.test.js) — fake browser, dev server and AI covering the full preview-patch flow
 
 ## Not yet verified
 
