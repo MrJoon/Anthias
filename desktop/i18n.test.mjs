@@ -147,3 +147,62 @@ test('the setup window switches language and saves both options',async t=>{
   assert.deepEqual([message.textContent,failed.hidden],[strings.en['setup.noWinget'],false])
   assert.deepEqual(calls,['install Git','install Gemini','guide Gemini','install Git'])
 })
+
+test('the setup window distinguishes in-progress messages and restores an active installation with cancel',async t=>{
+  const dom=new JSDOM(source('setup.html'),{runScripts:'outside-only'})
+  t.after(()=>dom.window.close())
+  const {window}=dom,{document}=window
+  const settle=()=>new Promise(resolve=>setTimeout(resolve,10))
+  const row=(name,status,extra)=>({name,label:name,installed:true,ready:false,canTest:true,status,...extra})
+  const lastCheck={git:false,ready:false,rows:[row('Codex','missing',{installed:false}),row('Gemini','check')]}
+  let logListener,installChanged,installDone,canceled=0,releaseLogin
+  window.setup={
+    log:listener=>{logListener=listener},
+    changed(){},
+    installChanged:listener=>{installChanged=listener},
+    installDone:listener=>{installDone=listener},
+    language:async()=>({language:'en',text:strings.en}),
+    setLanguage:async()=>({language:'en',text:strings.en}),
+    remoteOnStart:async()=>false,
+    setRemoteOnStart:async()=>{},
+    installState:async()=>({active:true,name:'Codex',canceling:false,log:'step 1\n',lastCheck}),
+    cancelInstall:async()=>{canceled++;installChanged({active:true,name:'Codex',canceling:true,log:'step 1\n',lastCheck})},
+    check:async()=>lastCheck,
+    login:()=>new Promise(resolve=>{releaseLogin=()=>resolve({notice:'setup.finishLogin'})}),
+    test:async()=>lastCheck,
+    install:async()=>lastCheck,
+    guide:async()=>({notice:'setup.finishInstall'})
+  }
+  window.eval(source('setup.js'))
+  await settle()
+  const message=document.querySelector('#message'),log=document.querySelector('#log'),cancel=document.querySelector('#cancelInstall')
+  assert.equal(message.textContent,strings.en['setup.installingNow'])
+  assert.equal(log.hidden,false)
+  assert.equal(log.textContent,'step 1\n')
+  assert.equal(document.querySelector('#installing').hidden,false)
+  assert.equal(cancel.disabled,false)
+  assert.equal(document.querySelector('#check').disabled,true)
+
+  logListener('step 2\n')
+  assert.equal(log.textContent,'step 1\nstep 2\n')
+  cancel.click()
+  await settle()
+  assert.equal(canceled,1)
+  assert.equal(cancel.disabled,true)
+  assert.equal(message.textContent,strings.en['setup.canceling'])
+
+  installDone({canceled:true,notice:'setup.installCanceled',name:'Codex'})
+  await settle()
+  assert.equal(document.querySelector('#installing').hidden,true)
+  assert.equal(message.textContent,strings.en['setup.installCanceled'])
+  assert.equal(document.querySelector('#check').disabled,false)
+
+  // Sign-in shows its own in-progress message instead of "Checking…".
+  const signInButton=[...document.querySelectorAll('#tools button')].find(b=>b.textContent===strings.en['setup.login'])
+  signInButton.click()
+  await settle()
+  assert.equal(message.textContent,strings.en['setup.openingLogin'])
+  releaseLogin()
+  await settle()
+  assert.equal(message.textContent,strings.en['setup.finishLogin'])
+})

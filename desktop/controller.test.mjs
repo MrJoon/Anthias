@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import {EventEmitter,once} from 'node:events'
 import {existsSync,readFileSync} from 'node:fs'
 import {delimiter} from 'node:path'
-import {isSetupSender,isWorkspaceSender,navigation,origin,permissionPolicy,probe,remoteOnce,supervise,turnOnRemote} from './controller.mjs'
-import {downloadScript,install,installPlan,login,prefix,summarize,toolPath} from './tools.mjs'
+import {checkTools,createInstallSession,installNotice,isSetupSender,isWorkspaceSender,navigation,nextExternalTunnel,origin,permissionPolicy,probe,remoteOnce,requireServer,supervise,turnOnRemote} from './controller.mjs'
+import {checkGit,downloadScript,hasGit,install,installPlan,killTree,login,prefix,recoverInstall,summarize,toolPath} from './tools.mjs'
 import {tunnelHost,tunnelClient} from './tunnel.mjs'
 
 test('only loopback Anthias opens inside the window',()=>{
@@ -183,7 +183,7 @@ test('each tool has an installation plan for Mac and Windows with its source and
   assert.deepEqual([sh.script,sh.command,sh.args,sh.target],
     ['https://antigravity.google/cli/install.sh','/bin/bash',[],'/Users/a b/.local/bin'])
   assert.deepEqual([ps.script,ps.args,ps.target],['https://antigravity.google/cli/install.ps1',
-    ['-NoProfile','-ExecutionPolicy','Bypass','-File'],'C:\\Users\\A B\\AppData\\Local\\agy\\bin'])
+    ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File'],'C:\\Users\\A B\\AppData\\Local\\agy\\bin'])
   assert.match(ps.command,/^C:\\Windows\\.*powershell\.exe$/)
 
   const winget=installPlan('Git',windows),xcode=installPlan('Git',mac)
@@ -201,8 +201,62 @@ test('each tool has an installation plan for Mac and Windows with its source and
 })
 
 test('a new Git is found in both Windows folders without opening the app again',()=>{
-  const path=toolPath(null,{platform:'win32',home:'/home',env:{LOCALAPPDATA:'/local',ProgramFiles:'/programs',PATH:'/old'}}).split(delimiter)
-  for(const folder of ['/local/Programs/Git/cmd','/programs/Git/cmd','/old'])assert.ok(path.map(item=>item.replaceAll('\\','/')).includes(folder),folder)
+  const path=toolPath(null,{platform:'win32',home:'/home',env:{LOCALAPPDATA:'/local',APPDATA:'/roaming',ProgramFiles:'/programs',PATH:'/old'}}).split(delimiter)
+  for(const folder of ['/home/.anthias/tools','/local/agy/bin','/roaming/npm','/local/Programs/Git/cmd','/programs/Git/cmd','/old'])
+    assert.ok(path.map(item=>item.replaceAll('\\','/')).includes(folder),folder)
+  const macPath=toolPath(null,{platform:'darwin',home:'/custom-home',env:{PATH:'/old'}}).split(delimiter)
+  assert.ok(macPath.includes('/custom-home/.anthias/tools/bin'))
+})
+
+test('Mac Git check avoids Apple popup when developer tools are missing and accepts Homebrew Git',()=>{
+  const calls=[]
+  const missing=hasGit({
+    platform:'darwin',env:{PATH:'/usr/bin:/bin'},existsSyncImpl:()=>false,
+    spawnSyncImpl:(cmd,args)=>{calls.push([cmd,...args]);return {status:2,stdout:'',stderr:'no developer tools'}}
+  })
+  assert.equal(missing,false)
+  assert.deepEqual(calls,[['/usr/bin/xcode-select','-p']])
+
+  calls.length=0
+  const brew=hasGit({
+    platform:'darwin',env:{PATH:'/usr/bin:/bin'},existsSyncImpl:p=>p==='/opt/homebrew/bin/git',
+    spawnSyncImpl:(cmd,args)=>{calls.push([cmd,...args]);return {status:0,stdout:'git version 2.48\n'}}
+  })
+  assert.equal(brew,true)
+  assert.deepEqual(calls,[['/opt/homebrew/bin/git','--version']])
+
+  const license=checkGit({
+    platform:'darwin',env:{PATH:'/usr/bin:/bin'},existsSyncImpl:()=>false,
+    spawnSyncImpl:(cmd,args)=>{
+      if(cmd==='/usr/bin/xcode-select')return {status:0,stdout:'/Applications/Xcode.app/Contents/Developer\n'}
+      return {status:69,stdout:'',stderr:'You have not agreed to the Xcode license agreements. Please run sudo xcodebuild -license'}
+    }
+  })
+  assert.deepEqual(license,{installed:false,license:true})
+})
+
+test('Mac xcode-select already-installed failure rechecks and reports license issues',async()=>{
+  const plan=installPlan('Git',{platform:'darwin'})
+  const already='xcode-select: error: command line tools are already installed\n'
+  const found=await recoverInstall({
+    plan,error:Error('install'),output:already,
+    recheck:async()=>({git:true,ready:false,rows:[]})
+  })
+  assert.equal(found.git,true)
+  assert.equal(found.notice,'setup.installed')
+
+  const license=await recoverInstall({
+    plan,error:Error('install'),output:already,
+    recheck:async()=>({git:false,ready:false,rows:[],notice:'setup.xcodeLicense'})
+  })
+  assert.equal(license.git,false)
+  assert.equal(license.notice,'setup.xcodeLicense')
+
+  const directLicense=await recoverInstall({
+    plan,error:Error('install'),output:'Please run sudo xcodebuild -license',
+    recheck:assert.fail
+  })
+  assert.deepEqual(directLicense,{notice:'setup.xcodeLicense'})
 })
 
 const gemini=installPlan('Gemini',{platform:'darwin'})
@@ -220,7 +274,7 @@ test('an installation script comes only from its own HTTPS host, up to a limit',
     assert.equal(url,'https://antigravity.google/cli/v2/install.sh')
     return new Response(script)
   })})),script)
-  for(const location of ['https://example.org/install.sh','http://antigravity.google/cli/install.sh','https://antigravity.google.example.org/','https://antigravity.google:8443/'])
+  for(const location of ['https://example.org/install.sh','http://antigravity.google/cli/install.sh','https://antigravity.google.example.org/','https://antigravity.google:8443/','/other/install.sh','/cli','/cli-2/install.sh','/cli/../other.sh','/cli/%2e%2e/other.sh'])
     await assert.rejects(downloadScript(gemini.script,{fetchImpl:answers(redirect(location),()=>assert.fail(location))}),{key:'error.script'})
   await assert.rejects(downloadScript(gemini.script,{fetchImpl:async()=>redirect(gemini.script)}),{key:'error.script'})
   await assert.rejects(downloadScript(gemini.script,{fetchImpl:answers(new Response('x'.repeat(1024*1024+1)))}),{key:'error.script'})
@@ -292,14 +346,167 @@ test('remote access asks before it installs cloudflared, and a no leaves it off'
   assert.deepEqual(await run(missing,{replies:[on]}),{calls:['refresh','confirm','install','installed'],result:on})
   assert.deepEqual((await run({...on,state:'stopped'},{replies:[on]})).calls,['refresh','start'])
   assert.deepEqual((await run({...missing,installable:false},{replies:[on]})).calls,['refresh','start'])
-  // Someone already agreed to the installation in progress.
-  assert.deepEqual((await run({...missing,installing:true},{replies:[on]})).calls,['refresh','install','installed'])
+  // Someone already agreed to the installation in progress: wait on status, never re-request install.
+  assert.deepEqual((await run({...missing,installing:true},{replies:[on]})).calls,['refresh','status','installed'])
+  assert.deepEqual((await run({...missing,installing:true},{replies:[{installed:false,installing:false,state:'stopped'}]})).calls,['refresh','status'])
   // A long download is followed to its end.
   assert.deepEqual((await run(missing,{replies:[{installing:true},{state:'starting'},on]})).calls,
     ['refresh','confirm','install','status','status','installed'])
   assert.equal((await run(missing,{replies:[{installing:true},{state:'error',error:'이유'}]})).result,'이유')
   assert.deepEqual((await run(missing,{replies:[{installing:true},{state:'stopped'}]})).calls,['refresh','confirm','install','status'])
   assert.deepEqual((await run(missing,{stopped:()=>true})).calls,['refresh','confirm'])
+
+  // Server restart while downloading: no raw connection error, and outcome matches reality.
+  const offline=()=>Object.assign(TypeError('fetch failed'),{cause:{code:'ECONNREFUSED'}})
+  const survivedCalls=[]
+  let poll=0
+  const survived=await turnOnRemote({
+    tunnel:async action=>{survivedCalls.push(action);return action==='refresh'?missing:{installing:true,state:'stopped'}},
+    confirm:async()=>true,
+    status:async()=>{
+      survivedCalls.push('status')
+      if(++poll===1)throw offline()
+      return poll===2?{installing:true,state:'stopped'}:on
+    },
+    onInstalled:()=>survivedCalls.push('installed'),
+    wait:async()=>{}
+  })
+  assert.deepEqual(survived,on)
+  assert.deepEqual(survivedCalls,['refresh','install','status','status','status','installed'])
+
+  const interruptedCalls=[]
+  let dropped=false
+  await assert.rejects(turnOnRemote({
+    tunnel:async action=>action==='refresh'?missing:{installing:true,state:'stopped'},
+    confirm:async()=>true,
+    status:async()=>{
+      if(!dropped){dropped=true;throw offline()}
+      return {installed:false,installing:false,state:'stopped'}
+    },
+    onInstalled:()=>interruptedCalls.push('installed'),
+    wait:async()=>{}
+  }),{key:'error.remoteInterrupted'})
+  assert.deepEqual(interruptedCalls,[])
+
+  await assert.rejects(turnOnRemote({
+    tunnel:async action=>{
+      if(action==='refresh')return missing
+      throw offline()
+    },
+    confirm:async()=>true,
+    status:async()=>{throw offline()},
+    wait:async()=>{},
+    retries:2
+  }),{key:'error.remoteInterrupted'})
+})
+
+test('externalTunnel is true only when the tunnel is actually installing, starting or running',()=>{
+  assert.equal(nextExternalTunnel(false,{owned:false,action:'install',tunnel:{installing:true,state:'stopped'}}),true)
+  assert.equal(nextExternalTunnel(false,{owned:false,action:'start',tunnel:{installing:false,state:'starting'}}),true)
+  assert.equal(nextExternalTunnel(false,{owned:false,action:'start',tunnel:{installing:false,state:'running'}}),true)
+  assert.equal(nextExternalTunnel(true,{owned:false,action:'start',tunnel:{installing:false,state:'stopped'}}),false)
+  assert.equal(nextExternalTunnel(true,{owned:false,action:'install',tunnel:{installing:false,state:'error'}}),false)
+  assert.equal(nextExternalTunnel(false,{owned:false,action:'refresh',tunnel:{installing:false,state:'running'}}),false)
+  assert.equal(nextExternalTunnel(true,{owned:false,action:'refresh',tunnel:{installing:false,state:'stopped'}}),true)
+  assert.equal(nextExternalTunnel(true,{owned:true,action:'start',tunnel:{installing:false,state:'running'}}),false)
+})
+
+test('remote menu actions tell the user to finish setup when no server is running yet',async()=>{
+  let ran=false
+  await assert.rejects(requireServer(async()=>false,async()=>{ran=true}),{key:'error.finishSetup'})
+  assert.equal(ran,false)
+  assert.equal(await requireServer(async()=>true,async()=>'ok'),'ok')
+})
+
+test('Mac killTree confirms the whole process group exited and sends SIGKILL to surviving grandchildren',async()=>{
+  const sent=[]
+  const exitedChild={pid:4242,exitCode:0,signalCode:'SIGTERM'}
+  await killTree(exitedChild,'darwin',{
+    send:(pid,sig)=>{sent.push([pid,sig])},
+    wait:async()=>{},
+    graceMs:0,pollMs:1
+  })
+  assert.deepEqual(sent,[[-4242,'SIGTERM'],[-4242,0],[-4242,'SIGKILL']])
+
+  sent.length=0
+  await killTree(exitedChild,'darwin',{
+    send:(pid,sig)=>{
+      sent.push([pid,sig])
+      if(sig===0)throw Object.assign(Error('gone'),{code:'ESRCH'})
+    },
+    wait:async()=>{},
+    graceMs:50,pollMs:1
+  })
+  assert.deepEqual(sent,[[-4242,'SIGTERM'],[-4242,0]])
+})
+
+test('setup check handles 409 while a task runs and runs connection tests without Git',async()=>{
+  const busyResult=await checkTools({
+    action:'refresh',
+    gitState:()=>({installed:true,license:false}),
+    summarize,
+    startServer:async()=>{},
+    api:async path=>{
+      if(path==='/providers')throw Object.assign(Error('Anthias HTTP 409'),{status:409})
+      return {providers:[{name:'Codex',installed:true,ready:true}]}
+    },
+    knownTool:()=>true
+  })
+  assert.equal(busyResult.busy,true)
+  assert.equal(busyResult.notice,'setup.checkBusy')
+  assert.equal(installNotice('Grok',busyResult),'setup.installedWait')
+  assert.equal(installNotice('Codex',busyResult),'setup.installed')
+
+  const verified=new Set(),tested=[]
+  const noGit=await checkTools({
+    action:'test',name:'Gemini',
+    gitState:()=>({installed:false,license:false}),
+    summarize,
+    verify:async name=>{tested.push(name);return true},
+    discover:async(_,v)=>({providers:[{name:'Gemini',installed:true,ready:v.has('Gemini'),canTest:!v.has('Gemini'),status:v.has('Gemini')?'사용 가능':'확인 필요'}]}),
+    verified,
+    knownTool:name=>name==='Gemini'
+  })
+  assert.deepEqual(tested,['Gemini'])
+  assert.equal(noGit.rows.find(row=>row.name==='Gemini').ready,true)
+  assert.equal(noGit.ready,false)
+
+  await assert.rejects(checkTools({
+    action:'test',name:'Gemini',
+    gitState:()=>({installed:false,license:false}),
+    summarize,
+    verify:async()=>false,
+    discover:assert.fail,
+    verified:new Set(),
+    knownTool:()=>true
+  }),{key:'error.testFailed'})
+})
+
+test('installSession keeps progress and log across window reopen and cancels cleanly',async()=>{
+  const events=[],logs=[],done=[]
+  const session=createInstallSession({
+    onChange:state=>events.push({...state}),
+    onLog:chunk=>logs.push(chunk),
+    onDone:outcome=>done.push(outcome)
+  })
+  session.rememberCheck({git:false,ready:false,rows:[]})
+  let release
+  const running=session.begin('Codex',({signal,markStarted,append})=>{
+    markStarted()
+    append('downloading\n')
+    return new Promise(resolve=>{
+      release=()=>resolve({canceled:true,notice:'setup.installCanceled'})
+      signal.addEventListener('abort',()=>release(),{once:true})
+    })
+  })
+  assert.equal(session.active,true)
+  assert.deepEqual(session.snapshot(),{active:true,name:'Codex',canceling:false,log:'downloading\n',lastCheck:{git:false,ready:false,rows:[]}})
+  assert.equal(session.cancel(),true)
+  assert.equal(events.at(-1).canceling,true)
+  assert.deepEqual(await running,{canceled:true,notice:'setup.installCanceled'})
+  assert.equal(session.active,false)
+  assert.deepEqual(logs,['downloading\n'])
+  assert.deepEqual(done,[{canceled:true,notice:'setup.installCanceled',name:'Codex'}])
 })
 
 test('a replacement server sees the same tunnel and can stop it through IPC',async()=>{
@@ -335,7 +542,7 @@ test('a replacement server sees the same tunnel and can stop it through IPC',asy
 test('Windows sign-in opens a titled terminal and ends with its starter',async()=>{
   for(const [name,command] of [['Codex','codex login'],['Claude','claude auth login'],['Gemini','agy login'],['Grok','grok login']]){
     let call
-    const done=login(name,{platform:'win32',spawnImpl:(...values)=>{
+    const done=login(name,{platform:'win32',env:{PATH:''},spawnImpl:(...values)=>{
       call=values
       const child=new EventEmitter()
       queueMicrotask(()=>child.emit('exit',0))
@@ -346,5 +553,49 @@ test('Windows sign-in opens a titled terminal and ends with its starter',async()
     // Without the quotes Windows looks for a program named Anthias.
     assert.deepEqual(call[1],['/d /c start "Anthias" cmd.exe /d /k '+command])
     assert.equal(call[2].windowsVerbatimArguments,true)
+  }
+})
+
+test('Windows sign-in handles &, parentheses, spaces and Korean paths without shell interpolation',async()=>{
+  const toolsDir='C:\\Users\\홍길동 & (1)\\.anthias\\tools'
+  const agyDir='C:\\Users\\홍길동 & (1)\\AppData\\Local\\agy\\bin'
+  const nodeDir='C:\\Program Files (x86)\\Anthias & 앱\\bin'
+  const env={PATH:[toolsDir,agyDir,nodeDir].join(';')}
+  const files=new Set([
+    nodeDir+'\\node.exe',
+    agyDir+'\\agy.exe',
+    toolsDir+'\\codex.cmd',
+    toolsDir+'\\node_modules\\@openai\\codex\\bin\\codex.js',
+    toolsDir+'\\claude.cmd',
+    toolsDir+'\\node_modules\\@anthropic-ai\\claude-code\\cli.js',
+    toolsDir+'\\grok.cmd',
+    toolsDir+'\\node_modules\\@xai-official\\grok\\bin\\grok.js'
+  ])
+  const read=file=>file.endsWith('package.json')?JSON.stringify({bin:{grok:'bin/grok.js'}}):''
+  for(const [name,bin,script,suffix] of [
+    ['Codex',nodeDir+'\\node.exe',toolsDir+'\\node_modules\\@openai\\codex\\bin\\codex.js','login'],
+    ['Claude',nodeDir+'\\node.exe',toolsDir+'\\node_modules\\@anthropic-ai\\claude-code\\cli.js','auth login'],
+    ['Gemini',agyDir+'\\agy.exe',undefined,'login'],
+    ['Grok',nodeDir+'\\node.exe',toolsDir+'\\node_modules\\@xai-official\\grok\\bin\\grok.js','login']
+  ]){
+    let call
+    await login(name,{
+      platform:'win32',env,existsSyncImpl:p=>files.has(p),readFileSyncImpl:read,
+      spawnImpl:(...values)=>{
+        call=values
+        const child=new EventEmitter()
+        queueMicrotask(()=>child.emit('exit',0))
+        return child
+      }
+    })
+    assert.equal(call[0],'cmd.exe')
+    const expected=script
+      ?`/d /c start "Anthias" cmd.exe /d /v:on /k ""!ANTHIAS_LOGIN_BIN!" "!ANTHIAS_LOGIN_SCRIPT!" ${suffix}"`
+      :`/d /c start "Anthias" cmd.exe /d /v:on /k ""!ANTHIAS_LOGIN_BIN!" ${suffix}"`
+    assert.deepEqual(call[1],[expected])
+    assert.doesNotMatch(call[1][0],/홍길동|&|\(1\)|C:\\/)
+    assert.equal(call[2].windowsVerbatimArguments,true)
+    assert.equal(call[2].env.ANTHIAS_LOGIN_BIN,bin)
+    assert.equal(call[2].env.ANTHIAS_LOGIN_SCRIPT,script)
   }
 })
