@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.5 — 2027-01-02
+
 - **Set up without a terminal.** Programs that are missing can now be installed with a button. Anthias says what it installs, from where and to which folder, and downloads nothing until you agree.
   - **Remote access:** when `cloudflared` is missing, **Settings → Phone access & alerts** shows **Install and start**. It downloads the file for your Mac or Windows PC from Cloudflare's official GitHub, checks its SHA-256, puts it in `~/.anthias` and turns remote access on. The desktop app's menu and **Turn on remote web access when Anthias starts** ask the same question. Turning remote access off or quitting stops the download. Phones cannot install it.
   - **Desktop setup window:** Git, Gemini and Grok now have an **Install** button like Codex and Claude Code. Git uses winget on Windows and Apple's own installer on Mac. If an installation fails, the window says why and offers **Installation guide**.
