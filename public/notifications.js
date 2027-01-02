@@ -1,5 +1,202 @@
 import {sessionHeaders} from './auth.js'
+import {translate} from './language.js'
+export const PHONE_NOTIFY_NUDGE_KEY='anthias.phoneNotifyNudge.v1'
+const DISCORD_HELP_URL='https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks'
+const SLACK_HELP_URL='https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/'
+const TELEGRAM_FORMAT='https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<ID>'
 const mounted=new WeakMap()
+const dismissedNudgeDocs=new WeakSet()
+const nudgeObservers=new WeakMap()
+const nudgeStates=new WeakMap()
+const labelFor=(doc,ko)=>doc?.documentElement?.lang==='en'?translate(ko):ko
+
+function readNudgeDismissed(doc){
+  if(doc&&dismissedNudgeDocs.has(doc))return true
+  try{
+    const storage=doc?.defaultView?.localStorage??globalThis.localStorage
+    return storage?.getItem(PHONE_NOTIFY_NUDGE_KEY)==='done'
+  }catch{
+    return false
+  }
+}
+
+function writeNudgeDismissed(doc){
+  if(doc)dismissedNudgeDocs.add(doc)
+  try{
+    const storage=doc?.defaultView?.localStorage??globalThis.localStorage
+    storage?.setItem(PHONE_NOTIFY_NUDGE_KEY,'done')
+  }catch{}
+}
+
+export function openPhoneNotifySettings(doc=globalThis.document){
+  if(!doc)return false
+  doc.querySelector('[data-screen="prefs"]')?.click()
+  doc.querySelector('#prefsNav [data-prefs-group="phone"]')?.click()
+  const shortcut=doc.querySelector('#remoteChoices [data-access="slackPanel"]')
+  if(shortcut&&typeof shortcut.onclick==='function'){
+    shortcut.click()
+    return true
+  }
+  const panel=doc.querySelector('#slackPanel')
+  if(!panel)return false
+  panel.open=true
+  panel.querySelector('summary')?.focus?.()
+  panel.scrollIntoView?.({block:'start'})
+  return true
+}
+
+export function renderHookGuide(target=globalThis.document,kind='discord'){
+  const doc=target?.ownerDocument||target
+  const box=target?.id==='hookGuide'?target:doc?.querySelector?.('#hookGuide')
+  if(!doc||!box)return
+  const lang=doc.documentElement?.lang==='en'?'en':'ko'
+  const key=`${kind||'discord'}:${lang}`
+  if(box.dataset.guideKey===key)return
+  box.dataset.guideKey=key
+  box.replaceChildren()
+  const t=ko=>labelFor(doc,ko)
+  const add=(parent,tag,text,cls)=>{
+    const n=doc.createElement(tag)
+    if(cls)n.className=cls
+    if(text)n.textContent=text
+    parent.append(n)
+    return n
+  }
+  const addLink=(href,label)=>{
+    const a=add(box,'a',t(label),'hook-guide-link')
+    a.href=href
+    a.target='_blank'
+    a.rel='noopener noreferrer'
+  }
+  if(kind==='discord'){
+    const list=add(box,'ol','')
+    for(const step of [
+      'Discord에서 나만 쓰는 서버를 만듭니다(왼쪽 + 버튼).',
+      '서버 설정 → 연동 → 웹후크에서 새 웹후크를 만듭니다.',
+      '웹후크 URL 복사를 누르고 아래 칸에 붙여 넣습니다.',
+      '휴대폰에 Discord 앱을 깔고 같은 계정으로 로그인해 알림을 허용합니다.'
+    ])add(list,'li',t(step))
+    add(box,'p',t('메뉴 이름은 Discord 버전에 따라 조금 다를 수 있어요.'),'hook-guide-note')
+    addLink(DISCORD_HELP_URL,'Discord 공식 도움말 ↗')
+    return
+  }
+  if(kind==='slack'){
+    add(box,'p',t('앱을 만들어야 해서 단계가 더 많아요.'))
+    const list=add(box,'ol','')
+    for(const step of [
+      'Slack API 페이지에서 새 앱을 만듭니다.',
+      'Incoming Webhooks를 켭니다.',
+      '알림을 받을 채널에 추가합니다.',
+      '발급된 주소를 복사해 아래 칸에 붙여 넣습니다.'
+    ])add(list,'li',t(step))
+    addLink(SLACK_HELP_URL,'Slack 공식 도움말 ↗')
+    return
+  }
+  if(kind==='telegram'){
+    add(box,'p',t('봇 토큰과 대화방 ID로 주소를 직접 만들어야 해서 지금은 어려워요.'))
+    const code=add(box,'code',TELEGRAM_FORMAT)
+    code.setAttribute('translate','no')
+    return
+  }
+  add(box,'p',t('그 서비스에서 발급한 연결 주소 (웹훅 URL)를 아래 칸에 붙여 넣으세요.'))
+}
+
+export function mountDashPhoneNotify(state,doc=globalThis.document){
+  if(!doc)return
+  const box=doc.querySelector('#dashPhoneNotify')
+  const text=doc.querySelector('#dashPhoneNotifyText')
+  const btn=doc.querySelector('#openPhoneNotify')
+  if(!box||!btn)return
+  const show=Boolean(state&&!state.remote&&!state.device&&state.slack)
+  box.hidden=!show
+  if(!show)return
+  const registered=Boolean(state.slack?.registered)
+  if(text){
+    text.hidden=!registered
+    text.textContent=labelFor(doc,state.notifications?'메신저로 알림을 받고 있어요':'메신저는 연결됐지만 작업 알림은 꺼져 있어요')
+  }
+  btn.textContent=labelFor(doc,registered?'설정으로 이동':'휴대폰으로 알림 받기')
+  btn.onclick=()=>openPhoneNotifySettings(doc)
+}
+
+export function mountPhoneNotifyNudge(state,doc=globalThis.document){
+  if(!doc)return
+  const messages=doc.querySelector('#messages')
+  if(messages){
+    nudgeStates.set(messages,state)
+    const Observer=doc.defaultView?.MutationObserver??globalThis.MutationObserver
+    if(Observer&&!nudgeObservers.has(messages)){
+      const observer=new Observer(records=>{
+        const external=records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n?.id!=='phoneNotifyNudge'))
+        if(external)mountPhoneNotifyNudge(nudgeStates.get(messages),doc)
+      })
+      observer.observe(messages,{childList:true})
+      nudgeObservers.set(messages,observer)
+    }
+  }
+  const existing=doc.querySelector('#phoneNotifyNudge')
+  const canShow=Boolean(
+    state&&!state.remote&&!state.device&&
+    state.slack&&typeof state.slack==='object'&&!state.slack.registered&&
+    Array.isArray(state.jobs)&&!readNudgeDismissed(doc)
+  )
+  if(!canShow||!messages){
+    existing?.remove()
+    return
+  }
+  const currentSession=doc.querySelector('#session')?.value?.trim()||'기본'
+  const sessionJobs=state.jobs
+    .filter(j=>(j.session||'기본')===currentSession)
+    .sort((a,b)=>(b.date||0)-(a.date||0))
+  const latest=sessionJobs[0]
+  if(!latest||latest.status!=='완료'||latest.imported){
+    existing?.remove()
+    return
+  }
+  const exchanges=[...messages.children].filter(el=>el.classList?.contains('exchange'))
+  const target=exchanges[exchanges.length-1]
+  if(!target){
+    existing?.remove()
+    return
+  }
+  const lang=doc.documentElement?.lang==='en'?'en':'ko'
+  if(existing&&existing.parentElement===target&&existing.dataset.lang===lang)return
+  existing?.remove()
+  const t=ko=>labelFor(doc,ko)
+  const nudge=doc.createElement('div')
+  nudge.id='phoneNotifyNudge'
+  nudge.className='phone-notify-nudge'
+  nudge.dataset.lang=lang
+  nudge.setAttribute('role','region')
+  nudge.setAttribute('aria-label',t('휴대폰 알림 안내'))
+  const msg=doc.createElement('span')
+  msg.className='phone-notify-nudge-text'
+  msg.textContent=t('다음부터는 끝나면 휴대폰으로 알려 드릴까요?')
+  const actions=doc.createElement('div')
+  actions.className='phone-notify-nudge-actions'
+  const enable=doc.createElement('button')
+  enable.type='button'
+  enable.id='nudgeEnablePhone'
+  enable.className='light'
+  enable.textContent=t('알림 받기')
+  enable.onclick=()=>{
+    writeNudgeDismissed(doc)
+    nudge.remove()
+    openPhoneNotifySettings(doc)
+  }
+  const dismiss=doc.createElement('button')
+  dismiss.type='button'
+  dismiss.id='nudgeDismissPhone'
+  dismiss.className='light'
+  dismiss.textContent=t('괜찮아요')
+  dismiss.onclick=()=>{
+    writeNudgeDismissed(doc)
+    nudge.remove()
+  }
+  actions.append(enable,dismiss)
+  nudge.append(msg,actions)
+  target.append(nudge)
+}
 const eventNames={
   complete:['작업 완료','Completed jobs'],
   failed:['작업 실패 및 검토 필요','Failed jobs and review required'],
@@ -269,6 +466,8 @@ function ensure(panel){
 
 export function mountNotifications(state){
   if(typeof document==='undefined')return
+  mountDashPhoneNotify(state)
+  mountPhoneNotifyNudge(state)
   const panel=document.querySelector('#slackPanel')
   if(!panel)return
   const ctrl=ensure(panel)

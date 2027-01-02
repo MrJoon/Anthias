@@ -69,7 +69,7 @@
 <ol id="timeline"></ol>
 </section></details>
 <details id="dashWeek" class="more-row"><summary class="more-head"><span class="more-title">이번 주 한 일</span><span class="more-hint" id="weekHint"></span><span class="more-go">자세히</span></summary><section id="weekSummary" class="week-card" aria-label="이번 주 한 일"></section></details>
-<details id="dashNotify" class="more-row"><summary class="more-head"><span class="more-title">알림</span><span class="more-hint">작업이 끝나면 이 브라우저로 알려 드려요</span><span class="more-go">자세히</span></summary><section id="dashAlerts" class="alerts-card" aria-label="알림"><div class="strip"><span id="limits"></span><button class="light" id="alerts">완료 알림 켜기</button></div></section></details>
+<details id="dashNotify" class="more-row"><summary class="more-head"><span class="more-title">알림</span><span class="more-hint">작업이 끝나면 이 브라우저로 알려 드려요</span><span class="more-go">자세히</span></summary><section id="dashAlerts" class="alerts-card" aria-label="알림"><div class="strip"><span id="limits"></span><button class="light" id="alerts">완료 알림 켜기</button></div><div id="dashPhoneNotify" class="dash-phone-notify" hidden><span id="dashPhoneNotifyText" hidden>메신저로 알림을 받고 있어요</span><button type="button" class="light" id="openPhoneNotify">휴대폰으로 알림 받기</button></div></section></details>
 <details id="dashStatsDetails" class="more-row"><summary class="more-head"><span class="more-title">AI별 비용·성공률 통계</span><span class="more-hint">기간별, 모델별</span><span class="more-go">자세히</span></summary><div id="usageView"></div><div id="dashboard"></div><p>API 환산액 기준 · 성공률은 CLI 정상 완료 비율입니다. 기간별 통계는 최초 요청일 기준입니다.</p></details>
 <div id="quotaChart"></div>
 <details id="savingsDetails" class="more-row"><summary class="more-head"><span class="more-title">한도 비교 실험</span><span class="more-hint">어느 AI가 더 아껴 쓰는지</span><span id="experimentBadge" class="cd-badge" hidden>실험 중</span><span class="more-go">자세히</span></summary><div id="savings"></div></details>
@@ -199,17 +199,21 @@
 </section>
 <details id="slackPanel" class="panel" hidden><summary>메신저 · 접속 인증과 작업 알림</summary>
 <p id="slackStatus"></p>
-<p>인증번호와 차단 경보를 받을 비공개 채널을 지정하세요.</p>
-<label>인증 채널<select id="hookKind"></select></label>
+<p>작업이 끝나면 알림을 받을 메신저를 고르세요. 인증번호와 차단 경보도 이곳으로 옵니다.</p>
+<label>알림 받을 메신저<select id="hookKind"></select></label>
+<div id="hookGuide" class="hook-guide"></div>
 <input type="password" id="hook" aria-label="메신저 연결 주소 (웹훅 URL)" autocomplete="off" spellcheck="false">
+<p id="hookSecurityNote" class="hook-security-note">이 주소를 아는 사람은 이 채널에 메시지를 보낼 수 있으니 공유하지 마세요. 인증번호도 받으려면 나만 보는 채널을 쓰세요.</p>
 <label><input id="splitHook" type="checkbox"> 작업 알림은 다른 채널로 보내기</label>
 <div id="notifyFields" hidden><label>작업 채널<select id="notifyKind"></select></label>
 <input type="password" id="notifyUrl" aria-label="작업 알림용 연결 주소 (웹훅 URL)" autocomplete="off" placeholder="작업 알림용 연결 주소 (웹훅 URL)"></div>
+<details id="slackLoginSettings" class="slack-login-settings"><summary>외부 접속 로그인 설정</summary>
 <label><input type="checkbox" id="slackAlerts"> 외부 접속 시도와 인증 결과 알림</label>
 <label>메신저로 인증한 기기의 권한<select id="slackMode">
 <option value="off">인증번호 발급 안 함</option><option value="view">조회 전용</option><option value="direct">인증 후 바로 실행 (24시간)</option><option value="request">요청마다 승인</option><option value="away">기존 사전 승인 한도 공유</option>
 </select></label>
 <p>인증번호는 5분, 연결은 24시간 유효합니다. 바로 실행을 선택하면 인증번호를 받은 사용자는 연결이 만료될 때까지 횟수 제한 없이 작업을 실행할 수 있습니다. 한도 공유 시 채널 멤버도 발급된 사전 승인 잔여 횟수만큼 작업을 실행할 수 있습니다. 인증 설정을 저장하면 기존 메신저 로그인 연결이 종료됩니다.</p>
+</details>
 <p>알림은 화면 언어로 전송됩니다. 화면 언어를 바꾸면 바로 반영됩니다.</p>
 <div class="actions"><button id="testSlack" type="button" class="light">테스트 전송</button><button id="saveSlack">테스트 후 저장</button><button class="light" id="revokeSlack">연결 회수</button><button class="light" id="removeSlack">메신저 연결 삭제</button></div>
 <p role="status" id="slackResult"></p></details>

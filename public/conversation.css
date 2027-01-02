@@ -1501,3 +1501,29 @@ html[lang=en] #surface :is(button,label,summary){overflow-wrap:anywhere}
  #meters .tide-meter,.reserve-switch input[type=checkbox]::before,.switch-mark::before,
  #prefsNav button,.lu-model-row,.project-card{transition:none;animation:none}
 }
+
+/* Phone alert discovery and guided chat app setup */
+.dash-phone-notify:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+#dashPhoneNotifyText{font-size:14px;font-weight:500;color:var(--ok-text);min-width:0;overflow-wrap:anywhere}
+#dashAlerts #openPhoneNotify{min-width:44px;min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.phone-notify-nudge{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-top:12px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);font-size:14px;line-height:1.45;min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+.phone-notify-nudge-text{flex:1 1 200px;min-width:0;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+.phone-notify-nudge-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:0 1 auto;max-width:100%}
+#messages .phone-notify-nudge button{min-width:44px;min-height:44px;padding:6px 12px;border-radius:10px;font-size:13px;font-weight:600;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#messages #nudgeEnablePhone{background:var(--pill);color:var(--brand)}
+#messages #nudgeDismissPhone{background:var(--mist);color:var(--quiet)}
+#hookGuide{display:grid;gap:6px;margin:10px 0;padding:12px 14px;border-radius:12px;background:var(--mist);color:var(--ink);font-size:14px;line-height:1.5;min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+#hookGuide p{margin:0;font-size:14px;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+#hookGuide .hook-guide-note{font-size:13px;color:var(--quiet)}
+#hookGuide ol{margin:0;padding-left:1.4em;display:grid;gap:4px;min-width:0}
+#hookGuide li{color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+#hookGuide code{display:block;padding:8px 10px;border-radius:8px;background:var(--paper);border:1px solid var(--line);font-size:13px;overflow-wrap:anywhere;word-break:break-all;max-width:100%;box-sizing:border-box}
+#hookGuide .hook-guide-link{display:inline-flex;align-items:center;min-height:44px;color:var(--brand);font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px;max-width:100%;overflow-wrap:anywhere}
+#hookSecurityNote{margin:8px 0 10px;font-size:13px;line-height:1.5;color:var(--quiet);word-break:keep-all;overflow-wrap:anywhere}
+#slackPanel #hook{width:100%;max-width:100%;box-sizing:border-box}
+#slackPanel .actions{display:flex;flex-wrap:wrap;gap:8px}
+#slackPanel .actions button{min-width:44px;min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#slackLoginSettings{margin:12px 0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--mist);min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+#slackLoginSettings>summary{min-height:44px;line-height:44px;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer}
+#slackPanel label:has(>input[type=checkbox]){display:flex;align-items:center;gap:10px}
+#slackPanel label>input[type=checkbox]{flex:none;width:20px;height:20px;min-height:0;margin:0}

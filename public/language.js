@@ -1256,7 +1256,37 @@ Object.assign(en,{
   '추가 지시':'Follow-up',
   '대기 중인 지시':'Waiting follow-up',
   '현재 단계를 마친 뒤 같은 작업 폴더에서 계속합니다.':'Continues in the same work folder after the current step.',
-  '시작 이후의 종료 시각과 작업 예산을 설정하세요.':'Set an end time after the start, and a task budget.'
+  '시작 이후의 종료 시각과 작업 예산을 설정하세요.':'Set an end time after the start, and a task budget.',
+  '휴대폰으로 알림 받기':'Get alerts on your phone',
+  '메신저로 알림을 받고 있어요':'You’re getting alerts in your chat app',
+  '메신저는 연결됐지만 작업 알림은 꺼져 있어요':'A chat app is connected, but job alerts are off',
+  '연결했지만 작업 알림을 켜지 못했어요. 작업 채널 알림 사용을 켜 주세요.':'Connected, but job alerts could not be turned on. Turn on Enable job channel alerts.',
+  '작업이 끝나면 알림을 받을 메신저를 고르세요. 인증번호와 차단 경보도 이곳으로 옵니다.':'Choose the chat app that tells you when a task finishes. Sign-in codes and block alerts arrive there too.',
+  '알림 받을 메신저':'Chat app for alerts',
+  '설정으로 이동':'Go to settings',
+  '휴대폰 알림 안내':'Phone alerts suggestion',
+  '다음부터는 끝나면 휴대폰으로 알려 드릴까요?':'Want a notification on your phone next time a task finishes?',
+  '알림 받기':'Turn on alerts',
+  '괜찮아요':'No thanks',
+  'Discord · 가장 쉬워요':'Discord · Easiest',
+  'Discord에서 나만 쓰는 서버를 만듭니다(왼쪽 + 버튼).':'Create a private Discord server for yourself (the + button on the left).',
+  '서버 설정 → 연동 → 웹후크에서 새 웹후크를 만듭니다.':'Go to Server Settings → Integrations → Webhooks and choose New Webhook.',
+  '웹후크 URL 복사를 누르고 아래 칸에 붙여 넣습니다.':'Choose Copy Webhook URL and paste it into the field below.',
+  '휴대폰에 Discord 앱을 깔고 같은 계정으로 로그인해 알림을 허용합니다.':'Install the Discord app on your phone, sign in with the same account, and allow notifications.',
+  '메뉴 이름은 Discord 버전에 따라 조금 다를 수 있어요.':'Menu names may vary slightly depending on your Discord version.',
+  'Discord 공식 도움말 ↗':'Discord official guide ↗',
+  '앱을 만들어야 해서 단계가 더 많아요.':'Slack takes more steps because you need to create an app.',
+  'Slack API 페이지에서 새 앱을 만듭니다.':'Create a new app on the Slack API page.',
+  'Incoming Webhooks를 켭니다.':'Turn on Incoming Webhooks.',
+  '알림을 받을 채널에 추가합니다.':'Add it to the channel where you want alerts.',
+  '발급된 주소를 복사해 아래 칸에 붙여 넣습니다.':'Copy the generated address and paste it into the field below.',
+  'Slack 공식 도움말 ↗':'Slack official guide ↗',
+  '봇 토큰과 대화방 ID로 주소를 직접 만들어야 해서 지금은 어려워요.':'Telegram is harder to set up right now because you have to build the address yourself with a bot token and chat ID.',
+  '그 서비스에서 발급한 연결 주소 (웹훅 URL)를 아래 칸에 붙여 넣으세요.':'Paste the chat app address (webhook URL) issued by that service into the field below.',
+  '이 주소를 아는 사람은 이 채널에 메시지를 보낼 수 있으니 공유하지 마세요. 인증번호도 받으려면 나만 보는 채널을 쓰세요.':'Anyone with this address can post to the channel, so do not share it. Use a channel only you can see if you also receive sign-in codes.',
+  '외부 접속 로그인 설정':'Remote sign-in settings',
+  '휴대폰으로 시험 알림을 보냈어요. 도착했는지 확인하세요.':'Sent a test alert to your phone. Check if it arrived.',
+  '전송하지 못했어요. 주소를 다시 복사해 붙여 넣어 보세요.':'Could not send it. Try copying and pasting the address again.'
 })
 const contextDecisionEn={'주제 전환':'New topic','이어가기':'Continued','일반':'Standard'}
 const stepReasonEn={
@@ -1573,7 +1603,7 @@ export function mountLanguage(){
   }
   document.documentElement.lang='en'
   document.title='Anthias · Workspace'
-  const controls='#fresh>span,#destinations span,#talkStart span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box section p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#toolsPage p,#toolsPage span,#toolsPage strong,#toolsPage small,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage div[role=status],#prefsPage b,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,.st-dag-wave-label,.st-ios-guide,.st-ios-guide span,.exp-meta,.exp-git-heading,.exp-current-branch,.exp-empty,.exp-tab,.dev-check,#devTools h3,.dev-warn-sub,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage,#firstRunGuide p,#firstRunGuide span,#firstRunGuide strong'
+  const controls='#fresh>span,#destinations span,#talkStart span,.x-sr-only,.sourceBadge,#sessionMemoryDialog strong,#sessionMemoryDialog small,#sessionMemoryDialog p,dialog.manage-box>p,dialog.manage-box section p,dialog.manage-box details>p,dialog.manage-box>small,#projectManager>p,#toolsPage p,#toolsPage span,#toolsPage strong,#toolsPage small,#error,#openTunnel,#quotaChart p,#quotaChart small,#designStatus,#designResult,#saving,#noThreads,#limits,#hint,#activeModel,#modelInfo,#quickDefaultLlm span,#quickDefaultLlm strong,#quickDefaultLlm p,#quickDefaultLlm button,#quickOptions p,#quickOptions small,#quickOptions b,#quickOptions span,#quickOptions strong,#compose p,#compose small,#compose b,.welcome h1,.prompts button,.openDetails,.copyReply,.phase,.x-char-count,.x-status,.x-draft-badge,.cd-forecast span,.cd-forecast strong,.cd-status,.cd-alert-text,.cd-version-note,button,option,label,summary,h1,h2,h3,h4,th,td.empty,#connection,#pageName,#designPanel small,#designPanel p,#designRequest small,#routingOptions p,#login p,#usageView small,#usageView p,#savings small,#savings p,#savings .quota-readout strong,#meters small,#savings strong,.cd-summary-title,.cd-badge,.x-theme-label,.cd-policy-live,.cd-selected-version,.cd-policy li,.cd-policy-list li,#prefsPage p,#prefsPage strong,#prefsPage small,#prefsPage span,#prefsPage li,#prefsPage a,#prefsPage div[role=status],#prefsPage b,#surface dialog p,.exp-title,.exp-panel p,.exp-panel span,#devTools p,#devTools span,#dashPage p,#dashPage small,#dashPage span,#dashPage strong,#studio-collab p,#studio-collab span,.st-dag-wave-label,.st-ios-guide,.st-ios-guide span,.exp-meta,.exp-git-heading,.exp-current-branch,.exp-empty,.exp-tab,.dev-check,#devTools h3,.dev-warn-sub,#review b,#review p,#review label span,#dirtyConfirm b,#dirtyConfirm p,#dirtyConfirm label span,#composeQueueHint,#restartMessage,#firstRunGuide p,#firstRunGuide span,#firstRunGuide strong,#phoneNotifyNudge span,#phoneNotifyNudge button'
   const skip='[translate=no],[data-language],.quota-tasks,#messages .question,#messages .prose,#messages .usageItem,#threads,#threadList,#jobs,#jobLog,#timeline,#intro,pre,code,textarea,.prose,#repo,#quickRepo'
   function convert(node){
     if(node.nodeType===3){

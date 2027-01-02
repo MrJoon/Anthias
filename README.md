@@ -69,7 +69,7 @@ In a second terminal, run `node bridge.mjs open` to connect your browser. [Run f
 - **Parallel work** — Large tasks are split across AIs, and each part is reviewed by a different AI. Several conversations can run at once.
 - **Talk** — Several AIs discuss a topic and summarize where they agree. It ends right away if first opinions match, and runs up to five rounds, plus an extension, if they don't.
 - **Quota management** — See each tool's remaining quota and reset time and the tokens each model used, keep a reserve, and schedule work for after a reset.
-- **Phone and notifications** — Ask, approve and check from your phone. The address stays the same when the server restarts. Completion and quota alerts go to Slack or other chat apps.
+- **Phone and notifications** — Ask, approve and check from your phone. The address stays the same when the server restarts. Get task completion and quota alerts on your phone through Discord (easiest) or other chat apps such as Slack.
 - **Attachments** — Send images, PDFs, Office and HWPX documents to any AI.
 - **Terminal** — Other AI coding tools can use the same tasks and history through `node bridge.mjs`.
 

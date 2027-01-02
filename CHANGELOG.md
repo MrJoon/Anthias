@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Guided phone alerts setup with Discord first.** On the host PC screen, **Dashboard → Notifications** adds **Get alerts on your phone** (showing connection status once set up) and the first completed reply shows a one-time inline prompt to turn on alerts; chat app settings default to **Discord · Easiest** before connecting, show numbered setup steps per service with official links, and fold remote sign-in options unless enabled.
 - **Plain chat app wording instead of "webhook".** User-facing screens, desktop setup text, notification messages and guides now say **chat app** (**메신저**) instead of **webhook** (**웹훅**), keeping **(webhook URL)** / **(웹훅 URL)** only on the address fields.
 - **Installation and sign-in improvements.**
   - Closing and reopening the setup window keeps an in-progress installation running and lets you cancel it.

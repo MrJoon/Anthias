@@ -12,6 +12,9 @@ Tell the user that a task is done or needs attention, even when the screen is no
 
 Slack, Discord, Google Chat, Teams, Mattermost, Telegram and custom HTTPS webhooks, plus phone push. Job alerts can go to a different channel from sign-in codes.
 
+- On the host PC local screen, **Get alerts on your phone** under **Dashboard → Notifications** and a one-time inline suggestion below the first completed reply (when no chat app is connected) jump directly to `#slackPanel`. Neither appears on remote or device sessions.
+- Before connecting, the chat app picker defaults to `discord` (**Discord · Easiest**) while preserving the saved kind once connected. Numbered per-kind setup steps, official links for Discord and Slack, and a short warning not to share the address appear near the address field. Remote sign-in alerts, permissions and code notes stay folded under **Remote sign-in settings**, expanded only when connected with a mode other than `off`. Connecting for the first time also turns on **Enable job channel alerts**; saving an already connected chat app leaves that switch as it was. Saving reports that a test alert was sent to the phone, failures advise copying the address again, and the URL is never shown again on screen or in logs.
+
 | Alert | Default |
 |---|---|
 | Task completed, failed or needs review, remote approval requested | On |
@@ -69,6 +72,7 @@ Off by default. When on, an alias of up to 60 characters can replace the folder 
 
 ## Not yet verified
 
+- Not verified with a real Discord account and a real phone
 - Receiving Korean and English alerts, limit alerts and Talk summaries in a real webhook channel
 - How alerts with names and aliases look in Slack
 - The push language on physical devices

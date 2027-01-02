@@ -375,8 +375,10 @@ test('웹훅 테스트와 저장 요청은 누른 시점의 화면 언어를 함
    el('#slackMode').value='off'
    el(button).click()
    await settle()
-   const sent=requests.filter(r=>r.url==='/slack').at(-1)
-   assert.equal(sent?.body.action,action)
+   // A first save is followed by a request that turns job alerts on, in the same language.
+   const sent=requests.find(r=>r.url==='/slack'&&r.body.action===action)
+   assert.ok(sent)
+   for(const r of requests.slice(requests.indexOf(sent)))assert.equal(r.body.language,language)
    assert.equal(sent.body.language,language)
  }
 })

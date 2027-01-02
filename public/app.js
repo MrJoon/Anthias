@@ -12,7 +12,7 @@ import {canPreviewPatch,revokePreviewBlobs} from './preview-patch.js'
 import {DIRTY_SKIP_KEY,alternativeAgent,canSubmitJobs,connectionCheckTarget,dirtyConfirmSummary,elapsed,isRerunBlocked,normalizeGuidance,rememberOpen,fillFiles,renderFiles,renderTimeline,renderTop,resultActions,resultView,renderAnswer,renderFailureGuidance,renderHeld,renderHold,renderLaneReviews,renderStageText,renderSummary,renderVerdicts,rerunWithoutReservePayload,retryJobPayload,shouldWarnDirtySource,validationStatusLine,canCorrectReaction,renderReaction,isFinalAnswer,isUserTurn,modeLabel,specification,stepTitle,talkRefusal} from './detail.js'
 import {addModels,mountConductor,readRemoteDefaultLlm,slotBlockReason,restartBannerText,isQueuedForRestart,waitReasonText,exhaustedAgents,limitRefusal,limitReservation,limitRetryBody} from './conductor.js'
 import {mountAttachments,attachmentIds} from './attach.js'
-import {mountNotifications} from './notifications.js'
+import {mountNotifications,mountPhoneNotifyNudge,renderHookGuide} from './notifications.js'
 import {mountDevUI} from './devui.js'
 if(navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').catch(()=>{})
 import {classify,categories} from './routing.js'
@@ -2091,13 +2091,15 @@ function slackSettings(data){
   const snapshot=JSON.stringify([data.defaultProjectId,s.registered,s.mode,s.alerts,data.webhooks?.kind,data.webhooks?.notifyKind,data.webhooks?.separate])
   if(snapshot!==settingsView){
     settingsView=snapshot
+    const kinds=[['discord','Discord · 가장 쉬워요'],['slack','Slack'],['teams','Microsoft Teams'],['google','Google Chat'],['mattermost','Mattermost'],['telegram','Telegram'],['custom','Custom HTTPS · JSON']]
     for(const id of ['hookKind','notifyKind']){
       const input=$('#'+id)
       if(!input.options.length){
-        for(const [key,label] of Object.entries({slack:'Slack',discord:'Discord',teams:'Microsoft Teams',google:'Google Chat',mattermost:'Mattermost',telegram:'Telegram',custom:'Custom HTTPS · JSON'}))input.add(new Option(label,key))
+        for(const [key,label] of kinds)input.add(new Option(uiLabel(label),key))
       }
-      input.value=data.webhooks?.[id==='hookKind'?'kind':'notifyKind']||'slack'
+      input.value=s.registered?(data.webhooks?.[id==='hookKind'?'kind':'notifyKind']||'slack'):'discord'
     }
+    $('#hookKind').onchange=()=>renderHookGuide(document,$('#hookKind').value)
     $('#splitHook').checked=!!data.webhooks?.separate
     $('#splitHook').onchange=()=>{$('#notifyFields').hidden=!$('#splitHook').checked}
     $('#splitHook').onchange()
@@ -2106,7 +2108,10 @@ function slackSettings(data){
     $('#hook').placeholder=uiLabel(s.registered?'기존 주소 유지 · 교체할 때만 입력':'메신저 연결 주소 (웹훅 URL)')
     $('#slackAlerts').checked=s.alerts
     $('#slackMode').value=s.mode
+    const loginSettings=$('#slackLoginSettings')
+    if(loginSettings)loginSettings.open=Boolean(s.registered&&s.mode&&s.mode!=='off')
   }
+  renderHookGuide(document,$('#hookKind').value)
   $('#removeSlack').hidden=$('#revokeSlack').hidden=!s.registered
 }
 const validTunnelUrl=url=>typeof url==='string'&&/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(url)
@@ -2200,6 +2205,7 @@ async function setupSlack(action){
     if(body.mode==='direct'&&!confirm(uiLabel('메신저로 받은 인증번호로 로그인하면 24시간 동안 별도 승인 없이 서버에서 작업을 실행할 수 있습니다. 이 채널에 허용할까요?')))return
     if(!['direct','off','away'].includes(body.mode)&&!confirm(uiLabel('이 채널을 읽을 수 있는 사람은 인증번호를 요청해 프로젝트 기록을 볼 수 있습니다. 이 채널에 허용할까요?')))return
   }else if(action==='remove'&&!confirm(uiLabel('메신저 연결을 삭제하고 메신저로 로그인한 기기 연결을 모두 종료할까요?')))return
+  const firstConnect=action==='save'&&context?.slack?.registered===false
   $('#slackResult').textContent='처리 중…'
   if(await post('/slack',body)){
     if(action==='test'){
@@ -2208,11 +2214,13 @@ async function setupSlack(action){
     }
     $('#hook').value=''
     $('#notifyUrl').value=''
-    $('#slackResult').textContent=action==='save'?'테스트 메시지 전송 및 저장 완료':'처리 완료'
+    // The server keeps job alerts off until asked, so connecting alone would only ever send the test.
+    const alertsOn=!firstConnect||await post('/slack',{action:'notifications',enabled:true,projectId:body.projectId,language:body.language})
+    $('#slackResult').textContent=uiLabel(action!=='save'?'처리 완료':alertsOn?'휴대폰으로 시험 알림을 보냈어요. 도착했는지 확인하세요.':'연결했지만 작업 알림을 켜지 못했어요. 작업 채널 알림 사용을 켜 주세요.')
     settingsView=''
     last=''
     refresh()
-  }else $('#slackResult').textContent='설정을 확인해 주세요. 메신저 연결 주소나 전송 상태를 확인하세요.'
+  }else $('#slackResult').textContent=uiLabel('전송하지 못했어요. 주소를 다시 복사해 붙여 넣어 보세요.')
 }
 async function slackLogin(action){
   const button=action==='code'?$('#sendCode'):$('#verifyCode')
@@ -2295,6 +2303,7 @@ function requireKey(){
   $('#project').textContent=''
   renderRestartBanner(null)
   renderFirstRunGuide($('#firstRunGuide'),null)
+  mountNotifications(null)
   requestEpoch++
   requestCheck=null
   recheckRequests=true
@@ -2404,6 +2413,7 @@ async function refreshState(){
         try{mount(data)}catch(error){console.error(error)}
       }
       try{mountConversation(data,selectView,rerunWithoutReserve,handleGuidanceAction,startTalk,controlTalk,extendTalk,{act:handleResult,opened:loadFiles,shoot:takeScreens,preview:previewPatchApi})}catch(error){console.error(error)}
+      try{mountPhoneNotifyNudge(data)}catch(error){console.error(error)}
       mountCliToast(data,openCliTools)
       mountManagement(data,headers,refresh,post,selectView)
       mountStation(data,post,refresh)
