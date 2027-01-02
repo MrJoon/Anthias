@@ -112,8 +112,26 @@ export const EXTRACT_HTML_EXPR=`(() => {
   const root = document.documentElement
   if (!root) return { html: '', urls: [...urls] }
   const clone = root.cloneNode(true)
-  for (const el of clone.querySelectorAll('script, noscript, style, template, iframe, object, embed')) el.remove()
+  const origEls = root.querySelectorAll('*')
+  const cloneEls = clone.querySelectorAll('*')
+  const invisible = []
+  for (let i = 0; i < origEls.length && i < cloneEls.length; i++) {
+    const orig = origEls[i]
+    if (orig.tagName === 'HEAD' || orig.tagName === 'BODY' || orig.closest('head')) continue
+    try {
+      const cs = getComputedStyle(orig)
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) invisible.push(cloneEls[i])
+    } catch {}
+  }
+  for (const el of invisible) el.remove()
+  for (const el of clone.querySelectorAll('script, noscript, style, template, iframe, object, embed, meta, [hidden]')) el.remove()
+  for (const el of clone.querySelectorAll('[aria-hidden]')) {
+    if (String(el.getAttribute('aria-hidden') || '').trim().toLowerCase() === 'true') el.remove()
+  }
   for (const el of clone.querySelectorAll('svg')) el.replaceChildren()
+  for (const el of clone.querySelectorAll('[contenteditable]')) {
+    if (String(el.getAttribute('contenteditable') || '').trim().toLowerCase() !== 'false') el.replaceChildren()
+  }
   for (const el of clone.querySelectorAll('input, textarea, select')) {
     if (el.tagName === 'INPUT') { el.removeAttribute('value'); el.removeAttribute('checked'); el.value = '' }
     else if (el.tagName === 'TEXTAREA') { el.textContent = ''; el.value = '' }
@@ -122,7 +140,7 @@ export const EXTRACT_HTML_EXPR=`(() => {
   for (const el of clone.querySelectorAll('*')) {
     for (const attr of [...el.attributes]) {
       const name = attr.name.toLowerCase(), val = attr.value || ''
-      if (/^on[a-z]/.test(name) || val.length > ${LIMITS.maxAttrChars} || /(?:^|[\\s(,"'])(?:data|javascript|vbscript):/i.test(val)) {
+      if (name.startsWith('data-') || /^on[a-z]/.test(name) || val.length > ${LIMITS.maxAttrChars} || /(?:^|[\\s(,"'])(?:data|javascript|vbscript):/i.test(val)) {
         el.removeAttribute(attr.name)
       }
     }
@@ -132,9 +150,9 @@ export const EXTRACT_HTML_EXPR=`(() => {
 })()`
 
 // Linear attribute scanner for trimming rendered HTML without regex backtracking.
-function filterTagAttrs(tag,raw){
-  if(!raw)return ''
-  const out=[]
+function parseTagAttrs(raw){
+  if(!raw)return []
+  const attrs=[]
   let i=0
   const n=raw.length
   while(i<n){
@@ -162,8 +180,16 @@ function filterTagAttrs(tag,raw){
         value=raw.slice(start,i)
       }
     }
-    const lower=name.toLowerCase()
-    if(/^on[a-z]/.test(lower))continue
+    attrs.push({name,lower:name.toLowerCase(),value,hasValue})
+  }
+  return attrs
+}
+
+function formatTagAttrs(tag,attrs){
+  if(!attrs.length)return ''
+  const out=[]
+  for(const {name,lower,value,hasValue} of attrs){
+    if(lower.startsWith('data-')||/^on[a-z]/.test(lower))continue
     if(tag==='input'&&(lower==='value'||lower==='checked'))continue
     if(tag==='option'&&lower==='selected')continue
     if(hasValue){
@@ -179,10 +205,14 @@ function filterTagAttrs(tag,raw){
 }
 
 const DROP_BLOCK_TAGS=new Set(['script','noscript','style','template','iframe','object','embed'])
+const DROP_VOID_TAGS=new Set(['meta'])
 const EMPTY_BODY_TAGS=new Set(['svg','textarea'])
+const VOID_HTML_TAGS=new Set(['area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'])
+const HIDDEN_STYLE_RE=/(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:!important)?\s*(?:;|$)/i
 
-// Linear-time HTML trimmer: removes comments, scripts, styles, event attributes, data: URLs,
-// input values and oversized attributes, and caps total length without regex backtracking.
+// Linear-time HTML trimmer: removes comments, scripts, styles, meta, hidden/aria-hidden elements,
+// contenteditable text, data-* and event attributes, data: URLs, input values and oversized
+// attributes, and caps total length without regex backtracking.
 export function trimHtml(html,maxChars=LIMITS.maxHtmlChars){
   const cap=Number.isInteger(maxChars)&&maxChars>40?maxChars:LIMITS.maxHtmlChars
   const raw=String(html||'')
@@ -190,13 +220,13 @@ export function trimHtml(html,maxChars=LIMITS.maxHtmlChars){
   const text=rawTruncated?raw.slice(0,LIMITS.maxRawHtmlChars):raw
   const lowerText=text.toLowerCase()
   const parts=[]
-  let i=0
+  let i=0,skipDepth=0,skipTag='',skipMode=''
   const n=text.length
   while(i<n){
     if(text[i]!=='<'){
       const next=text.indexOf('<',i)
       const end=next===-1?n:next
-      parts.push(text.slice(i,end))
+      if(!skipDepth)parts.push(text.slice(i,end))
       i=end
       continue
     }
@@ -210,24 +240,43 @@ export function trimHtml(html,maxChars=LIMITS.maxHtmlChars){
     if(gt===-1)break
     const inside=text.slice(i+1,gt)
     if(inside.startsWith('!')){
-      parts.push('<'+inside+'>')
+      if(!skipDepth)parts.push('<'+inside+'>')
       i=gt+1
       continue
     }
     if(inside.startsWith('/')){
       const m=/^\/\s*([a-z][a-z0-9:-]*)/i.exec(inside)
-      if(m&&!DROP_BLOCK_TAGS.has(m[1].toLowerCase()))parts.push(`</${m[1]}>`)
+      if(m){
+        const lower=m[1].toLowerCase()
+        if(skipDepth){
+          if(lower===skipTag){
+            skipDepth--
+            if(!skipDepth&&skipMode==='empty')parts.push(`</${m[1]}>`)
+          }
+        }else if(!DROP_BLOCK_TAGS.has(lower)&&!DROP_VOID_TAGS.has(lower)){
+          parts.push(`</${m[1]}>`)
+        }
+      }
       i=gt+1
       continue
     }
     const m=/^([a-z][a-z0-9:-]*)([\s\S]*?)(\/?)$/i.exec(inside)
     if(!m){
-      parts.push('<')
+      if(!skipDepth)parts.push('<')
       i++
       continue
     }
     const [,tag,rawAttrs='',slash='']=m
     const lower=tag.toLowerCase()
+    if(skipDepth){
+      if(lower===skipTag&&slash!=='/'&&!VOID_HTML_TAGS.has(lower))skipDepth++
+      i=gt+1
+      continue
+    }
+    if(DROP_VOID_TAGS.has(lower)){
+      i=gt+1
+      continue
+    }
     if(DROP_BLOCK_TAGS.has(lower)){
       if(slash==='/'){i=gt+1;continue}
       const closeAt=lowerText.indexOf('</'+lower,gt+1)
@@ -237,9 +286,23 @@ export function trimHtml(html,maxChars=LIMITS.maxHtmlChars){
       i=closeEnd+1
       continue
     }
+    const attrs=parseTagAttrs(rawAttrs)
+    const isHidden=attrs.some(a=>
+      a.lower==='hidden'||
+      (a.lower==='aria-hidden'&&a.value.trim().toLowerCase()==='true')||
+      (a.lower==='style'&&HIDDEN_STYLE_RE.test(a.value))
+    )
+    if(isHidden){
+      if(slash!=='/'&&!VOID_HTML_TAGS.has(lower)){
+        skipTag=lower
+        skipDepth=1
+        skipMode='drop'
+      }
+      i=gt+1
+      continue
+    }
     if(EMPTY_BODY_TAGS.has(lower)){
-      const attrs=filterTagAttrs(lower,rawAttrs)
-      parts.push(`<${tag}${attrs}></${tag}>`)
+      parts.push(`<${tag}${formatTagAttrs(lower,attrs)}></${tag}>`)
       if(slash==='/'){i=gt+1;continue}
       const closeAt=lowerText.indexOf('</'+lower,gt+1)
       if(closeAt===-1)break
@@ -248,7 +311,13 @@ export function trimHtml(html,maxChars=LIMITS.maxHtmlChars){
       i=closeEnd+1
       continue
     }
-    parts.push(`<${tag}${filterTagAttrs(lower,rawAttrs)}${slash}>`)
+    const isEditable=attrs.some(a=>a.lower==='contenteditable'&&a.value.trim().toLowerCase()!=='false')
+    parts.push(`<${tag}${formatTagAttrs(lower,attrs)}${slash}>`)
+    if(isEditable&&slash!=='/'&&!VOID_HTML_TAGS.has(lower)){
+      skipTag=lower
+      skipDepth=1
+      skipMode='empty'
+    }
     i=gt+1
   }
   const out=parts.join('').replace(/[ \t\r\n]+/g,' ').replace(/>\s+</g,'>\n<').trim()
@@ -429,9 +498,14 @@ export function sanitizePatchHtml(html,{allowedUrls,basePath='/'}={}){
     allowProtocolRelative:false,
     disallowedTagsMode:'discard',
     nonTextTags:NON_TEXT_TAGS,
+    exclusiveFilter:frame=>
+      Object.hasOwn(frame.attribs,'hidden')||
+      (Object.hasOwn(frame.attribs,'aria-hidden')&&String(frame.attribs['aria-hidden']).trim().toLowerCase()!=='false'),
     transformTags:{
       '*':(tagName,attribs)=>{
         const next={...attribs}
+        // The allowlist drops `hidden` before the filter above runs, so mark the element in a way that stays.
+        if(next.hidden!==undefined||HIDDEN_STYLE_RE.test(next.style||''))next['aria-hidden']='true'
         if(next.style!==undefined){
           const cleanStyle=sanitizeInlineStyle(next.style,urlOpts)
           if(cleanStyle)next.style=cleanStyle
@@ -458,7 +532,7 @@ export function sanitizePatchHtml(html,{allowedUrls,basePath='/'}={}){
 export function sanitizeSelector(selector,action){
   if(typeof selector!=='string')return ''
   const trimmed=selector.trim()
-  if(!trimmed||trimmed.length>LIMITS.maxSelectorChars||/[{};<@\x00-\x1f\x7f]/.test(trimmed))return ''
+  if(!trimmed||trimmed.length>LIMITS.maxSelectorChars||/[{};<@\\\x00-\x1f\x7f]/.test(trimmed))return ''
   if(/javascript:/i.test(trimmed))return ''
   if(FORBIDDEN_SELECTOR_TAG.test(trimmed))return ''
   if((action==='remove'||action==='replace')&&BODY_ONLY.test(trimmed))return ''
@@ -502,7 +576,7 @@ export function buildApplyExpression(patch){
     for (const edit of patch.edits) {
       let target
       try { target = document.querySelector(edit.selector) } catch { continue }
-      if (!target || target === document.documentElement || target === document.head) continue
+      if (!target || target === document.documentElement || target === document.head || (document.head && document.head.contains(target))) continue
       if ((edit.action === 'remove' || edit.action === 'replace') && target === document.body) continue
       if (edit.action === 'remove') {
         target.remove()
@@ -643,7 +717,12 @@ export async function runPreviewPatch({root,path='/',prompt,exec=findBrowser(),o
       await within(visit())
       if(new URL(await within(browser.address())).origin!==base.origin)continue
       for(const u of browser.loadedUrls?.()||[])allowedFullUrls.add(u)
-      await within(browser.call('Emulation.setScriptExecutionDisabled',{value:true})).catch(()=>{})
+      try{
+        await within(browser.call('Emulation.setScriptExecutionDisabled',{value:true}))
+      }catch(error){
+        if(error instanceof PreviewFail)throw error
+        continue
+      }
       browser.freezeNetwork?.(allowedFullUrls)
       await within(browser.call('Runtime.evaluate',{expression:applyExpr,returnByValue:true}))
       if(new URL(await within(browser.address())).origin!==base.origin)continue

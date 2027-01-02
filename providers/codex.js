@@ -1,6 +1,8 @@
 export default {
   cmd:'codex',
-  args:readOnly=>['exec','--ephemeral','--sandbox',readOnly?'read-only':'workspace-write'],
+  args:(readOnly,options={})=>options?.noTools
+    ?['exec','--ephemeral','--sandbox','read-only','--disable','shell_tool','--disable','unified_exec','--disable','apps','--disable','plugins','--disable','view_image','--disable','hooks']
+    :['exec','--ephemeral','--sandbox',readOnly?'read-only':'workspace-write'],
   // Codex refuses to start outside a Git repository unless it is told that this is intended.
   outsideRepoArgs:['--skip-git-repo-check'],
   flagIndex:1,

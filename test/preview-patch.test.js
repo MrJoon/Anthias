@@ -22,6 +22,9 @@ import {
 import {openBrowser} from '../server/projects/delivery.js'
 import {createScreens} from '../server/projects/screens.js'
 import {looksLikeScreenChange,canPreviewPatch} from '../public/preview-patch.js'
+import claudeProvider from '../providers/claude.js'
+import codexProvider from '../providers/codex.js'
+import grokProvider from '../providers/grok.js'
 
 function folder(t){
   const dir=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'anthias-preview-')))
@@ -554,4 +557,130 @@ test('createPreviewPatches: AI 호출 전 화면 조회가 끊기면 AI를 부�
   await alive.idle()
   assert.equal(aiCalls,1)
   assert.equal(alive.get(aEntry.id,'p').state,'done')
+})
+
+test('provider args: noTools일 때 Claude·Codex·Grok은 도구를 끄고, noTools가 아니면 기존 인자를 유지한다',()=>{
+  assert.deepEqual(codexProvider.args(true),['exec','--ephemeral','--sandbox','read-only'])
+  assert.deepEqual(codexProvider.args(false),['exec','--ephemeral','--sandbox','workspace-write'])
+  assert.deepEqual(codexProvider.args(true,{noTools:true}),[
+    'exec','--ephemeral','--sandbox','read-only',
+    '--disable','shell_tool','--disable','unified_exec','--disable','apps',
+    '--disable','plugins','--disable','view_image','--disable','hooks'
+  ])
+
+  assert.deepEqual(grokProvider.args(true),['--no-auto-update','--output-format','stream-json','-p'])
+  assert.deepEqual(grokProvider.args(false),['--allow','Edit(./**)','--allow','Write(./**)','--no-auto-update','--output-format','stream-json','-p'])
+  assert.deepEqual(grokProvider.args(true,{noTools:true}),[
+    '--permission-mode','plan','--tools','','--no-auto-update','--output-format','stream-json','-p'
+  ])
+  assert.ok(!grokProvider.args(true,{noTools:true}).includes('--disable-web-search'))
+
+  assert.deepEqual(claudeProvider.args(true,{noTools:true}),[
+    '--no-session-persistence','--permission-mode','acceptEdits','--tools','','--max-turns','1','-p'
+  ])
+})
+
+test('보이지 않는 요소·meta·contenteditable 글·data-* 속성은 EXTRACT_HTML_EXPR과 trimHtml에서 빼고 선택자 속성은 남긴다',()=>{
+  const docHtml=`<!doctype html><html><head><meta name="csrf-token" content="meta-secret"><style>.hide{display:none}.invis{visibility:hidden}</style></head>
+    <body>
+      <div hidden>hidden-secret<div>nested-hidden</div></div>
+      <span aria-hidden="true">aria-secret</span>
+      <p class="hide">css-display-secret</p>
+      <p class="invis">css-vis-secret</p>
+      <div style="display: none">inline-display-secret</div>
+      <div style="visibility:hidden">inline-vis-secret</div>
+      <div contenteditable="true" id="ed" class="editor" role="textbox">editable-secret<span>child-secret</span></div>
+      <button id="go" class="cta" role="button" type="button" name="submit-btn" data-secret="leak" data-id="123">Go</button>
+    </body></html>`
+
+  const {window}=new JSDOM(docHtml,{url:'http://127.0.0.1:5999/',runScripts:'outside-only'})
+  const extracted=window.eval(EXTRACT_HTML_EXPR)
+  window.close()
+  assert.doesNotMatch(extracted.html,/meta-secret|<meta|hidden-secret|nested-hidden|aria-secret|css-display-secret|css-vis-secret|inline-display-secret|inline-vis-secret|editable-secret|child-secret|data-secret|data-id|leak/i)
+  for(const attr of ['id="ed"','class="editor"','role="textbox"','id="go"','class="cta"','role="button"','type="button"','name="submit-btn"']){
+    assert.ok(extracted.html.includes(attr),`EXTRACT_HTML_EXPR missing ${attr}`)
+  }
+
+  const trimmed=trimHtml(docHtml,4000)
+  assert.doesNotMatch(trimmed,/meta-secret|<meta|hidden-secret|nested-hidden|aria-secret|inline-display-secret|inline-vis-secret|editable-secret|child-secret|data-secret|data-id|leak/i)
+  for(const attr of ['id="ed"','class="editor"','role="textbox"','id="go"','class="cta"','role="button"','type="button"','name="submit-btn"']){
+    assert.ok(trimmed.includes(attr),`trimHtml missing ${attr}`)
+  }
+})
+
+test('sanitizePatchHtml은 hidden·aria-hidden 요소의 내용까지 없애고, sanitizeSelector는 역슬래시를 거부하며, buildApplyExpression은 head 안 요소를 건드리지 않는다',()=>{
+  const cleaned=sanitizePatchHtml('<div hidden>prompt injection <b>inner</b></div><span aria-hidden="true">hidden note</span><p>Visible</p>')
+  assert.doesNotMatch(cleaned,/prompt injection|inner|hidden note|hidden|aria-hidden/i)
+  assert.equal(cleaned,'<p>Visible</p>')
+  assert.equal(sanitizePatchHtml('<div hidden><div>a</div>b</div><p style="color:red;display:none">c</p><p>Visible</p>'),'<p>Visible</p>')
+
+  assert.equal(sanitizeSelector('\\73 cript'),'')
+  assert.equal(sanitizeSelector('.a\\20 b'),'')
+
+  const {window}=new JSDOM('<!doctype html><html><head><title>Keep</title></head><body><div id="ok">Before</div></body></html>',{runScripts:'outside-only'})
+  const expr=buildApplyExpression({
+    css:'',
+    edits:[
+      {selector:'title',action:'replace',html:'<span>Replaced</span>'},
+      {selector:'#ok',action:'replace',html:'<span id="ok">After</span>'}
+    ]
+  })
+  const res=window.eval(expr)
+  assert.equal(window.document.querySelector('title').textContent,'Keep')
+  assert.equal(window.document.querySelector('#ok').textContent,'After')
+  assert.equal(res.applied,1)
+  window.close()
+})
+
+test('runPreviewPatch: setScriptExecutionDisabled(true)가 실패하면 패치를 적용하지 않고 그 기기의 예상 화면 찍기를 실패로 처리한다',async t=>{
+  const makeFailDeps=failCount=>{
+    let disabledAttempts=0,appliedExpr=''
+    const dev=async()=>({running:true,url:'http://127.0.0.1:5999/'})
+    const open=async()=>({
+      size:async()=>{},
+      go:async()=>{},
+      address:async()=>'http://127.0.0.1:5999/',
+      loadedUrls:()=>[],
+      freezeNetwork:()=>{},
+      call:async(method,params={})=>{
+        if(method==='Emulation.setScriptExecutionDisabled'&&params.value===true){
+          disabledAttempts++
+          if(disabledAttempts<=failCount)throw new Error('CDP failed')
+          return {}
+        }
+        if(method==='Runtime.evaluate'){
+          if(String(params.expression||'').includes('outerHTML'))return {result:{value:{html:'<html><body><button class="cta">Go</button></body></html>',urls:[]}}}
+          appliedExpr=String(params.expression||'')
+          return {result:{value:{applied:1}}}
+        }
+        if(method==='Page.captureScreenshot')return {data:Buffer.from('jpeg').toString('base64')}
+        return {}
+      },
+      close:async()=>{}
+    })
+    return {deps:{dev,open},applied:()=>appliedExpr}
+  }
+
+  const patchJson=JSON.stringify({css:'.cta{color:red}',edits:[],plan:'색 변경',possible:true})
+
+  // Fails on both desktop and mobile -> overall failure, patch never applied.
+  const allFail=makeFailDeps(2)
+  const r1=await runPreviewPatch({
+    root:folder(t),path:'/',prompt:'색 변경',exec:'chrome',out:folder(t),
+    askAI:async()=>({ok:true,text:patchJson}),
+    deps:allFail.deps
+  })
+  assert.equal(r1.ok,false)
+  assert.equal(allFail.applied(),'')
+
+  // Fails only on desktop -> desktop expected shot is null, mobile succeeds.
+  const oneFail=makeFailDeps(1)
+  const r2=await runPreviewPatch({
+    root:folder(t),path:'/',prompt:'색 변경',exec:'chrome',out:folder(t),
+    askAI:async()=>({ok:true,text:patchJson}),
+    deps:oneFail.deps
+  })
+  assert.equal(r2.ok,true)
+  assert.equal(r2.shots.find(s=>s.device==='desktop').expected,null)
+  assert.equal(r2.shots.find(s=>s.device==='mobile').expected,'expected-mobile.jpg')
 })

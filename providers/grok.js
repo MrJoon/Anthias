@@ -1,7 +1,9 @@
 export default {
   cmd:'grok',
-  args:readOnly=>[...(readOnly?[]:['--allow','Edit(./**)','--allow','Write(./**)']),
-    '--no-auto-update','--output-format','stream-json','-p'],
+  args:(readOnly,options={})=>options?.noTools
+    ?['--permission-mode','plan','--tools','','--no-auto-update','--output-format','stream-json','-p']
+    :[...(readOnly?[]:['--allow','Edit(./**)','--allow','Write(./**)']),
+      '--no-auto-update','--output-format','stream-json','-p'],
   flags:()=>[],
   testArgs:['--no-auto-update','--output-format','plain','--max-turns','1','-p'],
   cacheSeparate:true,
